@@ -36,8 +36,8 @@ class WorldMixin:
         for e in edges:
             if not e.src.alive or not e.dst.alive:
                 continue
-            if getattr(e, "split_inherited", False):
-                # SPLITTER 子代的逻辑继承边；显示在灰块父代上，不再从 ROOT 画。
+            if getattr(e, "split_chain", False):
+                # SPLITTER 子代的真实父代边；由 _draw_split_chains 画可见链。
                 continue
             self.draw_edge(surf, b, e, ox, oy)
         self.draw_alias_bonds(surf, b, ox, oy)

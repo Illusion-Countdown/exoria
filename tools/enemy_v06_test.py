@@ -133,9 +133,23 @@ def test_splitter():
     assert abs(gen1[0].x - gen1[1].x) > 150, "children are too close"
     for x in gen1:
         incoming = list(b.graph.incoming(x, "STRONG"))
-        assert incoming and all(getattr(e, "split_inherited", False)
-                                for e in incoming), \
-            "gen1 root links must stay logical-only (drawn to gray parent)"
+        assert len(incoming) == 1, \
+            "each gen1 child must have exactly one logical parent edge"
+        e = incoming[0]
+        assert getattr(e, "split_chain", False)
+        assert e.src.data.get("split_anchor")
+        assert e.src not in b.graph.nodes, "gray parent is not a live graph node"
+        assert e.src.x == n.x and e.src.y == n.y
+        assert e.bend == 0.0
+        # 真实边与可见父代链重合：CUT 命中应该是这条边，而不是 ROOT 隐边。
+        mid = ((e.src.x + x.x) / 2, (e.src.y + x.y) / 2)
+        assert b.edge_at(*mid) is e
+    # 剪断一条父代边应直接 GC 该 gen1 子代，并按规则产生 gen2。
+    cut_child = gen1[0]
+    cut_edge = b.graph.incoming(cut_child, "STRONG")[0]
+    assert b.cut_edge(cut_edge)
+    assert not cut_child.alive
+    assert not cut_edge.alive
     for x in list(gen1):
         b.apply_damage(x, 9999, source="test")
     gen2 = [x for x in b.graph.nodes if x.alive and x.kind == "SPLITTER"
@@ -144,8 +158,11 @@ def test_splitter():
     for x in gen2:
         assert x.data.get("split_parent_x") is not None
         assert x.data.get("split_tree_id") == tree_id
-        assert all(getattr(e, "split_inherited", False)
-                   for e in b.graph.incoming(x, "STRONG"))
+        incoming = list(b.graph.incoming(x, "STRONG"))
+        assert len(incoming) == 1
+        assert getattr(incoming[0], "split_chain", False)
+        assert incoming[0].src.data.get("split_anchor")
+        assert incoming[0].src.data.get("split_gen") == 1
     for i, a in enumerate(gen2):
         for c in gen2[i + 1:]:
             assert math.hypot(a.x - c.x, a.y - c.y) > 50, \

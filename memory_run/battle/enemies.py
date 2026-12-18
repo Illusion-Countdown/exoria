@@ -607,6 +607,19 @@ class EnemiesMixin:
         # gen1 左右展开 ±90；gen2 若仍用 ±90，会有一对中间节点在
         # 两棵 gen1 树的中点重合。gen2 收窄单次偏移，使中间两节点分开。
         spread = ws(90) if next_gen == 1 else ws(60)
+        # 真实父代锚点：留在引用图之外，只作为子代 STRONG 边的一端。
+        # 它不是可选中/可攻击节点；父代死亡后，子代逻辑上只认这一层父代。
+        parent_anchor = Node("SPLITTER_ANCHOR", n.x, n.y,
+                             f"SPLIT.ANCHOR.{gen}", hp=1.0, r=n.r)
+        parent_anchor.hostile = False
+        parent_anchor.targetable = False
+        parent_anchor.immortal = True
+        parent_anchor.collectible = False
+        parent_anchor.data.update({
+            "split_anchor": True,
+            "split_tree_id": tree_id,
+            "split_gen": gen,
+        })
         for i in range(2):
             ox = spread if i == 0 else -spread
             child = Node("SPLITTER", n.x + ox, n.y + ws(40),
@@ -625,13 +638,11 @@ class EnemiesMixin:
             child.x = clamp(child.x, PLAY.x + child.r, PLAY.right - child.r)
             child.y = clamp(child.y, PLAY.y + child.r, PLAY.bottom - child.r)
             self.graph.add_node(child)
-            src = sources[i % len(sources)] if sources else self.root
-            if src is not None and src.alive:
-                edge = self.graph.add_edge(src, child, STRONG, unique=False)
-                if edge is not None:
-                    # 子代仍继承原始逻辑来源参与 refcount/GC，但蓝线显示在
-                    # 上一代灰色残骸处；这条真实边仅作逻辑继承，不绘制。
-                    edge.split_inherited = True
+            edge = self.graph.add_edge(parent_anchor, child, STRONG,
+                                       bend=0.0, unique=False)
+            if edge is not None:
+                # 实际边就是父代灰块到子代的可见链；判定/特效沿这条边走。
+                edge.split_chain = True
 
     def cleanup_split_debris(self):
         """整棵分裂树的所有真实节点都没了，就清掉对应的灰色展示树。"""
