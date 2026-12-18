@@ -13,10 +13,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pygame
 
 from memory_run.content.level_schema import (
-    load_level_file, load_levels, new_level, normalize_level, save_level,
-    validate_level,
+    KEEP_ENEMIES, load_level_file, load_levels, new_level, normalize_level,
+    save_level, validate_level,
 )
 from memory_run.ui.app import App
+from memory_run.ui import layout as L
+from memory_run.ui import screens
 
 
 def _level(code, **extra):
@@ -234,6 +236,24 @@ def main():
     app2.levels = [battle_level]
     app2.new_run(battle_level, ["CUT"])
     assert app2.state == "battle"
+    pygame.quit()
+
+    # 6. 自定义关卡敌人预览：旧/新敌人映射、快捷栏/背包布局
+    app3 = App(fullscreen=False, headless=True)
+    preview_level = load_levels()[0]
+    entries = screens._level_enemy_entries(preview_level)
+    assert entries, "示例关卡应至少有一种敌人可供预览"
+    screens.draw_level_select(app3.screen, [preview_level], 0, 0.0)
+    app3.levels = [preview_level]
+    app3.level_index = 0
+    app3.open_editor()
+    scene = app3.editor_scene
+    inventory = scene._inventory_rects()
+    assert len(inventory) == len(KEEP_ENEMIES)
+    inv_panel = L.rect(250, 180, 1160, 600)
+    assert all(inv_panel.contains(r) for _kind, r in inventory)
+    scene.inventory_open = True
+    scene.draw(app3.screen)
     pygame.quit()
 
     print("CUSTOM LEVEL OK")

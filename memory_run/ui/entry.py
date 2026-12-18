@@ -295,7 +295,7 @@ def _draw_composition(screen, rect, layer, placeholder=False):
                         rect.y + L.sy(44) + row * (ch + L.sy(12)), cw, ch)
         _count_chip(screen, r, counts.get(kind, 0), label, NODE_COLOR[kind])
 
-    note = "战斗接 rt_01–05；Boss 接 GC_CORE / 最终 BOSS；事件 / 商店 / 奖励由 #142 接入"
+    note = "战斗接 rt_01–05；Boss 接 GC_CORE / 最终 BOSS；事件 / 商店 / 奖励暂未开放"
     if placeholder:
         note = "地图数据回退到 P0 占位图"
     pygame.draw.line(screen, dim(CYAN, 0.16), (rect.x + L.sx(18),

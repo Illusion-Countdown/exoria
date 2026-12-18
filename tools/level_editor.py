@@ -49,6 +49,7 @@ from memory_run.const import (
     GOLD, PURPLE, blit_text, dim, panel, glow, vdist,
 )
 from memory_run.battle.constants import ENEMY_HP, ENEMY_COLORS
+from memory_run.ui import enemy_art
 from memory_run.content.level_schema import (
     DEFAULT_WAVE_SPAWN, EDGE_TYPES, GATE_LOCK_LIMIT, KEEP_ENEMIES, LEVEL_DIR,
     LevelError, MIN_WAVE_WAIT, WAVE_SPAWN_MODES, enemy_group, enemy_name,
@@ -823,21 +824,24 @@ class LevelEditor:
         for n in draw_nodes:
             x, y = self._screen_center(n)
             col = ENEMY_COLORS.get(n["kind"], WHITE)
-            if n["kind"] == "ROOT":
+            kind = n["kind"]
+            if kind == "ROOT":
                 col = (180, 196, 214)
             selected = self.selected is n
-            radius = self._node_radius(n["kind"])
+            radius = self._node_radius(kind)
             if selected:
                 pygame.draw.circle(s, CYAN, (x, y), radius + 9, 2)
             glow(s, x, y, radius, col, 0.12)
-            if n["kind"] == "ROOT":
+            if kind == "ROOT":
                 pts = [(x, y - radius), (x + radius, y),
                        (x, y + radius), (x - radius, y)]
                 pygame.draw.polygon(s, dim(col, 0.7), pts, 2)
+            elif enemy_art.draw_preview(s, kind, x, y, radius * 2):
+                pass
             else:
                 pygame.draw.circle(s, dim(col, 0.8), (x, y), radius, 2)
                 pygame.draw.circle(s, col, (x, y), 3)
-            blit_text(s, n["id"], (x, y + radius + 5), 9, DIM2,
+            blit_text(s, n["id"], (x, y + radius + 8), 9, DIM2,
                       mono=True, anchor="center")
             if n.get("boss"):
                 blit_text(s, "BOSS", (x, y - radius - 9), 8, GOLD,
@@ -886,11 +890,13 @@ class LevelEditor:
             if on:
                 pygame.draw.rect(s, ENEMY_COLORS.get(kind, WHITE), r, 1, border_radius=4)
             key_label = "%d" % (i + 1) if i < 7 else "S%d" % (i - 6)
-            blit_text(s, key_label, (r.x + 6, r.y + 9), 9,
-                      ENEMY_COLORS.get(kind, WHITE), mono=True)
-            blit_text(s, kind, (r.x + 25, r.y + 7), 10, WHITE, mono=True)
-            blit_text(s, str(ENEMY_HP.get(kind, "?")), (r.right - 5, r.y + 9),
-                      9, DIM2, mono=True, anchor="topright")
+            enemy_art.draw_preview(
+                s, kind, r.x + 15, r.centery, r.h - 6)
+            blit_text(s, "%s %s" % (key_label, kind),
+                      (r.x + 31, r.y + 10), 9, WHITE, mono=True)
+            blit_text(s, str(ENEMY_HP.get(kind, "?")), (r.right - 5,
+                                                         r.y + 10),
+                      8, DIM2, mono=True, anchor="topright")
         blit_text(s, "COUNT  %d   [+ / -]" % self.count, (14, 440), 11, DIM, mono=True)
         blit_text(s, "EDGE  %s   [E]" % self.edge_kind, (14, 464), 11,
                   PURPLE if self.edge_kind == "WEAK" else CYAN, mono=True)

@@ -6,6 +6,8 @@ App 和测试都走这里，避免出现“Battle 能跑但没有任何监听器
 from memory_run.events import EventBus
 from memory_run.battle.battle import Battle
 from memory_run.ui.battle_fx import BattleFx
+from memory_run.ui.deepseek_fx import DeepSeekFx
+from memory_run.ui.enemy_fx import EnemyFx
 from memory_run.ui.fx import FX
 from memory_run.platform.audio_feedback import BattleAudio
 
@@ -14,5 +16,9 @@ def create_battle(run, strict=False):
     fx = FX()
     bus = EventBus(strict=strict)
     BattleFx(bus, fx)
+    DeepSeekFx(bus, fx, run)
     BattleAudio(bus)
-    return Battle(run, fx, bus)
+    enemy_fx = EnemyFx(bus, fx)
+    battle = Battle(run, fx, bus)
+    enemy_fx.bind(battle)
+    return battle

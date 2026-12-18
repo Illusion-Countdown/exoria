@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-"""C 侧卡牌内容回归（#187）：特殊牌定义、卡池、商店/奖励与 upgrade_card 奖励清理。"""
-import json
+"""C 侧卡牌内容回归（#187）：特殊牌定义、卡池、商店/奖励。"""
 import os
 import sys
 from pathlib import Path
@@ -13,10 +12,7 @@ sys.path.insert(0, str(ROOT))
 from memory_run.content.card_defs import CARD_DEFS, CARD_USES, SHAPE_NAMES
 from memory_run.content.level_schema import load_levels
 from memory_run.content.pools import CARD_POOL_ZONE
-from memory_run.run import event_effects
 from memory_run.run.runstate import RunState
-
-REWARDS_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards.json"
 
 # 特殊牌 5 张：对齐 v0.11 总表 (shape, target, work, uses, rarity)
 EXPECTED_SPECIAL = {
@@ -88,52 +84,10 @@ def test_shop_and_rewards_can_roll_special_cards():
     print("[ok] 商店与奖励随机池都能产出全部 5 张特殊牌（120 个种子）")
 
 
-def _option(rewards, block_id, option_id):
-    for block in rewards["rewards"]:
-        if block["id"] == block_id:
-            for opt in block.get("options") or []:
-                if opt["id"] == option_id:
-                    return opt
-    raise AssertionError("找不到选项 %s.%s" % (block_id, option_id))
-
-
-def test_rewards_no_longer_reference_upgrade_card():
-    raw = REWARDS_FILE.read_text(encoding="utf-8")
-    assert "upgrade_card" not in raw, "rewards.json 仍引用 upgrade_card"
-    assert "升级一张卡" not in raw, "rewards.json 仍保留升级旧文案"
-    rewards = json.loads(raw)
-
-    speed = _option(rewards, "reward_compile", "speed")
-    assert speed["label"] == "移速 +10", speed
-    assert speed["gain"] == [{"type": "speed", "delta": 10}], speed
-    assert speed["cost"] == [], speed
-
-    repair = _option(rewards, "reward_last", "repair")
-    assert repair["label"] == "修复 2 个坏死格", repair
-    assert repair["gain"] == [{"type": "repair_dead", "count": 2}], repair
-    assert repair["cost"] == [], repair
-
-    level = load_levels()[0]
-    run = RunState(level=level, deck_keys=[], seed=101)
-    before = run.speed
-    report = event_effects.apply_option(run, speed)
-    assert report["ok"], report
-    assert run.speed == before + 10, (before, run.speed)
-
-    run = RunState(level=level, deck_keys=[], seed=102)
-    run.add_dead_cells(3)
-    before = len(run.deck.grid.dead)
-    report = event_effects.apply_option(run, repair)
-    assert report["ok"], report
-    assert before == 3 and len(run.deck.grid.dead) == 1, (before, run.deck.grid.dead)
-    print("[ok] 两个奖励已改用现有收益：编译选项→移速 +10，最后一次编译→修复 2 个坏死格")
-
-
 def main():
     test_special_card_defs_aligned_with_v011()
     test_pools_cover_all_special_cards()
     test_shop_and_rewards_can_roll_special_cards()
-    test_rewards_no_longer_reference_upgrade_card()
     print("\nSPECIAL CARD CONTENT OK")
     return 0
 

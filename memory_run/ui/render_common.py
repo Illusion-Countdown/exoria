@@ -294,7 +294,7 @@ def draw_girl(screen, cx, cy, scale=1.0, color=CYAN, hair=(58, 178, 220),
               mood=0, t=0.0, portrait=False, alpha=255, gid="deepseek",
               facing="down", moving=False, pose=None, pose_t=None, once=None,
               weapon=None, weapon_angle=0.0, weapon_anchor="hand",
-              weapon_offset=(0.0, 0.0)):
+              weapon_offset=(0.0, 0.0), info=None):
     """AI 娘：aboutme-pets 的桌宠立绘 / 动作帧，或 DeepSeek 的独立图集。
 
     portrait=True 用 avatar 大图（标题、选人）；
@@ -372,12 +372,17 @@ def draw_girl(screen, cx, cy, scale=1.0, color=CYAN, hair=(58, 178, 220),
     pos = None
     if gid == "deepseek":
         # 多行动作图集：按 frames.json 的 rect/pivot 取帧，向右时镜像并翻转 pivot。
+        ds_idx = deepseek_art.frame_index(pose, t_anim, fps=fps,
+                                          once=one_shot)
         ds_frame = deepseek_art.frame_for(pose, t_anim, h, flip=flip,
                                           fps=fps, once=one_shot)
         if ds_frame is not None:
             frame, pivot = ds_frame
             pos = (int(round(foot[0] - pivot[0])),
                    int(round(foot[1] - pivot[1])))
+            if info is not None:
+                info.update(pose=pose, index=ds_idx, flip=bool(flip),
+                            height=int(h), foot=foot)
     if frame is None:
         # 旧条带路径（Claude 等，或 DeepSeek 新素材缺失时回落）。
         got = _pet_strip(gid, pose, h, flip=flip)

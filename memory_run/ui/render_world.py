@@ -2,10 +2,12 @@
 from .render_deps import *
 from . import enemy_art
 from . import deepseek_art
+from . import final_boss_art
 from memory_run.ui import theme as T
 from memory_run.content.card_defs import (
     SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS, OVERDUE_RADIUS, world_px,
 )
+from memory_run.battle import constants as BC
 
 # 视觉缩放：命中框仍按 GIRL_BATTLE_HEIGHT=205（A 的契约），这里只缩小显示
 CHAR_VISUAL_SCALE = 0.68
@@ -76,6 +78,9 @@ class WorldMixin:
         b.fx.draw_world(surf, (ox, oy))
         draw_rings(surf, b.fx, (ox, oy))
         draw_sparks(surf, b.fx, (ox, oy))
+        enemy_fx = getattr(b.fx, "enemy_fx", None)
+        if enemy_fx is not None:
+            enemy_fx.draw_world(surf, b, ox, oy)
         draw_floaters(surf, b.fx, (ox, oy))
         # 玩家
         self.draw_player(surf, b, ox, oy)
@@ -151,7 +156,8 @@ class WorldMixin:
 
     def draw_edge(self, surf, b, e, ox, oy):
         pts = [(x + ox, y + oy) for x, y in e.points(20)]
-        col = e.color
+        gate_locked = bool(getattr(e, "gate_lock", False))
+        col = GOLD if gate_locked else e.color
         weak = e.kind == WEAK
         if weak:
             # 弱引用：稀疏短虚线 + 更暗的色
@@ -182,6 +188,22 @@ class WorldMixin:
         right = (tipx - math.cos(ang + 0.55) * 9,
                  tipy - math.sin(ang + 0.55) * 9)
         pygame.draw.polygon(surf, dim(col, 0.9), [(tipx, tipy), left, right])
+        if gate_locked:
+            # 锁边用金色虚线，并在中段挂一把小锁，和普通强引用区分。
+            mx, my = pts[len(pts) // 2]
+            self._draw_chain_lock(surf, mx, my, col)
+
+    def _draw_chain_lock(self, surf, x, y, col):
+        """锁边中段的小锁图标；只用于 GATE 的手动/兜底锁边。"""
+        cx, cy = int(round(x)), int(round(y))
+        pygame.draw.rect(surf, (20, 16, 8),
+                         (cx - 9, cy - 7, 18, 16), border_radius=3)
+        pygame.draw.rect(surf, col, (cx - 9, cy - 7, 18, 16),
+                         2, border_radius=3)
+        pygame.draw.arc(surf, col, (cx - 6, cy - 14, 12, 14),
+                        math.pi, math.tau, 2)
+        pygame.draw.circle(surf, col, (cx, cy - 1), 2)
+        pygame.draw.line(surf, col, (cx, cy + 1), (cx, cy + 5), 2)
 
     def draw_alias_bonds(self, surf, b, ox, oy):
         """直接复用 DANGLING 的 ALIAS 虚线 + ∞ 标记。"""
@@ -358,10 +380,19 @@ class WorldMixin:
         if (girl["id"] == "deepseek"
                 and not (b.state == "dead" or getattr(b, "hp", 1.0) <= 0)):
             self._draw_deepseek_whale(surf, b, x, y, visual_scale)
+        ds_view = {} if girl["id"] == "deepseek" else None
         draw_girl(surf, x, y + 2, visual_scale, col,
                   girl["hair"], 0, self.t,
                   gid=girl["id"], facing=facing, moving=moving, alpha=alpha,
-                  pose=pose, pose_t=pose_t, once=once)
+                  pose=pose, pose_t=pose_t, once=once, info=ds_view)
+        if ds_view is not None:
+            dead = b.state == "dead" or getattr(b, "hp", 1.0) <= 0
+            ds_view["facing"] = facing
+            ds_view["hurt"] = bool(getattr(b, "hurt_flash", 0.0) > 0 or dead)
+            ds_view["dead"] = bool(dead)
+            ds_fx = getattr(b.fx, "deepseek_fx", None)
+            if ds_fx is not None:
+                ds_fx.draw_over(surf, b, ox, oy, ds_view)
         # COMPRESS 结束：战斗逻辑会把工作内存还 3 点；这里补一个结算表现。
         compressing = getattr(b, "compress_t", 0.0) > 0
         if getattr(self, "_compress_active", False) and not compressing:
@@ -473,23 +504,43 @@ class WorldMixin:
             side = 1 if x + 160 * scale <= W else -1
             anchor = (int(round(x + side * 118 * scale)),
                       int(round(y + 4 - 10 * scale + bob)))
+        height = max(20, int(round(132 * scale)))
+        ds_fx = getattr(b.fx, "deepseek_fx", None)
+        if ds_fx is not None:
+            ds_fx.draw_under(surf, b, anchor, height)
         deepseek_art.draw_whale(
             surf, anchor, state=state,
-            height=max(20, int(round(132 * scale))))
+            height=height)
 
     def draw_node(self, surf, b, n, ox, oy, hover=False):
         x, y = n.x + ox, n.y + oy
+        if final_boss_art.draw_node(surf, b, n, x, y, hover, self.t):
+            return
+        enemy_fx = getattr(b.fx, "enemy_fx", None)
         col = NODE_COLOR.get(n.kind, DIM)
         if n.hijacked if hasattr(n, "hijacked") else False:
             col = GREEN
+        base_col = col
         if n.hit_flash > 0:
             col = mix(col, WHITE, 0.65 * min(1.0, n.hit_flash))
         if hover:
             pygame.draw.circle(surf, with_alpha(col, 110), (int(x), int(y)),
                                n.r + 9, 1)
-        if n.kind not in enemy_art.KIND_ART:
+        if (n.kind not in enemy_art.KIND_ART
+                and n.kind not in enemy_art.LEGACY_V06_KINDS):
             glow(surf, x, y, n.r * 2.6, col, 0.22)
-        if enemy_art.draw_small_enemy(surf, n, x, y, self.t):
+        if enemy_fx is not None:
+            enemy_fx.draw_under_node(surf, b, n, x, y)
+        if final_boss_art.draw_echo(surf, b, n, x, y):
+            pass
+        # 旧敌人和新精英用 D 的 v06 新图；新普通暂时保留旧金色形象。
+        elif n.kind in enemy_art.LEGACY_V06_KINDS and enemy_art.draw_v06_legacy(
+                surf, n, x, y):
+            pass
+        elif (n.kind in enemy_art.V06_ELITE_KINDS
+              and enemy_art.draw_v06_new_elite(surf, n, x, y, battle=b)):
+            pass
+        elif enemy_art.draw_small_enemy(surf, n, x, y, self.t):
             pass
         elif n.kind == "ROOT":
             self.shape_root(surf, n, x, y, col, hover)
@@ -524,6 +575,10 @@ class WorldMixin:
         else:
             pygame.draw.circle(surf, dim(col, 0.3), (int(x), int(y)), n.r)
             pygame.draw.circle(surf, col, (int(x), int(y)), n.r, 2)
+        if enemy_fx is not None:
+            enemy_fx.draw_over_node(surf, b, n, x, y)
+        if n.kind in enemy_art.V06_KINDS:
+            self._draw_v06_overlay(surf, b, n, x, y, base_col, ox, oy)
         if n.kind in ("SPLITTER", "GATE", "LOH"):
             mk = n.r * 0.95
             mx, my = x + mk, y - mk
@@ -768,6 +823,220 @@ class WorldMixin:
             blit_text(surf, f"{rc}", (n.x + r + 8, n.y - 6), 10, CYAN, mono=True)
 
     # ------------------------------------------------------------ v0.6 运行时敌人
+    def _enemy_aim_point(self, n, b, key):
+        """读取 A 存的瞄准/冲刺目标；旧状态没写时退回玩家当前位置。"""
+        px, py = n.data.get(key + "_x"), n.data.get(key + "_y")
+        if px is None or py is None:
+            p = getattr(b, "player_node", None)
+            if p is None:
+                return n.x, n.y
+            return p.x, p.y
+        try:
+            return float(px), float(py)
+        except (TypeError, ValueError):
+            return n.x, n.y
+
+    def _runner_facing(self, n, b):
+        """疾行体箭头朝向：冲刺时随速度，前摇/待机时随目标。"""
+        vx = float(n.data.get("dash_vx", 0.0) or 0.0)
+        vy = float(n.data.get("dash_vy", 0.0) or 0.0)
+        if abs(vx) + abs(vy) > 0.01:
+            return math.atan2(vy, vx)
+        tx, ty = self._enemy_aim_point(n, b, "dash")
+        return math.atan2(ty - n.y, tx - n.x)
+
+    def _draw_v06_overlay(self, surf, b, n, x, y, col, ox, oy):
+        """v06 图集上的专属叠层；全部只读战斗状态，不推进计时。"""
+        if n.kind == "RUNNER":
+            self._overlay_runner(surf, b, n, x, y, col, ox, oy)
+        elif n.kind == "BRUTE":
+            self._overlay_brute(surf, b, n, x, y, col, ox, oy)
+        elif n.kind == "MARKSMAN":
+            self._overlay_marksman(surf, b, n, x, y, col, ox, oy)
+        elif n.kind == "SHORT":
+            self._overlay_short(surf, b, n, x, y, col)
+        elif n.kind == "SPLITTER":
+            gen = int(n.data.get("split_gen", 0) or 0)
+            blit_text(surf, "GEN%d" % gen, (x, y - n.r - 30), 10, col,
+                      anchor="midtop", mono=True)
+        elif n.kind == "GATE":
+            locks = enemy_art.v06_gate_locks(n, b)
+            pct = (0, 30, 80)[locks]
+            lcol = GOLD if locks else GREEN
+            blit_text(surf, "LOCK %d/2  %d%%" % (locks, pct),
+                      (x, y - n.r - 30), 10, lcol,
+                      anchor="midtop", mono=True)
+        elif n.kind == "LOH":
+            self._overlay_loh(surf, b, n, x, y, col, ox, oy)
+
+    def _overlay_runner(self, surf, b, n, x, y, col, ox, oy):
+        """疾行体：前摇方向虚线 + 冲刺暗残影 + 接触箭尖亮。"""
+        r = n.r
+        ux, uy = self._direction(n, b, "dash")
+        if float(n.data.get("dash_windup", 0.0) or 0.0) > 0.0:
+            x0, y0 = x + ux * r * 1.25, y + uy * r * 1.25
+            for k in range(4):
+                a0 = 0.12 + k * 0.20
+                a1 = a0 + 0.10
+                p0 = (x0 + ux * r * 5 * a0, y0 + uy * r * 5 * a0)
+                p1 = (x0 + ux * r * 5 * a1, y0 + uy * r * 5 * a1)
+                pygame.draw.line(surf, with_alpha(col, 145), p0, p1, 2)
+            tip = (x0 + ux * r * 1.9, y0 + uy * r * 1.9)
+            pygame.draw.circle(surf, with_alpha(col, 150),
+                               (int(tip[0]), int(tip[1])), 3)
+        if float(n.data.get("dash_t", 0.0) or 0.0) > 0.0:
+            vx = float(n.data.get("dash_vx", 0.0) or 0.0)
+            vy = float(n.data.get("dash_vy", 0.0) or 0.0)
+            if abs(vx) + abs(vy) > 0.01:
+                d = math.hypot(vx, vy) or 1.0
+                ux, uy = vx / d, vy / d
+            px, py = -uy, ux
+            for k in (1, 2):
+                back = r * (0.9 + k * 0.55)
+                off = r * 0.32 * (1 if k == 1 else -1)
+                a = (x - ux * back + px * off, y - uy * back + py * off)
+                e = (x - ux * (back + r * 0.9) + px * off,
+                     y - uy * (back + r * 0.9) + py * off)
+                pygame.draw.line(surf, with_alpha(dim(col, 0.70),
+                                                  100 - k * 28), a, e, 2)
+        if (float(n.data.get("dash_t", 0.0) or 0.0) > 0.0
+                and n.data.get("dash_hit")):
+            tipx, tipy = x + ux * r * 1.2, y + uy * r * 1.2
+            glow(surf, tipx, tipy, r * 0.8, WHITE, 0.75)
+            pygame.draw.circle(surf, WHITE, (int(tipx), int(tipy)), 3)
+
+    def _direction(self, n, b, key):
+        tx, ty = self._enemy_aim_point(n, b, key)
+        dx, dy = tx - n.x, ty - n.y
+        d = math.hypot(dx, dy)
+        if d < 0.001:
+            p = getattr(b, "player_node", None)
+            if p is not None:
+                dx, dy = p.x - n.x, p.y - n.y
+                d = math.hypot(dx, dy)
+        if d < 0.001:
+            return 0.0, 1.0
+        return dx / d, dy / d
+
+    def _overlay_brute(self, surf, b, n, x, y, col, ox, oy):
+        """重装体：蓄力两条轨迹 + 实际冲刺距离 + 冲撞残影 + 撞墙眩晕。"""
+        r = n.r
+        ux, uy = self._direction(n, b, "charge")
+        wind = float(n.data.get("charge_windup", 0.0) or 0.0)
+        if wind > 0.0:
+            speed = float(getattr(BC, "BRUTE_CHARGE_SPEED", 300.0))
+            dur = float(getattr(BC, "BRUTE_CHARGE_DURATION", 0.55))
+            length = max(r * 2.0, BC.wf(speed) * dur)
+            ex, ey = x + ux * length, y + uy * length
+            # 两条轨迹从宽肩内侧向前收拢，表示实际冲撞距离。
+            sx, sy = -uy, ux
+            for side in (-1, 1):
+                a = (x + ux * r * 0.35 + sx * r * 0.58 * side,
+                     y + uy * r * 0.35 + sy * r * 0.58 * side)
+                z = (ex + sx * r * 0.18 * side, ey + sy * r * 0.18 * side)
+                dashed_line(surf, RED, a, z, 9, 7, 2, alpha=145)
+            pygame.draw.line(surf, with_alpha(RED, 150),
+                             (ex - sx * r * 0.30, ey - sy * r * 0.30),
+                             (ex + sx * r * 0.30, ey + sy * r * 0.30), 3)
+            blit_text(surf, "CHARGE", (x, y - r - 30), 10, RED,
+                      anchor="midtop", mono=True)
+        if float(n.data.get("charge_t", 0.0) or 0.0) > 0.0:
+            vx = float(n.data.get("charge_vx", 0.0) or 0.0)
+            vy = float(n.data.get("charge_vy", 0.0) or 0.0)
+            if abs(vx) + abs(vy) > 0.01:
+                d = math.hypot(vx, vy) or 1.0
+                ux, uy = vx / d, vy / d
+            for k in (1, 2):
+                back = r * (1.0 + k * 0.55)
+                pygame.draw.line(surf, with_alpha(dim(col, 0.75),
+                                                  115 - k * 30),
+                                 (x - ux * back, y - uy * back),
+                                 (x - ux * (back + r), y - uy * (back + r)), 3)
+        stun = float(n.data.get("charge_stun", 0.0) or 0.0)
+        if stun > 0.0:
+            blit_text(surf, "STUN", (x, y - r - 30), 10, AMBER,
+                      anchor="midtop", mono=True)
+            for side in (-1, 1):
+                a = self.t * 4.0 + side
+                stx = x + side * r * 0.55
+                sty = y - r * 0.82 + math.sin(a) * 4.0
+                self._star(surf, stx, sty, 5, AMBER)
+
+    def _overlay_marksman(self, surf, b, n, x, y, col, ox, oy):
+        """狙击体：给 A 的 0.8s 瞄准只画有效射程内的终点与射线。"""
+        aim_t = float(n.data.get("aim_t", 0.0) or 0.0)
+        if aim_t <= 0.0:
+            return
+        tx, ty = self._enemy_aim_point(n, b, "aim")
+        ax, ay = tx + ox, ty + oy
+        limit = BC.ws(900)
+        if math.hypot(tx - n.x, ty - n.y) > limit:
+            return
+        k = clamp(1.0 - aim_t / 0.8, 0.0, 1.0)
+        pygame.draw.line(surf, with_alpha(RED, 40 + int(30 * k)),
+                         (x, y), (ax, ay), 5)
+        pygame.draw.line(surf, with_alpha(RED, 130 + int(80 * k)),
+                         (x, y), (ax, ay), 2)
+        pygame.draw.circle(surf, with_alpha(RED, 190),
+                           (int(ax), int(ay)), 13, 2)
+        pygame.draw.line(surf, with_alpha(RED, 170), (ax - 19, ay),
+                         (ax + 19, ay), 1)
+        pygame.draw.line(surf, with_alpha(RED, 170), (ax, ay - 19),
+                         (ax, ay + 19), 1)
+        blit_text(surf, "AIM", (x, y - n.r - 30), 10, RED,
+                  anchor="midtop", mono=True)
+
+    def _overlay_short(self, surf, b, n, x, y, col):
+        """短路者：引信收紧、闪眼与倒计时。"""
+        fuse = n.data.get("fuse")
+        if fuse is None:
+            return
+        k = clamp(1.0 - max(0.0, float(fuse)) / 0.25, 0.0, 1.0)
+        pygame.draw.circle(surf, with_alpha(RED, 200),
+                           (int(x), int(y)), int(n.r + 7), 2)
+        pygame.draw.arc(surf, RED,
+                        (x - n.r - 10, y - n.r - 10,
+                         (n.r + 10) * 2, (n.r + 10) * 2),
+                        -math.pi / 2, -math.pi / 2 + math.tau * k, 3)
+        blit_text(surf, "!", (x, y - n.r - 30), 14, RED,
+                  anchor="midtop", mono=True)
+
+    def _overlay_loh(self, surf, b, n, x, y, col, ox, oy):
+        """大对象：PINNED、重弹方向线、全屏弹幕六灯预警。"""
+        r = n.r
+        blit_text(surf, "PINNED", (x, y - r - 30), 11, col,
+                  anchor="midtop", mono=True)
+        wind = float(n.data.get("heavy_windup", 0.0) or 0.0)
+        if wind <= 0.0:
+            return
+        k = clamp(1.0 - wind / 0.9, 0.0, 1.0)
+        mode = n.data.get("loh_mode")
+        if mode == "burst":
+            rad = r * 1.5 + k * r * 3.0
+            pygame.draw.circle(surf, with_alpha(TEAL, 110),
+                               (int(x), int(y)), int(rad), 2)
+            for i in range(6):
+                a = i * math.tau / 6.0 + self.t * 0.6
+                lx = x + math.cos(a) * (r * 1.12)
+                ly = y + math.sin(a) * (r * 0.96)
+                pygame.draw.rect(surf, with_alpha(GOLD, 180 + int(75 * k)),
+                                 (int(lx) - 3, int(ly) - 3, 6, 6))
+        else:
+            ux, uy = self._direction(n, b, "aim")
+            ex, ey = x + ux * r * 8.0, y + uy * r * 8.0
+            pygame.draw.line(surf, with_alpha(TEAL, 155), (x, y),
+                             (ex, ey), 3)
+            pygame.draw.circle(surf, with_alpha(TEAL, 220),
+                               (int(ex), int(ey)), 7, 2)
+
+    def _star(self, surf, x, y, r, color):
+        """小型四角星，替代眩晕星点。"""
+        pts = [(x, y - r), (x + r * 0.32, y - r * 0.32),
+               (x + r, y), (x + r * 0.32, y + r * 0.32),
+               (x, y + r), (x - r * 0.32, y + r * 0.32),
+               (x - r, y), (x - r * 0.32, y - r * 0.32)]
+        pygame.draw.polygon(surf, color, pts)
+
     def _aim_vec(self, n, b):
         p = getattr(b, "player_node", None)
         if p is None:
@@ -916,7 +1185,8 @@ class WorldMixin:
             if closed:
                 pygame.draw.arc(surf, c, (int(lx) - 9, int(y) - 15, 18, 16),
                                 0, math.pi, 2)
-        blit_text(surf, "LOCK %d/2" % locks, (x, y + r + 21), 10,
+        pct = (0, 30, 80)[max(0, min(2, locks))]
+        blit_text(surf, "LOCK %d/2  %d%%" % (locks, pct), (x, y + r + 21), 10,
                   col if locks else GREEN, anchor="midtop", mono=True)
 
     def shape_loh(self, surf, n, x, y, col, hov, b=None):

@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
-"""C 侧卡牌内容回归（#185）：基础牌定义、卡池、商店/奖励与 upgrade_card 事件清理。"""
-import json
+"""C 侧卡牌内容回归（#185）：基础牌定义、卡池、商店/奖励。"""
 import os
 import sys
 from pathlib import Path
@@ -13,10 +12,7 @@ sys.path.insert(0, str(ROOT))
 from memory_run.content.card_defs import CARD_DEFS, CARD_USES, SHAPE_NAMES
 from memory_run.content.level_schema import load_levels
 from memory_run.content.pools import CARD_POOL_ZONE
-from memory_run.run import event_effects
 from memory_run.run.runstate import RunState
-
-EVENTS_FILE = ROOT / "memory_run" / "content" / "events" / "events.json"
 
 # 基础牌 11 张：对齐 v0.11 总表 (shape, target, work, uses, rarity)
 EXPECTED_BASIC = {
@@ -95,53 +91,10 @@ def test_shop_and_rewards_can_roll_basic_cards():
     print("[ok] 商店与奖励随机池都能产出全部 11 张基础牌（120 个种子）")
 
 
-def _option(events, block_id, option_id):
-    for block in events["events"]:
-        if block["id"] == block_id:
-            for opt in block.get("options") or []:
-                if opt["id"] == option_id:
-                    return opt
-    raise AssertionError("找不到选项 %s.%s" % (block_id, option_id))
-
-
-def test_events_no_longer_reference_upgrade_card():
-    raw = EVENTS_FILE.read_text(encoding="utf-8")
-    assert "upgrade_card" not in raw, "events.json 仍引用 upgrade_card"
-    assert "升级一张卡" not in raw, "events.json 仍保留升级旧文案"
-    events = json.loads(raw)
-
-    tags = _option(events, "EV_LOST_UMBRELLA", "read_tags")
-    assert tags["label"] == "看标签", tags
-    assert tags["gain"] == [{"type": "card_random", "count": 1}], tags
-    assert tags["cost"] == [{"type": "max_hp", "delta": -3}], tags
-
-    history = _option(events, "EV_TERMINAL", "history")
-    assert history["label"] == "翻历史", history
-    assert history["gain"] == [{"type": "max_hp", "delta": 8}], history
-    assert history["cost"] == [{"type": "lose_card"}], history
-
-    level = load_levels()[0]
-    run = RunState(level=level, deck_keys=[], seed=103)
-    before_cards, before_max = len(run.deck.cards), run.max_hp
-    report = event_effects.apply_option(run, tags)
-    assert report["ok"], report
-    assert len(run.deck.cards) == before_cards + 1, run.deck.cards
-    assert run.max_hp == before_max - 3, (before_max, run.max_hp)
-
-    run = RunState(level=level, deck_keys=["CUT", "SWEEP"], seed=104)
-    before_cards, before_max = len(run.deck.cards), run.max_hp
-    report = event_effects.apply_option(run, history)
-    assert report["ok"], report
-    assert len(run.deck.cards) == before_cards - 1, run.deck.cards
-    assert run.max_hp == before_max + 8, (before_max, run.max_hp)
-    print("[ok] 两个事件已改用现有收益：看标签→随机 1 张牌，翻历史→生命上限 +8")
-
-
 def main():
     test_basic_card_defs_aligned_with_v011()
     test_pools_cover_all_basic_cards()
     test_shop_and_rewards_can_roll_basic_cards()
-    test_events_no_longer_reference_upgrade_card()
     print("\nCARD CONTENT OK")
     return 0
 

@@ -177,7 +177,7 @@ def test_portrait_and_title_wiring():
     draw_girl(small, 210, 400, 2.0, portrait=True, gid="deepseek")
     assert _pixels(small) > 0
 
-    # 标题页：自机 + 选择卡片；DeepSeek 走新立绘（至少 2 次），Claude 只用旧图。
+    # 标题页：当前 DeepSeek 自机走新立绘；没有常驻选角卡。
     calls = []
     orig = art.draw_portrait
 
@@ -188,14 +188,14 @@ def test_portrait_and_title_wiring():
     title = pygame.Surface((W, H))
     with _patched(art, "draw_portrait", spy):
         draw_title(title, 0.5, "deepseek")
-    assert len(calls) >= 2, len(calls)
+    assert len(calls) == 1, len(calls)
     assert _pixels(title) > 0, "title rendered empty"
 
     calls.clear()
     with _patched(art, "draw_portrait", spy):
         draw_title(title, 0.5, "claude")
-    # 只有 DeepSeek 的选角卡片使用新立绘；Claude 自机与 Claude 卡片保持旧图。
-    assert len(calls) == 1, len(calls)
+    # Claude 自机保持旧图；新素材不应被调用。
+    assert len(calls) == 0, len(calls)
     assert _pixels(title) > 0
 
 

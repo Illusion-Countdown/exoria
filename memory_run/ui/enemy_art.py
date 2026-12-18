@@ -5,7 +5,9 @@
 配色、描边、阴影都取自形象稿。
 """
 import math
+import json
 import pathlib
+from types import SimpleNamespace
 
 import pygame
 
@@ -32,6 +34,22 @@ KIND_ART = {
     "BRUTE": "virus",
     "RUNNER": "wild",
 }
+
+# 旧敌人先用 v06 新图集占位（按旧金色形象的近似分组）：
+# 碎片 → SHORT、空指针 → MARKSMAN、死锁 → GATE、病毒 → BRUTE、Boss → LOH。
+# 旧 WARD/CYCLER 没有锁机制，只借用 GATE 的双锁外观，不显示 LOCK 标签。
+# 新普通 4 种暂时继续使用上面的旧金色形象，等 D 重新设计后再换；
+# 新精英 3 种没有专属旧金色图，直接使用 D 的 v06 精英图，不再用黑色旧几何占位。
+LEGACY_V06_ART = {
+    "MINION": ("common", 3),
+    "QUANTIZER": ("common", 3),
+    "PYLON": ("common", 2),
+    "ALLOCATOR": ("common", 1),
+    "WARD": ("elite", 3),
+    "CYCLER": ("elite", 3),
+    "GC_CORE": ("elite", 6),
+}
+LEGACY_V06_KINDS = tuple(LEGACY_V06_ART)
 
 _ASSET_DIR = (pathlib.Path(__file__).resolve().parent.parent
               / "assets" / "enemies" / "small")
@@ -318,3 +336,204 @@ def draw_small_enemy(surf, n, x, y, t):
     scaled = pygame.transform.scale(layer, (size, size))
     surf.blit(scaled, (int(x - size / 2.0), int(y - size / 2.0)))
     return True
+
+
+# ------------------------------------------------------------ v06 图集
+# D 提供的 v06 图集（#183）。按用户要求先给旧敌人换新形象；
+# 新精英用精英图；新普通 4 种暂时仍用旧金色形象，等 D 重新设计后再切回这里。
+# 这里只负责按 rects.json 取帧、缩放、锚点与闪白，不改变战斗状态。
+
+V06_KINDS = (
+    "RUNNER", "BRUTE", "MARKSMAN", "SHORT",
+    "SPLITTER", "GATE", "LOH",
+)
+V06_ELITE_KINDS = ("SPLITTER", "GATE", "LOH")
+V06_ELITE_BASE = {"SPLITTER": 0, "GATE": 3, "LOH": 6}
+
+_V06_DIR = (pathlib.Path(__file__).resolve().parents[2]
+            / "assets" / "enemies" / "v06")
+
+_V06_SHEETS = {}
+_V06_FRAMES = {}
+_V06_RECTS = None
+
+
+def _v06_rects():
+    """读取并校验 v06 rects.json；损坏时返回空表，触发旧图回退。"""
+    global _V06_RECTS
+    if _V06_RECTS is None:
+        try:
+            data = json.loads(
+                (_V06_DIR / "rects.json").read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                data = {}
+            _V06_RECTS = data
+        except Exception:
+            _V06_RECTS = {}
+    return _V06_RECTS
+
+
+def _v06_sheet(name):
+    """加载 common/elite 图集；缺图或坏图返回 None。"""
+    if name in _V06_SHEETS:
+        return _V06_SHEETS[name]
+    img = None
+    path = _V06_DIR / ("%s.png" % name)
+    if path.is_file():
+        try:
+            img = pygame.image.load(str(path))
+            if pygame.display.get_surface() is not None:
+                img = img.convert_alpha()
+        except Exception:
+            img = None
+    _V06_SHEETS[name] = img
+    return img
+
+
+def v06_missing_assets():
+    """给测试/日志用：返回当前 v06 缺少或损坏的资源。"""
+    missing = []
+    rects = _v06_rects()
+    for name in ("common", "elite"):
+        if _v06_sheet(name) is None:
+            missing.append("%s.png" % name)
+        if not isinstance(rects.get(name), list):
+            missing.append("rects.json:%s" % name)
+    return missing
+
+
+def v06_gate_locks(n, battle=None):
+    """GATE 的 2/1/0 锁数，供取帧和 HUD 文案共用。"""
+    locks = 2
+    if battle is not None and hasattr(battle, "gate_lock_count"):
+        try:
+            locks = int(battle.gate_lock_count(n))
+        except Exception:
+            locks = 2
+    return max(0, min(2, locks))
+
+
+def _legacy_v06_warning(n):
+    """旧敌人没有专门的前摇字段，沿用通用 atk 计时器显示预警帧。"""
+    try:
+        atk = float(n.timers.get("atk", 99.0) or 99.0)
+    except Exception:
+        return False
+    return 0.0 < atk < 0.45
+
+
+def legacy_v06_clip(n):
+    """旧敌人 → v06 (图集名, 帧索引)；新敌人返回 None。"""
+    spec = LEGACY_V06_ART.get(n.kind)
+    if spec is None:
+        return None
+    sheet_name, index = spec
+    if sheet_name == "common" and _legacy_v06_warning(n):
+        index += 4
+    return (sheet_name, index)
+
+
+def v06_elite_clip(n, battle=None):
+    """新精英 → v06 精英图；按分裂代数、GATE 锁数和 LOH 槽位取帧。"""
+    if n.kind == "SPLITTER":
+        gen = int(n.data.get("split_gen", 0) or 0)
+        return ("elite", V06_ELITE_BASE["SPLITTER"] + max(0, min(2, gen)))
+    if n.kind == "GATE":
+        return ("elite",
+                V06_ELITE_BASE["GATE"] + 2 - v06_gate_locks(n, battle))
+    if n.kind == "LOH":
+        mode = n.data.get("loh_mode")
+        if mode == "heavy":
+            index = V06_ELITE_BASE["LOH"] + 1
+        elif mode == "burst":
+            index = V06_ELITE_BASE["LOH"] + 2
+        else:
+            index = V06_ELITE_BASE["LOH"]
+        return ("elite", index)
+    return None
+
+
+def _v06_frame(sheet_name, index, size):
+    key = (sheet_name, int(index), int(size))
+    if key in _V06_FRAMES:
+        return _V06_FRAMES[key]
+    img = _v06_sheet(sheet_name)
+    rects = _v06_rects().get(sheet_name)
+    if img is None or not isinstance(rects, list):
+        _V06_FRAMES[key] = None
+        return None
+    if index < 0 or index >= len(rects) or size <= 0:
+        _V06_FRAMES[key] = None
+        return None
+    try:
+        x, y, w, h = [int(v) for v in rects[index]]
+        if x < 0 or y < 0 or w <= 0 or h <= 0:
+            raise ValueError("bad rect")
+        sw, sh = img.get_size()
+        if x + w > sw or y + h > sh:
+            raise ValueError("rect out of bounds")
+        frame = img.subsurface((x, y, w, h)).copy()
+        scale = float(size) / float(max(w, h))
+        frame = pygame.transform.smoothscale(
+            frame, (max(1, int(round(w * scale))),
+                    max(1, int(round(h * scale)))))
+    except Exception:
+        frame = None
+    _V06_FRAMES[key] = frame
+    return frame
+
+
+def _v06_blit(surf, frame, x, y, flash=0.0, angle=None):
+    img = frame
+    if angle is not None:
+        img = pygame.transform.rotozoom(img, -math.degrees(angle), 1.0)
+    if flash > 0:
+        img = img.copy()
+        v = int(155 * min(1.0, max(0.0, flash)))
+        img.fill((v, v, v), special_flags=pygame.BLEND_RGB_ADD)
+    surf.blit(img, img.get_rect(center=(int(round(x)), int(round(y)))))
+
+
+def draw_v06_legacy(surf, n, x, y):
+    """给旧敌人换上 v06 新图；缺素材/不是旧敌人时返回 False。"""
+    clip = legacy_v06_clip(n)
+    if clip is None:
+        return False
+    sheet_name, index = clip
+    size = max(16, int(round(float(n.r) * 2.0)))
+    frame = _v06_frame(sheet_name, index, size)
+    if frame is None:
+        return False
+    flash = float(getattr(n, "hit_flash", 0.0) or 0.0)
+    _v06_blit(surf, frame, x, y, flash)
+    return True
+
+
+def draw_v06_new_elite(surf, n, x, y, battle=None):
+    """给新精英使用 v06 精英图；缺素材时返回 False，让旧几何占位兜底。"""
+    clip = v06_elite_clip(n, battle)
+    if clip is None:
+        return False
+    sheet_name, index = clip
+    size = max(16, int(round(float(n.r) * 2.0)))
+    frame = _v06_frame(sheet_name, index, size)
+    if frame is None:
+        return False
+    _v06_blit(surf, frame, x, y,
+              float(getattr(n, "hit_flash", 0.0) or 0.0))
+    return True
+
+
+def draw_preview(surf, kind, x, y, size, facing=None):
+    """选关页 / 编辑器用：按当前实机映射画一种敌人的静态形象。"""
+    node = SimpleNamespace(
+        kind=kind, r=max(1.0, float(size) / 2.0), data={}, timers={},
+        hit_flash=0.0,
+    )
+    if kind in LEGACY_V06_KINDS and draw_v06_legacy(surf, node, x, y):
+        return True
+    if kind in V06_ELITE_KINDS and draw_v06_new_elite(surf, node, x, y):
+        return True
+    if draw_small_enemy(surf, node, x, y, 0.0):
+        return True
+    return False

@@ -10,7 +10,6 @@
 | [EVENT_NAMING.md](EVENT_NAMING.md) | 事件命名规则、公共注册表、Review 清单 |
 | [BATTLE_EVENTS.md](BATTLE_EVENTS.md) | 现有战斗事件 payload 契约、监听方与测试要求 |
 | [CONTENT.md](CONTENT.md) | 当前 16 张手牌（基础 11 + 特殊 5）、14 种敌人、自定义关卡、经济与测试清单 |
-| [EVENT_EFFECTS.md](EVENT_EFFECTS.md) | 事件/奖励效果标准：当前能设置哪些收益与代价、哪些做不到、边界与维护约定 |
 | [ENEMIES.md](ENEMIES.md) | v0.6 新增敌人的内容层接入、编辑器字段与 GATE 双锁配置 |
 | [design/FINAL_BOSS_P1_MARK.md](design/FINAL_BOSS_P1_MARK.md) | 最终 Boss P1 Mark 内容配置、四标记/游标占位与债务回声规则（数值暂定） |
 | [v0.6运行时层敌人清单.docx](v0.6运行时层敌人清单.docx) | v0.6 普通/精英敌人的机制、暂定数值与注意事项 |
@@ -31,7 +30,6 @@
 - 新增/修改跨层事件名 → `EVENT_NAMING.md`
 - 新增/修改战斗事件 payload → `BATTLE_EVENTS.md`
 - 加卡/敌人/自定义关卡 → `CONTENT.md`
-- 改事件/奖励可用的收益/代价 → `EVENT_EFFECTS.md`
 - 提新玩法 → `FEATURE_REQUESTS.md`
 - 改标签/优先级 → `LABELS.md`
 - 改插件系统设计 → `PLUGIN_SYSTEM.md`

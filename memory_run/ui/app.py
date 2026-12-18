@@ -225,7 +225,7 @@ class App:
         if commit.get("status") == "placeholder" or ctype not in (
                 "battle", "boss", "guardian"):
             if ctype in ("event", "shop", "reward", "punishment"):
-                self.notice = "该房间内容由 #142 接入"
+                self.notice = "该房间暂未开放"
                 self.notice_t = 2.0
             self.state = "map"
             return True
@@ -578,6 +578,9 @@ class App:
         return None
 
     def ev_title(self, ev):
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+            self.quit()
+            return
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             k = self._hit(ev.pos)
             if k is None:
@@ -1044,7 +1047,8 @@ class App:
     def draw(self):
         self.screen.fill((6, 8, 12))
         if self.state == "title":
-            self.ui = draw_title(self.screen, self.t, self.girl_id)
+            self.ui = draw_title(self.screen, self.t, self.girl_id,
+                                 mouse=self._mouse_pos())
         elif self.state == "entry":
             self.ui = draw_entry(
                 self.screen, self.t, self.girl_id, seed=self.entry_seed,

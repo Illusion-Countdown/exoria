@@ -75,8 +75,6 @@
 已删除的卡牌：`LINK`、`WEAK`、`CLIP`、`WEAKEN`、`ALIAS`、`VOID`、`TRUNC`、`DELAY`、`REFLECT`、`STEAL`、`DOWN`。
 `REWIRE` 已取消，不实现。`++` 强化与单卡升格当前未上线。
 
-事件/奖励可用的收益与代价类型见 [`EVENT_EFFECTS.md`](EVENT_EFFECTS.md)。
-
 ---
 
 ## 3. 敌人
@@ -206,9 +204,8 @@ python tools/level_editor.py --check
 - 架构边界；
 - 事件总线；
 - 战斗反馈接线；
-- 16 张卡牌的最终定义、与 v0.11 对齐的数值、五区卡池、商店与奖励抽样、事件收益回归（`card_expansion_test.py`、`card_content_test.py` 等）；
+- 16 张卡牌的最终定义、与 v0.11 对齐的数值、五区卡池、商店与奖励抽样（`card_expansion_test.py`、`card_content_test.py` 等）；
 - 自定义选卡界面展示全部 16 张并可配置数量（`card_ui_test.py`）；
-- 事件/奖励结算回归（`event_content_test.py` 等）；
 - 自定义关卡格式；
 - 新敌人的战斗行为与内容/编辑器接入（`enemy_v06_test.py`、`content_test.py`）；
 - 标题 → 选关 → 选卡 → 战斗；
@@ -221,7 +218,7 @@ python tools/level_editor.py --check
 
 ## 7. 维护提示
 
-- 加卡牌：只改 `content/card_defs.py`、`content/pools.py` 和对应动作；同步本文件卡表、相关测试；不要恢复已删除的 key；事件/奖励效果只能使用 [`EVENT_EFFECTS.md`](EVENT_EFFECTS.md) 中登记的类型。
+- 加卡牌：只改 `content/card_defs.py`、`content/pools.py` 和对应动作；同步本文件卡表、相关测试；不要恢复已删除的 key。
 - 加敌人：先改 `battle/constants.py` 的 HP/颜色，再在 `battle/enemies.py` 加行为；内容层把 kind 加入 `level_schema.KEEP_ENEMIES`，同步默认半径/中文名、编辑器槽位和 [`ENEMIES.md`](ENEMIES.md)。
 - 加关卡：用编辑器保存 JSON，运行 `python tools/level_editor.py --check` 和 `python tools/run_all.py`。
 - 设计文档（`docs/worldbuilding`）不随本次内容删减修改。

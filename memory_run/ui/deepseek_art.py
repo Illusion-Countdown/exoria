@@ -149,6 +149,17 @@ def reference_height(pose):
     return float(spec["referenceHeight"]) if spec is not None else 0.0
 
 
+def frame_pivot(pose, index):
+    """返回 (源帧 pivot, 参考高度)；供特效 sockets 做同一套缩放。"""
+    spec = _spec(pose)
+    if spec is None:
+        return None
+    data = _frame_data(spec, index)
+    if data is None:
+        return None
+    return data[1], float(spec["referenceHeight"])
+
+
 def is_once(pose):
     return pose in ONCE_POSES
 

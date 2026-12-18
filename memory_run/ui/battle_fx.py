@@ -5,8 +5,9 @@ Battle 只发事实，不 import UI；这里把事实翻译成原来的 FX 调�
 所有坐标/颜色都在事件 payload 里，监听器不改战斗状态。
 """
 from memory_run import events
-from memory_run.battle.constants import NODE_COLOR
+from memory_run.battle.constants import NODE_COLOR, ws
 from memory_run.const import *
+import math
 import pygame
 
 
@@ -59,6 +60,7 @@ class BattleFx:
             (events.BATTLE_MELEE_TELEGRAPH, self._melee_telegraph),
             (events.BATTLE_MELEE_WINDUP, self._melee_windup),
             (events.BATTLE_MELEE_HIT, self._melee_hit),
+            (events.BATTLE_ENEMY_SHOT, self._enemy_shot),
             (events.BATTLE_CYCLER_LINK, self._cycler_link),
             (events.BATTLE_BOSS_EXPOSED, self._boss_exposed),
             (events.BATTLE_BOSS_RING, self._boss_ring),
@@ -92,6 +94,13 @@ class BattleFx:
         )
         for name, handler in handlers:
             bus.subscribe(name, handler)
+
+    def _enemy_fx(self):
+        manager = getattr(self.fx, "enemy_fx", None)
+        if manager is None or not getattr(manager, "available", False):
+            return None
+        return manager
+
 
     def _final_event(self, p):
         """最终 BOSS 事件的最小监听；正式表现由 B #148/#151/#155 接入。"""
@@ -308,6 +317,12 @@ class BattleFx:
 
     def _node_killed(self, p):
         n = p["node"]
+        manager = self._enemy_fx()
+        if manager is not None and manager.handles_kill(n, p.get("source")):
+            # D 的 enemy_break / short_blast / splitter_break 接管主体特效；
+            # 保留轻震屏，避免再叠一层通用碎片和闪屏。
+            self.fx.add_shake(2.0, 8)
+            return
         color = NODE_COLOR.get(n.kind, WHITE)
         self.fx.add_parts(n.x, n.y, color, 12, 160, 0.5, 2.0)
         self.fx.add_ring(n.x, n.y, 6, 46, color, 0.35, 2)
@@ -371,15 +386,21 @@ class BattleFx:
         self.fx.add_text(n.x, n.y - 30, "ALIAS EXPIRED", MAGENTA, 13, 0.8)
 
     def _ward(self, p):
+        if self._enemy_fx() is not None:
+            return
         t = p["target"]
         self.fx.add_ring(t.x, t.y, t.r + 4, t.r + 26, BLUE, 0.4, 2)
         self.fx.add_text(t.x, t.y - t.r - 12, "WARD", BLUE, 10, 0.5)
 
     def _reinforcement(self, p):
+        if self._enemy_fx() is not None:
+            return
         self.fx.add_shake(2.0, 8)
         self.fx.add_ring(p["x"], p["y"], 6, 50, AMBER, 0.45, 2)
 
     def _minion_spawn(self, p):
+        if self._enemy_fx() is not None:
+            return
         x, y = p["x"], p["y"]
         self.fx.add_ring(x, y, 4, 34, TEAL, 0.4, 2)
         self.fx.add_text(x, y - 24, "ALLOC", TEAL, 12, 0.8)
@@ -399,7 +420,24 @@ class BattleFx:
         self.fx.add_flash(0.05, RED, 8)
         self.fx.add_shake(5, 6)
 
+    def _enemy_shot(self, p):
+        """MARKSMAN 出手时的短促光束和落点灼痕；其余敌人由各自动画处理。"""
+        if self._enemy_fx() is not None:
+            return
+        n = p.get("node")
+        if n is None or n.kind != "MARKSMAN":
+            return
+        ax = float(n.data.get("aim_x", n.x))
+        ay = float(n.data.get("aim_y", n.y))
+        if math.hypot(ax - n.x, ay - n.y) > ws(900):
+            return
+        self.fx.add_spark((n.x, n.y), (ax, ay), CYAN, 0.18, 4)
+        self.fx.add_ring(ax, ay, 2, 18, RED, 0.18, 2)
+        self.fx.add_parts(ax, ay, RED, 6, 120, 0.22, 1.8)
+
     def _cycler_link(self, p):
+        if self._enemy_fx() is not None:
+            return
         n, other = p["node"], p["other"]
         self.fx.add_spark((n.x, n.y), (other.x, other.y), PURPLE, 0.3, 2)
 
@@ -454,6 +492,9 @@ class BattleFx:
         self.fx.add_ring(end[0], end[1], 8, 40, CYAN, 0.3, 2)
 
     def _write(self, p):
+        # DeepSeek 的右键普攻由 D #206 的专用枪口/弹道/命中素材接管。
+        if getattr(self.fx, "deepseek_fx", None) is not None:
+            return
         start, end = p["start"], p["end"]
         self.fx.add_spark(start, end, CYAN, 0.18, 3)
         mid = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2)

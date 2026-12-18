@@ -9,77 +9,47 @@
     {
       "id": "scope",
       "kind": "ROOT",
-      "p": [0.5, 0.07],
+      "p": [
+        0.5,
+        0.07
+      ],
       "name": "SCOPE"
     },
     {
-      "id": "cycler",
-      "kind": "CYCLER",
-      "p": [0.5, 0.23],
-      "name": "CYCLE.01",
-      "hp": 50
-    },
-    {
-      "id": "ward",
-      "kind": "WARD",
-      "p": [0.24, 0.3],
-      "name": "WARD.01",
-      "hp": 100
-    },
-    {
-      "id": "pylon",
-      "kind": "PYLON",
-      "p": [0.76, 0.3],
-      "name": "PYLON.01",
-      "hp": 80
-    },
-    {
-      "id": "allocator",
-      "kind": "ALLOCATOR",
-      "p": [0.5, 0.44],
-      "name": "ALLOC.01",
-      "hp": 70
-    },
-    {
-      "id": "quantizer",
-      "kind": "QUANTIZER",
-      "p": [0.79, 0.57],
-      "name": "QUANT.01",
-      "hp": 100
-    },
-    {
-      "id": "minion_1",
-      "kind": "MINION",
-      "p": [0.28, 0.72],
-      "name": "MINION.01",
-      "hp": 24
-    },
-    {
-      "id": "minion_2",
-      "kind": "MINION",
-      "p": [0.52, 0.8],
-      "name": "MINION.02",
-      "hp": 24
-    },
-    {
-      "id": "gc_core",
+      "id": "n11",
       "kind": "GC_CORE",
-      "p": [0.5, 0.58],
-      "name": "GC_CORE",
+      "p": [
+        0.363671875,
+        0.506578947368421
+      ],
+      "name": "GC_CORE.12",
       "hp": 600,
       "boss": true
+    },
+    {
+      "id": "n14",
+      "kind": "SHORT",
+      "p": [
+        0.496875,
+        0.5139802631578947
+      ],
+      "name": "SHORT.15",
+      "hp": 12
     }
   ],
   "edges": [
-    ["scope", "cycler", "STRONG"],
-    ["scope", "ward", "STRONG"],
-    ["scope", "pylon", "STRONG"],
-    ["cycler", "allocator", "STRONG"],
-    ["allocator", "quantizer", "STRONG"],
-    ["allocator", "minion_1", "STRONG"],
-    ["allocator", "minion_2", "WEAK"],
-    ["ward", "minion_1", "WEAK"],
-    ["pylon", "minion_2", "WEAK"],
-    ["scope", "gc_core", "STRONG"]
-  ]
+    [
+      "scope",
+      "n11",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "n14",
+      "STRONG"
+    ]
+  ],
+  "type": "battle",
+  "shards": 0,
+  "extra_waves": []
 }

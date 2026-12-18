@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
 """标题、奖励、模块、Boss 规则、暂停、帮助与结局界面。"""
 import math
+import os
 
 import pygame
 
 from memory_run.const import *
+from memory_run.battle.constants import ENEMY_COLORS
 from memory_run.content import GIRLS, GIRL_BY_ID, DEFAULT_GIRL_ID
+from memory_run.content.level_schema import (
+    KEEP_ENEMIES, enemy_group, enemy_name, node_hp,
+)
 from memory_run.core.cards import CARD_DEFS
 from memory_run.ui.render import draw_girl, draw_wrap, wrap
 from memory_run.ui import theme as T
@@ -116,7 +121,7 @@ def draw_endgraph(screen, t, color, alive=True, seed=3):
                              (p[0] + 7, p[1] - 7), (p[0] - 7, p[1] + 7), 1)
 
 
-def draw_title(screen, t, girl_id=DEFAULT_GIRL_ID):
+def draw_title_terminal(screen, t, girl_id=DEFAULT_GIRL_ID):
     draw_title_bg(screen, t)
     girl = GIRL_BY_ID.get(girl_id, GIRLS[0])
     blit_text(screen, "DANGLING // RUN", (L.sx(108), L.sy(103)), L.ss(16), CYAN,
@@ -181,6 +186,20 @@ def draw_title(screen, t, girl_id=DEFAULT_GIRL_ID):
     return buttons
 
 
+def draw_title(screen, t, girl_id=DEFAULT_GIRL_ID, mouse=None):
+    """标题入口：默认 2.5D 场景菜单；REAI_TITLE_STYLE=terminal 回旧终端版。"""
+    style = os.environ.get("REAI_TITLE_STYLE", "scene").lower()
+    if style == "terminal":
+        return draw_title_terminal(screen, t, girl_id)
+    from memory_run.ui import title_scene
+    if not title_scene.assets_ready():
+        return draw_title_terminal(screen, t, girl_id)
+    result = title_scene.draw_title_scene(screen, t, girl_id, mouse=mouse)
+    if not result:
+        return draw_title_terminal(screen, t, girl_id)
+    return result
+
+
 def draw_level_select(screen, levels, selected, t=0.0):
     """选择一张自定义关卡（2K）。"""
     draw_title_bg(screen, t)
@@ -234,6 +253,8 @@ def draw_level_select(screen, levels, selected, t=0.0):
     if not levels:
         blit_text(screen, "没有关卡。先运行 tools/level_editor.py 创建 JSON。",
                   (L.sx(108), L.sy(276)), L.ss(22), AMBER)
+    if levels:
+        _draw_level_enemy_preview(screen, levels[min(selected, len(levels) - 1)])
     right = W - L.sx(108)
     back_w = L.sx(216)
     start_w = L.sx(336)
@@ -251,6 +272,106 @@ def draw_level_select(screen, levels, selected, t=0.0):
     blit_text(screen, "↑/↓ 选择关卡（自动滚动）  ·  也可以从标题进游戏后再点“编辑当前关卡”",
               (start_x, L.sy(732)), L.ss(14), DIM2, mono=True)
     return buttons
+
+
+def _level_enemy_entries(level):
+    """按 KEEP_ENEMIES 顺序汇总当前关卡（含额外波次）的敌人种类和数量。"""
+    counts = {}
+    for wave in [level] + list(level.get("extra_waves") or []):
+        for node in wave.get("nodes") or []:
+            kind = node.get("kind")
+            if kind in KEEP_ENEMIES:
+                counts[kind] = counts.get(kind, 0) + 1
+    return [(kind, counts[kind]) for kind in KEEP_ENEMIES if kind in counts]
+
+
+def _draw_preview_enemy(screen, kind, x, y, size):
+    """选关预览：使用战斗中的旧/新敌人形象映射。"""
+    from types import SimpleNamespace
+
+    from memory_run.core.model import Node
+    from memory_run.ui import enemy_art
+    from memory_run.ui.render_core import BattleRenderer
+
+    if enemy_art.draw_preview(screen, kind, x, y, size):
+        return
+    # 极少数缺失素材时才回落到旧几何占位。
+    node = Node(kind, 0, 0, name=kind, r=float(size) / 2.0)
+    fake_b = SimpleNamespace(
+        gate_lock_count=lambda n: 2,
+        player_node=None,
+    )
+    renderer = BattleRenderer()
+    col = ENEMY_COLORS.get(kind, DIM)
+    if kind == "SPLITTER":
+        renderer.shape_splitter(screen, node, x, y, col, False, fake_b)
+    elif kind == "GATE":
+        renderer.shape_gate(screen, node, x, y, col, False, fake_b)
+    elif kind == "LOH":
+        renderer.shape_loh(screen, node, x, y, col, False, fake_b)
+
+
+def _draw_level_enemy_preview(screen, level):
+    """选关页右侧的本关敌人预览；按当前旧/新敌人形象映射绘制。"""
+    x, y, w = L.sx(1074), L.sy(252), L.sx(738)
+    is_shop = str(level.get("type") or "battle").lower() == "shop"
+    entries = [] if is_shop else _level_enemy_entries(level)
+    pad = L.sx(18)
+    gap = L.sx(8)
+    cols = 4
+    card_w = (w - 2 * pad - (cols - 1) * gap) // cols
+    card_h = 122
+    header = 76
+    rows = max(1, (len(entries) + cols - 1) // cols)
+    h = (header + rows * card_h + (rows - 1) * gap + 16) if entries else 190
+    r = pygame.Rect(x, y, w, h)
+    panel(screen, r, (8, 12, 18), (40, 56, 70), L.ss(8), alpha=235)
+    blit_text(screen, "敌人预览", (r.x + L.sx(24), r.y + L.sy(16)),
+              L.ss(22), CYAN, bold=True)
+    blit_text(screen, "本关敌人 · ENEMY PREVIEW",
+              (r.x + L.sx(24), r.y + L.sy(45)),
+              L.ss(10), DIM2, mono=True)
+    if is_shop:
+        blit_text(screen, "商店关卡 / SHOP", (r.centerx, r.centery + L.sy(20)),
+                  L.ss(16), GOLD, anchor="center", mono=True)
+        return
+    if not entries:
+        blit_text(screen, "当前关卡没有可放置的敌人", (r.centerx, r.centery),
+                  L.ss(14), DIM2, anchor="center")
+        return
+    blit_text(screen, "%d 种敌人" % len(entries),
+              (r.right - L.sx(24), r.y + L.sy(28)), L.ss(10), DIM2,
+              mono=True, anchor="topright")
+    top = r.y + 76
+    group_color = {"normal": GREEN, "elite": GOLD, "boss": MAGENTA}
+    for i, (kind, count) in enumerate(entries[:16]):
+        col, row = i % cols, i // cols
+        row_count = min(cols, len(entries) - row * cols)
+        row_w = row_count * card_w + (row_count - 1) * gap
+        left = r.x + (r.w - row_w) // 2
+        cr = pygame.Rect(left + col * (card_w + gap),
+                         top + row * (card_h + gap), card_w, card_h)
+        if cr.bottom > r.bottom - 8:
+            break
+        grp = enemy_group(kind)
+        border = ENEMY_COLORS.get(kind, DIM)
+        pygame.draw.rect(screen, (12, 18, 26), cr, border_radius=L.ss(4))
+        pygame.draw.rect(screen, dim(border, 0.75), cr, 1,
+                         border_radius=L.ss(4))
+        _draw_preview_enemy(screen, kind, cr.x + 44, cr.centery, 74)
+        tx = cr.x + 88
+        blit_text(screen, kind, (tx, cr.y + 18), L.ss(14),
+                  ENEMY_COLORS.get(kind, WHITE), mono=True, bold=True)
+        group_cn = {"normal": "普通", "elite": "精英",
+                    "boss": "小BOSS"}.get(grp, "普通")
+        blit_text(screen, "%s · %s" % (enemy_name(kind), group_cn),
+                  (tx, cr.y + 46), L.ss(9), DIM)
+        blit_text(screen, "HP %s" % node_hp(kind), (tx, cr.y + 67),
+                  L.ss(8), DIM2, mono=True)
+        if count > 1:
+            blit_text(screen, "x%d" % count,
+                      (cr.right - 10, cr.y + 10), L.ss(10),
+                      group_color.get(grp, CYAN), mono=True, anchor="topright")
 
 
 def draw_card_select(screen, counts, level, t=0.0):
