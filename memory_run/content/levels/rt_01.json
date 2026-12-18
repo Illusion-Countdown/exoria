@@ -1,0 +1,68 @@
+{
+  "code": "rt_01",
+  "title": "RUNTIME 01 · ENTRY PATROL",
+  "cn": "运行时层 01 · 入口巡查",
+  "zone": 0,
+  "danger": 1,
+  "boss": false,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "minion_a",
+      "kind": "MINION",
+      "p": [
+        0.3,
+        0.55
+      ],
+      "name": "MINION.01",
+      "hp": 24
+    },
+    {
+      "id": "minion_b",
+      "kind": "MINION",
+      "p": [
+        0.7,
+        0.55
+      ],
+      "name": "MINION.02",
+      "hp": 24
+    },
+    {
+      "id": "marksman",
+      "kind": "MARKSMAN",
+      "p": [
+        0.5,
+        0.3
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 48
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "minion_a",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "minion_b",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "marksman",
+      "STRONG"
+    ]
+  ],
+  "intro": "运行时层 · 入口巡查",
+  "hint": "先处理靠近的小兵，再躲开后排狙击体的瞄准线。"
+}

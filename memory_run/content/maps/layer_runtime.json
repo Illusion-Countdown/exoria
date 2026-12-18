@@ -3,85 +3,375 @@
   "id": "layer_runtime",
   "title": "运行时层 · 第一层",
   "layer": "runtime",
+  "lanes": [
+    "L1",
+    "L2",
+    "L3"
+  ],
   "start": "c00",
   "guardian": "g00",
-  "lanes": ["L1", "L2", "L3"],
-  "seed": 0,
-  "rules_version": 1,
   "commits": [
-    {"id": "c00", "type": "start", "lane": "L3", "rank": 0},
-
-    {"id": "a1", "type": "reward", "lane": "L1", "rank": 1, "reward": "runtime_reward", "status": "placeholder"},
-    {"id": "b1", "type": "battle", "lane": "L2", "rank": 1, "level": "custom_01"},
-    {"id": "c1", "type": "event", "lane": "L3", "rank": 1, "event": "runtime_event_pool", "status": "placeholder"},
-
-    {"id": "a2", "type": "shop", "lane": "L1", "rank": 2, "pool": "runtime_shop", "status": "placeholder"},
-    {"id": "b2", "type": "event", "lane": "L2", "rank": 2, "event": "runtime_event_pool", "status": "placeholder"},
-    {"id": "c2", "type": "battle", "lane": "L3", "rank": 2, "level": "custom_01"},
-
-    {"id": "a3", "type": "event", "lane": "L1", "rank": 3, "event": "runtime_event_pool", "status": "placeholder"},
-    {"id": "b3", "type": "shop", "lane": "L2", "rank": 3, "pool": "runtime_shop", "status": "placeholder"},
-    {"id": "c3", "type": "reward", "lane": "L3", "rank": 3, "reward": "runtime_reward", "status": "placeholder"},
-
-    {"id": "d4", "type": "boss", "lane": "L2", "rank": 4, "boss": "gc_core", "buff_pool": "runtime"},
-
-    {"id": "a5", "type": "battle", "lane": "L1", "rank": 5, "level": "custom_01"},
-    {"id": "b5", "type": "shop", "lane": "L2", "rank": 5, "pool": "runtime_shop", "status": "placeholder"},
-    {"id": "c5", "type": "event", "lane": "L3", "rank": 5, "event": "runtime_event_pool", "status": "placeholder"},
-
-    {"id": "a6", "type": "reward", "lane": "L1", "rank": 6, "reward": "runtime_reward", "status": "placeholder"},
-    {"id": "b6", "type": "battle", "lane": "L2", "rank": 6, "level": "custom_01"},
-    {"id": "c6", "type": "shop", "lane": "L3", "rank": 6, "pool": "runtime_shop", "status": "placeholder"},
-
-    {"id": "e7", "type": "boss", "lane": "L2", "rank": 7, "boss": "auditor", "buff_pool": "runtime"},
-
-    {"id": "a8", "type": "reward", "lane": "L1", "rank": 8, "reward": "runtime_reward", "status": "placeholder"},
-    {"id": "b8", "type": "event", "lane": "L2", "rank": 8, "event": "runtime_event_pool", "status": "placeholder"},
-    {"id": "c8", "type": "shop", "lane": "L3", "rank": 8, "pool": "runtime_shop", "status": "placeholder"},
-
-    {"id": "a9", "type": "battle", "lane": "L1", "rank": 9, "level": "custom_01"},
-    {"id": "b9", "type": "shop", "lane": "L2", "rank": 9, "pool": "runtime_shop", "status": "placeholder"},
-    {"id": "c9", "type": "event", "lane": "L3", "rank": 9, "event": "runtime_event_pool", "status": "placeholder"},
-
-    {"id": "g00", "type": "guardian", "lane": "L2", "rank": 10, "boss": "runtime_layer_boss", "buff_pool": "runtime"}
+    {
+      "id": "c00",
+      "lane": "L3",
+      "rank": 0,
+      "type": "start"
+    },
+    {
+      "id": "a1",
+      "lane": "L1",
+      "rank": 1,
+      "type": "battle",
+      "level": "rt_01"
+    },
+    {
+      "id": "a2",
+      "lane": "L1",
+      "rank": 2,
+      "type": "reward",
+      "reward": "runtime_reward",
+      "status": "placeholder"
+    },
+    {
+      "id": "a3",
+      "lane": "L1",
+      "rank": 3,
+      "type": "shop",
+      "pool": "runtime_shop",
+      "status": "placeholder"
+    },
+    {
+      "id": "b1",
+      "lane": "L2",
+      "rank": 1,
+      "type": "battle",
+      "level": "rt_02"
+    },
+    {
+      "id": "b2",
+      "lane": "L2",
+      "rank": 2,
+      "type": "event",
+      "event": "runtime_event_pool",
+      "status": "placeholder"
+    },
+    {
+      "id": "b3",
+      "lane": "L2",
+      "rank": 3,
+      "type": "shop",
+      "pool": "runtime_shop",
+      "status": "placeholder"
+    },
+    {
+      "id": "c1",
+      "lane": "L3",
+      "rank": 1,
+      "type": "event",
+      "event": "runtime_event_pool",
+      "status": "placeholder"
+    },
+    {
+      "id": "c2",
+      "lane": "L3",
+      "rank": 2,
+      "type": "reward",
+      "reward": "runtime_reward",
+      "status": "placeholder"
+    },
+    {
+      "id": "c3",
+      "lane": "L3",
+      "rank": 3,
+      "type": "event",
+      "event": "runtime_event_pool",
+      "status": "placeholder"
+    },
+    {
+      "id": "d4",
+      "lane": "L2",
+      "rank": 4,
+      "type": "boss",
+      "boss": "gc_core",
+      "buff_pool": "runtime"
+    },
+    {
+      "id": "a5",
+      "lane": "L1",
+      "rank": 5,
+      "type": "reward",
+      "reward": "runtime_reward",
+      "status": "placeholder"
+    },
+    {
+      "id": "a6",
+      "lane": "L1",
+      "rank": 6,
+      "type": "shop",
+      "pool": "runtime_shop",
+      "status": "placeholder"
+    },
+    {
+      "id": "b5",
+      "lane": "L2",
+      "rank": 5,
+      "type": "shop",
+      "pool": "runtime_shop",
+      "status": "placeholder"
+    },
+    {
+      "id": "b6",
+      "lane": "L2",
+      "rank": 6,
+      "type": "battle",
+      "level": "rt_03"
+    },
+    {
+      "id": "c5",
+      "lane": "L3",
+      "rank": 5,
+      "type": "event",
+      "event": "runtime_event_pool",
+      "status": "placeholder"
+    },
+    {
+      "id": "c6",
+      "lane": "L3",
+      "rank": 6,
+      "type": "battle",
+      "level": "rt_04"
+    },
+    {
+      "id": "e7",
+      "lane": "L2",
+      "rank": 7,
+      "type": "boss",
+      "boss": "auditor",
+      "buff_pool": "runtime"
+    },
+    {
+      "id": "a8",
+      "lane": "L1",
+      "rank": 8,
+      "type": "event",
+      "event": "runtime_event_pool",
+      "status": "placeholder"
+    },
+    {
+      "id": "a9",
+      "lane": "L1",
+      "rank": 9,
+      "type": "battle",
+      "level": "rt_05"
+    },
+    {
+      "id": "b8",
+      "lane": "L2",
+      "rank": 8,
+      "type": "shop",
+      "pool": "runtime_shop",
+      "status": "placeholder"
+    },
+    {
+      "id": "b9",
+      "lane": "L2",
+      "rank": 9,
+      "type": "event",
+      "event": "runtime_event_pool",
+      "status": "placeholder"
+    },
+    {
+      "id": "c8",
+      "lane": "L3",
+      "rank": 8,
+      "type": "reward",
+      "reward": "runtime_reward",
+      "status": "placeholder"
+    },
+    {
+      "id": "c9",
+      "lane": "L3",
+      "rank": 9,
+      "type": "shop",
+      "pool": "runtime_shop",
+      "status": "placeholder"
+    },
+    {
+      "id": "g00",
+      "lane": "L2",
+      "rank": 10,
+      "type": "guardian",
+      "boss": "runtime_layer_boss",
+      "buff_pool": "runtime"
+    }
   ],
   "links": [
-    {"from": "c00", "to": "a1", "kind": "path"},
-    {"from": "c00", "to": "b1", "kind": "path"},
-    {"from": "c00", "to": "c1", "kind": "path"},
-
-    {"from": "a1", "to": "a2", "kind": "path"},
-    {"from": "a2", "to": "a3", "kind": "path"},
-    {"from": "a3", "to": "d4", "kind": "path"},
-    {"from": "b1", "to": "b2", "kind": "path"},
-    {"from": "b2", "to": "b3", "kind": "path"},
-    {"from": "b3", "to": "d4", "kind": "path"},
-    {"from": "c1", "to": "c2", "kind": "path"},
-    {"from": "c2", "to": "c3", "kind": "path"},
-    {"from": "c3", "to": "d4", "kind": "path"},
-
-    {"from": "d4", "to": "a5", "kind": "path"},
-    {"from": "d4", "to": "b5", "kind": "path"},
-    {"from": "d4", "to": "c5", "kind": "path"},
-    {"from": "a5", "to": "a6", "kind": "path"},
-    {"from": "a6", "to": "e7", "kind": "path"},
-    {"from": "b5", "to": "b6", "kind": "path"},
-    {"from": "b6", "to": "e7", "kind": "path"},
-    {"from": "c5", "to": "c6", "kind": "path"},
-    {"from": "c6", "to": "e7", "kind": "path"},
-
-    {"from": "e7", "to": "a8", "kind": "path"},
-    {"from": "e7", "to": "b8", "kind": "path"},
-    {"from": "e7", "to": "c8", "kind": "path"},
-    {"from": "a8", "to": "a9", "kind": "path"},
-    {"from": "a9", "to": "g00", "kind": "path"},
-    {"from": "b8", "to": "b9", "kind": "path"},
-    {"from": "b9", "to": "g00", "kind": "path"},
-    {"from": "c8", "to": "c9", "kind": "path"},
-    {"from": "c9", "to": "g00", "kind": "path"},
-
-    {"from": "a1", "to": "b1", "kind": "rung"},
-    {"from": "b5", "to": "c5", "kind": "rung"},
-    {"from": "a8", "to": "b8", "kind": "rung"}
-  ]
+    {
+      "from": "c00",
+      "to": "a1",
+      "kind": "path"
+    },
+    {
+      "from": "c00",
+      "to": "b1",
+      "kind": "path"
+    },
+    {
+      "from": "c00",
+      "to": "c1",
+      "kind": "path"
+    },
+    {
+      "from": "a1",
+      "to": "a2",
+      "kind": "path"
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "kind": "path"
+    },
+    {
+      "from": "a3",
+      "to": "d4",
+      "kind": "path"
+    },
+    {
+      "from": "b1",
+      "to": "b2",
+      "kind": "path"
+    },
+    {
+      "from": "b2",
+      "to": "b3",
+      "kind": "path"
+    },
+    {
+      "from": "b3",
+      "to": "d4",
+      "kind": "path"
+    },
+    {
+      "from": "c1",
+      "to": "c2",
+      "kind": "path"
+    },
+    {
+      "from": "c2",
+      "to": "c3",
+      "kind": "path"
+    },
+    {
+      "from": "c3",
+      "to": "d4",
+      "kind": "path"
+    },
+    {
+      "from": "d4",
+      "to": "a5",
+      "kind": "path"
+    },
+    {
+      "from": "d4",
+      "to": "b5",
+      "kind": "path"
+    },
+    {
+      "from": "d4",
+      "to": "c5",
+      "kind": "path"
+    },
+    {
+      "from": "a5",
+      "to": "a6",
+      "kind": "path"
+    },
+    {
+      "from": "a6",
+      "to": "e7",
+      "kind": "path"
+    },
+    {
+      "from": "b5",
+      "to": "b6",
+      "kind": "path"
+    },
+    {
+      "from": "b6",
+      "to": "e7",
+      "kind": "path"
+    },
+    {
+      "from": "c5",
+      "to": "c6",
+      "kind": "path"
+    },
+    {
+      "from": "c6",
+      "to": "e7",
+      "kind": "path"
+    },
+    {
+      "from": "e7",
+      "to": "a8",
+      "kind": "path"
+    },
+    {
+      "from": "e7",
+      "to": "b8",
+      "kind": "path"
+    },
+    {
+      "from": "e7",
+      "to": "c8",
+      "kind": "path"
+    },
+    {
+      "from": "a8",
+      "to": "a9",
+      "kind": "path"
+    },
+    {
+      "from": "a9",
+      "to": "g00",
+      "kind": "path"
+    },
+    {
+      "from": "b8",
+      "to": "b9",
+      "kind": "path"
+    },
+    {
+      "from": "b9",
+      "to": "g00",
+      "kind": "path"
+    },
+    {
+      "from": "c8",
+      "to": "c9",
+      "kind": "path"
+    },
+    {
+      "from": "c9",
+      "to": "g00",
+      "kind": "path"
+    },
+    {
+      "from": "a1",
+      "to": "b1",
+      "kind": "rung"
+    },
+    {
+      "from": "b5",
+      "to": "c5",
+      "kind": "rung"
+    },
+    {
+      "from": "a8",
+      "to": "b8",
+      "kind": "rung"
+    }
+  ],
+  "seed": 0,
+  "rules_version": 1
 }

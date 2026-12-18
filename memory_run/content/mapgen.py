@@ -148,6 +148,12 @@ def check_constraints(skeleton, rules, types):
 def build(skeleton, rules, types, seed):
     """把类型写进骨架，产出可过 validate_map 的地图。"""
     payload = rules.get("payload") or {}
+    battle_payload = payload.get("battle") or {}
+    battle_levels = [
+        str(code) for code in (battle_payload.get("levels") or [])
+        if isinstance(code, str) and code.strip()
+    ]
+    battle_i = 0
     commits = []
     for commit in skeleton["commits"]:
         item = {
@@ -159,7 +165,14 @@ def build(skeleton, rules, types, seed):
         if role == "slot":
             name = types[commit["id"]]
             item["type"] = name
-            item.update(copy.deepcopy(payload.get(name) or {}))
+            slot_payload = copy.deepcopy(payload.get(name) or {})
+            if name == "battle" and battle_levels:
+                # 五场战斗依次拿不同的战斗关；旧的单一 level 配置仍兼容。
+                slot_payload.pop("levels", None)
+                slot_payload["level"] = battle_levels[
+                    battle_i % len(battle_levels)]
+                battle_i += 1
+            item.update(slot_payload)
             if name != "battle":
                 item["status"] = PLACEHOLDER
         elif role == "start":

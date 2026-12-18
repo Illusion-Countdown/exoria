@@ -1,0 +1,78 @@
+{
+  "code": "rt_04",
+  "title": "RUNTIME 04 · SPLITTER",
+  "cn": "运行时层 04 · 分裂区",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "splitter",
+      "kind": "SPLITTER",
+      "p": [
+        0.5,
+        0.35
+      ],
+      "name": "SPLITTER.01",
+      "hp": 96
+    },
+    {
+      "id": "pylon",
+      "kind": "PYLON",
+      "p": [
+        0.24,
+        0.55
+      ],
+      "name": "PYLON.01",
+      "hp": 80
+    },
+    {
+      "id": "ward",
+      "kind": "WARD",
+      "p": [
+        0.76,
+        0.55
+      ],
+      "name": "WARD.01",
+      "hp": 100
+    },
+    {
+      "id": "short",
+      "kind": "SHORT",
+      "p": [
+        0.5,
+        0.7
+      ],
+      "name": "SHORT.01",
+      "hp": 12
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "splitter",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ward",
+      "STRONG"
+    ]
+  ],
+  "intro": "运行时层 · 分裂区",
+  "hint": "SHORT 没有引用边，只能提前打死；SPLITTER 剪边会加速分裂。"
+}

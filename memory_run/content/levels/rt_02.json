@@ -1,0 +1,98 @@
+{
+  "code": "rt_02",
+  "title": "RUNTIME 02 · THREAD CONTENTION",
+  "cn": "运行时层 02 · 线程争用",
+  "zone": 0,
+  "danger": 1,
+  "boss": false,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "runner_a",
+      "kind": "RUNNER",
+      "p": [
+        0.27,
+        0.55
+      ],
+      "name": "RUNNER.01",
+      "hp": 20
+    },
+    {
+      "id": "runner_b",
+      "kind": "RUNNER",
+      "p": [
+        0.73,
+        0.55
+      ],
+      "name": "RUNNER.02",
+      "hp": 20
+    },
+    {
+      "id": "pylon",
+      "kind": "PYLON",
+      "p": [
+        0.5,
+        0.28
+      ],
+      "name": "PYLON.01",
+      "hp": 80
+    },
+    {
+      "id": "minion_a",
+      "kind": "MINION",
+      "p": [
+        0.36,
+        0.68
+      ],
+      "name": "MINION.01",
+      "hp": 24
+    },
+    {
+      "id": "minion_b",
+      "kind": "MINION",
+      "p": [
+        0.64,
+        0.68
+      ],
+      "name": "MINION.02",
+      "hp": 24
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "runner_a",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "runner_b",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "minion_a",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "minion_b",
+      "STRONG"
+    ]
+  ],
+  "intro": "运行时层 · 线程争用",
+  "hint": "两只会突进的 RUNNER，别让它们堵住你的走位。"
+}

@@ -34,6 +34,14 @@ from memory_run.ui.screens import (
 
 TITLE = "悬垂：内存远征  DANGLING RUN"
 
+# 第一层地图的 boss id → 本地试玩关卡。地图文件里不需要写 level；
+# auditor 尚未独立成关，和未知 id 一样回退 GC_CORE。
+BOSS_LEVEL_CODES = {
+    "gc_core": "rt_06_gc",
+    "runtime_layer_boss": "rt_07",
+}
+BOSS_FALLBACK_LEVEL = "rt_06_gc"
+
 
 class App:
     def __init__(self, fullscreen=False, headless=False, scale=1.0):
@@ -237,6 +245,12 @@ class App:
                 if level.get("code") == code:
                     return level
             return None
+        if commit.get("type") in ("boss", "guardian"):
+            code = BOSS_LEVEL_CODES.get(commit.get("boss"),
+                                        BOSS_FALLBACK_LEVEL)
+            for level in self.levels:
+                if level.get("code") == code:
+                    return level
         for level in self.levels:
             if level.get("boss"):
                 return level

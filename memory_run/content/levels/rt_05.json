@@ -1,0 +1,83 @@
+{
+  "code": "rt_05",
+  "title": "RUNTIME 05 · LARGE OBJECT",
+  "cn": "运行时层 05 · 大对象",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "loh",
+      "kind": "LOH",
+      "p": [
+        0.5,
+        0.33
+      ],
+      "name": "LOH.01",
+      "hp": 320
+    },
+    {
+      "id": "pylon",
+      "kind": "PYLON",
+      "p": [
+        0.24,
+        0.52
+      ],
+      "name": "PYLON.01",
+      "hp": 80
+    },
+    {
+      "id": "ward",
+      "kind": "WARD",
+      "p": [
+        0.76,
+        0.52
+      ],
+      "name": "WARD.01",
+      "hp": 100
+    },
+    {
+      "id": "minion",
+      "kind": "MINION",
+      "p": [
+        0.5,
+        0.7
+      ],
+      "name": "MINION.01",
+      "hp": 24
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "loh",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ward",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "minion",
+      "STRONG"
+    ]
+  ],
+  "intro": "运行时层 · 大对象",
+  "hint": "LOH 的引用边不可剪断，只能靠伤害击杀；留意它的重弹和全屏弹幕。"
+}
