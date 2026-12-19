@@ -116,12 +116,7 @@ class HudMixin:
         for i, (label, frac, val, col, segs) in enumerate(rows):
             y = 9 + i * 39
             T.txt_px(screen, label, (2083, y + 2), 13, T.UI_AMBER_L, mono=True)
-            if label == "WORK":
-                # 顶栏同样按 1 点 = 1 格，与左侧 MEMORY_GRID 的 WORK 一致。
-                draw_work_cells(screen, 2170, y, 224, 13, b.work_used,
-                                max(1, int(round(free))), gap=1)
-            else:
-                T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
+            T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
             T.txt(screen, val, (2515, y), 13, T.UI_WHITE, mono=True,
                   anchor="topright")
         T.txt_px(screen, "REF", (2083, 128), 13, T.UI_AMBER_L, mono=True)
@@ -180,13 +175,10 @@ class HudMixin:
         rate = scale / max(0.01, b.work_regen)
         T.txt(screen, f"+{rate:.2f}/s", (x + w - 19, y + 253), 11,
               T.UI_CYAN, mono=True, anchor="topright")
-        # 不再画 WORK 下方的横条：已用/可用工作内存直接在 5×5 网格的空闲格
-        # 里着色（琥珀=已使用并恢复中，青=可用）。这里只留色块图例。
-        ly = y + 276
-        pygame.draw.rect(screen, T.UI_AMBER, (x + 19, ly, 12, 9))
-        T.txt_px(screen, "USED", (x + 37, ly), 9, T.UI_AMBER_M, mono=True)
-        pygame.draw.rect(screen, T.UI_CYAN, (x + 91, ly, 12, 9))
-        T.txt_px(screen, "FREE", (x + 109, ly), 9, T.UI_CYAN, mono=True)
+        # 工作内存条保持 STATUS 同款 10 段进度条；另外 5×5 网格的空闲格
+        # 会用琥珀色额外标出已使用/恢复中的工作内存（1 点 = 1 格）。
+        T.seg_bar(screen, x + 19, y + 279, w - 39, 1 - b.work_used / free,
+                  T.UI_CYAN, segs=10, h=9)
         T.txt(screen, f"PILE {len(b.pile)}   RECYCLE {b.returned}   "
                       f"USED {len(b.used)}", (x + 19, y + 304), 13,
               T.UI_AMBER_M, mono=True)

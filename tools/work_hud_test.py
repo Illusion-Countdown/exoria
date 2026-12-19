@@ -34,6 +34,17 @@ def make_battle():
     return b
 
 
+def assert_seg_bar(surface, x, y, w, segs, gap, frac, color, empty):
+    """采样每段 25% 位置，确认是 STATUS 同款分段进度条。"""
+    cw = (w - gap * (segs - 1)) / float(segs)
+    filled = frac * segs
+    for i in range(segs):
+        px = int(round(x + i * (cw + gap) + cw * 0.25))
+        got = surface.get_at((px, y + 2))[:3]
+        want = color if i + 0.25 < filled else empty
+        assert got == want, (i, got, want, x, y)
+
+
 def main():
     for used, cells, expected in (
             (0.0, 20, 0), (0.01, 20, 1), (5.0, 20, 5),
@@ -55,7 +66,6 @@ def main():
     assert free == 20, free
     r = BattleRenderer()
     full = pygame.Surface((2560, 1440))
-    top_cw = (224 - (free - 1)) / float(free)
     grid_rect = pygame.Rect(60, 246, 312, 189)
     cw = grid_rect.w / b.deck.grid.w
     ch = grid_rect.h / b.deck.grid.h
@@ -75,16 +85,14 @@ def main():
             got = full.get_at((px, py))[:3]
             want = used_fill if i < used_cells else free_fill
             assert got == want, ("left", used, i, (rr, cc), got, want)
-        # 旧的 WORK 下方横条位置不再有工作内存色条。
-        old_bar = full.get_at((300, 484))[:3]
-        assert old_bar not in (T.UI_AMBER, T.UI_CYAN), old_bar
+        # WORK 下方仍是 STATUS 同款分段横条（不是被删掉，也不是按点变色）。
+        frac = 1 - used / float(free)
+        assert_seg_bar(full, 60, 480, 312, 10, 3, frac,
+                       T.UI_CYAN, T.UI_AMBER_X)
         full.fill((0, 0, 0))
         r.draw_top(full, b)
-        for i in range(free):
-            got = full.get_at((int(round(2170 + i * (top_cw + 1) +
-                                          top_cw / 2.0)), 54))[:3]
-            want = T.UI_AMBER if i < used_cells else T.UI_CYAN
-            assert got == want, ("top", used, i, got, want)
+        assert_seg_bar(full, 2170, 48, 224, 10, 3, frac,
+                       T.UI_CYAN, T.UI_AMBER_X)
     print("WORK HUD OK")
 
 
