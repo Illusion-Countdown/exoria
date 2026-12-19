@@ -15,6 +15,7 @@ from memory_run.core.final_contract import (
 )
 from memory_run.content.final_boss import load_p1_mark_encounter
 from memory_run.content.final_sweep import load_p2_sweep_config
+from memory_run.content.card_defs import FINAL_CUT_TOKEN_DEF
 
 
 class FinalBossMixin:
@@ -201,6 +202,7 @@ class FinalBossMixin:
         self.bus.emit(events.BATTLE_FINAL_PHASE_CHANGED,
                       from_phase=FINAL_PHASE_MARK, to_phase=FINAL_PHASE_SWEEP)
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_SWEEP)
+        self.final_grant_cut_card("sweep")
 
     def final_enter_p3(self):
         boss = self.final_boss
@@ -253,6 +255,43 @@ class FinalBossMixin:
         self.bus.emit(events.BATTLE_FINAL_PHASE_CHANGED,
                       from_phase=FINAL_PHASE_SWEEP, to_phase=FINAL_PHASE_COMPACT)
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_COMPACT)
+        self.final_grant_cut_card("compact")
+
+    # ------------------------------------------------------------ 试炼临时牌
+    def final_grant_cut_card(self, tag):
+        """阶段转换时发放一张应急单剪；手牌满则排队到下一个空槽。"""
+        tag = str(tag)
+        grants = getattr(self, "final_cut_grants", None)
+        if grants is None:
+            grants = self.final_cut_grants = set()
+        if tag in grants:
+            return None
+        grants.add(tag)
+        self.final_cut_pending = getattr(self, "final_cut_pending", 0) + 1
+        card = self.final_take_pending_cut()
+        if card is not None:
+            self.toast("获得「应急单剪」：临时牌，不耗内存，仅一次", 2.8)
+            self.bus.emit(events.BATTLE_NOTICE, player=self.player_node,
+                          msg="获得「应急单剪」：临时牌，不耗内存，仅一次")
+        else:
+            self.toast("应急单剪待领取：腾出一个手牌槽", 2.8)
+            self.bus.emit(events.BATTLE_NOTICE, player=self.player_node,
+                          msg="应急单剪待领取：腾出一个手牌槽")
+        return card
+
+    def final_take_pending_cut(self):
+        """有空槽时把排队中的应急单剪加入手牌；由 draw_one 优先调用。"""
+        if getattr(self, "final_cut_pending", 0) <= 0:
+            return None
+        if self.hand.free_slots() <= 0:
+            return None
+        card = Card("CUT", special_def=FINAL_CUT_TOKEN_DEF)
+        where = self.hand.add(card)
+        if where is None:
+            return None
+        self.final_cut_pending -= 1
+        self.bus.emit(events.BATTLE_DRAW, player=self.player_node, card=card)
+        return card
 
     # ------------------------------------------------------------ 查询 / 辅助
     def final_mark_by_role(self, role):

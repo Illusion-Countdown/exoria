@@ -21,17 +21,23 @@ class Card:
 
     _uid = [0]
 
-    def __init__(self, key, up=False):
+    def __init__(self, key, up=False, special_def=None):
         Card._uid[0] += 1
         self.uid = Card._uid[0]
         self.key = key
         self.up = up
+        self.special_def = special_def
         self.anchor = None          # (row, col)
         self.rot = 0                # 0/1，1 = 旋转 90°
 
     @property
     def d(self):
-        return CARD_DEFS[self.key]
+        return self.special_def if self.special_def is not None \
+            else CARD_DEFS[self.key]
+
+    @property
+    def is_token(self):
+        return self.special_def is not None
 
     @property
     def name(self):
@@ -140,7 +146,7 @@ class Grid:
 
 def card_max_uses(card):
     """单场战斗可使用次数；和每房回收次数不是一回事。"""
-    d = CARD_DEFS[card.key]
+    d = card.d
     return int(d.get("uses", 2))
 
 

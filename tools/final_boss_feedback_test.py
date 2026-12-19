@@ -11,9 +11,11 @@ import pygame
 
 from memory_run.const import W, H
 from memory_run.content.final_boss import load_p1_mark_encounter
+from memory_run.core.cards import Card, card_max_uses
 from memory_run.run.runstate import RunState
 from memory_run.ui import final_boss_art as art
 from memory_run.ui import final_boss_fx
+from memory_run.ui import theme as T
 from memory_run.ui.battle_factory import create_battle
 
 
@@ -100,10 +102,73 @@ def test_skill_warning_pixels():
     assert pygame.mask.from_surface(surf).count() > 0
 
 
+def test_final_cut_token_flow():
+    b = make_battle()
+    b.hand.slots = [None, None, None]
+    b.final_enter_p2()
+    boss = b.final_boss
+    tokens = [c for c in b.hand.slots
+              if c is not None and getattr(c, "is_token", False)]
+    assert len(tokens) == 1
+    token = tokens[0]
+    assert token.name == "应急单剪"
+    assert token.key == "CUT" and token.anchor is None
+    assert token.d["work"] == 0 and token.d["uses"] == 1
+    assert token not in b.deck.cards
+    assert b.card_work(token) == 0
+    assert card_max_uses(token) == 1
+    # 卡面走临时牌分支，能渲染。
+    surf = pygame.Surface((300, 180), pygame.SRCALPHA)
+    T.card_face(surf, pygame.Rect(14, 14, 264, 152), token, selected=True)
+    assert pygame.mask.from_surface(surf).count() > 0
+
+    # 最合适的时机之一：寻址突袭的连接刚出现时，用它免费剪断并眩晕 Boss。
+    b.final_p2_start_action(boss, "address_rush")
+    pe = b.final_player_edge
+    assert pe is not None
+    work_before = b.work_used
+    where = b.hand.find_card(token)
+    assert where is not None
+    assert b.use_card(token, where, target=pe)
+    assert b.work_used == work_before, "应急单剪不能消耗工作内存"
+    assert not pe.alive
+    assert boss.stun >= 1.5
+    assert token not in b.hand.slots
+    assert token in b.used and token not in b.pile
+    assert b.card_uses[token.uid] == 1
+
+    # 进入 P3 再发一张新的，且同一阶段不会重复发。
+    b.hand.slots = [None, None, None]
+    b.final_enter_p3()
+    tokens2 = [c for c in b.hand.slots
+               if c is not None and getattr(c, "is_token", False)]
+    assert len(tokens2) == 1 and tokens2[0] is not token
+    pending = b.final_cut_pending
+    assert b.final_grant_cut_card("compact") is None
+    assert b.final_cut_pending == pending
+
+
+def test_final_cut_token_queues_when_hand_full():
+    b = make_battle()
+    b.hand.slots = [Card("CUT"), Card("CUT"), Card("CUT")]
+    b.final_enter_p2()
+    assert b.final_cut_pending == 1
+    assert not any(getattr(c, "is_token", False) for c in b.hand.slots if c)
+    b.final_grant_cut_card("sweep")
+    assert b.final_cut_pending == 1
+    b.hand.take_slot(0)
+    got = b.draw_one()
+    assert got is not None and got.is_token
+    assert got.name == "应急单剪"
+    assert b.final_cut_pending == 0
+
+
 def main():
     test_boss_bar_and_rush_cooldown()
     test_p2_action_clips_and_p3_skill_clips()
     test_skill_warning_pixels()
+    test_final_cut_token_flow()
+    test_final_cut_token_queues_when_hand_full()
     print("FINAL BOSS FEEDBACK OK")
 
 

@@ -142,4 +142,13 @@ CARD_USES = {
 for _key, _uses in CARD_USES.items():
     CARD_DEFS[_key]["uses"] = _uses
 
+# 最终 Boss 试炼发放的临时牌。它不是常规牌池的一员，因此不放进 CARD_DEFS；
+# 只通过 Card(..., special_def=...) 挂在手牌里，0 工作内存、仅可使用一次。
+FINAL_CUT_TOKEN_DEF = {
+    "cn": "应急单剪", "en": "EMERGENCY CUT", "category": "token",
+    "shape": (1, 2), "color": GOLD, "target": "edge", "rarity": 0,
+    "work": 0, "uses": 1,
+    "desc": "梁文峰战临时单剪：剪断一条引用边；不占网格、不消耗工作内存，仅可使用一次。",
+}
+
 RARITY_CN = ["基础", "进阶", "稀有"]
