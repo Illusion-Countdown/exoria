@@ -22,6 +22,7 @@ TESTS = [
     "enemy_art_v06_test.py",
     "enemy_fx_test.py",
     "enemy_batch01_test.py",
+    "player_stun_test.py",
     "application_enemies_test.py",
     "application_ui_test.py",
     "refstorm_test.py",

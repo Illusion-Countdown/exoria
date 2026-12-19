@@ -33,6 +33,7 @@ class FinalBossMixin:
     FINAL_P3_DAMAGE_SCALE = 0.75
     FINAL_P3_WINDUP_SCALE = 1.45
     FINAL_P3_SUMMON_COUNT = 3
+    FINAL_REFILL_HEAL_RATE = 8.0
     FINAL_CUT_PERIODS = {
         FINAL_PHASE_SWEEP: 12.0,
         FINAL_PHASE_COMPACT: 9.0,
@@ -571,7 +572,8 @@ class FinalBossMixin:
     def final_p2_update(self, dt):
         boss = self.final_boss
         if self.final_mark_linked("REFILL"):
-            boss.hp = min(boss.max_hp, boss.hp + 5.0 * dt)
+            boss.hp = min(boss.max_hp,
+                          boss.hp + self.FINAL_REFILL_HEAL_RATE * dt)
         mark = self.final_mark_by_role("SHORT_SPAWN")
         if mark is not None and self.graph.between(boss, mark, STRONG):
             t = mark.data.get("final_short_t", 1.0) - dt
@@ -585,7 +587,8 @@ class FinalBossMixin:
     def final_p3_update(self, dt):
         boss = self.final_boss
         if self.final_refill_alive() and self.final_mark_linked("REFILL"):
-            boss.hp = min(boss.max_hp, boss.hp + 5.0 * dt)
+            boss.hp = min(boss.max_hp,
+                          boss.hp + self.FINAL_REFILL_HEAL_RATE * dt)
         mark = self.final_mark_by_role("SHORT_SPAWN")
         if mark is not None and self.graph.between(boss, mark, STRONG):
             t = mark.data.get("final_short_t", 1.0) - dt

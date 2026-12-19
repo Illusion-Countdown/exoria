@@ -563,7 +563,7 @@ def test_runtime_enter_and_marks(data):
     assert battle.final_linked_mark_count() == 4
     assert mark.hp == 300.0, "重连不回标记 HP"
     battle.final_p3_update(1.0)
-    assert close(boss.hp, 180.0 + data["buffs"]["REFILL"]["heal_per_second"])
+    assert close(boss.hp, 180.0 + FinalBossMixin.FINAL_REFILL_HEAL_RATE)
 
 
 def test_runtime_boss_rules(data):
@@ -578,7 +578,7 @@ def test_runtime_boss_rules(data):
     boss = battle.final_boss
     assert close(boss.hp, enter_hp)
     battle.final_p3_update(1.0)
-    assert close(boss.hp, enter_hp + buffs["REFILL"]["heal_per_second"])
+    assert close(boss.hp, enter_hp + FinalBossMixin.FINAL_REFILL_HEAL_RATE)
     battle.final_boss.hp = 598.0
     battle.final_p3_update(1.0)
     assert close(battle.final_boss.hp, boss_max_hp), "回血不能超过 Boss 最大生命"

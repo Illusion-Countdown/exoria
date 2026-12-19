@@ -102,7 +102,8 @@ def test_p2_links_address_cut_and_p3_transition():
     assert buffs.final_link_mark(bbottom)
     bboss.hp = 500.0
     buffs.final_update(1.0)
-    assert abs(bboss.hp - 505.0) < 1e-6, "REFILL heals 5/s"
+    assert abs(bboss.hp - (500.0 + buffs.FINAL_REFILL_HEAL_RATE)) < 1e-6, \
+        "REFILL heals at the tuned rate"
     hp = bboss.hp
     buffs.apply_damage(bboss, 10, source="test")
     assert abs((hp - bboss.hp) - 5.5) < 1e-6, "WRITE_PROTECT reduces damage"

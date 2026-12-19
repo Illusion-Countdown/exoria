@@ -211,6 +211,9 @@ class ClaudeBattle(Battle):
     # ------------------------------------------------------------ 结算
 
     def use_card(self, card, where, target=None):
+        if self.player_is_stunned():
+            self.nope("眩晕中：无法出牌")
+            return False
         if not where or where[0] != "echo":
             ok = super().use_card(card, where, target)
             if ok:
@@ -253,6 +256,9 @@ class ClaudeBattle(Battle):
     def write_attack(self):
         # 只有射程+瞄准锥内找到目标时才播放 write 动作；超出距离直接
         # 无动作、无音效、无冷却（基类也会做同样的目标门禁）。
+        if self.player_is_stunned():
+            self.nope("眩晕中：无法攻击")
+            return
         if self.write_cd <= 0 and self.write_target() is not None:
             self.gesture("write")
         super().write_attack()
