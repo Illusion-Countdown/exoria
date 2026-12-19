@@ -35,7 +35,7 @@ def test_boss_bar_and_rush_cooldown():
     assert boss.hp == boss.max_hp == 600.0
     b.time = 1.0
     b.final_p2_start_action(boss, "address_rush")
-    assert boss.data["final_cd"]["address_rush"] == 10.0
+    assert boss.data["final_cd"]["address_rush"] == b.FINAL_P2_RUSH_COOLDOWN
     assert b.cut_edge(b.final_player_edge)
     assert boss.stun >= 1.5
     # CUT 中止动作后仍必须留冷却，不能下一秒重新寻址突袭。

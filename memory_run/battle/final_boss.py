@@ -24,6 +24,19 @@ class FinalBossMixin:
         "reference_pull", "reference_aftershock", "boundary_check",
         "radial_barrage", "snapshot_replay", "refill_protocol",
     )
+    # 试玩难度 A 侧调优：放慢出招、给更长的可读前摇，并降低伤害。
+    FINAL_P2_ACTION_REST = 0.9
+    FINAL_P2_START_REST = 0.8
+    FINAL_P2_RUSH_COOLDOWN = 14.0
+    FINAL_P3_ACTION_REST = 1.2
+    FINAL_P3_START_REST = 0.7
+    FINAL_P3_DAMAGE_SCALE = 0.75
+    FINAL_P3_WINDUP_SCALE = 1.45
+    FINAL_P3_SUMMON_COUNT = 3
+    FINAL_CUT_PERIODS = {
+        FINAL_PHASE_SWEEP: 12.0,
+        FINAL_PHASE_COMPACT: 9.0,
+    }
 
     # ------------------------------------------------------------ 构建 / 转场
     def final_pos(self, p):
@@ -188,6 +201,7 @@ class FinalBossMixin:
             "final_short_t": {},
             "final_skill": None,
             "final_skill_t": None,
+            "final_p2_rest_t": self.FINAL_P2_START_REST,
         })
         for mark in self.final_marks.values():
             mark.hostile = False
@@ -203,6 +217,7 @@ class FinalBossMixin:
                       from_phase=FINAL_PHASE_MARK, to_phase=FINAL_PHASE_SWEEP)
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_SWEEP)
         self.final_grant_cut_card("sweep")
+        self.final_cut_period_t = self.FINAL_CUT_PERIODS[FINAL_PHASE_SWEEP]
 
     def final_enter_p3(self):
         boss = self.final_boss
@@ -225,6 +240,7 @@ class FinalBossMixin:
             "final_cd": {},
             "final_weak": False,
             "final_short_t": {},
+            "final_p3_rest_t": self.FINAL_P3_START_REST,
         })
         self.final_state.phase = FINAL_PHASE_COMPACT
         self.final_state.p1_state = FINAL_P1_CLEARED
@@ -256,6 +272,7 @@ class FinalBossMixin:
                       from_phase=FINAL_PHASE_SWEEP, to_phase=FINAL_PHASE_COMPACT)
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_COMPACT)
         self.final_grant_cut_card("compact")
+        self.final_cut_period_t = self.FINAL_CUT_PERIODS[FINAL_PHASE_COMPACT]
 
     # ------------------------------------------------------------ 试炼临时牌
     def final_grant_cut_card(self, tag):
@@ -292,6 +309,24 @@ class FinalBossMixin:
         self.final_cut_pending -= 1
         self.bus.emit(events.BATTLE_DRAW, player=self.player_node, card=card)
         return card
+
+    def final_update_cut_period(self, dt):
+        """P2/P3 期间按周期再发应急单剪（手牌满会自动排队）。"""
+        phase = self.final_state.phase
+        period = self.FINAL_CUT_PERIODS.get(phase)
+        if period is None:
+            return
+        timer = getattr(self, "final_cut_period_t", None)
+        if timer is None:
+            timer = period
+        timer -= dt
+        while timer <= 0.0:
+            self.final_cut_period_seq = getattr(
+                self, "final_cut_period_seq", 0) + 1
+            self.final_grant_cut_card(
+                "period:%s:%d" % (phase, self.final_cut_period_seq))
+            timer += period
+        self.final_cut_period_t = timer
 
     # ------------------------------------------------------------ 查询 / 辅助
     def final_mark_by_role(self, role):
@@ -460,6 +495,9 @@ class FinalBossMixin:
                 boss.stun = max(boss.stun, 1.5)
                 boss.data["final_action"] = None
                 boss.data["final_stage"] = ""
+                boss.data["final_p2_rest_t"] = max(
+                    boss.data.get("final_p2_rest_t", 0.0),
+                    self.FINAL_P2_ACTION_REST)
                 self.final_player_edge = None
                 self.final_break_mark_links(10.0)
                 self.projectiles = []
@@ -470,6 +508,9 @@ class FinalBossMixin:
                 self.final_pull_edge = None
                 boss.data["final_action"] = None
                 boss.data["final_stage"] = ""
+                boss.data["final_p3_rest_t"] = max(
+                    boss.data.get("final_p3_rest_t", 0.0),
+                    self.FINAL_P3_ACTION_REST)
             return
         if e.src is boss and e.dst.kind == FINAL_MARK_KIND:
             mark = e.dst
@@ -502,6 +543,7 @@ class FinalBossMixin:
             if not any(n.alive and n.hostile for n in self.graph.nodes):
                 self.final_enter_p2()
             return
+        self.final_update_cut_period(dt)
         self.final_update_hazards(dt)
         for mark in self.final_marks.values():
             if not mark.alive:
@@ -579,7 +621,8 @@ class FinalBossMixin:
             if r["tick"] <= 0:
                 r["tick"] = 0.5
                 if self.final_point_in_rect(self.player_node, r):
-                    self.damage_player(4.0, force=True)
+                    self.damage_player(
+                        4.0 * self.FINAL_P3_DAMAGE_SCALE, force=True)
             if r["t"] <= 0:
                 self.final_reserved = None
 
@@ -672,15 +715,29 @@ class FinalBossMixin:
         if self.final_state.phase == FINAL_PHASE_SWEEP:
             self.final_p2_boss_ai(n, dt)
         elif self.final_state.phase == FINAL_PHASE_COMPACT:
+            if not n.data.get("final_action") and \
+                    n.data.get("final_p3_rest_t", 0.0) > 0.0:
+                n.data["final_p3_rest_t"] = max(
+                    0.0, n.data["final_p3_rest_t"] - dt)
+                return
+            was_action = n.data.get("final_action") is not None
             self.final_p3_boss_ai(n, dt)
+            if was_action and n.data.get("final_action") is None:
+                n.data["final_p3_rest_t"] = self.FINAL_P3_ACTION_REST
 
     def final_p2_boss_ai(self, boss, dt):
         cd = boss.data.setdefault("final_cd", {})
         for k in list(cd):
             cd[k] = max(0.0, cd[k] - dt)
+        rest = boss.data.get("final_p2_rest_t", 0.0)
+        if rest > 0.0:
+            boss.data["final_p2_rest_t"] = max(0.0, rest - dt)
+            return
         action = boss.data.get("final_action")
         if action:
             self.final_p2_advance_action(boss, action, dt)
+            if boss.data.get("final_action") is None:
+                boss.data["final_p2_rest_t"] = self.FINAL_P2_ACTION_REST
             return
         dx = self.player_node.x - boss.x
         dy = self.player_node.y - boss.y
@@ -701,8 +758,8 @@ class FinalBossMixin:
         if d <= ws(210) and cd.get("stack_quake", 0) <= 0:
             roll = boss.data.get("final_roll_t", 0.0) - dt
             if roll <= 0:
-                roll = 0.55
-                if self.run.rng.random() < 0.37:
+                roll = 0.80
+                if self.run.rng.random() < 0.25:
                     boss.data["final_roll_t"] = roll
                     self.final_p2_start_action(boss, "stack_quake")
                     return
@@ -742,31 +799,32 @@ class FinalBossMixin:
         boss.data["final_stage"] = "windup"
         boss.data["final_hit_done"] = 0
         if key == "contact_combo":
-            boss.data["final_action_t"] = self.run.rng.uniform(0.50, 0.58)
+            boss.data["final_action_t"] = self.run.rng.uniform(0.85, 0.98)
         elif key == "stack_quake":
-            boss.data["final_action_t"] = 1.55 + 0.25 + 1.50
+            boss.data["final_action_t"] = 2.40 + 1.50
             self.final_hazards.append({
                 "kind": "stack_quake", "x": boss.x, "y": boss.y,
-                "r": ws(180), "t": 1.55 + 0.25, "damage": 18.0 * self.final_overclock_mult(),
-                "stun": 2.0,
+                "r": ws(180), "t": 2.40, "damage": 12.0 * self.final_overclock_mult(),
+                "stun": 1.2,
             })
         elif key == "jmp_dash":
-            boss.data["final_action_t"] = 0.28
+            boss.data["final_action_t"] = 0.72
             boss.data["final_target_x"] = self.player_node.x
             boss.data["final_target_y"] = self.player_node.y
         elif key == "row_scan":
-            boss.data["final_action_t"] = 0.85
+            boss.data["final_action_t"] = 1.25
         elif key == "address_rush":
-            boss.data["final_action_t"] = self.run.rng.uniform(0.20, 0.30)
+            boss.data["final_action_t"] = self.run.rng.uniform(0.65, 0.80)
             boss.data["final_target_x"] = self.player_node.x
             boss.data["final_target_y"] = self.player_node.y
             # 从起手就进冷却：即使玩家剪断连接打断，也不能立刻再次寻址突袭。
-            boss.data.setdefault("final_cd", {})["address_rush"] = 10.0
+            boss.data.setdefault("final_cd", {})["address_rush"] = \
+                self.FINAL_P2_RUSH_COOLDOWN
             edge = self.graph.add_edge(boss, self.player_node, STRONG, unique=False)
             self.final_player_edge = edge
             self.bus.emit(events.BATTLE_FINAL_ADDRESS_LINK, node=boss, edge=edge)
         elif key == "mark_attach":
-            boss.data["final_action_t"] = 0.45
+            boss.data["final_action_t"] = 0.80
         self.bus.emit(events.BATTLE_FINAL_SKILL, node=boss, skill=key,
                       phase=FINAL_PHASE_SWEEP)
 
@@ -775,13 +833,13 @@ class FinalBossMixin:
         boss.data[tkey] -= dt
         if key == "contact_combo":
             if boss.data["final_stage"] == "windup" and boss.data[tkey] <= 0:
-                self.final_hit_cone(boss, ws(145), 0.50, 6.0)
+                self.final_hit_cone(boss, ws(145), 0.50, 4.0)
                 boss.data["final_hit_done"] = 1
                 boss.data["final_stage"] = "gap"
-                boss.data[tkey] = 0.30
+                boss.data[tkey] = 0.45
             elif boss.data["final_stage"] == "gap" and boss.data[tkey] <= 0:
-                self.final_hit_cone(boss, ws(145), 0.50, 6.0)
-                boss.data["final_cd"]["contact_combo"] = self.run.rng.uniform(1.2, 1.5)
+                self.final_hit_cone(boss, ws(145), 0.50, 4.0)
+                boss.data["final_cd"]["contact_combo"] = self.run.rng.uniform(2.2, 2.8)
                 boss.data["final_action"] = None
         elif key == "jmp_dash":
             if boss.data["final_stage"] == "windup" and boss.data[tkey] <= 0:
@@ -801,36 +859,36 @@ class FinalBossMixin:
                     boss.y += dy / d * step
                 if vdist(boss.x, boss.y, self.player_node.x, self.player_node.y) <= \
                         boss.r + PLAYER_R + ws(45):
-                    self.damage_player(10.0 * self.final_overclock_mult(), force=True)
-                    self.final_knockback(ws(60))
+                    self.damage_player(6.0 * self.final_overclock_mult(), force=True)
+                    self.final_knockback(ws(40))
                     boss.data["final_stage"] = "recover"
                     boss.data[tkey] = 0.55
             elif boss.data["final_stage"] == "recover":
                 if boss.data[tkey] <= 0:
-                    boss.data["final_cd"]["jmp_dash"] = 6.0
+                    boss.data["final_cd"]["jmp_dash"] = 8.0
                     boss.data["final_action"] = None
         elif key == "row_scan":
             if boss.data[tkey] <= 0:
-                self.final_hit_cone(boss, ws(250), 1.10, 12.0)
-                self.final_knockback(ws(90))
-                boss.data["final_cd"]["row_scan"] = 8.0
+                self.final_hit_cone(boss, ws(250), 1.10, 8.0)
+                self.final_knockback(ws(55))
+                boss.data["final_cd"]["row_scan"] = 11.0
                 boss.data["final_action"] = None
         elif key == "stack_quake":
             if boss.data[tkey] <= 0:
-                boss.data["final_cd"]["stack_quake"] = 5.0
+                boss.data["final_cd"]["stack_quake"] = 8.0
                 boss.data["final_action"] = None
         elif key == "mark_attach":
             if boss.data[tkey] <= 0:
                 mark = self.final_attach_candidate()
                 if mark is not None and self.final_linked_mark_count() < 3:
                     self.final_link_mark(mark)
-                    boss.data["final_cd"]["mark_attach"] = 9.0
+                    boss.data["final_cd"]["mark_attach"] = 11.0
                 boss.data["final_action"] = None
         elif key == "address_rush":
             if boss.data["final_stage"] == "windup" and boss.data[tkey] <= 0:
                 self.final_fan_shot(boss)
                 boss.data["final_stage"] = "delay"
-                boss.data[tkey] = 0.35
+                boss.data[tkey] = 0.55
             elif boss.data["final_stage"] == "delay" and boss.data[tkey] <= 0:
                 if self.final_player_edge is None or not self.final_player_edge.alive:
                     boss.data["final_action"] = None
@@ -844,23 +902,23 @@ class FinalBossMixin:
                 dx = self.player_node.x - boss.x
                 dy = self.player_node.y - boss.y
                 d = math.hypot(dx, dy) or 1.0
-                boss.x += dx / d * wf(330) * dt
-                boss.y += dy / d * wf(330) * dt
+                boss.x += dx / d * wf(250) * dt
+                boss.y += dy / d * wf(250) * dt
                 if d <= boss.r + PLAYER_R + ws(25):
-                    self.damage_player(8.0 * self.final_overclock_mult(), force=True)
-                    self.player_stun = max(getattr(self, "player_stun", 0.0), 0.35)
+                    self.damage_player(6.0 * self.final_overclock_mult(), force=True)
+                    self.player_stun = max(getattr(self, "player_stun", 0.0), 0.25)
                     self.graph.remove_edge(edge)
                     self.final_player_edge = None
                     self.final_hazards.append({
                         "kind": "stack_quake", "x": boss.x, "y": boss.y,
-                        "r": ws(180), "t": 0.2,
-                        "damage": 18.0 * self.final_overclock_mult(),
-                        "stun": 2.0,
+                        "r": ws(180), "t": 0.4,
+                        "damage": 10.0 * self.final_overclock_mult(),
+                        "stun": 1.0,
                     })
                     boss.data["final_stage"] = "recover"
                     boss.data[tkey] = 0.45
             elif boss.data["final_stage"] == "recover" and boss.data[tkey] <= 0:
-                boss.data["final_cd"]["address_rush"] = 10.0
+                boss.data["final_cd"]["address_rush"] = self.FINAL_P2_RUSH_COOLDOWN
                 boss.data["final_action"] = None
 
     def final_hit_cone(self, boss, radius, half_angle, damage):
@@ -888,7 +946,7 @@ class FinalBossMixin:
             a = ang + (i - 2) * 0.25
             self.projectiles.append(Projectile(
                 boss.x, boss.y, math.cos(a) * wf(750), math.sin(a) * wf(750),
-                ws(8), 4.0 * self.final_overclock_mult(), GOLD))
+                ws(8), 3.0 * self.final_overclock_mult(), GOLD))
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=boss)
 
     # ------------------------------------------------------------ P3
@@ -934,17 +992,19 @@ class FinalBossMixin:
                 self.projectiles.append(Projectile(
                     boss.x, boss.y, math.cos(a) * wf(420),
                     math.sin(a) * wf(420), ws(6),
-                    4.0 * self.final_overclock_mult(), CYAN))
+                    4.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE, CYAN))
         elif key == "footprint_blast":
             px, py = self.player_node.x, self.player_node.y
             for i, t in enumerate((0.5, 0.9, 1.3)):
                 self.final_hazards.append({
                     "kind": "footprint", "x": px, "y": py,
-                    "r": ws(140), "t": t,
-                    "damage": 8.0 * self.final_overclock_mult(),
+                    "r": ws(140), "t": t * self.FINAL_P3_WINDUP_SCALE,
+                    "damage": 8.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE,
                 })
         elif key == "short_volley":
-            for _ in range(5):
+            for _ in range(self.FINAL_P3_SUMMON_COUNT):
                 self.final_spawn_short()
         elif key == "reserved_zone":
             candidates = [m for m in self.final_marks.values() if m.alive]
@@ -966,22 +1026,26 @@ class FinalBossMixin:
             self.final_player_edge = edge
             boss.data["final_action"] = "reference_pull"
             boss.data["final_stage"] = "windup"
-            boss.data["final_action_t"] = 1.0
+            boss.data["final_action_t"] = self.FINAL_P3_WINDUP_SCALE
         elif key == "reference_aftershock":
             for i, (rad, t) in enumerate(((ws(130), 1.0), (ws(190), 1.6),
                                           (ws(250), 2.2))):
                 self.final_hazards.append({
                     "kind": "reference_aftershock", "group": "aftershock",
-                    "x": boss.x, "y": boss.y, "r": rad, "t": t,
-                    "damage": 10.0 * self.final_overclock_mult(),
+                    "x": boss.x, "y": boss.y, "r": rad,
+                    "t": t * self.FINAL_P3_WINDUP_SCALE,
+                    "damage": 10.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE,
                     "stun": 1.5,
                 })
         elif key == "boundary_check":
             for i, side in enumerate(("top", "right", "bottom", "left")):
                 self.final_hazards.append({
                     "kind": "boundary", "side": side,
-                    "t": 0.8 + i * 0.7, "gap": 0.22,
-                    "damage": 9.0 * self.final_overclock_mult(),
+                    "t": (0.8 + i * 0.7) * self.FINAL_P3_WINDUP_SCALE,
+                    "gap": 0.22,
+                    "damage": 9.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE,
                 })
         elif key == "radial_barrage":
             for i in range(16):
@@ -991,12 +1055,15 @@ class FinalBossMixin:
                 self.projectiles.append(Projectile(
                     boss.x, boss.y, math.cos(a) * wf(260),
                     math.sin(a) * wf(260), ws(6),
-                    5.0 * self.final_overclock_mult(), TEAL))
+                    5.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE, TEAL))
         elif key == "snapshot_replay":
             self.final_hazards.append({
                 "kind": "snapshot", "x": self.player_node.x,
-                "y": self.player_node.y, "r": ws(120), "t": 1.2,
-                "damage": 12.0 * self.final_overclock_mult(),
+                "y": self.player_node.y, "r": ws(120),
+                "t": 1.2 * self.FINAL_P3_WINDUP_SCALE,
+                "damage": 12.0 * self.final_overclock_mult()
+                * self.FINAL_P3_DAMAGE_SCALE,
             })
         elif key == "refill_protocol":
             refill = self.final_mark_by_role("REFILL")

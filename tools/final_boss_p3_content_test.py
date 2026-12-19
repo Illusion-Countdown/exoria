@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pygame
 
+from memory_run.battle.final_boss import FinalBossMixin
 from memory_run.battle.constants import PLAYER_R, wf, ws
 from memory_run.const import H, PLAY, W
 from memory_run.content.final_boss import load_p1_mark_encounter
@@ -708,7 +709,9 @@ def test_runtime_ai_timing(data):
 
 def test_runtime_skills(data):
     skills = data["skills"]
-    overclock = data["buffs"]["OVERCLOCK"]["damage_multiplier"]
+    damage_scale = FinalBossMixin.FINAL_P3_DAMAGE_SCALE
+    windup_scale = FinalBossMixin.FINAL_P3_WINDUP_SCALE
+    overclock = data["buffs"]["OVERCLOCK"]["damage_multiplier"] * damage_scale
 
     # ---- 脉冲点射：对玩家方向 3 发窄扇，4.0 基础伤害 × 超频。
     battle = make_p3_battle()
@@ -737,7 +740,8 @@ def test_runtime_skills(data):
     assert battle.final_use_p3_skill("footprint_blast") is True
     hazards = [h for h in battle.final_hazards if h.get("kind") == "footprint"]
     assert len(hazards) == cfg["circle_count"] == 3
-    assert [h["t"] for h in hazards] == cfg["trigger_delays_s"] == [0.5, 0.9, 1.3]
+    assert [h["t"] for h in hazards] == [
+        t * windup_scale for t in cfg["trigger_delays_s"]]
     for hazard in hazards:
         assert (hazard["x"], hazard["y"]) == anchor and cfg["same_anchor"] is True
         assert hazard["r"] == ws(cfg["radius_design"])
@@ -752,7 +756,7 @@ def test_runtime_skills(data):
     before = {node.uid for node in battle.graph.nodes}
     assert battle.final_use_p3_skill("short_volley") is True
     new_nodes = [node for node in battle.graph.nodes if node.uid not in before]
-    assert len(new_nodes) == cfg["summon_count"] == 5
+    assert len(new_nodes) == battle.FINAL_P3_SUMMON_COUNT == 3
     margin = ws(cfg["spawn_margin_design"])
     expected_x = min(max(boss.x + math.cos(cfg["spawn_angle_rad"]) * ws(cfg["spawn_distance_design"]),
                          PLAY.x + margin), PLAY.right - margin)
@@ -795,7 +799,8 @@ def test_runtime_skills(data):
     player.x, player.y = zone["x"] + zone["w"] / 2.0, zone["y"] + zone["h"] / 2.0
     hp = battle.hp
     battle.final_p3_update(0.016)
-    assert close(hp - battle.hp, cfg["player_damage_per_tick"]), "进区立即结算首跳"
+    assert close(hp - battle.hp,
+                 cfg["player_damage_per_tick"] * damage_scale), "进区立即结算首跳"
     assert close(zone["tick"], cfg["tick_interval_s"])
     hp = battle.hp
     battle.final_p3_update(cfg["tick_interval_s"] - 0.01)
@@ -812,13 +817,14 @@ def test_runtime_skills(data):
     assert battle.final_use_p3_skill("reference_pull") is True
     assert boss.data.get("final_action") == "reference_pull"
     assert boss.data.get("final_stage") == "windup"
-    assert close(boss.data.get("final_action_t"), cfg["windup_s"])
+    pull_windup = cfg["windup_s"] * windup_scale
+    assert close(boss.data.get("final_action_t"), pull_windup)
     edge = battle.final_pull_edge
     assert edge is not None and edge is battle.final_player_edge
     assert edge.kind == cfg["link_kind"] and edge.src is boss and edge.dst is player
-    battle.final_p3_advance_pull(boss, cfg["windup_s"] / 2.0)
+    battle.final_p3_advance_pull(boss, pull_windup / 2.0)
     assert boss.data.get("final_stage") == "windup"
-    battle.final_p3_advance_pull(boss, cfg["windup_s"] / 2.0)
+    battle.final_p3_advance_pull(boss, pull_windup / 2.0)
     assert boss.data.get("final_stage") == "pull"
     assert close(boss.data.get("final_action_t"), cfg["pull_duration_s"])
     before = math.hypot(player.x - boss.x, player.y - boss.y)
@@ -845,7 +851,8 @@ def test_runtime_skills(data):
     hazards = [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"]
     assert len(hazards) == cfg["stage_count"] == 3
     assert [h["r"] for h in hazards] == [ws(v) for v in cfg["radius_designs"]]
-    assert [h["t"] for h in hazards] == cfg["trigger_delays_s"] == [1.0, 1.6, 2.2]
+    shock_delays = [t * windup_scale for t in cfg["trigger_delays_s"]]
+    assert [h["t"] for h in hazards] == shock_delays
     assert len({h["group"] for h in hazards}) == 1
     for hazard in hazards:
         assert close(hazard["damage"], cfg["damage"] * overclock)
@@ -853,7 +860,7 @@ def test_runtime_skills(data):
     battle.player_node.x, battle.player_node.y = boss.x, boss.y
     battle.player_stun = 0.0
     hp = battle.hp
-    battle.final_update_hazards(cfg["trigger_delays_s"][0])
+    battle.final_update_hazards(shock_delays[0])
     assert close(hp - battle.hp, cfg["damage"] * overclock)
     assert close(battle.player_stun, cfg["stun_s"])
     assert [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"] == []
@@ -863,7 +870,7 @@ def test_runtime_skills(data):
     battle.player_node.x, battle.player_node.y = PLAY.x + 8.0, PLAY.y + 8.0
     battle.final_hazards.clear()
     battle.final_use_p3_skill("reference_aftershock")
-    battle.final_update_hazards(cfg["trigger_delays_s"][0])
+    battle.final_update_hazards(shock_delays[0])
     assert len([h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"]) == 2
 
     # ---- 边界检查：上/右/下/左四连，0.8s 起每 0.7s，150 厚，中央 22% 半宽为安全缺口。
@@ -879,12 +886,13 @@ def test_runtime_skills(data):
         assert [h["side"] for h in hazards] == cfg["sides"] == ["top", "right", "bottom", "left"]
         assert cfg["trigger_delays_s"] == [0.8, 1.5, 2.2, 2.9]
         assert len(hazards) == len(cfg["trigger_delays_s"])
-        assert all(close(h["t"], t) for h, t in zip(hazards, cfg["trigger_delays_s"]))
+        boundary_delays = [t * windup_scale for t in cfg["trigger_delays_s"]]
+        assert all(close(h["t"], t) for h, t in zip(hazards, boundary_delays))
         assert all(h["gap"] == cfg["gap_half_extent_ratio"] for h in hazards)
         battle.player_node.x, battle.player_node.y = px, py
         battle.player_stun = 0.0
         hp = battle.hp
-        battle.final_update_hazards(cfg["trigger_delays_s"][0])
+        battle.final_update_hazards(boundary_delays[0])
         if hit:
             assert close(hp - battle.hp, cfg["damage"] * overclock), label
         else:
@@ -925,7 +933,8 @@ def test_runtime_skills(data):
     assert len(hazards) == cfg["snapshot_count"] == 1
     hazard = hazards[0]
     assert (hazard["x"], hazard["y"]) == anchor and cfg["anchor"] == "player_position_at_cast"
-    assert hazard["r"] == ws(cfg["radius_design"]) and hazard["t"] == cfg["delay_s"]
+    assert hazard["r"] == ws(cfg["radius_design"]) and \
+        close(hazard["t"], cfg["delay_s"] * windup_scale)
     assert close(hazard["damage"], cfg["damage"] * overclock)
     player.x += 180.0
     assert (hazard["x"], hazard["y"]) == anchor, "快照固定在记录位置，不跟随玩家"
