@@ -437,6 +437,23 @@ def _state_elapsed(b, phase, p1_state, t_now):
     return max(0.0, (t_now - memo.get("started", t_now)) * 1000.0)
 
 
+_P2_ACTION_CLIPS = {
+    "contact_combo": "melee_combo",
+    "stack_quake": "stack_slam",
+    "jmp_dash": "jump_dash",
+    "row_scan": "row_scan",
+    "address_rush": "address_assault",
+    "mark_attach": "mount_mark",
+}
+
+
+def _clip_total_ms(clip):
+    try:
+        return float(sum(clip.get("durationMs") or ()))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _clip_for_boss(b, n, t_now):
     phase = _phase(b, n, "phase")
     # 可选的单次动作覆盖，供阶段动作和预览使用
@@ -463,7 +480,46 @@ def _clip_for_boss(b, n, t_now):
         return (clips.get(p1_state, "mark_idle"),
                 _state_elapsed(b, phase, p1_state, t_now), None)
     if phase == FINAL_PHASE_SWEEP:
+        if getattr(n, "stun", 0.0) > 0:
+            return ("stunned",
+                    _state_elapsed(b, phase, "stunned", t_now), None)
+        action = n.data.get("final_action")
+        if action:
+            if action == "address_rush" \
+                    and n.data.get("final_stage") == "chase":
+                return "chase", t_now * 1000.0, True
+            clip_key = _P2_ACTION_CLIPS.get(action, "adjust_glasses")
+            return (clip_key,
+                    _state_elapsed(b, phase, ("action", action), t_now),
+                    None)
         return "adjust_glasses", t_now * 1000.0, None
+    if phase == FINAL_PHASE_COMPACT:
+        # P3 的 final_action 很短（0.35s）；动作 clip 由 final_skill_t
+        # 决定播放起点，完整播完后回到 cast 第 0 格，避免一闪而过。
+        skill = n.data.get("final_skill")
+        if skill:
+            clip_key, clip = _clip_entry(skill)
+            if clip:
+                started = n.data.get("final_skill_t")
+                if started is None:
+                    t_ms = _state_elapsed(
+                        b, phase, ("skill", skill), t_now)
+                else:
+                    t_ms = max(0.0, (t_now - float(started)) * 1000.0)
+                if t_ms <= _clip_total_ms(clip) + 60.0:
+                    return clip.get("id") or clip_key or skill, t_ms, None
+        action = n.data.get("final_action")
+        if action:
+            clip_key, clip = _clip_entry(action)
+            if clip:
+                return (clip.get("id") or clip_key or action,
+                        _state_elapsed(b, phase, ("action", action), t_now),
+                        None)
+        if n.data.get("final_weak") \
+                and n.data.get("final_weak_t", 0.0) > 0:
+            return ("weakened",
+                    max(0.0, 3.0 - float(n.data["final_weak_t"])) * 1000.0,
+                    None)
     return None, 0.0, None
 
 
@@ -490,7 +546,7 @@ def draw_node(surf, b, n, x, y, hover=False, t_now=0.0):
                         t_now * 1000.0 if t_now else None,
                         width=330, height=330, alpha=205)
             if clip:
-                # P3 技能动作由 A 的战斗事件写入 final_art_clip；
+                # P3 技能动作由 final_skill / final_skill_t 驱动；
                 # 没有动作时按交付说明保持 cast 第 0 格。
                 _draw_clip(surf, clip, x, pivot_y, t_ms, _REF_HEIGHT,
                            loop=loop, alpha=255, flip=flip)

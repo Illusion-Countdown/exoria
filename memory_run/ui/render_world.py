@@ -2,10 +2,14 @@
 from .render_deps import *
 from . import enemy_art
 from . import deepseek_art
+from . import claude_art
 from . import final_boss_art
+from . import final_boss_fx
+from . import application_ui
+from . import refstorm_ui
 from memory_run.ui import theme as T
 from memory_run.content.card_defs import (
-    SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS, OVERDUE_RADIUS, world_px,
+    SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS, world_px,
 )
 from memory_run.battle import constants as BC
 
@@ -16,7 +20,6 @@ _AREA_RADII = {
     "SWEEP": world_px(SWEEP_RADIUS),
     "LOSSY": world_px(LOSSY_RADIUS),
     "CORRODE": world_px(CORRODE_RADIUS),
-    "OVERDUE": world_px(OVERDUE_RADIUS),
 }
 
 class WorldMixin:
@@ -30,8 +33,10 @@ class WorldMixin:
             a = 24 + (i % 5) * 8
             pygame.draw.line(surf, with_alpha(c, a),
                              (px + ox, py + oy), (px + ox, py + oy + 4), 1)
-        # 卡牌地面效果（腐蚀 / 未来定时爆破）在引用边和节点之下
+        # 卡牌地面效果（腐蚀）在引用边和节点之下
         self.draw_zones(surf, b, ox, oy, self.t)
+        # 梁文峰技能预警 / 技能特效也压在引用边和节点之下
+        final_boss_fx.draw_world(surf, b, ox, oy, self.t)
         # 引用边：弱引用先画，强引用压在上面
         edges = sorted([e for e in b.graph.edges if e.alive],
                        key=lambda e: 0 if e.kind != STRONG else 1)
@@ -51,6 +56,12 @@ class WorldMixin:
             if not n.alive or n is b.player_node:
                 continue
             self.draw_node(surf, b, n, ox, oy, n is b.hover_node)
+        # BIND 命中 Boss 时 A 只发通用断链/眩晕；在 Boss 身上补一条明确的抗性提示。
+        self.draw_bind_boss_feedback(surf, b, ox, oy)
+        # OVERDUE 挂在目标身上：倒计时环和目标狂暴都在节点之上。
+        self.draw_overdue_targets(surf, b, ox, oy, self.t)
+        # REFSTORM 的引用锚/外溢预警/暴露窗口也压在节点之上。
+        refstorm_ui.draw_world(surf, b, ox, oy, self.t)
         # SPLITTER 分裂残骸：灰色展示树，不进入 graph
         debris = list(getattr(b, "split_debris", []))
         for i, d in enumerate(debris):
@@ -62,18 +73,30 @@ class WorldMixin:
                    (gx - gr * 0.85, gy)]
             pygame.draw.polygon(surf, with_alpha((124, 124, 132),
                                                  60 + (i % 4) * 32), pts, 1)
-        # 子弹
+        # 子弹；时停期间弹道被 A 冻结，补上青色的冻结指示。
+        frozen = float(getattr(b, "timestop_t", 0.0) or 0.0) > 0.0
+        refstorm_boss = refstorm_ui.boss_of(b)
         for p in b.projectiles:
             x, y = p.x + ox, p.y + oy
-            for k in (1, 2, 3):
-                tx = p.x + ox - p.vx * 0.012 * k
-                ty = p.y + oy - p.vy * 0.012 * k
-                pygame.draw.circle(surf, with_alpha(p.color, 80 - k * 18),
-                                   (int(tx), int(ty)), max(1, p.r - k // 2))
+            if not frozen:
+                for k in (1, 2, 3):
+                    tx = p.x + ox - p.vx * 0.012 * k
+                    ty = p.y + oy - p.vy * 0.012 * k
+                    pygame.draw.circle(surf, with_alpha(p.color, 80 - k * 18),
+                                       (int(tx), int(ty)), max(1, p.r - k // 2))
             glow(surf, x, y, p.r * 5, p.color, 0.55)
             pygame.draw.circle(surf, mix(p.color, WHITE, 0.35), (int(x), int(y)),
                                p.r)
             pygame.draw.circle(surf, WHITE, (int(x), int(y)), max(1, p.r // 2))
+            if frozen:
+                pygame.draw.circle(surf, with_alpha(CYAN, 210),
+                                   (int(x), int(y)), int(p.r) + 5, 2)
+                pygame.draw.line(surf, with_alpha((205, 244, 255), 190),
+                                 (int(x), int(y) + int(p.r) + 8),
+                                 (int(x), int(y) + int(p.r) + 15), 2)
+            if refstorm_boss is not None:
+                refstorm_ui.draw_bullet_overlay(
+                    surf, b, p, x, y, self.t, boss=refstorm_boss)
         # 特效
         b.fx.draw_world(surf, (ox, oy))
         draw_rings(surf, b.fx, (ox, oy))
@@ -86,12 +109,51 @@ class WorldMixin:
         self.draw_player(surf, b, ox, oy)
 
     def draw_zones(self, surf, b, ox, oy, t):
-        """持久区域：CORRODE 已是基础牌效果；OVERDUE 预警一并画出。"""
+        """持久区域：CORRODE 地面效果；OVERDUE 改为目标身上的倒计时。"""
         for z in getattr(b, "area_zones", []):
             self._draw_zone(surf, z, ox, oy, t, "CORRODE", 4.0,
                             z.get("color", PURPLE))
-        for z in getattr(b, "delayed_blasts", []):
-            self._draw_zone(surf, z, ox, oy, t, "OVERDUE", 5.0, GOLD)
+
+    def draw_overdue_targets(self, surf, b, ox, oy, t):
+        """OVERDUE：目标身上的 5 秒环/数字，以及仅目标的狂暴视觉。"""
+        blasts = [z for z in getattr(b, "delayed_blasts", [])
+                  if z.get("kind") == "overdue"]
+        if not blasts:
+            return
+        rage_drawn = set()
+        for z in blasts:
+            target = z.get("target")
+            alive = target is not None and getattr(target, "alive", False)
+            if alive:
+                x, y = target.x, target.y
+                r = max(8.0, float(target.r))
+            else:
+                x, y = float(z.get("x", 0.0)), float(z.get("y", 0.0))
+                r = 26.0
+            sx, sy = x + ox, y + oy
+            remain = max(0.0, float(z.get("t", 0.0)))
+            frac = clamp(remain / 5.0, 0.0, 1.0)
+            ring_r = r + 15
+            glow(surf, sx, sy, ring_r * 2.1, GOLD, 0.04 + 0.04 * frac)
+            rect = pygame.Rect(int(sx - ring_r), int(sy - ring_r),
+                               int(ring_r * 2), int(ring_r * 2))
+            pygame.draw.arc(surf, GOLD, rect, -math.pi / 2,
+                            -math.pi / 2 + frac * math.tau, 3)
+            pygame.draw.circle(surf, GOLD, (int(round(sx)),
+                                             int(round(sy - ring_r))), 3)
+            blit_text(surf, "OVERDUE %.1fs" % remain,
+                      (sx, sy - ring_r - 8), 12, GOLD,
+                      anchor="midbottom", mono=True, shadow=1)
+            if (alive and target.data.get("enrage_t", 0) > 0
+                    and id(target) not in rage_drawn):
+                rage_drawn.add(id(target))
+                pulse = 0.5 + 0.5 * math.sin(t * 7.0)
+                glow(surf, sx, sy, r * 2.4, (255, 90, 55), 0.08 + 0.08 * pulse)
+                dashed_circle(surf, (255, 96, 64), sx, sy, r + 11, 6, 5, 2,
+                              int(110 + 90 * pulse))
+                blit_text(surf, "RAGE +20% DMG / +40% SPD",
+                          (sx, sy + r + 40), 10, (255, 132, 90),
+                          anchor="midtop", mono=True, shadow=1)
 
     def _draw_zone(self, surf, z, ox, oy, t, label, max_t, col):
         radius = max(4, int(round(float(z.get("radius", 0)))))
@@ -158,6 +220,18 @@ class WorldMixin:
         pts = [(x + ox, y + oy) for x, y in e.points(20)]
         gate_locked = bool(getattr(e, "gate_lock", False))
         col = GOLD if gate_locked else e.color
+        bind = (e.src is b.player_node and e.dst.alive
+                and bool(e.dst.data.get("bind_active")))
+        if bind:
+            col = GREEN
+        functional = application_ui.edge_style(e)
+        if functional is not None:
+            col = functional[1]
+        ref_layer = (e.kind == STRONG and getattr(e, "dst", None) is not None
+                     and e.dst.data.get("boss") == "refstorm"
+                     and e.src is not b.player_node)
+        if ref_layer:
+            col = refstorm_ui.LINK_COLOR
         weak = e.kind == WEAK
         if weak:
             # 弱引用：稀疏短虚线 + 更暗的色
@@ -192,6 +266,14 @@ class WorldMixin:
             # 锁边用金色虚线，并在中段挂一把小锁，和普通强引用区分。
             mx, my = pts[len(pts) // 2]
             self._draw_chain_lock(surf, mx, my, col)
+        if bind:
+            mx, my = pts[len(pts) // 2]
+            blit_text(surf, "BIND", (mx, my - 13), 11, GREEN,
+                      anchor="midbottom", mono=True, shadow=1)
+        if functional is not None:
+            mx, my = pts[len(pts) // 2]
+            blit_text(surf, functional[0], (mx, my - 13), 11, col,
+                      anchor="midbottom", mono=True, shadow=1)
 
     def _draw_chain_lock(self, surf, x, y, col):
         """锁边中段的小锁图标；只用于 GATE 的手动/兜底锁边。"""
@@ -381,10 +463,17 @@ class WorldMixin:
                 and not (b.state == "dead" or getattr(b, "hp", 1.0) <= 0)):
             self._draw_deepseek_whale(surf, b, x, y, visual_scale)
         ds_view = {} if girl["id"] == "deepseek" else None
-        draw_girl(surf, x, y + 2, visual_scale, col,
-                  girl["hair"], 0, self.t,
-                  gid=girl["id"], facing=facing, moving=moving, alpha=alpha,
-                  pose=pose, pose_t=pose_t, once=once, info=ds_view)
+        self.claude_copy_rect = None
+        if girl["id"] == "claude" and claude_art.available():
+            self.claude_copy_rect = claude_art.draw_actor(
+                surf, b, x, y + 2, visual_scale, self.t, facing, moving,
+                alpha, pose=pose, pose_t=pose_t)
+        else:
+            draw_girl(surf, x, y + 2, visual_scale, col,
+                      girl["hair"], 0, self.t,
+                      gid=girl["id"], facing=facing, moving=moving,
+                      alpha=alpha, pose=pose, pose_t=pose_t, once=once,
+                      info=ds_view)
         if ds_view is not None:
             dead = b.state == "dead" or getattr(b, "hp", 1.0) <= 0
             ds_view["facing"] = facing
@@ -449,16 +538,19 @@ class WorldMixin:
                 pygame.draw.circle(surf, (8, 7, 6), (int(oxp), int(oyp)), 9)
                 pygame.draw.circle(surf, dim(c, 0.75), (int(oxp), int(oyp)),
                                    9, 2)
-        # 角色旁选中牌回声：像素标签，躲弹幕时不用低头
-        sel = b.hand.slots[b.selected]
-        if sel is not None:
-            label = f"{sel.name} {sel.d['en']}"
-            tw = T.txt_w(label, 8)
-            pill = pygame.Rect(int(x - tw / 2 - 12), int(y - 194), tw + 24, 28)
-            pygame.draw.rect(surf, (8, 7, 6), pill)
-            pygame.draw.rect(surf, sel.color, pill, 1)
-            pygame.draw.rect(surf, sel.color, (pill.x, pill.y, 3, pill.h))
-            T.txt(surf, label, (pill.x + 12, pill.y + 6), 8, sel.color)
+        # 角色旁选中牌回声：像素标签，躲弹幕时不用低头。
+        # Claude 的这一步提示与副本选择由 claude_ui 统一按连招状态绘制。
+        if girl["id"] != "claude":
+            sel = b.hand.slots[b.selected]
+            if sel is not None:
+                label = f"{sel.name} {sel.d['en']}"
+                tw = T.txt_w(label, 8)
+                pill = pygame.Rect(int(x - tw / 2 - 12), int(y - 194),
+                                   tw + 24, 28)
+                pygame.draw.rect(surf, (8, 7, 6), pill)
+                pygame.draw.rect(surf, sel.color, pill, 1)
+                pygame.draw.rect(surf, sel.color, (pill.x, pill.y, 3, pill.h))
+                T.txt(surf, label, (pill.x + 12, pill.y + 6), 8, sel.color)
         if b.alias_pool:
             blit_text(surf, "ALIASED", (x, y - 186), 10, MAGENTA,
                       anchor="midtop", mono=True)
@@ -514,11 +606,22 @@ class WorldMixin:
 
     def draw_node(self, surf, b, n, ox, oy, hover=False):
         x, y = n.x + ox, n.y + oy
+        if n.kind == "REF_ANCHOR":
+            refstorm_ui.draw_anchor(surf, b, n, x, y, hover, self.t)
+            return
         if final_boss_art.draw_node(surf, b, n, x, y, hover, self.t):
+            self._draw_special_node_overlays(surf, b, n, x, y)
             return
         enemy_fx = getattr(b.fx, "enemy_fx", None)
         col = NODE_COLOR.get(n.kind, DIM)
+        if n.kind in application_ui.APP_KINDS:
+            col = application_ui.color_of(n.kind)
+        if n.kind == "REFSTORM":
+            col = (refstorm_ui.BOSS_PHASE2_COLOR
+                   if n.data.get("ref_phase2") else refstorm_ui.BOSS_COLOR)
         if n.hijacked if hasattr(n, "hijacked") else False:
+            col = GREEN
+        if n.data.get("bind_active"):
             col = GREEN
         base_col = col
         if n.hit_flash > 0:
@@ -572,6 +675,10 @@ class WorldMixin:
             self.shape_gate(surf, n, x, y, col, hover, b)
         elif n.kind == "LOH":
             self.shape_loh(surf, n, x, y, col, hover, b)
+        elif n.kind == "REFSTORM":
+            refstorm_ui.draw_boss(surf, b, n, x, y, hover, self.t)
+        elif n.kind in application_ui.APP_KINDS:
+            application_ui.draw_node(surf, b, n, x, y, hover, self.t)
         else:
             pygame.draw.circle(surf, dim(col, 0.3), (int(x), int(y)), n.r)
             pygame.draw.circle(surf, col, (int(x), int(y)), n.r, 2)
@@ -644,6 +751,67 @@ class WorldMixin:
         if n.kind not in ("ROOT", "MINION", "PLAYER"):
             blit_text(surf, n.name, (x, y + n.r + 22), 10, dim(col, 0.9),
                       anchor="midtop", shadow=1)
+        self._draw_special_node_overlays(surf, b, n, x, y)
+        if n.kind in application_ui.APP_KINDS:
+            application_ui.draw_overlays(surf, b, n, x, y, self.t)
+
+    def _draw_special_node_overlays(self, surf, b, n, x, y):
+        if n.data.get("bind_active"):
+            bind_t = max(0.0, float(n.data.get("bind_t", 0.0) or 0.0))
+            glow(surf, x, y, n.r * 2.4, GREEN, 0.18)
+            pygame.draw.circle(surf, with_alpha(GREEN, 205),
+                               (int(x), int(y)), int(n.r + 8), 2)
+            blit_text(surf, "BIND %.1fs" % bind_t,
+                      (x, y - n.r - 30), 11, GREEN,
+                      anchor="midbottom", mono=True, shadow=1)
+        ts = float(getattr(b, "timestop_t", 0.0) or 0.0)
+        if ts > 0.0 and n.hostile:
+            if n.data.get("boss") and ts <= 1.5:
+                dashed_circle(surf, MAGENTA, x, y, n.r + 10,
+                              6, 4, 2, alpha=180)
+                blit_text(surf, "BOSS RESIST",
+                          (x, y - n.r - 34), 10, MAGENTA,
+                          anchor="midbottom", mono=True, shadow=1)
+            else:
+                dashed_circle(surf, CYAN, x, y, n.r + 9,
+                              7, 5, 2, alpha=185)
+                # 小“冻结”竖线，和普通受击/眩晕环区分。
+                for dx in (-5, 5):
+                    pygame.draw.line(
+                        surf, with_alpha((205, 244, 255), 190),
+                        (int(x + dx), int(y - n.r - 4)),
+                        (int(x + dx), int(y - n.r + 3)), 2)
+
+    def draw_bind_boss_feedback(self, surf, b, ox, oy):
+        """BIND 命中 Boss 时，A 用 toast 表示“不转化”；这里补 Boss 身上的抗性视觉。"""
+        fx = getattr(b, "fx", None)
+        card = getattr(fx, "last_cast_card", None)
+        if getattr(card, "key", None) != "BIND":
+            return
+        if getattr(b, "toast_t", 0.0) <= 0.0:
+            return
+        if "Boss 不转化" not in (getattr(b, "toast_msg", "") or ""):
+            return
+        ms = getattr(fx, "last_cast_ms", None)
+        if ms is None:
+            return
+        age = (pygame.time.get_ticks() - int(ms)) / 1000.0
+        if age < 0.0 or age > 2.0:
+            return
+        boss = next((n for n in b.graph.nodes
+                     if n.alive and n.data.get("boss")), None)
+        if boss is None:
+            return
+        x, y = boss.x + ox, boss.y + oy
+        r = max(10, int(boss.r + 12))
+        rect = pygame.Rect(int(x - r), int(y - r), r * 2, r * 2)
+        for start in (0.35, 2.20, 4.05):
+            pygame.draw.arc(surf, with_alpha(MAGENTA, 220), rect,
+                            start, start + 1.05, 3)
+        blit_text(surf, "BIND RESIST", (x, y - boss.r - 38),
+                  13, MAGENTA, anchor="midbottom", mono=True, shadow=1)
+        blit_text(surf, "CHAIN BREAK", (x, y - boss.r - 22),
+                  9, AMBER, anchor="midbottom", mono=True, shadow=1)
 
     # ------------------------------------------------------------ 形状
 

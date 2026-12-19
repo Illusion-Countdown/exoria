@@ -194,8 +194,8 @@ def test_portrait_and_title_wiring():
     calls.clear()
     with _patched(art, "draw_portrait", spy):
         draw_title(title, 0.5, "claude")
-    # Claude 自机保持旧图；新素材不应被调用。
-    assert len(calls) == 0, len(calls)
+    # 标题场景双人同屏：即使当前自机是 Claude，DeepSeek 仍在场。
+    assert len(calls) == 1, len(calls)
     assert _pixels(title) > 0
 
 
@@ -334,7 +334,7 @@ def test_battle_pose_and_whale_wiring():
         assert whale_states == [], whale_states
         assert _pixels(surf) > 0
 
-    # Claude 仍走旧条带，不调用 DeepSeek 新素材。
+    # Claude 走自己的 #243 美术，不调用 DeepSeek 新素材。
     claude = _new_battle("claude")
     renderer2 = BattleRenderer()
     claude.player_node.vx = -320.0
@@ -604,7 +604,7 @@ def main():
     test_playback_and_mirror()
     print("[ok] 循环、单次停末帧、镜像 pivot")
     test_portrait_and_title_wiring()
-    print("[ok] 立绘与标题/选角接线，Claude 保持旧图")
+    print("[ok] 立绘与标题/选角接线，Claude 使用自己的新图")
     test_whale_states()
     print("[ok] 小蓝鲸三态与可选占位字段")
     test_battle_pose_and_whale_wiring()

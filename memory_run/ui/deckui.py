@@ -14,7 +14,7 @@ import math
 import pygame
 
 from memory_run.const import *
-from memory_run.core.cards import CARD_DEFS, SHAPE_NAMES
+from memory_run.core.cards import CARD_DEFS, SHAPE_NAMES, RARITY_CN
 from memory_run.ui import layout as L
 from memory_run.ui import theme as T
 from memory_run.ui.render import draw_wrap
@@ -970,7 +970,9 @@ def draw_option_cards(screen, options, y=260, w=350, h=330, gap=36,
                  (r.right - L.sx(14), r.y + L.sy(32)), T.UI_AMBER_X, 7, 3)
         # 大形状
         gw, gh = d["shape"]
-        cell = min(L.ss(48), L.ss(220) / max(gw, gh))
+        # 2×3 等新形状占一行更高；限制高度避免压到下面的中文牌名。
+        max_cell = L.ss(48) if gh <= 2 else L.ss(34)
+        cell = min(max_cell, L.ss(220) / max(gw, gh))
         ox = r.centerx - gw * cell / 2
         oy = r.y + L.sy(64)
         for yy in range(gh):
@@ -987,7 +989,11 @@ def draw_option_cards(screen, options, y=260, w=350, h=330, gap=36,
                  (r.right - L.sx(18), r.y + L.sy(234)), T.UI_AMBER_X, 7, 3)
         draw_wrap(screen, d["desc"], (r.x + L.sx(18), r.y + L.sy(246)),
                   L.ss(13), WHITE, r.w - L.sx(36), L.ss(19))
-        T.txt_px(screen, "工作 %d · %s" % (d["work"], SHAPE_NAMES[d["shape"]]),
+        T.txt_px(screen, "工作 %d · ×%d · %s · %s" % (
+                     d["work"], d.get("uses", 2),
+                     RARITY_CN[min(len(RARITY_CN) - 1,
+                                   max(0, int(d.get("rarity", 0))))],
+                     SHAPE_NAMES[d["shape"]]),
                  (r.x + L.sx(18), r.bottom - L.sy(34)), L.ss(8),
                  T.UI_AMBER_M)
         T.txt_px(screen, "[%d]" % (i + 1), (r.right - L.sx(16),
@@ -995,5 +1001,3 @@ def draw_option_cards(screen, options, y=260, w=350, h=330, gap=36,
                  col, anchor="topright")
         rects.append(r)
     return rects
-
-

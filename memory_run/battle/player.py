@@ -192,6 +192,8 @@ class PlayerMixin:
         self.deepseek_whale_vx = 0.0
         self.deepseek_whale_vy = 0.0
         self.deepseek_whale_phase = 0.0
+        self.deepseek_whale_charging = False
+        self.deepseek_whale_target = None
 
     def deepseek_whale_is_chasing(self):
         """兼容旧 dict 时间戳与 #199 之后的 float 时间戳。"""
@@ -207,13 +209,24 @@ class PlayerMixin:
         return last_t > 0.0 and 0.0 <= self.time - last_t <= 0.45
 
     def update_deepseek_whale(self, dt):
-        """战斗层跟班移动：较远跟随 + 小范围游动 + 速度/加速度追赶。"""
+        """跟班移动：跟随/游动；深度思考充满后自动冲撞一名敌人。"""
         if self.run.girl_id != "deepseek":
             return
         if self.deepseek_whale_x is None or self.deepseek_whale_y is None:
             self.init_deepseek_whale()
         if self.deepseek_whale_x is None:
             return
+        if self.deepseek_ready:
+            target = self.deepseek_whale_target
+            if target is None or not target.alive or not target.targetable \
+                    or target.hp <= 1.0 or target.alias is not None:
+                target = self._deepseek_whale_pick_target()
+                self.deepseek_whale_target = target
+            if target is not None:
+                self._deepseek_whale_charge_step(target, dt)
+                return
+        self.deepseek_whale_charging = False
+        self.deepseek_whale_target = None
         p = self.player_node
         side = self.deepseek_whale_side
         if p.x + DEEPSEEK_WHALE_FOLLOW_DIST \
@@ -248,12 +261,81 @@ class PlayerMixin:
         self.deepseek_whale_y = clamp(
             self.deepseek_whale_y, PLAY.y + margin, PLAY.bottom - margin)
 
-    def deepseek_begin_action(self):
-        if self.run.girl_id != "deepseek":
-            self.deepseek_action = None
+    def _deepseek_whale_pick_target(self):
+        """自动冲撞选最近的可选中敌人；GC_CORE 有塔架时不受伤害，跳过它。"""
+        candidates = []
+        for n in self.graph.hostiles():
+            if not n.alive or not n.targetable:
+                continue
+            if n.hp <= 1.0 or n.alias is not None:
+                continue
+            if n.data.get("boss") == "gc" and any(
+                    p.alive and p.kind == "PYLON"
+                    for p in self.graph.nodes):
+                continue
+            candidates.append(n)
+        if not candidates:
+            return None
+        return min(candidates, key=lambda n: vdist(
+            n.x, n.y, self.deepseek_whale_x, self.deepseek_whale_y))
+
+    def _deepseek_whale_charge_step(self, target, dt):
+        """充能结束后向目标加速；接触时结算一次非致命伤害。"""
+        dx = target.x - self.deepseek_whale_x
+        dy = target.y - self.deepseek_whale_y
+        d = math.hypot(dx, dy)
+        hit_r = target.r + DEEPSEEK_WHALE_CHARGE_RADIUS
+        if d <= hit_r:
+            self._deepseek_whale_strike(target)
             return
-        self.deepseek_action = []
-        self.deepseek_action_ready = bool(self.deepseek_ready)
+        desired_vx = dx / d * DEEPSEEK_WHALE_CHARGE_SPEED
+        desired_vy = dy / d * DEEPSEEK_WHALE_CHARGE_SPEED
+        self.deepseek_whale_vx = approach(
+            self.deepseek_whale_vx, desired_vx,
+            DEEPSEEK_WHALE_CHARGE_ACCEL * dt)
+        self.deepseek_whale_vy = approach(
+            self.deepseek_whale_vy, desired_vy,
+            DEEPSEEK_WHALE_CHARGE_ACCEL * dt)
+        self.deepseek_whale_charging = True
+        self.deepseek_whale_x += self.deepseek_whale_vx * dt
+        self.deepseek_whale_y += self.deepseek_whale_vy * dt
+        margin = DEEPSEEK_WHALE_EDGE_MARGIN
+        self.deepseek_whale_x = clamp(
+            self.deepseek_whale_x, PLAY.x + margin, PLAY.right - margin)
+        self.deepseek_whale_y = clamp(
+            self.deepseek_whale_y, PLAY.y + margin, PLAY.bottom - margin)
+        if vdist(target.x, target.y,
+                 self.deepseek_whale_x, self.deepseek_whale_y) <= hit_r:
+            self._deepseek_whale_strike(target)
+
+    def _deepseek_whale_strike(self, target):
+        """命中：非致命伤害，消耗这次充能，并记录追击时间供表现层读取。"""
+        if target is None or not target.alive:
+            return None
+        before = target.hp
+        self.apply_damage(target, DEEPSEEK_WHALE_ATTACK_DAMAGE, CYAN,
+                          source="deepseek", nonlethal=True)
+        actual = max(0.0, before - target.hp)
+        self.deepseek_ready = False
+        self.deepseek_t = 5.0
+        self.deepseek_charge_seq += 1
+        self.deepseek_last_strike = self.time
+        self.deepseek_last_strike_info = {
+            "target": target, "x": target.x, "y": target.y,
+            "damage": actual, "t": self.time,
+        }
+        self.deepseek_whale_charging = False
+        self.deepseek_whale_target = None
+        self.bus.emit(events.BATTLE_DEEPSEEK_STRIKE,
+                      player=self.player_node, target=target,
+                      x=target.x, y=target.y,
+                      damage=actual, t=self.time)
+        return target
+
+    def deepseek_begin_action(self):
+        # 旧版按出牌触发的追击钩子保留为空操作；现在是充能完成后自动冲撞。
+        self.deepseek_action = None
+        self.deepseek_action_ready = False
 
     def deepseek_cancel_action(self):
         self.deepseek_action = None
@@ -277,52 +359,15 @@ class PlayerMixin:
                           player=self.player_node, t=self.time)
 
     def deepseek_end_action(self):
-        hits = self.deepseek_action or []
-        was_ready = self.deepseek_action_ready
         self.deepseek_action = None
         self.deepseek_action_ready = False
-        return self.deepseek_consume_for_hits(hits, was_ready)
+        return None
 
     def deepseek_try_deferred(self, source, hits):
-        """持续伤害/延迟爆炸牌：只在施放时已就绪的情况下，首次有效命中触发一次。"""
-        if not source.get("deepseek_pending") or source.get("deepseek_used"):
-            return None
-        if self.run.girl_id != "deepseek" or not self.deepseek_ready:
-            source["deepseek_pending"] = False
-            return None
-        if source.get("deepseek_seq") != self.deepseek_charge_seq:
-            source["deepseek_pending"] = False
-            return None
-        target = self.deepseek_consume_for_hits(hits, True)
-        if target is not None:
-            source["deepseek_used"] = True
-        return target
+        return None
 
     def deepseek_consume_for_hits(self, hits, was_ready):
-        if not was_ready or self.run.girl_id != "deepseek" or not self.deepseek_ready:
-            return None
-        target = None
-        for n, before, after in hits:
-            if n is not None and n.alive and before > after > 0:
-                target = n
-                break
-        if target is None:
-            return None
-        self.deepseek_ready = False
-        self.deepseek_t = 5.0
-        self.deepseek_charge_seq += 1
-        self.deepseek_last_strike = self.time
-        self.deepseek_last_strike_info = {
-            "target": target, "x": target.x, "y": target.y,
-            "damage": 24.0, "t": self.time,
-        }
-        self.apply_damage(target, 24.0, CYAN, source="deepseek")
-        self.bus.emit(events.BATTLE_DEEPSEEK_STRIKE,
-                      player=self.player_node, target=target,
-                      x=self.deepseek_last_strike_info["x"],
-                      y=self.deepseek_last_strike_info["y"],
-                      damage=24.0, t=self.time)
-        return target
+        return None
 
     def update_cascade(self, dt):
         if self.streak_t > 0:
@@ -429,10 +474,8 @@ class PlayerMixin:
 
     # ================================================================ WRITE
 
-    def write_attack(self):
-        if self.write_cd > 0:
-            return
-        self.write_cd = 0.38
+    def write_target(self):
+        """返回右键 WRITE 在攻击距离与瞄准锥内选到的目标；无目标返回 None。"""
         px, py = self.player_node.x, self.player_node.y
         mx, my = self.mouse
         ang = math.atan2(my - py, mx - px)
@@ -449,23 +492,34 @@ class PlayerMixin:
             if diff < 0.55 and d < bestd:
                 best = n
                 bestd = d
-        tx, ty = (best.x, best.y) if best else (mx, my)
+        return best
+
+    def write_attack(self):
+        if self.write_cd > 0:
+            return
+        best = self.write_target()
+        if best is None:
+            # 射程/瞄准锥内没有目标：不显示攻击，不播音效，也不进入冷却。
+            return
+        self.write_cd = getattr(self, "interval", 0.38)
+        px, py = self.player_node.x, self.player_node.y
+        tx, ty = best.x, best.y
         self.bus.emit(events.BATTLE_WRITE, player=self.player_node,
-                      start=(px, py), end=(tx, ty))
-        if best:
-            dmg = 16.0 * self.damage_mult()
-            if self.run.has("inline"):
-                dmg *= 1.5
-            if self.run.has("lossless") and self.quality() >= 75:
-                dmg *= 1.2
-            if self.run.has("wreck"):
-                dmg *= 1.0 + min(0.30, len(self.deck.grid.dead) * 0.03)
-            self.deepseek_begin_action()
-            self.apply_damage(best, dmg, CYAN, source="inline" if self.run.has("inline") else "write")
-            self.deepseek_end_action()
-            self.clock.add_hitstop(0.012)
-            self.fracture_hit(best)
+                      start=(px, py), end=(tx, ty), target=best)
+        dmg = getattr(self, "power", 16.0) * self.damage_mult()
+        if self.run.has("inline"):
+            dmg *= 1.5
+        if self.run.has("lossless") and self.quality() >= 75:
+            dmg *= 1.2
+        if self.run.has("wreck"):
+            dmg *= 1.0 + min(0.30, len(self.deck.grid.dead) * 0.03)
+        self.deepseek_begin_action()
+        self.apply_damage(best, dmg, CYAN,
+                          source="inline" if self.run.has("inline") else "write")
+        self.deepseek_end_action()
+        self.clock.add_hitstop(0.012)
+        self.fracture_hit(best)
         self.bus.emit(events.BATTLE_WRITE_HIT, player=self.player_node,
-                      start=(px, py), end=(tx, ty), hit=bool(best))
+                      start=(px, py), end=(tx, ty), hit=True)
 
     # ================================================================ 敌人

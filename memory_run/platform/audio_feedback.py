@@ -12,6 +12,7 @@ class BattleAudio:
         handlers = (
             (events.BATTLE_CARD_CAST, self._select),
             (events.BATTLE_CARD_RELEASED, self._select),
+            (events.BATTLE_CARD_DISCARD, self._discard),
             (events.BATTLE_EDGE_CUT, self._cut),
             (events.BATTLE_EDGE_BARRIER, self._weak),
             (events.BATTLE_LINK, self._link),
@@ -41,6 +42,7 @@ class BattleAudio:
             (events.BATTLE_NECRO_BOMB, self._boom),
             (events.BATTLE_DEAD_CODE, self._cast),
             (events.BATTLE_ROOM_CLEAR, self._clear),
+            (events.BATTLE_NODE_KILLED, self._node_killed),
             # --- 第一波机制：护盾 / Boss 阶段 / 全屏弹幕 / 核心暴露 ---
             (events.BATTLE_WARD, self._shield_up),
             (events.BATTLE_SHIELD_ABSORB, self._shield_hit),
@@ -67,8 +69,22 @@ class BattleAudio:
             audio.play("corrode")
         elif key == "SLICE":
             audio.play("slice")
+        elif key == "RECHARGE":
+            audio.play("recharge")
+        elif key == "BIND":
+            audio.play("bind")
+        elif key == "OVERDUE":
+            audio.play("overdue")
+        elif key == "FULL_GC":
+            audio.play("full_gc")
+        elif key == "TIMESTOP":
+            audio.play("timestop")
         else:
             audio.play("select")
+
+    def _node_killed(self, p):
+        if p.get("source") == "bind":
+            audio.play("bind_expire", 0.8)
 
     def _cut(self, p):
         audio.play("cut")
@@ -172,3 +188,13 @@ class BattleAudio:
     def _damage(self, p):
         if p.get("mode") == "immune":
             audio.play("boss_invuln", 0.45)
+
+    def _discard(self, p):
+        # 复用已有 cue：离手、重抽、空牌堆和最后一次淘汰各有反馈。
+        audio.play("place", 0.55)
+        if p.get("drawn") is not None:
+            audio.play("select", 0.45)
+        else:
+            audio.play("deny", 0.30)
+        if not p.get("returned"):
+            audio.play("gc", 0.35)

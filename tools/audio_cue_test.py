@@ -59,6 +59,36 @@ cases = [
     ("腐蚀", events.BATTLE_CARD_CAST,
      {"card": SimpleNamespace(key="CORRODE"), "player": None, "work": 4},
      ["corrode"]),
+    ("回充", events.BATTLE_CARD_CAST,
+     {"card": SimpleNamespace(key="RECHARGE"), "player": None, "work": 0},
+     ["recharge"]),
+    ("化敌为友", events.BATTLE_CARD_CAST,
+     {"card": SimpleNamespace(key="BIND"), "player": None, "work": 6},
+     ["bind"]),
+    ("定时爆破", events.BATTLE_CARD_CAST,
+     {"card": SimpleNamespace(key="OVERDUE"), "player": None, "work": 5},
+     ["overdue"]),
+    ("全量回收", events.BATTLE_CARD_CAST,
+     {"card": SimpleNamespace(key="FULL_GC"), "player": None, "work": 8},
+     ["full_gc"]),
+    ("全场时停", events.BATTLE_CARD_CAST,
+     {"card": SimpleNamespace(key="TIMESTOP"), "player": None, "work": 7},
+     ["timestop"]),
+    ("役使到期", events.BATTLE_NODE_KILLED,
+     {"node": None, "source": "bind"}, ["bind_expire"]),
+    # G 弃牌：离手、重抽、空牌堆与最后次数淘汰分别反馈。
+    ("弃牌回堆", events.BATTLE_CARD_DISCARD,
+     {"card": SimpleNamespace(key="CUT"), "player": None,
+      "drawn": SimpleNamespace(key="STRIKE"), "returned": True,
+      "uses_left": 1}, ["place", "select"]),
+    ("弃牌最后使用", events.BATTLE_CARD_DISCARD,
+     {"card": SimpleNamespace(key="CUT"), "player": None,
+      "drawn": SimpleNamespace(key="STRIKE"), "returned": False,
+      "uses_left": 0}, ["place", "select", "gc"]),
+    ("弃牌牌堆为空", events.BATTLE_CARD_DISCARD,
+     {"card": SimpleNamespace(key="CUT"), "player": None,
+      "drawn": None, "returned": True, "uses_left": 1},
+     ["place", "deny"]),
 ]
 for label, ev, payload, expected in cases:
     got = cue(ev, **payload)
@@ -71,7 +101,9 @@ for _label, ev, payload, _expected in cases:
     routed.update(cue(ev, **payload))
 required = {"shield_up", "shield_hit", "shield_break", "boss_phase",
             "boss_invuln", "ring_fire", "core_burst", "pylon_down",
-            "heal", "regen", "strike", "corrode", "slice"}
+            "heal", "regen", "strike", "corrode", "slice",
+            "recharge", "bind", "overdue", "full_gc", "timestop",
+            "bind_expire"}
 missing = required - routed
 assert not missing, f"这些音效没有事件触发: {missing}"
 print(f"[ok] {len(required)} 个音效全部有事件触发（ring_warn 暂无预警帧，未接）")

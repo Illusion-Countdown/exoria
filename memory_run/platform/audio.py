@@ -237,6 +237,19 @@ def _build():
     s["strike"] = _sweep(1200, 240, 0.18, 0.36, "saw", decay=4.2, noise=0.35)
     s["corrode"] = _sweep(260, 70, 0.60, 0.28, "tri", decay=2.0, noise=0.45)
     s["slice"] = _sweep(1800, 360, 0.13, 0.34, "saw", decay=6.0, noise=0.25)
+    # 五张特殊牌：每一张都有独立音色，避免全落在默认 select 上。
+    s["recharge"] = _chord([392, 523, 659, 784], 0.42, 0.28, decay=2.8,
+                           gap=0.03)
+    s["bind"] = _chord([440, 554, 740, 880], 0.36, 0.30, decay=2.8,
+                       gap=0.025)
+    s["overdue"] = _sweep(520, 160, 0.35, 0.32, "tri", decay=3.2,
+                          noise=0.10)
+    s["full_gc"] = _sweep(1800, 70, 0.75, 0.42, "saw", decay=1.8,
+                          noise=0.45)
+    s["timestop"] = _sweep(1200, 180, 0.55, 0.32, "sine", decay=2.4,
+                           noise=0.04)
+    s["bind_expire"] = _sweep(360, 90, 0.35, 0.34, "tri", decay=3.2,
+                              noise=0.18)
 
 
 def toggle_mute():

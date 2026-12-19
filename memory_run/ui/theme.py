@@ -238,7 +238,7 @@ def code_loading(dst, t, dur, lines, hold=1.25, fade_txt=0.17, fade_bg=0.28,
 def card_face(dst, rect, card, selected=False, hover=False, dimmed=False,
               text_scale=1.0):
     """终端风卡面：直角框 + 四角刻度 + 色条 + 可读的卡名（按卡高自适应）。"""
-    from memory_run.core.cards import CARD_DEFS, SHAPE_NAMES
+    from memory_run.core.cards import CARD_DEFS, SHAPE_NAMES, RARITY_CN
 
     ts = max(0.6, min(2.0, float(text_scale)))
 
@@ -301,7 +301,8 @@ def card_face(dst, rect, card, selected=False, hover=False, dimmed=False,
     dotted(dst, (rect.x + 9, dy), (rect.right - 9, dy), UI_AMBER_X, 6, 3)
     tag_cn = {"edge": "划边", "two": "双目标", "node": "点对象",
               "area": "区域", "self": "自身", "dead": "修复"}[d["target"]]
-    txt(dst, f"{tag_cn} · {SHAPE_NAMES.get(d['shape'], '?')}格",
+    rarity = RARITY_CN[min(len(RARITY_CN) - 1, max(0, int(d.get("rarity", 0))))]
+    txt(dst, f"{tag_cn} · {rarity} · {SHAPE_NAMES.get(d['shape'], '?')}格",
         (rect.centerx, dy + 5), fsize(6), UI_AMBER_M, anchor="midtop")
     if selected:
         corners(dst, (rect.x - 4, rect.y - 4, rect.w + 8, rect.h + 8),

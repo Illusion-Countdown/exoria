@@ -130,7 +130,7 @@ def test_splitter():
     assert b.split_debris, "gen0 debris was not recorded"
     assert gen1[0].data.get("split_tree_id") == tree_id
     assert gen1[0].data.get("split_parent_id") == n.uid
-    assert abs(gen1[0].x - gen1[1].x) > 150, "children are too close"
+    assert abs(gen1[0].x - gen1[1].x) > 300, "children are too close"
     for x in gen1:
         incoming = list(b.graph.incoming(x, "STRONG"))
         assert len(incoming) == 1, \
@@ -165,7 +165,7 @@ def test_splitter():
         assert incoming[0].src.data.get("split_gen") == 1
     for i, a in enumerate(gen2):
         for c in gen2[i + 1:]:
-            assert math.hypot(a.x - c.x, a.y - c.y) > 50, \
+            assert math.hypot(a.x - c.x, a.y - c.y) > 80, \
                 "third-generation middle children overlap"
     for x in list(gen2):
         b.apply_damage(x, 9999, source="test")

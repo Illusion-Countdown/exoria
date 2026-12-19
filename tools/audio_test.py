@@ -31,7 +31,8 @@ if not ok:
 # 第一波机制音效必须全部合成成功（触发点由 UI/战斗层接）
 REQUIRED = ("shield_up", "shield_hit", "shield_break", "boss_phase",
             "boss_invuln", "ring_warn", "ring_fire", "core_burst", "pylon_down",
-            "heal", "regen", "strike", "corrode", "slice")
+            "heal", "regen", "strike", "corrode", "slice",
+            "recharge", "bind", "overdue", "full_gc", "timestop", "bind_expire")
 missing = [n for n in REQUIRED if n not in audio._sounds]
 if missing:
     print("缺少音效:", missing)

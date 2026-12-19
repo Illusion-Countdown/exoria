@@ -16,7 +16,7 @@ from memory_run import events
 from memory_run.battle.constants import PLAY, ws
 from memory_run.content.card_defs import CARD_DEFS, SHAPE_NAMES, world_px
 from memory_run.content.card_defs import SWEEP_RADIUS, LOSSY_RADIUS
-from memory_run.content.card_defs import CORRODE_RADIUS, OVERDUE_RADIUS
+from memory_run.content.card_defs import CORRODE_RADIUS
 from memory_run.core.cards import Card
 from memory_run.core.model import Node
 from memory_run.run.runstate import RunState
@@ -70,7 +70,6 @@ def test_area_aim_radii():
         "SWEEP": world_px(SWEEP_RADIUS),
         "LOSSY": world_px(LOSSY_RADIUS),
         "CORRODE": world_px(CORRODE_RADIUS),
-        "OVERDUE": world_px(OVERDUE_RADIUS),
     }
     assert _AREA_RADII == expected, (_AREA_RADII, expected)
     print("[ok] 目标范围半径与 A 的 2K 结算同源", expected)
@@ -85,11 +84,6 @@ def test_status_hud_and_zones():
         "kind": "corrode", "x": b.player_node.x + 100,
         "y": b.player_node.y - 100, "radius": ws(140), "t": 3.2,
         "tick": 0.2, "dmg": 10.0, "color": (176, 96, 224),
-    })
-    b.delayed_blasts.append({
-        "kind": "overdue", "x": b.player_node.x - 200,
-        "y": b.player_node.y - 120, "radius": ws(220), "t": 4.0,
-        "damage": 120.0,
     })
     r = BattleRenderer()
     surf = pygame.Surface((2560, 1440))

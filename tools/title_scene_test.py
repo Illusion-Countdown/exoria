@@ -22,12 +22,12 @@ def main():
     assert title_scene.assets_ready(), "标题场景分层图缺失"
     buttons = draw_title(pygame.Surface((W, H)), 0.5, "deepseek",
                          mouse=(1850, 900))
-    for key in ("formal", "custom", "help", "girl_claude"):
+    for key in ("formal", "custom", "help", "girl_claude", "girl_deepseek"):
         assert key in buttons, "场景标题缺少 %s" % key
-    assert "girl_deepseek" not in buttons, "切角 key 应该是动态的"
-    print("[ok] 场景标题返回物件交互 key")
+    assert len(buttons) == 5, "双人 + 三个场景入口"  # #219
+    print("[ok] 场景标题返回五处物件交互 key（双角色同屏）")
 
-    # 悬停标签只对当前物件显示；无鼠标时不显示。
+    # 悬停标签只对当前物件显示；无鼠标时不显示；双角色都可被悬停。
     shown = []
     orig_label = title_scene._hover_label
 
@@ -38,28 +38,89 @@ def main():
     title_scene._hover_label = spy_label
     try:
         surf = pygame.Surface((W, H))
-        draw_title(surf, 0.5, "deepseek", mouse=(1850, 900))
-        assert shown == ["切换角色"], shown
-        shown.clear()
-        draw_title(surf, 0.5, "deepseek", mouse=(1225, 1000))
-        assert shown == ["开始游戏"], shown
-        shown.clear()
-        draw_title(surf, 0.5, "deepseek", mouse=None)
-        assert shown == [], shown
+        cases = (
+            ("deepseek", (700, 800), ["选择 Claude"]),
+            ("deepseek", (1848, 800), ["当前自机"]),
+            ("deepseek", (1225, 1000), ["开始游戏"]),
+            ("deepseek", (900, 350), ["自定义关卡"]),
+            ("deepseek", (300, 700), ["操作与规则"]),
+            ("claude", (1848, 800), ["选择 DeepSeek"]),
+            ("claude", (700, 800), ["当前自机"]),
+            ("deepseek", None, []),
+        )
+        for gid, mouse, expected in cases:
+            shown.clear()
+            draw_title(surf, 0.5, gid, mouse=mouse)
+            assert shown == expected, (gid, mouse, shown, expected)
     finally:
         title_scene._hover_label = orig_label
-    print("[ok] 只在悬停人物/电脑时出现对应标签")
+    print("[ok] 五处入口悬停标签；已选/未选文案区分")
 
-    # 场景里的自机切换/正式远征入口仍然接入原流程。
+    # 两个角色始终都绘制；选中标记和电脑名字跟随选择切换。
+    drawn, markers, names = [], [], []
+    orig_char = title_scene._draw_character
+    orig_marker = title_scene._draw_selected_marker
+    orig_name = title_scene._draw_computer_name
+
+    def spy_char(screen, t, gid, dx, dy):
+        drawn.append(gid)
+        return orig_char(screen, t, gid, dx, dy)
+
+    def spy_marker(screen, gid, bx, by, t):
+        markers.append(gid)
+        return orig_marker(screen, gid, bx, by, t)
+
+    def spy_name(screen, girl, fdx, fdy, hovered):
+        names.append((girl["id"], bool(hovered)))
+        return orig_name(screen, girl, fdx, fdy, hovered)
+
+    title_scene._draw_character = spy_char
+    title_scene._draw_selected_marker = spy_marker
+    title_scene._draw_computer_name = spy_name
+    try:
+        surf = pygame.Surface((W, H))
+        draw_title(surf, 0.5, "deepseek")
+        assert set(drawn) == {"deepseek", "claude"}, drawn
+        assert markers[-1] == "deepseek", markers
+        assert names[-1][0] == "deepseek", names
+        drawn.clear(); markers.clear(); names.clear()
+        draw_title(surf, 0.5, "claude")
+        assert set(drawn) == {"deepseek", "claude"}, drawn
+        assert markers == ["claude"], markers
+        assert names[-1][0] == "claude", names
+    finally:
+        title_scene._draw_character = orig_char
+        title_scene._draw_selected_marker = orig_marker
+        title_scene._draw_computer_name = orig_name
+    print("[ok] 双人同屏、选中标记与电脑名字同步")
+
+    # 场景里的两个自机可选、点击同一个人不换人；正式远征入口仍接原流程。
     app = App(fullscreen=False, headless=True)
     app.draw()
-    assert "girl_claude" in app.ui and "girl_deepseek" not in app.ui
+    assert "girl_claude" in app.ui and "girl_deepseek" in app.ui
     r = app.ui["girl_claude"]
     app.handle_event(pygame.event.Event(
         pygame.MOUSEBUTTONDOWN, {"pos": r.center, "button": 1}))
     app.draw()
     assert app.girl_id == "claude"
-    assert "girl_deepseek" in app.ui and "girl_claude" not in app.ui
+    assert "girl_deepseek" in app.ui and "girl_claude" in app.ui
+    # 再点当前已选的 Claude 应保持选择。
+    r = app.ui["girl_claude"]
+    app.handle_event(pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN, {"pos": r.center, "button": 1}))
+    app.draw()
+    assert app.girl_id == "claude"
+    r = app.ui["girl_deepseek"]
+    app.handle_event(pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN, {"pos": r.center, "button": 1}))
+    app.draw()
+    assert app.girl_id == "deepseek"
+    # 返回标题仍保留选择。
+    app.girl_id = "claude"
+    app.open_entry()
+    app.state = "title"
+    app.draw()
+    assert app.girl_id == "claude"
     old_quit = app.quit
     app.quit = lambda: setattr(app, "esc_quit", True)
     try:
@@ -72,7 +133,7 @@ def main():
     app.handle_event(pygame.event.Event(
         pygame.MOUSEBUTTONDOWN, {"pos": r.center, "button": 1}))
     assert app.state == "entry"
-    print("[ok] 物件点击切换自机/开始游戏、Esc 退出仍接原流程")
+    print("[ok] 两人均可点选、重复点保持、开始游戏与 Esc 仍接原流程")
 
     # 旧终端菜单保留为可回退路径。
     old = draw_title_terminal(pygame.Surface((W, H)), 0.5, "deepseek")

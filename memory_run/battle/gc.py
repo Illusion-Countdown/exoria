@@ -2,7 +2,7 @@
 from .deps import *
 
 class GcMixin:
-    def apply_damage(self, n, dmg, color=WHITE, source=None):
+    def apply_damage(self, n, dmg, color=WHITE, source=None, nonlethal=False):
         if n is None or not n.alive:
             return
         if n.kind == "ROOT":
@@ -54,6 +54,13 @@ class GcMixin:
             if dmg <= 0.0:
                 self.bus.emit(events.BATTLE_DAMAGE, node=n, dmg=absorbed,
                               color=color, mode="shielded", shielded=True)
+                return
+        if nonlethal:
+            # DeepSeek 跟班的自动冲撞不致命：最高只打到 1 HP，不走击杀/分裂。
+            if n.alias is not None:
+                return
+            dmg = min(dmg, max(0.0, n.hp - 1.0))
+            if dmg <= 0.0:
                 return
         if n.alias:
             pool = n.alias

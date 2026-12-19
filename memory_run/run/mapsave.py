@@ -36,6 +36,11 @@ def capture_run(run):
     """把 RunState 变成可 JSON 序列化的字典。"""
     deck = run.deck
     return {
+        "plugins": copy.deepcopy(getattr(run, "plugins", [])),
+        "plugin_capacity": int(getattr(run, "plugin_capacity", 4)),
+        "plugin_state": copy.deepcopy(getattr(
+            run, "plugin_state",
+            {"uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": []})),
         "fields": {name: getattr(run, name, None) for name in _RUN_FIELDS},
         "stats": copy.deepcopy(run.stats),
         "log": copy.deepcopy(run.log),
@@ -67,6 +72,23 @@ def restore_run(run, data):
 
     run.stats = copy.deepcopy(data.get("stats", run.stats))
     run.log = copy.deepcopy(data.get("log", []))
+    run.plugins = [str(pid) for pid in data.get("plugins", [])]
+    try:
+        run.plugin_capacity = max(len(run.plugins),
+                                  int(data.get("plugin_capacity", 4)))
+    except (TypeError, ValueError):
+        run.plugin_capacity = max(len(run.plugins), 4)
+    state = data.get("plugin_state")
+    if not isinstance(state, dict):
+        state = {}
+    run.plugin_state = {
+        "uses": copy.deepcopy(state.get("uses", {})),
+        "latches": copy.deepcopy(state.get("latches", {})),
+        "layer_marks": copy.deepcopy(state.get("layer_marks", {})),
+        "completed_sets": copy.deepcopy(state.get("completed_sets", [])),
+    }
+    run.plugin_battle_active = False
+    run.plugin_session = None
     run.last_room = copy.deepcopy(data.get("last_room", None))
     run.modules = copy.deepcopy(data.get("modules", []))
     run.rules = copy.deepcopy(data.get("rules", []))

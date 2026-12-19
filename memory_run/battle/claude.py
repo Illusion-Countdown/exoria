@@ -1,0 +1,258 @@
+# -*- coding: utf-8 -*-
+"""Claude「未完待续」战斗结算（A #242 / B #243 联调用）。
+
+本文件把 D 试玩包里 A 提供的 Claude 顺序/副本逻辑接入现有 Battle，
+让 B 侧的画面、连招提示与副本 UI 能直接读取真实的战斗状态：
+
+- ``word`` / ``pos``：当前 3～4 步顺序及下一步索引；
+- ``recorded``：金色位置记下的基础牌；
+- ``echo`` / ``reading``：待施放副本及副本是否处于选中状态；
+- ``completed`` / ``played``：完成组数与副本施放次数；
+- ``anim_start`` / ``anim_kind`` / ``anim_flip``：给 B 侧动作表现用的意图。
+
+不改变其他角色。A #242 的最终数值/细节仍以 A 的合并结果为准。
+"""
+from itertools import product
+from random import Random
+
+import pygame
+
+from memory_run import events
+from memory_run.core.cards import Card
+from memory_run.battle.battle import Battle
+
+
+class ClaudeBattle(Battle):
+    """Claude 子类：连招、副本与其表现时机。"""
+
+    # 试玩版参照值；A #242 可继续调整。
+    WRITE_INTERVAL = 0.45
+    WRITE_POWER = 18.0
+
+    def __init__(self, run, fx, bus):
+        # shuffle_room() 在 super().__init__() 内就会调用 aim_selected()，
+        # 所以这两个表现状态要先于父类初始化存在。
+        self.reading = False
+        self.echo = None
+        super().__init__(run, fx, bus)
+        self.ink = Random(run.seed + 5938)
+        self.interval = self.WRITE_INTERVAL
+        self.power = self.WRITE_POWER
+        self.word = ""
+        self.pos = 0
+        self.recorded = None
+        self.completed = 0
+        self.played = 0
+        self.hits = 0
+        self.copy_start = -99.0
+        self.anim_start = -99.0
+        self.anim_kind = "idle"
+        self.anim_flip = False
+        self.anim_cancel = -99.0
+        self.claude_gait = 0.0
+        self.claude_last_pos = None
+        self.claude_idle_flip = False
+        self.claude_fx_cancel = -99.0
+        self.roll()
+
+    # ------------------------------------------------------------ 顺序生成
+
+    def usable(self, card):
+        if not card or card.d["category"] != "basic":
+            return False
+        if card.key == "ECC":
+            return bool(self.deck.grid.dead)
+        if card.anchor and self.deck.grid.card_corroded(card):
+            return False
+        if card.d["target"] in ("edge", "area") and card.key in (
+                "CUT", "SLICE", "SWEEP"):
+            return any(
+                e.alive and e.dst.alive and not e.dst.data.get("pinned")
+                for e in self.graph.edges)
+        return True
+
+    def roll(self):
+        count = sum(
+            self.usable(c)
+            and self.card_work(c) + self.work_used <= self.deck.grid.free_count()
+            for c in self.hand.slots)
+        length = 3 if (self.completed == 0 or count <= 1
+                       or self.ink.random() < 0.30) else 4
+        choices = ["".join(row) for row in product("PC", repeat=length)]
+        valid = [
+            w for w in choices
+            if 1 <= w.count("C") <= 2 and w.count("P") >= 2
+            and "PPP" not in w and w != self.word
+        ]
+        self.word = self.ink.choice(valid)
+        self.pos = 0
+        self.recorded = None
+
+    @property
+    def active(self):
+        return self.recorded is not None or any(
+            self.usable(c) for c in self.hand.slots)
+
+    def advance(self, card=None):
+        if card is None:
+            self.hits += 1
+        if card is None and not self.active:
+            return
+        if not self.word or self.pos >= len(self.word):
+            return
+        need = "C" if card else "P"
+        if self.word[self.pos] != need:
+            return
+        if card and self.pos == self.word.rindex("C"):
+            if card.d["category"] != "basic":
+                return
+            self.recorded = Card(card.key, card.up)
+        self.pos += 1
+        if self.pos != len(self.word):
+            return
+        self.copy_start = self.time
+        self.echo = self.recorded
+        self.completed += 1
+        self.roll()
+        self.reading = False
+        self.aim_selected()
+        if not any(self.hand.slots):
+            self.choose_echo()
+
+    # ------------------------------------------------------------ 输入
+
+    def on_key(self, key, mods=0):
+        if self.state == "playing" and key == pygame.K_q:
+            self.choose_echo()
+            return
+        super().on_key(key, mods)
+
+    def card_in(self, where, idx):
+        if where == "echo":
+            return self.echo
+        return super().card_in(where, idx)
+
+    def _aim_echo(self):
+        if self.echo is None:
+            return None
+        self.reading = True
+        self.aim = {"card": self.echo, "where": ("echo", 0),
+                    "stage": 0, "src": None}
+        return self.echo
+
+    def choose_echo(self):
+        if self.state != "playing" or not self.echo:
+            return
+        self.edge_drag = self.two_drag = None
+        self.slash = []
+        self.drag_active = False
+        if self.reading and not any(self.hand.slots):
+            return
+        self.reading = not self.reading
+        self.aim_selected()
+
+    def aim_selected(self):
+        if self.reading and self.echo is not None:
+            return self._aim_echo()
+        return super().aim_selected()
+
+    def cycle_card(self, delta):
+        if not self.echo:
+            return super().cycle_card(delta)
+        if self.state != "playing":
+            return
+        options = [i for i, c in enumerate(self.hand.slots) if c] + [3]
+        cur = 3 if self.reading else self.selected
+        pick = options[((options.index(cur) if cur in options else -1)
+                        + delta) % len(options)]
+        if pick == 3:
+            if not self.reading:
+                self.choose_echo()
+        else:
+            self.select_slot(pick)
+
+    def select_slot(self, i):
+        if self.state == "playing" and 0 <= i < len(self.hand.slots) \
+                and self.hand.slots[i]:
+            self.reading = False
+        super().select_slot(i)
+
+    def preview_card(self, where, idx):
+        if where == "echo":
+            if self.state != "playing" or not self.echo:
+                return
+            self.drag_active = True
+            self._aim_echo()
+            return
+        self.reading = False
+        super().preview_card(where, idx)
+
+    def select_where(self, where, idx, immediate=True):
+        if where == "echo":
+            if self.state != "playing" or not self.echo:
+                return
+            self.drag_active = False
+            self._aim_echo()
+            if immediate and self.echo.d["target"] in ("self", "dead"):
+                self.use_card(self.echo, ("echo", 0))
+            return
+        self.reading = False
+        super().select_where(where, idx, immediate)
+
+    def release_without_target(self, card, where):
+        if where and where[0] == "echo":
+            self.nope("没有有效目标，副本保留")
+            return False
+        ok = super().release_without_target(card, where)
+        if self.echo and not any(self.hand.slots) and not self.reading:
+            self.choose_echo()
+        return ok
+
+    # ------------------------------------------------------------ 结算
+
+    def use_card(self, card, where, target=None):
+        if not where or where[0] != "echo":
+            ok = super().use_card(card, where, target)
+            if ok:
+                self.gesture("shoot")
+                self.advance(card)
+                if self.echo and not any(self.hand.slots) and not self.reading:
+                    self.choose_echo()
+            return ok
+        if self.state != "playing" or self.echo is not card:
+            return False
+        old = self.work_used
+        if not self.spend_work(card):
+            return False
+        if not self.apply_card(card, target):
+            self.work_used = old
+            self.nope("目标无效，副本保留")
+            return False
+        self.gesture("reprise")
+        self.played += 1
+        self.echo = None
+        self.reading = False
+        self.edge_drag = None
+        self.normalize_selection()
+        self.aim_selected()
+        self.stats["cards"] += 1
+        self.run.stats["cards"] += 1
+        self.bus.emit(events.BATTLE_CARD_CAST, card=card,
+                      work=self.card_work(card), player=self.player_node)
+        return True
+
+    # ------------------------------------------------------------ 表现意图
+
+    def gesture(self, key):
+        """让 B 侧知道当前动作；纯表现，不影响结算。"""
+        self.anim_start = self.time
+        self.anim_kind = key
+        self.anim_flip = bool(self.mouse and self.mouse[0]
+                              > self.player_node.x)
+
+    def write_attack(self):
+        # 只有射程+瞄准锥内找到目标时才播放 write 动作；超出距离直接
+        # 无动作、无音效、无冷却（基类也会做同样的目标门禁）。
+        if self.write_cd <= 0 and self.write_target() is not None:
+            self.gesture("write")
+        super().write_attack()

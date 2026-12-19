@@ -11,7 +11,7 @@ from memory_run.content import GIRLS, GIRL_BY_ID, DEFAULT_GIRL_ID
 from memory_run.content.level_schema import (
     KEEP_ENEMIES, enemy_group, enemy_name, node_hp,
 )
-from memory_run.core.cards import CARD_DEFS
+from memory_run.core.cards import CARD_DEFS, RARITY_CN
 from memory_run.ui.render import draw_girl, draw_wrap, wrap
 from memory_run.ui import theme as T
 from memory_run.ui import card_art
@@ -409,7 +409,10 @@ def draw_card_select(screen, counts, level, t=0.0):
                              L.sx(54), d["color"])
         blit_text(screen, d["cn"], (r.x + L.sx(100), r.y + L.sy(12)), L.ss(25),
                   d["color"], bold=True)
-        blit_text(screen, d["en"], (r.x + L.sx(101), r.y + L.sy(48)), L.ss(12),
+        blit_text(screen, "%s / %s / W%d ×%d" % (
+                      d["en"], RARITY_CN[d["rarity"]], d["work"],
+                      d.get("uses", 2)),
+                  (r.x + L.sx(101), r.y + L.sy(48)), L.ss(12),
                   DIM2, mono=True)
         draw_wrap(screen, d.get("desc", ""),
                   (r.x + L.sx(276), r.y + L.sy(16)), L.ss(12), DIM,
@@ -449,7 +452,7 @@ def draw_help(screen):
               bold=True)
     T.txt_px(screen, "引用图 · 卡牌 · 工作内存", (L.sx(94), L.sy(178)),
              L.ss(10), T.UI_AMBER_L)
-    blit_text(screen, "ESC 暂停 / 返回    M 静音    F11 全屏",
+    blit_text(screen, "ESC 暂停 / 返回    M 静音    F11 全屏    G 弃牌",
               (L.sx(1500), L.sy(115)), L.ss(14), DIM, mono=True,
               anchor="topright")
     back = _tbutton(screen, (L.sx(1560), L.sy(163), L.sx(204), L.sy(48)),
@@ -462,7 +465,7 @@ def draw_help(screen):
         ("卡片", "1/2/3 选牌；SHIFT 上一张；SPACE 下一张"),
         ("目标", "按住卡拖过引用线/对象；CUT 剪断目标入边"),
         ("释放", "ECC / 压缩等自身卡：左键点战场任意处"),
-        ("WRITE", "右键，朝鼠标方向打一发，不耗卡"),
+        ("WRITE", "右键，对射程内的目标打一发，不耗卡；超距离无动作"),
         ("手牌", "固定 3 张；用 1 抽 1；牌堆空后停抽"),
         ("减速", "按住中键减速；E 冲刺"),
         ("整备/商店", "代码保留，当前自定义关卡暂不接入口"),
@@ -647,7 +650,9 @@ def draw_shop(screen, run, items, title="黑市",
             import memory_run.core.cards as _cards
             d = _cards.CARD_DEFS[item["key"]]
             col, name = d["color"], d["cn"]
-            sub = "%s / CARD" % d["en"]
+            sub = "%s / %s / W%d ×%d" % (
+                d["en"], RARITY_CN[d["rarity"]], d["work"],
+                d.get("uses", 2))
             desc = d["desc"]
             tag = "CARD"
         else:

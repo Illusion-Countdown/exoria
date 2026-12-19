@@ -82,21 +82,27 @@ def check_continue_with_save():
         app_module.SAVE_PATH = path
         try:
             app = App(fullscreen=False, headless=True)
+            app.girl_id = "claude"
             assert app.open_entry()
             assert app.start_formal_run()
             assert app.save_map_session(), "未能写出存档"
             assert path.exists()
 
-            app.state = "title"
-            assert app.open_entry()
-            assert app.entry_has_save, "入口没有识别到存档"
-            app.draw()
-            assert "continue" in app.ui, "有存档时入口应有「继续」按钮"
+            # 换一个新入口，初始自机不同于存档；继续时应恢复存档角色。
+            app2 = App(fullscreen=False, headless=True)
+            app2.girl_id = "deepseek"
+            assert app2.open_entry()
+            assert app2.entry_has_save, "入口没有识别到存档"
+            assert app2.entry_save_girl is not None
+            assert app2.entry_save_girl["id"] == "claude"
+            app2.draw()
+            assert "continue" in app2.ui, "有存档时入口应有「继续」按钮"
 
-            app.state = "title"
-            assert app.continue_formal_run(), "继续上次远征失败"
-            assert app.state == "map", "继续后应回到地图"
-            assert app.map_state.head == "c00"
+            app2.state = "title"
+            assert app2.continue_formal_run(), "继续上次远征失败"
+            assert app2.state == "map", "继续后应回到地图"
+            assert app2.map_state.head == "c00"
+            assert app2.girl_id == "claude", "继续后应恢复存档自机"
         finally:
             mapsave.SAVE_PATH = old_save
             app_module.SAVE_PATH = old_app_save

@@ -604,9 +604,8 @@ class EnemiesMixin:
         next_gen = gen + 1
         hp = {1: 48.0, 2: 24.0}[next_gen]
         radius = ws(24) if next_gen == 1 else ws(17)
-        # gen1 左右展开 ±90；gen2 若仍用 ±90，会有一对中间节点在
-        # 两棵 gen1 树的中点重合。gen2 收窄单次偏移，使中间两节点分开。
-        spread = ws(90) if next_gen == 1 else ws(60)
+        # 两代子体都再向外展开：gen1 更宽，gen2 收窄避免中间重叠。
+        spread = ws(140) if next_gen == 1 else ws(100)
         # 真实父代锚点：留在引用图之外，只作为子代 STRONG 边的一端。
         # 它不是可选中/可攻击节点；父代死亡后，子代逻辑上只认这一层父代。
         parent_anchor = Node("SPLITTER_ANCHOR", n.x, n.y,

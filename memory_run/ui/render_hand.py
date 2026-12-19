@@ -2,6 +2,7 @@
 """手牌：底部三张弧形排布，换牌时卡片真正滑动过去。"""
 from .render_deps import *
 from memory_run.ui import theme as T
+from memory_run.ui import application_ui
 
 # 2K 逻辑坐标（1920 基准 × 4/3）
 CARD_W, CARD_H = 264, 152
@@ -32,6 +33,20 @@ class HandMixin:
     def draw_hand(self, screen, b, mouse):
         state = self._hand_state()
         now = self.t
+        blocked = application_ui.blocked_slots(b)
+        app_fx = getattr(self, "_app_slot_fx", None)
+        if app_fx is None or app_fx.get("battle") is not b:
+            app_fx = {"battle": b, "blocked": set(blocked),
+                      "lock_t": {}, "restore_t": {}}
+            self._app_slot_fx = app_fx
+        else:
+            prev = app_fx["blocked"]
+            if blocked != prev:
+                for idx in blocked - prev:
+                    app_fx["lock_t"][idx] = now
+                for idx in prev - blocked:
+                    app_fx["restore_t"][idx] = now
+                app_fx["blocked"] = set(blocked)
         entries = []
         for (idx, card), tx, ty, selected in self._slot_targets(b):
             key = getattr(card, "uid", None) if card is not None else None
@@ -65,6 +80,7 @@ class HandMixin:
         for idx, card, x, y, selected in sorted(entries, key=lambda it: it[4]):
             rect = pygame.Rect(x, y, CARD_W, CARD_H)
             hover = bool(card) and rect.collidepoint(mouse)
+            selected = selected and not getattr(b, "reading", False)
             if card is None:
                 T.dashed_rect(screen, rect, T.UI_AMBER_X)
                 T.txt_px(screen, "EMPTY", (rect.centerx, rect.centery), 10,
@@ -84,9 +100,19 @@ class HandMixin:
                 T.txt_px(screen, str(idx + 1), (bx, by), 10,
                          T.UI_WHITE if selected else T.UI_AMBER_M,
                          anchor="center", mono=True)
+            if idx in blocked:
+                age = now - app_fx["lock_t"].get(idx, -1.0)
+                flash = max(0.0, 1.0 - age / 0.45) if age >= 0 else 0.0
+                application_ui.draw_locked_slot(
+                    screen, rect, idx, now, flash=flash)
+            elif idx in app_fx["restore_t"]:
+                age = now - app_fx["restore_t"][idx]
+                if 0.0 <= age < 0.55:
+                    application_ui.draw_restored_slot(
+                        screen, rect, 1.0 - age / 0.55)
             self.hand_rects.append((rect, ("slot", idx), card))
 
-        T.txt(screen, "1/2/3 选牌   SHIFT 上一张   SPACE 下一张   "
+        T.txt(screen, "1/2/3 选牌   SHIFT 上一张   SPACE 下一张   G 弃牌   "
                       "左键划线 CUT   右键 WRITE",
               (W // 2, H - 64), 13, T.UI_AMBER_L, anchor="midtop")
         # FOCUS

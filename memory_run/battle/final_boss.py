@@ -164,10 +164,13 @@ class FinalBossMixin:
         boss.targetable = True
         boss.immortal = True
         boss.collectible = False
+        boss.name = "梁文峰"
         boss.hp = boss.max_hp = float(cfg["boss"]["hp"])
         boss.r = ws(cfg["boss"]["radius_design"])
         boss.x, boss.y = self.final_pos(cfg["boss"]["p"])
         boss.data.update({
+            # HUD 顶部 Boss 血条只认 data["boss"]；P1 是投影，进入 P2 才亮血条。
+            "boss": "final_boss",
             "final_phase": FINAL_PHASE_SWEEP,
             "final_appearance": "entity",
             "final_action": None,
@@ -182,6 +185,8 @@ class FinalBossMixin:
             "final_roll_t": 0.0,
             "final_attach_cd": 0.0,
             "final_short_t": {},
+            "final_skill": None,
+            "final_skill_t": None,
         })
         for mark in self.final_marks.values():
             mark.hostile = False
@@ -206,7 +211,9 @@ class FinalBossMixin:
         boss.targetable = True
         boss.immortal = True
         boss.collectible = False
+        boss.name = "梁文峰"
         boss.data.update({
+            "boss": "final_boss",
             "final_phase": FINAL_PHASE_COMPACT,
             "final_appearance": "entity",
             "final_action": None,
@@ -575,6 +582,21 @@ class FinalBossMixin:
                     self.final_hazards = [
                         x for x in self.final_hazards
                         if x is h or x.get("group") != h.get("group")]
+            if h.get("kind") != "boundary":
+                if h.get("rect"):
+                    fx = float(h.get("x", 0.0)) + float(h.get("w", 0.0)) * 0.5
+                    fy = float(h.get("y", 0.0)) + float(h.get("h", 0.0)) * 0.5
+                else:
+                    fx, fy = float(h.get("x", 0.0)), float(h.get("y", 0.0))
+                col = {
+                    "stack_quake": RED,
+                    "footprint": AMBER,
+                    "reference_aftershock": MAGENTA,
+                    "snapshot": GOLD,
+                }.get(h.get("kind"), MAGENTA)
+                self.bus.emit(events.BATTLE_EXPLODE, x=fx, y=fy,
+                              radius=int(h.get("r", ws(120))),
+                              color=col, dud=not hit)
             self.final_hazards.remove(h)
 
     # ------------------------------------------------------------ P1 / P2 / P3 敌方更新
@@ -675,6 +697,8 @@ class FinalBossMixin:
         return self.run.rng.choice(pool)
 
     def final_p2_start_action(self, boss, key):
+        boss.data["final_skill"] = key
+        boss.data["final_skill_t"] = self.time
         boss.data["final_action"] = key
         boss.data["final_stage"] = "windup"
         boss.data["final_hit_done"] = 0
@@ -697,6 +721,8 @@ class FinalBossMixin:
             boss.data["final_action_t"] = self.run.rng.uniform(0.20, 0.30)
             boss.data["final_target_x"] = self.player_node.x
             boss.data["final_target_y"] = self.player_node.y
+            # 从起手就进冷却：即使玩家剪断连接打断，也不能立刻再次寻址突袭。
+            boss.data.setdefault("final_cd", {})["address_rush"] = 10.0
             edge = self.graph.add_edge(boss, self.player_node, STRONG, unique=False)
             self.final_player_edge = edge
             self.bus.emit(events.BATTLE_FINAL_ADDRESS_LINK, node=boss, edge=edge)
@@ -858,6 +884,7 @@ class FinalBossMixin:
             return False
         boss = self.final_boss
         boss.data["final_skill"] = key
+        boss.data["final_skill_t"] = self.time
         boss.data["final_action"] = key
         boss.data["final_action_t"] = 0.35
         if key == "pulse_shot":

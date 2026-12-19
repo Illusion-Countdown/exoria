@@ -10,6 +10,30 @@ from .render_deps import *
 from memory_run.ui import theme as T
 from memory_run.content import TUTORIAL_COUNT, RUN_ROOMS
 from memory_run.ui import card_art
+from memory_run.ui import application_ui
+from memory_run.ui import refstorm_ui
+
+
+def used_work_cells(work_used, cells):
+    """把工作内存占用换算成格子数；只要还有未恢复的点就至少占 1 格。"""
+    cells = max(1, int(cells))
+    try:
+        used = math.ceil(max(0.0, float(work_used)) - 1e-9)
+    except (TypeError, ValueError):
+        used = 0
+    return max(0, min(cells, int(used)))
+
+
+def draw_work_cells(dst, x, y, w, h, work_used, cells, gap=2):
+    """1 点 = 1 格：已用/恢复中的工作内存用琥珀色，剩余可用格用青色。"""
+    cells = max(1, int(cells))
+    used = used_work_cells(work_used, cells)
+    cw = max(1.0, (w - gap * (cells - 1)) / float(cells))
+    for i in range(cells):
+        bx = int(round(x + i * (cw + gap)))
+        col = T.UI_AMBER if i < used else T.UI_CYAN
+        pygame.draw.rect(dst, col, (bx, int(y), max(1, int(round(cw))), int(h)))
+    return used
 
 
 def _wrap_t(s, size, maxw):
@@ -37,6 +61,7 @@ class HudMixin:
         self.draw_memory(screen, b)
         self.draw_status(screen, b)
         self.draw_hand(screen, b, mouse)
+        self.draw_claude_ui(screen, b, mouse)
         self.draw_hint(screen, b, mouse)
         self.draw_last_cast(screen, b)
         self.draw_banner(screen, b)
@@ -91,7 +116,12 @@ class HudMixin:
         for i, (label, frac, val, col, segs) in enumerate(rows):
             y = 9 + i * 39
             T.txt_px(screen, label, (2083, y + 2), 13, T.UI_AMBER_L, mono=True)
-            T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
+            if label == "WORK":
+                # 顶栏同样按 1 点 = 1 格，与左侧 MEMORY_GRID 的 WORK 一致。
+                draw_work_cells(screen, 2170, y, 224, 13, b.work_used,
+                                max(1, int(round(free))), gap=1)
+            else:
+                T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
             T.txt(screen, val, (2515, y), 13, T.UI_WHITE, mono=True,
                   anchor="topright")
         T.txt_px(screen, "REF", (2083, 128), 13, T.UI_AMBER_L, mono=True)
@@ -123,6 +153,8 @@ class HudMixin:
                 label = f"{int(boss.hp)}/{int(boss.max_hp)}"
             T.txt(screen, label, (bx + bw, 165), 13, T.UI_WHITE, mono=True,
                   anchor="topright")
+            refstorm_ui.draw_hud(screen, b, bx, bw, boss=boss)
+        application_ui.draw_contract_hud(screen, b)
 
     # ------------------------------------------------------------ 左侧内存块
 
@@ -138,15 +170,20 @@ class HudMixin:
         self.mini_grid(screen, pygame.Rect(x + 19, y + 45, w - 39, 189),
                        b.deck.grid)
         free = max(1, b.deck.grid.free_count())
-        T.txt(screen, f"WORK {int(b.work_used)}/{free}", (x + 19, y + 253), 13,
+        work_label = f"WORK {int(b.work_used)}/{free}"
+        if b.recharge_t > 0:
+            work_label += " ×4"
+        T.txt(screen, work_label, (x + 19, y + 253), 13,
               T.UI_CYAN, mono=True)
         # 工作内存恢复速率：0.25/s（回充时 1.00/s），让新数值变化一眼可见。
         scale = 4.0 if b.recharge_t > 0 else 1.0
         rate = scale / max(0.01, b.work_regen)
         T.txt(screen, f"+{rate:.2f}/s", (x + w - 19, y + 253), 11,
               T.UI_CYAN, mono=True, anchor="topright")
-        T.seg_bar(screen, x + 19, y + 279, w - 39, 1 - b.work_used / free,
-                  T.UI_CYAN, segs=10, h=9)
+        # 工作内存按点显示：已用/恢复中的点用琥珀色，剩余可用点用青色。
+        # 不按比例切 10 段，避免 5/20 看起来只亮 2.5 段。
+        draw_work_cells(screen, x + 19, y + 279, w - 39, 9,
+                        b.work_used, max(1, int(round(free))))
         T.txt(screen, f"PILE {len(b.pile)}   RECYCLE {b.returned}   "
                       f"USED {len(b.used)}", (x + 19, y + 304), 13,
               T.UI_AMBER_M, mono=True)
@@ -262,7 +299,10 @@ class HudMixin:
         pygame.draw.rect(screen, d["color"], (rect.x, rect.y, rect.w, 5))
         T.txt_px(screen, "> CARD_DETAIL", (rect.x + 23, rect.y + 19), 13,
               T.UI_AMBER_L, mono=True)
-        T.txt_px(screen, "WORK %d · ×%d" % (d["work"], d.get("uses", 2)),
+        T.txt_px(screen, "%s · WORK %d · ×%d" % (
+                     RARITY_CN[min(len(RARITY_CN) - 1,
+                                   max(0, int(d.get("rarity", 0))))],
+                     d["work"], d.get("uses", 2)),
                  (rect.right - 23, rect.y + 16),
               13, T.UI_AMBER, mono=True, anchor="topright")
         T.txt(screen, d["cn"] + ("++" if card.up else ""),

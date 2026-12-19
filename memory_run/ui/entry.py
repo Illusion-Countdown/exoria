@@ -322,7 +322,8 @@ def _draw_composition(screen, rect, layer, placeholder=False):
 
 # ---------------------------------------------------------------- 入口界面
 def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
-               has_save=False, progress=None, placeholder=False):
+               has_save=False, progress=None, placeholder=False,
+               save_girl=None):
     """正式游戏入口（第一层简报）。返回可点击区域。
 
     坐标使用 1920×1080 设计基准，由 ``layout`` 换算到 2K。
@@ -392,6 +393,8 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
         if progress:
             sub = "HEAD %s · GOP %d" % (progress.get("head", "?"),
                                         int(progress.get("gop", 0)))
+        if isinstance(save_girl, dict) and save_girl.get("name"):
+            sub = (sub + " · " if sub else "") + save_girl["name"]
         buttons["continue"] = button(
             screen, (x0, y, L.sx(358), L.sy(56)), "继续上次远征", GREEN,
             sub, size=L.ss(20))

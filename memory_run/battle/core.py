@@ -89,6 +89,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.deepseek_whale_vy = 0.0
         self.deepseek_whale_side = 1
         self.deepseek_whale_phase = 0.0
+        self.deepseek_whale_charging = False
+        self.deepseek_whale_target = None
         self.recharge_t = 0.0
         self.player_shield = 0.0
         self.player_shield_t = 0.0

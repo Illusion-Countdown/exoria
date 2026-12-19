@@ -4,9 +4,10 @@ from memory_run.ui import theme as T
 from .render_world import WorldMixin
 from .render_hud import HudMixin
 from .render_hand import HandMixin
+from .claude_ui import ClaudeUIMixin
 
 
-class BattleRenderer(WorldMixin, HudMixin, HandMixin):
+class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
     def __init__(self):
         self.post = ScreenPost()
         self.post.build(W, H)
@@ -115,9 +116,49 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin):
         # 世界屏幕特效（扫描线 / 暗角 / 受击闪）
         self.post.draw(screen, b.fx)
 
+        self.draw_special_overlay(screen, b)
         self.draw_ui(screen, b, mouse)
         self.draw_drag_ghost(screen, b, mouse)
         self._intro(screen, b)
+
+    def draw_special_overlay(self, screen, b):
+        """特殊牌的屏幕级状态：FULL_GC 清场提示与 TIMESTOP 冻结层。"""
+        now = pygame.time.get_ticks()
+        fx = getattr(b, "fx", None)
+        ts = float(getattr(b, "timestop_t", 0.0) or 0.0)
+        ms = getattr(fx, "full_gc_ms", None) if fx is not None else None
+        if ms is not None and getattr(b, "state", "") == "playing":
+            age = (now - int(ms)) / 1000.0
+            if 0.0 <= age <= 1.45:
+                alpha = 255 if age < 0.85 else int(
+                    255 * max(0.0, (1.45 - age) / 0.60))
+                # 与 TIMESTOP 同时存在时下移，避开中上方的时停文字。
+                gy = 470 if ts > 0.0 else 292
+                T.txt(screen, "FULL_GC", (W // 2, gy), 64, GREEN,
+                      anchor="center", alpha=alpha, bloom=0.35)
+                count = int(getattr(fx, "full_gc_count", 0) or 0)
+                detail = ("LOW-REF GC ×%d" % count) if count else "CLEAN SWEEP"
+                T.txt(screen, detail, (W // 2, gy + 70), 18, CYAN,
+                      anchor="center", mono=True, alpha=alpha)
+        if ts > 0.0:
+            layer = pygame.Surface((W, H), pygame.SRCALPHA)
+            layer.fill((80, 180, 255, 18))
+            for yy in range(0, H, 6):
+                pygame.draw.line(layer, (170, 236, 255, 30),
+                                 (0, yy), (W, yy), 1)
+            screen.blit(layer, (0, 0))
+            T.txt(screen, "TIMESTOP %.1fs" % ts, (W // 2, 265), 50,
+                  (185, 240, 255), anchor="center", bloom=0.4)
+            boss_alive = any(
+                n.alive and n.data.get("boss") for n in b.graph.nodes)
+            if boss_alive and ts <= 1.5:
+                sub = "BOSS RESIST · 1.5s"
+                col = MAGENTA
+            else:
+                sub = "ALL HOSTILES FROZEN"
+                col = CYAN
+            T.txt(screen, sub, (W // 2, 330), 16, col,
+                  anchor="center", mono=True)
 
     def _battle_code(self, b):
         room = b.room.get("code", "R00") if b.room else "R00"
