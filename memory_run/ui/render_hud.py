@@ -168,7 +168,7 @@ class HudMixin:
         T.txt(screen, f"{used}/{total_cells}", (x + w - 19, y + 16), 13,
               T.UI_AMBER_M, mono=True, anchor="topright")
         self.mini_grid(screen, pygame.Rect(x + 19, y + 45, w - 39, 189),
-                       b.deck.grid)
+                       b.deck.grid, b.work_used)
         free = max(1, b.deck.grid.free_count())
         work_label = f"WORK {int(b.work_used)}/{free}"
         if b.recharge_t > 0:
@@ -180,10 +180,13 @@ class HudMixin:
         rate = scale / max(0.01, b.work_regen)
         T.txt(screen, f"+{rate:.2f}/s", (x + w - 19, y + 253), 11,
               T.UI_CYAN, mono=True, anchor="topright")
-        # 工作内存按点显示：已用/恢复中的点用琥珀色，剩余可用点用青色。
-        # 不按比例切 10 段，避免 5/20 看起来只亮 2.5 段。
-        draw_work_cells(screen, x + 19, y + 279, w - 39, 9,
-                        b.work_used, max(1, int(round(free))))
+        # 不再画 WORK 下方的横条：已用/可用工作内存直接在 5×5 网格的空闲格
+        # 里着色（琥珀=已使用并恢复中，青=可用）。这里只留色块图例。
+        ly = y + 276
+        pygame.draw.rect(screen, T.UI_AMBER, (x + 19, ly, 12, 9))
+        T.txt_px(screen, "USED", (x + 37, ly), 9, T.UI_AMBER_M, mono=True)
+        pygame.draw.rect(screen, T.UI_CYAN, (x + 91, ly, 12, 9))
+        T.txt_px(screen, "FREE", (x + 109, ly), 9, T.UI_CYAN, mono=True)
         T.txt(screen, f"PILE {len(b.pile)}   RECYCLE {b.returned}   "
                       f"USED {len(b.used)}", (x + 19, y + 304), 13,
               T.UI_AMBER_M, mono=True)
@@ -236,9 +239,11 @@ class HudMixin:
                       clamp(remain / max(0.01, total), 0.0, 1.0),
                       col, segs=8, h=6)
 
-    def mini_grid(self, screen, rect, grid):
+    def mini_grid(self, screen, rect, grid, work_used=0.0):
         cw = rect.w / grid.w
         ch = rect.h / grid.h
+        free_cells = grid.free_cells()
+        marked = set(free_cells[:used_work_cells(work_used, len(free_cells))])
         pygame.draw.rect(screen, (10, 8, 6), rect)
         for r in range(grid.h):
             for c in range(grid.w):
@@ -256,8 +261,13 @@ class HudMixin:
                     card = grid.owner[(r, c)]
                     pygame.draw.rect(screen, dim(card.color, 0.30), cell)
                     pygame.draw.rect(screen, dim(card.color, 0.80), cell, 1)
+                elif (r, c) in marked:
+                    # 空闲格里的工作内存占用：1 点=1 格，恢复中逐格退回。
+                    pygame.draw.rect(screen, dim(T.UI_AMBER, 0.46), cell)
+                    pygame.draw.rect(screen, T.UI_AMBER, cell, 2)
                 else:
-                    pygame.draw.rect(screen, (40, 30, 16), cell, 1)
+                    pygame.draw.rect(screen, dim(T.UI_CYAN, 0.16), cell)
+                    pygame.draw.rect(screen, dim(T.UI_CYAN, 0.72), cell, 1)
         pygame.draw.rect(screen, T.UI_AMBER_X, rect, 1)
 
     # ------------------------------------------------------------ 右侧提示
