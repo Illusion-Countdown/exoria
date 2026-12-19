@@ -60,7 +60,7 @@ CARD_DEFS = {
     },
     "LOSSY": {
         "cn": "有损爆发", "en": "LOSSY BURST", "category": "basic",
-        "shape": (2, 3), "color": GOLD, "target": "area", "rarity": 2,
+        "shape": (1, 2), "color": GOLD, "target": "area", "rarity": 2,
         "work": 2,
         "desc": "半径 %d 内造成 80 伤害；永久毁掉 2 个空闲格。"
                 % world_px(LOSSY_RADIUS),
@@ -91,7 +91,7 @@ CARD_DEFS = {
     },
     "CORRODE": {
         "cn": "腐蚀", "en": "CORRODE", "category": "basic",
-        "shape": (2, 2), "color": PURPLE, "target": "area", "rarity": 2,
+        "shape": (1, 2), "color": PURPLE, "target": "area", "rarity": 2,
         "work": 4,
         "desc": "生成 4 秒腐蚀区，每 0.5 秒对范围内敌人造成 10 伤害；半径 %d。"
                 % world_px(CORRODE_RADIUS),
@@ -99,32 +99,32 @@ CARD_DEFS = {
     # ------------------------------------------------------------ 特殊牌
     "RECHARGE": {
         "cn": "回充", "en": "RECHARGE", "category": "special",
-        "shape": (2, 3), "color": TEAL, "target": "self", "rarity": 2,
+        "shape": (1, 2), "color": TEAL, "target": "self", "rarity": 2,
         "work": 0,
         "desc": "6 秒内工作内存恢复速度 ×4；不消耗工作内存。",
     },
     "BIND": {
         "cn": "化敌为友", "en": "BIND", "category": "special",
-        "shape": (2, 3), "color": PURPLE, "target": "node", "rarity": 2,
+        "shape": (1, 2), "color": PURPLE, "target": "node", "rarity": 2,
         "work": 6,
         "desc": "切断目标所有引用边并役使为友方单位；时限后强制 GC。",
     },
     "OVERDUE": {
         "cn": "定时爆破", "en": "OVERDUE", "category": "special",
-        "shape": (2, 2), "color": GOLD, "target": "node", "rarity": 2,
+        "shape": (1, 2), "color": GOLD, "target": "node", "rarity": 2,
         "work": 5,
         "desc": "选择一名敌人附着 5 秒倒计时；期间仅该目标狂暴（伤害 +20%%、移速 +40%%；Boss 不狂暴），结束时以其位置为中心在半径 %d 内造成范围爆炸伤害。"
                 % world_px(OVERDUE_RADIUS),
     },
     "FULL_GC": {
         "cn": "全量回收", "en": "FULL GC", "category": "special",
-        "shape": (2, 3), "color": RED, "target": "self", "rarity": 2,
+        "shape": (1, 2), "color": RED, "target": "self", "rarity": 2,
         "work": 8,
         "desc": "所有非 Boss 且 STRONG 入边 ≤1 的敌人立即强制 GC。",
     },
     "TIMESTOP": {
         "cn": "全场时停", "en": "TIMESTOP", "category": "special",
-        "shape": (2, 3), "color": MAGENTA, "target": "self", "rarity": 2,
+        "shape": (1, 2), "color": MAGENTA, "target": "self", "rarity": 2,
         "work": 7,
         "desc": "3 秒内冻结全场敌方行动；Boss 只停止行动 1.5 秒。",
     },

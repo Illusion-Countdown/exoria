@@ -37,6 +37,7 @@ class FinalBossMixin:
         FINAL_PHASE_SWEEP: 12.0,
         FINAL_PHASE_COMPACT: 9.0,
     }
+    FINAL_CUT_TOKEN_MAX = 2
 
     # ------------------------------------------------------------ 构建 / 转场
     def final_pos(self, p):
@@ -275,13 +276,21 @@ class FinalBossMixin:
         self.final_cut_period_t = self.FINAL_CUT_PERIODS[FINAL_PHASE_COMPACT]
 
     # ------------------------------------------------------------ 试炼临时牌
+    def final_cut_token_count(self):
+        """当前同时拥有的应急单剪数量（手牌 + 待领取队列）。"""
+        in_hand = sum(1 for c in self.hand.slots
+                      if c is not None and getattr(c, "is_token", False))
+        return in_hand + getattr(self, "final_cut_pending", 0)
+
     def final_grant_cut_card(self, tag):
-        """阶段转换时发放一张应急单剪；手牌满则排队到下一个空槽。"""
+        """阶段/周期发放应急单剪；同时拥有上限 2，手牌满则排队。"""
         tag = str(tag)
         grants = getattr(self, "final_cut_grants", None)
         if grants is None:
             grants = self.final_cut_grants = set()
         if tag in grants:
+            return None
+        if self.final_cut_token_count() >= self.FINAL_CUT_TOKEN_MAX:
             return None
         grants.add(tag)
         self.final_cut_pending = getattr(self, "final_cut_pending", 0) + 1

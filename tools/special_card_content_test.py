@@ -16,11 +16,11 @@ from memory_run.run.runstate import RunState
 
 # 特殊牌 5 张：对齐 v0.11 总表 (shape, target, work, uses, rarity)
 EXPECTED_SPECIAL = {
-    "RECHARGE": ((2, 3), "self", 0, 1, 2),
-    "BIND": ((2, 3), "node", 6, 1, 2),
-    "OVERDUE": ((2, 2), "node", 5, 1, 2),
-    "FULL_GC": ((2, 3), "self", 8, 1, 2),
-    "TIMESTOP": ((2, 3), "self", 7, 1, 2),
+    "RECHARGE": ((1, 2), "self", 0, 1, 2),
+    "BIND": ((1, 2), "node", 6, 1, 2),
+    "OVERDUE": ((1, 2), "node", 5, 1, 2),
+    "FULL_GC": ((1, 2), "self", 8, 1, 2),
+    "TIMESTOP": ((1, 2), "self", 7, 1, 2),
 }
 SPECIAL = set(EXPECTED_SPECIAL)
 ALL = set(CARD_DEFS)  # 11 基础 + 5 特殊

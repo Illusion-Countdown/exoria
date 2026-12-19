@@ -111,6 +111,15 @@ def test_periodic_cut_token_grants():
     b.final_update(0.2)
     assert len(tokens_in_hand(b)) == 2
     assert b.final_cut_period_seq == 1
+    # 同时拥有上限 2 张：再过一个周期不会超发。
+    b.final_update(b.FINAL_CUT_PERIODS["sweep"])
+    assert b.final_cut_token_count() == 2
+    # 用掉一张后，周期发放可以补回 2 张。
+    slot = b.hand.find_card(tokens_in_hand(b)[0])[1]
+    b.hand.take_slot(slot)
+    assert b.final_cut_token_count() == 1
+    b.final_update(b.FINAL_CUT_PERIODS["sweep"])
+    assert b.final_cut_token_count() == 2
 
     # 手牌已满时周期牌也进入待领取队列，不丢失。
     b2 = make_battle()
@@ -120,6 +129,28 @@ def test_periodic_cut_token_grants():
     b2.final_cut_period_t = 0.01
     b2.final_update(0.02)
     assert b2.final_cut_pending == 2
+    b2.final_cut_period_t = 0.01
+    b2.final_update(0.02)
+    assert b2.final_cut_pending == 2
+    assert b2.final_cut_token_count() == 2
+
+
+def test_p3_expected_skills_are_wired_in_battle_loop():
+    b = make_battle()
+    b.final_enter_p2()
+    b.final_enter_p3()
+    boss = b.final_boss
+    expected = {"pulse_shot", "footprint_blast", "short_volley",
+                "reference_aftershock", "boundary_check"}
+    seen = set()
+    for _ in range(3600):
+        b.final_update_boss(boss, 1.0 / 60.0)
+        skill = boss.data.get("final_skill")
+        if skill:
+            seen.add(skill)
+        if expected <= seen:
+            break
+    assert expected <= seen, sorted(seen)
 
 
 def main():
@@ -127,6 +158,7 @@ def main():
     test_p3_rest_blocks_back_to_back_casts()
     test_p3_damage_and_windups_are_tuned()
     test_periodic_cut_token_grants()
+    test_p3_expected_skills_are_wired_in_battle_loop()
     print("FINAL BOSS DIFFICULTY OK")
 
 

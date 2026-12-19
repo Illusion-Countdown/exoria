@@ -21,12 +21,12 @@ EXPECTED_BASIC = {
     "SLICE": ((1, 2), "edge", 3, 1, 1),
     "COMPRESS": ((1, 2), "self", 5, 2, 2),
     "ECC": ((1, 1), "dead", 1, 2, 2),
-    "LOSSY": ((2, 3), "area", 2, 1, 2),
+    "LOSSY": ((1, 2), "area", 2, 1, 2),
     "HEAL": ((1, 2), "self", 2, 2, 1),
     "SHIELD": ((1, 1), "self", 2, 2, 1),
     "REGEN": ((1, 2), "self", 2, 1, 1),
     "STRIKE": ((1, 1), "node", 2, 2, 1),
-    "CORRODE": ((2, 2), "area", 4, 1, 2),
+    "CORRODE": ((1, 2), "area", 4, 1, 2),
 }
 SPECIAL = {"RECHARGE", "BIND", "OVERDUE", "FULL_GC", "TIMESTOP"}
 BASIC = set(EXPECTED_BASIC)
@@ -49,6 +49,10 @@ def test_basic_card_defs_aligned_with_v011():
     for shape in {(1, 1), (1, 2), (2, 1), (2, 2), (2, 3)}:
         assert SHAPE_NAMES.get(shape), shape
     assert SHAPE_NAMES[(2, 2)] == "2×2"
+    # 进阶及以上卡牌最多只占 2 格（1×1 或 1×2 / 2×1）。
+    for key, d in CARD_DEFS.items():
+        if d["rarity"] >= 1:
+            assert d["shape"][0] * d["shape"][1] <= 2, (key, d["shape"])
     print("[ok] 基础牌 11 张最终定义与 v0.11 对齐，无 ++ / REWIRE")
 
 
