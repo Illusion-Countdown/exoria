@@ -112,7 +112,14 @@ class EnemiesMixin:
     def spawn_extra_wave(self):
         if not self.extra_waves:
             return
+        previous = self.room or {}
         room = self.extra_waves.pop(0)
+        # 额外波次只描述 nodes / edges / 等待参数；HUD 与难度仍需要
+        # 首波房间的 code / title / danger / hint 等元数据。
+        for key in ("code", "title", "cn", "zone", "danger", "boss",
+                    "type", "shards", "intro", "hint", "tutorial"):
+            if key not in room and key in previous:
+                room[key] = previous[key]
         by_id = {}
         for spec in room["nodes"]:
             self._make_wave_node(spec, by_id)

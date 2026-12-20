@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from memory_run.content.level_schema import load_levels  # noqa: E402
 from memory_run.run.runstate import RunState  # noqa: E402
+from memory_run.ui.app import App  # noqa: E402
 from memory_run.ui.battle_factory import create_battle  # noqa: E402
 
 
@@ -102,9 +103,36 @@ def test_marked_state_and_extra_waves():
     print("[ok] marked 状态接口字段完整，全部第二波可正常生成并保留状态")
 
 
+def test_extra_wave_keeps_hud_room_metadata():
+    """第一波换代后仍要保持 HUD 的 room['code'] / room['title']。"""
+    app = App(fullscreen=False, headless=True)
+    level = next(lv for lv in app.levels if lv.get("code") == "custom_02")
+    app.new_run(level, ["CUT", "CUT", "LOSSY", "STRIKE", "SHIELD"])
+    b = app.battle
+    b.state = "playing"
+    b.intro_t = 0.0
+    for _ in range(6):
+        living = list(b.graph.hostiles())
+        if not living:
+            break
+        for n in living:
+            b.apply_damage(n, 99999.0, source="test")
+    for _ in range(600):
+        app.update(1 / 60)
+        app.draw()
+        if b.wave_index > 1:
+            break
+    assert b.wave_index == 2
+    assert b.room["code"] == "custom_02"
+    assert b.room["title"] == level["title"]
+    app.draw()
+    print("[ok] 第二波交接后 App.update()+draw() 不报 HUD room 元数据 KeyError")
+
+
 def main():
     test_custom_level_content()
     test_marked_state_and_extra_waves()
+    test_extra_wave_keeps_hud_room_metadata()
     print("CUSTOM BATTLE LEVELS OK")
 
 
