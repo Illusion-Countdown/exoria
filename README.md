@@ -20,7 +20,7 @@
 - 用 `refcount` 和引用图驱动战斗
 - 卡牌是网格里的实体，占格数就是内存占用
 - 画质是资源，剪线、放牌、坏死都会让画面逐步“渲染崩溃”
-- 当前是**自定义关卡精简版**：1 张示例关卡、16 张手牌（11 基础牌 + 5 特殊牌）、14 种敌人（含普通/精英）
+- 当前是**自定义关卡精简版**：16 张手牌（11 基础牌 + 5 特殊牌）、23 种敌人（含普通/精英/小BOSS 与应用层 v0.8 单位）、17 张可编辑关卡
 - 关卡由 `tools/level_editor.py` 编辑，商店/整备代码保留但暂不接入口
 
 当前阶段：**内容精简 / 自定义关卡 Alpha**。目标不是做完整商业游戏，而是把“引用图 + 卡牌 + 资源”的核心循环打磨到可玩、可扩展、可协作。
@@ -168,7 +168,7 @@ python run.py --editor
 run.py
 memory_run/
   core/          Node / Edge / Graph / Card / Grid / Hand
-  content/       AI 娘、卡牌、14 种敌人、自定义关卡 JSON
+  content/       AI 娘、卡牌、23 种敌人、自定义关卡 JSON
   run/           单局状态、经济/商店代码（暂不接入口）
   battle/        core / input / actions / gc / player / enemies
   ui/            app / render_* / screens / deckui / fx

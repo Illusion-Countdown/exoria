@@ -14,8 +14,9 @@ import pygame
 
 from memory_run.content import ROOMS, RUN_ROOMS
 from memory_run.content.level_schema import (
-    ENEMY_NAMES, GATE_LOCK_LIMIT, KEEP_ENEMIES, enemy_radius, load_level_file,
-    load_levels, new_level, node_hp, save_level, validate_level,
+    ENEMY_GROUPS, ENEMY_NAMES, ENEMY_RADIUS, GATE_LOCK_LIMIT, KEEP_ENEMIES,
+    enemy_group, enemy_name, enemy_radius, load_level_file, load_levels,
+    new_level, node_hp, normalize_level, save_level, validate_level,
 )
 from memory_run.run.runstate import RunState
 from memory_run.ui.battle_factory import create_battle
@@ -23,6 +24,20 @@ from memory_run.ui.battle_factory import create_battle
 
 NEW_KINDS = ("RUNNER", "BRUTE", "MARKSMAN", "SHORT",
              "SPLITTER", "GATE", "LOH")
+
+# v0.8 应用层 9 个新 kind：kind -> (中文名, 分组, 默认 HP, 默认半径/1920 设计值)
+APP_EXPECTED = {
+    "AD_SERVER": ("广告服务", "elite", 160, 32),
+    "AD_LOADER": ("广告加载器", "normal", 40, 22),
+    "POPUP": ("弹窗", "normal", 20, 18),
+    "AUTH_GATE": ("账号网关", "elite", 160, 32),
+    "LOGIN": ("登录窗口", "normal", 50, 22),
+    "CAPTCHA": ("人机验证", "normal", 60, 24),
+    "REQUEST": ("请求", "normal", 20, 20),
+    "ENDPOINT": ("端点", "normal", 80, 24),
+    "WORKER": ("工作线程", "normal", 24, 20),
+}
+APP_KINDS = tuple(APP_EXPECTED)
 
 
 def check_v06_enemies():
@@ -32,7 +47,7 @@ def check_v06_enemies():
         "SPLITTER": 96, "GATE": 96, "LOH": 320,
     }
     assert set(NEW_KINDS) <= set(KEEP_ENEMIES)
-    assert len(KEEP_ENEMIES) == 14, KEEP_ENEMIES
+    assert len(KEEP_ENEMIES) == 23 == len(set(KEEP_ENEMIES)), KEEP_ENEMIES
     for kind in KEEP_ENEMIES:
         assert kind in ENEMY_NAMES, kind
         assert enemy_radius(kind) > 0, kind
@@ -45,7 +60,7 @@ def check_v06_enemies():
     rects = ed._enemy_rects()
     assert len(rects) == len(KEEP_ENEMIES)
     for i, (kind, rect) in enumerate(rects):
-        assert 14 <= rect.x and rect.right <= 294 and rect.bottom <= 440
+        assert 14 <= rect.x and rect.right <= 294 and rect.bottom <= 588
         for _other_kind, other in rects[i + 1:]:
             assert not rect.colliderect(other), (rect, other)
         assert ed._panel_click(rect.center)
@@ -173,6 +188,175 @@ def check_v06_enemies():
     assert battle.state == "clear", battle.state
 
 
+def check_v08_application_enemies():
+    """v0.8 应用层：9 个新 kind 的默认值、编辑器和两张应用层房间。"""
+    assert KEEP_ENEMIES[14:] == APP_KINDS, KEEP_ENEMIES[14:]
+    assert "GEMINI" not in KEEP_ENEMIES, "GEMINI 是预留 Boss，本轮不接入"
+    for kind, (cn, group, hp, radius) in APP_EXPECTED.items():
+        assert kind in KEEP_ENEMIES, kind
+        assert ENEMY_NAMES[kind] == enemy_name(kind) == cn, (kind, ENEMY_NAMES.get(kind))
+        assert ENEMY_GROUPS[kind] == enemy_group(kind) == group, kind
+        assert ENEMY_RADIUS[kind] == enemy_radius(kind) == radius, kind
+        assert node_hp(kind) == hp, (kind, node_hp(kind), hp)
+    assert {k for k in APP_KINDS if enemy_group(k) == "elite"} == {
+        "AD_SERVER", "AUTH_GATE"}
+    assert {k for k in APP_KINDS if enemy_group(k) == "normal"} == set(APP_KINDS) - {
+        "AD_SERVER", "AUTH_GATE"}
+
+    # 工具编辑器：23 种全部可点击选择，旧 1-7 / Shift+1-7 不变，
+    # 应用层 9 种在下方独立区块，可用 Alt+1-9（Ctrl+1-9 同效）。
+    from tools.level_editor import LevelEditor
+    ed = LevelEditor()
+    rects = ed._enemy_rects()
+    assert [kind for kind, _rect in rects] == list(KEEP_ENEMIES)
+    group_cn = {"normal": "普通", "elite": "精英", "boss": "小BOSS"}
+    for kind, rect in rects:
+        assert ed._panel_click(rect.center)
+        assert ed.kind == kind, (ed.kind, kind)
+        assert ed.status == "kind %s / %s / %s" % (
+            kind, enemy_name(kind), group_cn[enemy_group(kind)]), ed.status
+
+    def press(key, mod=0):
+        assert ed.handle(pygame.event.Event(
+            pygame.KEYDOWN, {"key": key, "mod": mod, "unicode": ""}))
+
+    for digit in range(1, 8):
+        press(pygame.K_1 + digit - 1)
+        assert ed.kind == KEEP_ENEMIES[digit - 1], (digit, ed.kind)
+        press(pygame.K_1 + digit - 1, pygame.KMOD_LSHIFT)
+        assert ed.kind == KEEP_ENEMIES[7 + digit - 1], (digit, ed.kind)
+    for digit in range(1, 10):
+        press(pygame.K_1 + digit - 1, pygame.KMOD_LALT)
+        assert ed.kind == KEEP_ENEMIES[14 + digit - 1], (digit, ed.kind)
+    press(pygame.K_9, pygame.KMOD_LCTRL)
+    assert ed.kind == "WORKER", ed.kind
+    ed._set_kind("MINION")
+    for key, mod in ((pygame.K_8, 0), (pygame.K_9, 0),
+                     (pygame.K_8, pygame.KMOD_LSHIFT),
+                     (pygame.K_9, pygame.KMOD_LSHIFT)):
+        press(key, mod)
+        assert ed.kind == "MINION", (key, mod, ed.kind)
+
+    # 工具编辑器：9 种都放在独立区块内；放置后只连普通 STRONG root 边，
+    # 不需要手写功能边；校验与保存/加载不删除、不改写这些普通边。
+    ed.new_level()
+    root = ed.level["nodes"][0]
+    placed = {}
+    for i, kind in enumerate(APP_KINDS):
+        ed.kind = kind
+        ed.count = 1
+        ed.add_node((0.12 + i * 0.09, 0.36 + (i % 2) * 0.22))
+        node = ed.level["nodes"][-1]
+        placed[kind] = node
+        assert node["kind"] == kind, node
+        assert node["hp"] == APP_EXPECTED[kind][2], node
+        assert node["name"].startswith(kind + "."), node
+    ed.edge_kind = "STRONG"
+    for kind in APP_KINDS:
+        ed.add_edge(root, placed[kind])
+    ordinary_edges = [[root["id"], placed[kind]["id"], "STRONG"]
+                      for kind in APP_KINDS]
+    assert ed.level["edges"] == ordinary_edges, ed.level["edges"]
+    assert not validate_level(ed.level), validate_level(ed.level)
+    assert normalize_level(ed.level)["edges"] == ordinary_edges
+    with tempfile.TemporaryDirectory() as folder:
+        saved = save_level(ed.level, Path(folder) / "app_editor.json")
+        loaded = load_level_file(saved)
+    loaded_nodes = {n["kind"]: n for n in loaded["nodes"] if n["kind"] != "ROOT"}
+    assert set(loaded_nodes) == set(APP_KINDS), loaded_nodes.keys()
+    for kind, (_cn, _group, hp, _radius) in APP_EXPECTED.items():
+        assert loaded_nodes[kind]["hp"] == hp, (kind, loaded_nodes[kind])
+    assert loaded["edges"] == ordinary_edges, loaded["edges"]
+
+    # 游戏内编辑器背包：23 种排进原面板，9 种新 kind 都能点选。
+    from memory_run.ui import layout as L
+    from memory_run.ui.level_editor_scene import LevelEditorScene
+    scene = LevelEditorScene(new_level("unit_app_scene", "APP EDITOR", "应用层编辑器"))
+    inventory = scene._inventory_rects()
+    assert [kind for kind, _rect in inventory] == list(KEEP_ENEMIES)
+    inventory_panel = L.rect(250, 180, 1160, 600)
+    for i, (kind, rect) in enumerate(inventory):
+        assert inventory_panel.contains(rect), (kind, rect, inventory_panel)
+        for _other, other in inventory[i + 1:]:
+            assert not rect.colliderect(other), (kind, rect, other)
+    for kind in APP_KINDS:
+        rect = next(r for k, r in inventory if k == kind)
+        scene.inventory_open = True
+        scene._inventory_click(rect.center)
+        assert scene.kind == kind, (scene.kind, kind)
+        assert not scene.inventory_open
+        assert enemy_name(kind) in scene.status, scene.status
+
+    # 关卡数据：两张应用层房间覆盖全部 9 种；只写普通 STRONG root 引用，
+    # 功能边由 A 在战斗构建时自动补齐。
+    levels = load_levels()
+    by = {lv["code"]: lv for lv in levels}
+    assert levels[0]["code"] == "custom_01"
+    expected_rooms = {
+        "rt_08_app_popup_ad": {"AD_SERVER", "AD_LOADER", "POPUP",
+                               "REQUEST", "WORKER"},
+        "rt_09_app_login_verify": {"AUTH_GATE", "LOGIN", "CAPTCHA", "ENDPOINT"},
+    }
+    seen = set()
+    for code, expected in expected_rooms.items():
+        level = by[code]
+        assert not validate_level(level), validate_level(level)
+        assert level.get("type") == "battle" and not level.get("extra_waves"), level
+        kinds = {n["kind"] for n in level["nodes"]}
+        assert kinds == expected | {"ROOT"}, (code, kinds)
+        seen |= kinds - {"ROOT"}
+        for node in level["nodes"]:
+            if node["kind"] == "ROOT":
+                continue
+            assert node["hp"] == APP_EXPECTED[node["kind"]][2], (code, node)
+        assert level["edges"] == [["scope", n["id"], "STRONG"]
+                                  for n in level["nodes"] if n["kind"] != "ROOT"]
+    assert seen == set(APP_KINDS), seen
+
+    b = create_battle(RunState(level=by["rt_08_app_popup_ad"],
+                               deck_keys=["CUT"] * 4, seed=1))
+    assert b.contract and b.contract["active"], b.contract
+    assert b.contract["id"] == "popup_ad", b.contract["id"]
+    assert b.contract["source"].kind == "AD_SERVER", b.contract["source"].kind
+    placed_popup = next(n for n in b.graph.nodes
+                        if n.alive and n.kind == "POPUP" and n.name == "POPUP.01")
+    assert placed_popup.data.get("block_slot") is not None, placed_popup.data
+    for flag in ("ad_feed", "ad_close", "clause_anchor"):
+        edges = [e for e in b.graph.edges if getattr(e, flag, False)]
+        assert edges and all(e.kind == "WEAK" and getattr(e, "functional", False)
+                             for e in edges), flag
+    for kind in expected_rooms["rt_08_app_popup_ad"]:
+        node = next(n for n in b.graph.nodes if n.kind == kind and n.alive)
+        assert any(e.kind == "STRONG" and e.src is b.root and e.dst is node
+                   for e in b.graph.edges), (kind, "普通 STRONG root 引用应保留")
+    b.state = "playing"
+    b.intro_t = 0.0
+    b.update(1 / 60, {"mouse": (b.player_node.x, b.player_node.y),
+                      "mvx": 0, "mvy": 0})
+    assert 1 <= sum(1 for n in b.graph.nodes
+                    if n.alive and n.kind == "POPUP") <= 2
+    assert b.contract["active"] and b.contract["id"] == "popup_ad"
+
+    b = create_battle(RunState(level=by["rt_09_app_login_verify"],
+                               deck_keys=["CUT"] * 4, seed=1))
+    assert b.contract and b.contract["active"], b.contract
+    assert b.contract["id"] == "login_verify", b.contract["id"]
+    gate = next(n for n in b.graph.nodes if n.kind == "AUTH_GATE")
+    captcha = next(n for n in b.graph.nodes if n.kind == "CAPTCHA")
+    assert b.contract["source"] is gate
+    assert not gate.targetable, "未验证前 AUTH_GATE 不可选"
+    assert not captcha.targetable, "有会话保护时 CAPTCHA 不可选"
+    for flag in ("session", "verify", "clause_anchor"):
+        edges = [e for e in b.graph.edges if getattr(e, flag, False)]
+        assert edges and all(e.kind == "WEAK" and getattr(e, "functional", False)
+                             for e in edges), flag
+    for kind in expected_rooms["rt_09_app_login_verify"]:
+        node = next(n for n in b.graph.nodes if n.kind == kind and n.alive)
+        assert any(e.kind == "STRONG" and e.src is b.root and e.dst is node
+                   for e in b.graph.edges), (kind, "普通 STRONG root 引用应保留")
+    print("[ok] v0.8 应用层 9 种 kind：默认值/名称/分组、双编辑器、两张房间与自动功能边")
+
+
 def main():
     assert len(ROOMS) == len(RUN_ROOMS) and ROOMS, ROOMS
     assert {n["kind"] for n in ROOMS[0]["nodes"]} <= set(KEEP_ENEMIES) | {"ROOT"}
@@ -247,6 +431,7 @@ def main():
     assert any(e[0] == root["id"] and e[1] == new["id"] and e[2] == "WEAK"
                for e in ed.level["edges"])
     check_v06_enemies()
+    check_v08_application_enemies()
     pygame.quit()
     print("CONTENT OK")
 
