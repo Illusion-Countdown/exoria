@@ -16,7 +16,7 @@
     }
 
 ``p`` 是相对 ``PLAY`` 的 0..1 归一化坐标。敌人 kind 见 ``KEEP_ENEMIES``
-（当前 14 种），外加 ``ROOT``。节点/关卡上的额外字段（``boss``、
+（当前 23 种），外加 ``ROOT``。节点/关卡上的额外字段（``boss``、
 ``barrier``、``partner``、``extra_waves`` 等）在归一化时原样保留。
 
 关卡级字段 ``type`` 决定这关怎么用：
@@ -55,7 +55,8 @@ LEVEL_DIR = Path(__file__).resolve().parent / "levels"
 
 ROOT_KIND = "ROOT"
 
-# 当前 14 种敌人：前 7 种保持旧编辑器 1-7 号位，后 7 种是 v0.6 新增。
+# 当前 23 种敌人：前 7 种保持旧编辑器 1-7 号位，接着 7 种是 v0.6 新增，
+# 最后 9 种是 v0.8 应用层（编辑器 Alt+1-9）。
 KEEP_ENEMIES = (
     "MINION",
     "PYLON",
@@ -71,6 +72,16 @@ KEEP_ENEMIES = (
     "SPLITTER",
     "GATE",
     "LOH",
+    # v0.8 应用层：两组条款组内单位 + 三个通用换皮怪（GEMINI 不在此列）。
+    "AD_SERVER",
+    "AD_LOADER",
+    "POPUP",
+    "AUTH_GATE",
+    "LOGIN",
+    "CAPTCHA",
+    "REQUEST",
+    "ENDPOINT",
+    "WORKER",
 )
 
 VALID_KINDS = (ROOT_KIND,) + KEEP_ENEMIES
@@ -86,6 +97,12 @@ ENEMY_GROUPS = {
     "SHORT": "normal",
     "SPLITTER": "elite", "GATE": "elite", "LOH": "elite",
     "GC_CORE": "boss",
+    # v0.8 应用层：只有条款源 AD_SERVER / AUTH_GATE 是精英；
+    # 组内普通成员与通用换皮怪都是普通，不混入精英分组。
+    "AD_SERVER": "elite", "AUTH_GATE": "elite",
+    "AD_LOADER": "normal", "POPUP": "normal", "LOGIN": "normal",
+    "CAPTCHA": "normal", "REQUEST": "normal", "ENDPOINT": "normal",
+    "WORKER": "normal",
 }
 
 ENEMY_NAMES = {
@@ -94,6 +111,10 @@ ENEMY_NAMES = {
     "GC_CORE": "回收核心", "RUNNER": "疾行体", "BRUTE": "重装体",
     "MARKSMAN": "狙击体", "SHORT": "短路者", "SPLITTER": "分裂体",
     "GATE": "双锁门", "LOH": "大对象",
+    # v0.8 应用层中文名以 docs/v0.8应用层敌人清单.docx 为准。
+    "AD_SERVER": "广告服务", "AD_LOADER": "广告加载器", "POPUP": "弹窗",
+    "AUTH_GATE": "账号网关", "LOGIN": "登录窗口", "CAPTCHA": "人机验证",
+    "REQUEST": "请求", "ENDPOINT": "端点", "WORKER": "工作线程",
 }
 
 ENEMY_RADIUS = {
@@ -102,6 +123,10 @@ ENEMY_RADIUS = {
     "ALLOCATOR": 24, "QUANTIZER": 28, "GC_CORE": 40,
     "RUNNER": 20, "BRUTE": 34, "MARKSMAN": 24, "SHORT": 18,
     "SPLITTER": 32, "GATE": 32, "LOH": 56,
+    # v0.8 应用层：沿用 battle/constants.py APP_ENEMY_RADIUS 的 1920 设计值。
+    "AD_SERVER": 32, "AD_LOADER": 22, "POPUP": 18,
+    "AUTH_GATE": 32, "LOGIN": 22, "CAPTCHA": 24,
+    "REQUEST": 20, "ENDPOINT": 24, "WORKER": 20,
 }
 
 GATE_LOCK_LIMIT = 2
@@ -135,6 +160,15 @@ _FALLBACK_HP = {
     "SPLITTER": 96,
     "GATE": 96,
     "LOH": 320,
+    "AD_SERVER": 160,
+    "AD_LOADER": 40,
+    "POPUP": 20,
+    "AUTH_GATE": 160,
+    "LOGIN": 50,
+    "CAPTCHA": 60,
+    "REQUEST": 20,
+    "ENDPOINT": 80,
+    "WORKER": 24,
 }
 
 _HP_TABLE_NAMES = ("ENEMY_HP", "DEFAULT_HP", "NODE_HP")

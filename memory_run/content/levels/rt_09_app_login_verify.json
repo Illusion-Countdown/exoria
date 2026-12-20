@@ -1,0 +1,84 @@
+{
+  "code": "rt_09_app_login_verify",
+  "title": "APPLICATION 02 · LOGIN VERIFY",
+  "cn": "应用层 02 · 登录验证组",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "gate",
+      "kind": "AUTH_GATE",
+      "p": [
+        0.5,
+        0.24
+      ],
+      "name": "AUTH_GATE.01",
+      "hp": 160
+    },
+    {
+      "id": "login",
+      "kind": "LOGIN",
+      "p": [
+        0.3,
+        0.42
+      ],
+      "name": "LOGIN.01",
+      "hp": 50
+    },
+    {
+      "id": "captcha",
+      "kind": "CAPTCHA",
+      "p": [
+        0.7,
+        0.42
+      ],
+      "name": "CAPTCHA.01",
+      "hp": 60
+    },
+    {
+      "id": "endpoint",
+      "kind": "ENDPOINT",
+      "p": [
+        0.5,
+        0.69
+      ],
+      "name": "ENDPOINT.01",
+      "hp": 80
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "gate",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "login",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "captcha",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "endpoint",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

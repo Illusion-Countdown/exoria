@@ -11,8 +11,8 @@
 | [BATTLE_EVENTS.md](BATTLE_EVENTS.md) | 现有战斗事件 payload 契约、监听方与测试要求 |
 | [EVENT_EFFECTS.md](EVENT_EFFECTS.md) | 运行层事件/奖励效果白名单（含卡牌升级、插件授予/扩槽）、原子结算与内容规则 |
 | [RUNTIME_EVENT_STORIES.md](RUNTIME_EVENT_STORIES.md) | 运行层偶遇事件 16 篇程序世界重写文案：8 概念角色交互+8 单人决策，含 4 个奖励（单一文件） |
-| [CONTENT.md](CONTENT.md) | 当前 16 张手牌（基础 11 + 特殊 5）、14 种敌人、自定义关卡、经济与测试清单 |
-| [ENEMIES.md](ENEMIES.md) | v0.6 新增敌人的内容层接入、编辑器字段与 GATE 双锁配置 |
+| [CONTENT.md](CONTENT.md) | 当前 16 张手牌（基础 11 + 特殊 5）、23 种敌人、自定义关卡、经济与测试清单 |
+| [ENEMIES.md](ENEMIES.md) | v0.6 运行时层 / v0.8 应用层新增敌人的内容层接入、编辑器字段、应用层房间与 GATE 双锁配置 |
 | [design/FINAL_BOSS_P1_MARK.md](design/FINAL_BOSS_P1_MARK.md) | 最终 Boss P1 Mark 内容配置、四标记/游标占位与债务回声规则（数值暂定） |
 | [v0.6运行时层敌人清单.docx](v0.6运行时层敌人清单.docx) | v0.6 普通/精英敌人的机制、暂定数值与注意事项 |
 | [v0.6运行时层敌人分工.docx](v0.6运行时层敌人分工.docx) | v0.6 普通/精英敌人的 A/B/C/D 分工 |
