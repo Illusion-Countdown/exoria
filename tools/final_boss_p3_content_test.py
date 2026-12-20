@@ -720,6 +720,15 @@ def test_runtime_skills(data):
     battle.projectiles.clear()
     assert battle.final_use_p3_skill("pulse_shot") is True
     cfg = skills["pulse_shot"]
+    pulse_hazards = [h for h in battle.final_hazards
+                     if h.get("kind") == "pulse_shot"]
+    assert len(pulse_hazards) == 1
+    assert close(pulse_hazards[0]["t"],
+                 FinalBossMixin.FINAL_P3_PULSE_WINDUP_S)
+    assert not battle.projectiles, "脉冲点射先给预警前摇，不能起手立即出弹"
+    assert battle.final_state.warning["skill"] == "pulse_shot"
+    assert battle.final_state.warning["shapes"][0]["kind"] == "fan"
+    battle.final_update_hazards(FinalBossMixin.FINAL_P3_PULSE_WINDUP_S)
     projectiles = list(battle.projectiles)
     assert len(projectiles) == cfg["projectile_count"] == 3
     speed = wf(cfg["speed_design"])
@@ -755,6 +764,12 @@ def test_runtime_skills(data):
     cfg = skills["short_volley"]
     before = {node.uid for node in battle.graph.nodes}
     assert battle.final_use_p3_skill("short_volley") is True
+    volley_hazard = next(h for h in battle.final_hazards
+                         if h.get("kind") == "short_volley")
+    assert volley_hazard["count"] == battle.FINAL_P3_SUMMON_COUNT == 3
+    assert close(volley_hazard["t"], FinalBossMixin.FINAL_P3_SHORT_WINDUP_S)
+    assert {node.uid for node in battle.graph.nodes} == before
+    battle.final_update_hazards(FinalBossMixin.FINAL_P3_SHORT_WINDUP_S)
     new_nodes = [node for node in battle.graph.nodes if node.uid not in before]
     assert len(new_nodes) == battle.FINAL_P3_SUMMON_COUNT == 3
     margin = ws(cfg["spawn_margin_design"])
@@ -906,6 +921,12 @@ def test_runtime_skills(data):
     cfg = skills["radial_barrage"]
     battle.projectiles.clear()
     assert battle.final_use_p3_skill("radial_barrage") is True
+    radial_hazard = next(h for h in battle.final_hazards
+                         if h.get("kind") == "radial_barrage")
+    assert close(radial_hazard["t"], FinalBossMixin.FINAL_P3_RADIAL_WINDUP_S)
+    assert not battle.projectiles, "放射弹幕起手只给预警，前摇结束才生成"
+    assert sorted(radial_hazard["safe_angles"]) == [0.0, math.pi]
+    battle.final_update_hazards(FinalBossMixin.FINAL_P3_RADIAL_WINDUP_S)
     projectiles = list(battle.projectiles)
     assert len(projectiles) == cfg["projectile_count"] == 14
     speed = wf(cfg["speed_design"])

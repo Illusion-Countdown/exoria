@@ -136,6 +136,12 @@ class EnemiesMixin:
         for n in list(self.graph.nodes):
             if not n.alive or not n.hostile or n.kind == "ROOT":
                 continue
+            final_state = getattr(self, "final_state", None)
+            if (final_state is not None and final_state.active
+                    and final_state.phase == "mark"
+                    and final_state.p1_state in ("projection", "summon_marks")):
+                # P1 投影/扫描/召唤阶段只播演出，游标与回声不提前行动。
+                continue
             if self.timestop_t > 0:
                 # 全场时停：Boss 只停 1.5 秒，其余敌人停满 3 秒
                 if not n.data.get("boss") or self.timestop_t > 1.5:

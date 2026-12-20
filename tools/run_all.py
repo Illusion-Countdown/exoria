@@ -28,6 +28,7 @@ TESTS = [
     "refstorm_test.py",
     "refstorm_ui_test.py",
     "final_boss_interface_test.py",
+    "final_boss_ui_contract_test.py",
     "final_boss_art_test.py",
     "final_boss_feedback_test.py",
     "final_boss_difficulty_test.py",

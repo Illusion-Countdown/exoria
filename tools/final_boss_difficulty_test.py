@@ -90,6 +90,10 @@ def test_p3_damage_and_windups_are_tuned():
     boss = b.final_boss
     b.projectiles.clear()
     b.final_use_p3_skill("pulse_shot")
+    pulse = [h for h in b.final_hazards if h.get("kind") == "pulse_shot"]
+    assert len(pulse) == 1 and not b.projectiles
+    assert b.final_state.warning["skill"] == "pulse_shot"
+    b.final_update_hazards(b.FINAL_P3_PULSE_WINDUP_S)
     assert b.projectiles
     assert abs(b.projectiles[0].dmg - (
         4.0 * b.final_overclock_mult() * b.FINAL_P3_DAMAGE_SCALE)) < 0.01

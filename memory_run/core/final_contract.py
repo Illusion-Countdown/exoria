@@ -145,6 +145,12 @@ class FinalMarkState:
     linked: bool = False
     protected: bool = False
     alive: bool = True
+    # 供 HUD 直接读取的稳定运行时字段（与 node.data 同源）。
+    final_lockout: float = 0.0
+    final_mark_iframe: float = 0.0
+    final_refill_protocol: float = 0.0
+    final_refill_used: bool = False
+    final_destroyed: bool = False
 
     def to_dict(self):
         return {
@@ -156,6 +162,11 @@ class FinalMarkState:
             "linked": self.linked,
             "protected": self.protected,
             "alive": self.alive,
+            "final_lockout": self.final_lockout,
+            "final_mark_iframe": self.final_mark_iframe,
+            "final_refill_protocol": self.final_refill_protocol,
+            "final_refill_used": self.final_refill_used,
+            "final_destroyed": self.final_destroyed,
         }
 
 
@@ -167,6 +178,17 @@ class FinalBossState:
     marks: dict = field(default_factory=dict)
     cursor_id: str = ""
     echo_ids: list = field(default_factory=list)
+    # P1 阶段时钟：state 进入时刻 + 持续时间；duration<=0 表示没有固定结束点。
+    p1_state_started: float = 0.0
+    p1_state_duration: float = 0.0
+    p1_state_ends: float = 0.0
+    p1_state_next: str = ""
+    # 当前技能的预警契约；无技能时为空 dict。
+    warning: dict = field(default_factory=dict)
+    # HUD 可直接展示的汇总值。
+    debt_count: int = 0
+    linked_mark_count: int = 0
+    boss_shield_mult: float = 1.0
 
     def to_dict(self):
         return {
@@ -176,6 +198,14 @@ class FinalBossState:
             "marks": {slot: mark.to_dict() for slot, mark in self.marks.items()},
             "cursor_id": self.cursor_id,
             "echo_ids": list(self.echo_ids),
+            "p1_state_started": self.p1_state_started,
+            "p1_state_duration": self.p1_state_duration,
+            "p1_state_ends": self.p1_state_ends,
+            "p1_state_next": self.p1_state_next,
+            "warning": dict(self.warning),
+            "debt_count": self.debt_count,
+            "linked_mark_count": self.linked_mark_count,
+            "boss_shield_mult": self.boss_shield_mult,
         }
 
 
