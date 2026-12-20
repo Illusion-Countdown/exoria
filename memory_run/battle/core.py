@@ -171,6 +171,17 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             if n.data.get("vuln_t", 0) > 0:
                 n.data["vuln_t"] = max(0.0, n.data["vuln_t"] - dt)
 
+    def _init_boss_phase1_mark(self, n, spec):
+        """把关卡里的 marked 敌人补成 P1 被标记敌人状态接口。"""
+        if not n.data.get("marked"):
+            return
+        n.data.setdefault("mark_source", "custom_level")
+        n.data.setdefault("clean", False)
+        n.data.setdefault("visited", True)
+        n.data.setdefault("origin_node_id", str(spec.get("id") or n.name))
+        n.data.setdefault("debt_type", None)
+        n.data.setdefault("echo_candidate", True)
+
     def build_room(self):
         if (self.room or {}).get("id") == "final_boss_p1_mark":
             self.build_final_room()
@@ -188,6 +199,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             n.data.update({k: v for k, v in spec.items()
                            if k not in ("id", "kind", "p", "name", "hp")})
             n.data["_level_id"] = spec["id"]
+            self._init_boss_phase1_mark(n, spec)
             if kind == "ROOT":
                 n.immortal = True
                 n.collectible = False

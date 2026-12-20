@@ -45,6 +45,8 @@ class EnemiesMixin:
         n.hp = n.max_hp = float(hp if hp is not None else DEFAULT_HP.get(kind, 40))
         n.data.update({k: v for k, v in spec.items()
                        if k not in ("id", "kind", "p", "name", "hp")})
+        n.data["_level_id"] = spec["id"]
+        self._init_boss_phase1_mark(n, spec)
         if kind == "ROOT":
             n.immortal = True
             n.collectible = False

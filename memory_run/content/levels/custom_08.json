@@ -1,0 +1,257 @@
+{
+  "code": "custom_08",
+  "title": "CUSTOM 08 · MIXED TRIAL",
+  "cn": "自定义关卡 08 · 混编试炼",
+  "zone": 0,
+  "danger": 3,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "spin",
+      "kind": "SPLITTER",
+      "p": [
+        0.39,
+        0.29
+      ],
+      "name": "SPLITTER.01"
+    },
+    {
+      "id": "mark",
+      "kind": "MARKSMAN",
+      "p": [
+        0.67,
+        0.27
+      ],
+      "name": "MARKSMAN.01"
+    },
+    {
+      "id": "bru",
+      "kind": "BRUTE",
+      "p": [
+        0.48,
+        0.44
+      ],
+      "name": "BRUTE.01",
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "run",
+      "kind": "RUNNER",
+      "p": [
+        0.22,
+        0.44
+      ],
+      "name": "RUNNER.01"
+    },
+    {
+      "id": "ward",
+      "kind": "WARD",
+      "p": [
+        0.76,
+        0.45
+      ],
+      "name": "WARD.01"
+    },
+    {
+      "id": "mini",
+      "kind": "MINION",
+      "p": [
+        0.42,
+        0.6
+      ],
+      "name": "MINION.01"
+    },
+    {
+      "id": "short",
+      "kind": "SHORT",
+      "p": [
+        0.76,
+        0.61
+      ],
+      "name": "SHORT.01"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "spin",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "mark",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "bru",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "run",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ward",
+      "STRONG"
+    ],
+    [
+      "run",
+      "bru",
+      "STRONG"
+    ],
+    [
+      "bru",
+      "mark",
+      "WEAK"
+    ],
+    [
+      "bru",
+      "spin",
+      "STRONG"
+    ],
+    [
+      "ward",
+      "spin",
+      "STRONG"
+    ],
+    [
+      "spin",
+      "mini",
+      "STRONG"
+    ],
+    [
+      "mini",
+      "mark",
+      "WEAK"
+    ]
+  ],
+  "intro": "把前面见过的引用，再混在一起看一次。",
+  "hint": "前一波拆开 SPLITTER、WARD、BRUTE 的支撑链；后一波是双锁门：两条 gate_locks 负责减伤，relay→gate 的普通 STRONG 链只负责吊着门。",
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 门后援军",
+      "wait": 1.2,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.07
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "w2_gate",
+          "kind": "GATE",
+          "p": [
+            0.5,
+            0.42
+          ],
+          "name": "GATE.01",
+          "gate_id": "gate_w2",
+          "gate_locks": [
+            "scope2",
+            "w2_lock"
+          ],
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
+        },
+        {
+          "id": "w2_lock",
+          "kind": "PYLON",
+          "p": [
+            0.24,
+            0.44
+          ],
+          "name": "PYLON.LOCK"
+        },
+        {
+          "id": "w2_relay",
+          "kind": "MINION",
+          "p": [
+            0.76,
+            0.35
+          ],
+          "name": "MINION.02",
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
+        },
+        {
+          "id": "w2_runner",
+          "kind": "RUNNER",
+          "p": [
+            0.54,
+            0.6
+          ],
+          "name": "RUNNER.02"
+        },
+        {
+          "id": "w2_short",
+          "kind": "SHORT",
+          "p": [
+            0.29,
+            0.62
+          ],
+          "name": "SHORT.02"
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "w2_gate",
+          "STRONG"
+        ],
+        [
+          "w2_lock",
+          "w2_gate",
+          "STRONG"
+        ],
+        [
+          "w2_relay",
+          "w2_gate",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2_lock",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2_relay",
+          "STRONG"
+        ],
+        [
+          "w2_relay",
+          "w2_lock",
+          "STRONG"
+        ],
+        [
+          "w2_gate",
+          "w2_runner",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

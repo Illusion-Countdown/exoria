@@ -39,6 +39,7 @@ TESTS = [
     "title_scene_test.py",
     "level_editor_2k_test.py",
     "custom_level_test.py",
+    "custom_battle_levels_test.py",
     "map_test.py",
     "map_runtime_test.py",
     "mapgen_test.py",

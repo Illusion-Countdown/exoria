@@ -725,6 +725,15 @@ class WorldMixin:
                           4, 5, 1, 180)
             blit_text(surf, "WEAK", (x, y - n.r - 20), 10, PURPLE,
                       anchor="midtop", mono=True)
+        if (n.data.get("marked") and n.hostile
+                and n.kind not in ("ROOT", "FINAL_MARK", "FINAL_CURSOR")):
+            rr = n.r + 13
+            pygame.draw.arc(surf, with_alpha(GOLD, 220),
+                            (x - rr, y - rr, rr * 2, rr * 2),
+                            -math.pi * 0.82, -math.pi * 0.18, 2)
+            mark_y = y - n.r - (38 if n.data.get("weak_mark") else 26)
+            blit_text(surf, "BOSS MARK", (x, mark_y), 11, GOLD,
+                      anchor="midtop", mono=True)
         if n.stun > 0:
             pygame.draw.arc(surf, AMBER, (x - n.r - 6, y - n.r - 6,
                                           (n.r + 6) * 2, (n.r + 6) * 2),

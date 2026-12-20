@@ -1,0 +1,203 @@
+{
+  "code": "custom_02",
+  "title": "CUSTOM 02 · CHAIN REACTION",
+  "cn": "自定义关卡 02 · 链式回收",
+  "zone": 0,
+  "danger": 1,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "m1",
+      "kind": "MINION",
+      "p": [
+        0.32,
+        0.27
+      ],
+      "name": "MINION.01"
+    },
+    {
+      "id": "m2",
+      "kind": "MINION",
+      "p": [
+        0.68,
+        0.25
+      ],
+      "name": "MINION.02"
+    },
+    {
+      "id": "m3",
+      "kind": "MINION",
+      "p": [
+        0.5,
+        0.43
+      ],
+      "name": "MINION.03"
+    },
+    {
+      "id": "runner",
+      "kind": "RUNNER",
+      "p": [
+        0.27,
+        0.53
+      ],
+      "name": "RUNNER.01"
+    },
+    {
+      "id": "marksman",
+      "kind": "MARKSMAN",
+      "p": [
+        0.72,
+        0.51
+      ],
+      "name": "MARKSMAN.01",
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "m1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "m2",
+      "STRONG"
+    ],
+    [
+      "m1",
+      "m3",
+      "STRONG"
+    ],
+    [
+      "m2",
+      "m3",
+      "STRONG"
+    ],
+    [
+      "m3",
+      "runner",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "marksman",
+      "STRONG"
+    ],
+    [
+      "m2",
+      "marksman",
+      "WEAK"
+    ]
+  ],
+  "intro": "一张引用网，剪一根线会带走谁？",
+  "hint": "同一个目标可能同时被两根 STRONG 边撑住。先读引用，再动手；WEAK 只增伤，不算引用。",
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 交叉引用",
+      "wait": 1.2,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.07
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "w2_m1",
+          "kind": "MINION",
+          "p": [
+            0.36,
+            0.26
+          ],
+          "name": "MINION.04"
+        },
+        {
+          "id": "w2_m2",
+          "kind": "MINION",
+          "p": [
+            0.64,
+            0.28
+          ],
+          "name": "MINION.05"
+        },
+        {
+          "id": "w2_r1",
+          "kind": "RUNNER",
+          "p": [
+            0.4,
+            0.47
+          ],
+          "name": "RUNNER.02"
+        },
+        {
+          "id": "w2_mm",
+          "kind": "MARKSMAN",
+          "p": [
+            0.65,
+            0.49
+          ],
+          "name": "MARKSMAN.02"
+        },
+        {
+          "id": "w2_s1",
+          "kind": "SHORT",
+          "p": [
+            0.79,
+            0.63
+          ],
+          "name": "SHORT.01"
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "w2_m1",
+          "STRONG"
+        ],
+        [
+          "w2_m1",
+          "w2_m2",
+          "STRONG"
+        ],
+        [
+          "w2_m2",
+          "w2_r1",
+          "STRONG"
+        ],
+        [
+          "w2_m1",
+          "w2_r1",
+          "STRONG"
+        ],
+        [
+          "w2_m2",
+          "w2_mm",
+          "STRONG"
+        ],
+        [
+          "w2_m1",
+          "w2_mm",
+          "WEAK"
+        ]
+      ]
+    }
+  ]
+}

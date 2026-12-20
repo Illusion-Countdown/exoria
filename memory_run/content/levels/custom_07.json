@@ -1,0 +1,194 @@
+{
+  "code": "custom_07",
+  "title": "CUSTOM 07 · LARGE OBJECT LOOP",
+  "cn": "自定义关卡 07 · 大对象回环",
+  "zone": 0,
+  "danger": 3,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "loh",
+      "kind": "LOH",
+      "p": [
+        0.5,
+        0.34
+      ],
+      "name": "LOH.01",
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "cyc",
+      "kind": "CYCLER",
+      "p": [
+        0.24,
+        0.29
+      ],
+      "name": "CYCLER.01",
+      "partner": "runner"
+    },
+    {
+      "id": "runner",
+      "kind": "RUNNER",
+      "p": [
+        0.72,
+        0.3
+      ],
+      "name": "RUNNER.01"
+    },
+    {
+      "id": "ward",
+      "kind": "WARD",
+      "p": [
+        0.72,
+        0.5
+      ],
+      "name": "WARD.01"
+    },
+    {
+      "id": "minion",
+      "kind": "MINION",
+      "p": [
+        0.43,
+        0.54
+      ],
+      "name": "MINION.01"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "loh",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "cyc",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "runner",
+      "STRONG"
+    ],
+    [
+      "loh",
+      "ward",
+      "STRONG"
+    ],
+    [
+      "loh",
+      "minion",
+      "STRONG"
+    ],
+    [
+      "minion",
+      "runner",
+      "STRONG"
+    ]
+  ],
+  "intro": "有些东西剪不断，只能把它整个打掉。",
+  "hint": "LOH 的引用链不可 CUT / SWEEP / CLIP，只能伤害击杀；它倒下的那一刻，ward 与 minion 才会失去支点。CYCLER 会补 runner 的引用。",
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 大对象残响",
+      "wait": 1.2,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.07
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "w2_m1",
+          "kind": "MINION",
+          "p": [
+            0.34,
+            0.28
+          ],
+          "name": "MINION.02"
+        },
+        {
+          "id": "w2_p",
+          "kind": "PYLON",
+          "p": [
+            0.56,
+            0.27
+          ],
+          "name": "PYLON.02"
+        },
+        {
+          "id": "w2_m2",
+          "kind": "MARKSMAN",
+          "p": [
+            0.72,
+            0.48
+          ],
+          "name": "MARKSMAN.02"
+        },
+        {
+          "id": "w2_r",
+          "kind": "RUNNER",
+          "p": [
+            0.43,
+            0.57
+          ],
+          "name": "RUNNER.02"
+        },
+        {
+          "id": "w2_s",
+          "kind": "SHORT",
+          "p": [
+            0.79,
+            0.59
+          ],
+          "name": "SHORT.02"
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "w2_m1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2_p",
+          "STRONG"
+        ],
+        [
+          "w2_m1",
+          "w2_p",
+          "STRONG"
+        ],
+        [
+          "w2_p",
+          "w2_m2",
+          "STRONG"
+        ],
+        [
+          "w2_m1",
+          "w2_r",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}
