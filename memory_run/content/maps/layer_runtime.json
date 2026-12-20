@@ -29,8 +29,7 @@
       "lane": "L1",
       "rank": 2,
       "type": "reward",
-      "reward": "runtime_reward",
-      "status": "placeholder"
+      "reward": "reward_backup"
     },
     {
       "id": "a3",
@@ -52,8 +51,7 @@
       "lane": "L2",
       "rank": 2,
       "type": "event",
-      "event": "runtime_event_pool",
-      "status": "placeholder"
+      "event": "EV_READONLY_BACKSIDE"
     },
     {
       "id": "b3",
@@ -68,24 +66,21 @@
       "lane": "L3",
       "rank": 1,
       "type": "event",
-      "event": "runtime_event_pool",
-      "status": "placeholder"
+      "event": "EV_RACE_WINDOW"
     },
     {
       "id": "c2",
       "lane": "L3",
       "rank": 2,
       "type": "reward",
-      "reward": "runtime_reward",
-      "status": "placeholder"
+      "reward": "reward_link"
     },
     {
       "id": "c3",
       "lane": "L3",
       "rank": 3,
       "type": "event",
-      "event": "runtime_event_pool",
-      "status": "placeholder"
+      "event": "EV_PAGE_FAULT"
     },
     {
       "id": "d4",
@@ -100,8 +95,7 @@
       "lane": "L1",
       "rank": 5,
       "type": "reward",
-      "reward": "runtime_reward",
-      "status": "placeholder"
+      "reward": "reward_compile"
     },
     {
       "id": "a6",
@@ -131,8 +125,7 @@
       "lane": "L3",
       "rank": 5,
       "type": "event",
-      "event": "runtime_event_pool",
-      "status": "placeholder"
+      "event": "EV_EXPIRED_ROLLBACK"
     },
     {
       "id": "c6",
@@ -154,8 +147,7 @@
       "lane": "L1",
       "rank": 8,
       "type": "event",
-      "event": "runtime_event_pool",
-      "status": "placeholder"
+      "event": "EV_UNSIGNED_PATCH"
     },
     {
       "id": "a9",
@@ -177,16 +169,14 @@
       "lane": "L2",
       "rank": 9,
       "type": "event",
-      "event": "runtime_event_pool",
-      "status": "placeholder"
+      "event": "EV_LAST_STACK_FRAME"
     },
     {
       "id": "c8",
       "lane": "L3",
       "rank": 8,
       "type": "reward",
-      "reward": "runtime_reward",
-      "status": "placeholder"
+      "reward": "reward_last"
     },
     {
       "id": "c9",

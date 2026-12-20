@@ -9,6 +9,8 @@
 | [COLLABORATION.md](COLLABORATION.md) | 父子 Issue、队友互提需求、事件契约、@lead 边界、通知规则 |
 | [EVENT_NAMING.md](EVENT_NAMING.md) | 事件命名规则、公共注册表、Review 清单 |
 | [BATTLE_EVENTS.md](BATTLE_EVENTS.md) | 现有战斗事件 payload 契约、监听方与测试要求 |
+| [EVENT_EFFECTS.md](EVENT_EFFECTS.md) | 运行层事件/奖励效果白名单（含卡牌升级、插件授予/扩槽）、原子结算与内容规则 |
+| [RUNTIME_EVENT_STORIES.md](RUNTIME_EVENT_STORIES.md) | 运行层偶遇事件 16 篇程序世界重写文案：8 概念角色交互+8 单人决策，含 4 个奖励（单一文件） |
 | [CONTENT.md](CONTENT.md) | 当前 16 张手牌（基础 11 + 特殊 5）、14 种敌人、自定义关卡、经济与测试清单 |
 | [ENEMIES.md](ENEMIES.md) | v0.6 新增敌人的内容层接入、编辑器字段与 GATE 双锁配置 |
 | [design/FINAL_BOSS_P1_MARK.md](design/FINAL_BOSS_P1_MARK.md) | 最终 Boss P1 Mark 内容配置、四标记/游标占位与债务回声规则（数值暂定） |
@@ -31,6 +33,7 @@
 - 改协作/Issue/通知规则 → `COLLABORATION.md`
 - 新增/修改跨层事件名 → `EVENT_NAMING.md`
 - 新增/修改战斗事件 payload → `BATTLE_EVENTS.md`
+- 新增/修改运行层事件、奖励或效果 → `EVENT_EFFECTS.md` / `RUNTIME_EVENT_STORIES.md` / `CONTENT.md`
 - 加卡/敌人/自定义关卡 → `CONTENT.md`
 - 提新玩法 → `FEATURE_REQUESTS.md`
 - 改标签/优先级 → `LABELS.md`

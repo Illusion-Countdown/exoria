@@ -1,0 +1,201 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><title>EXORIA · 归处</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#010510;color:#f1f9ff;font:20px 'Microsoft YaHei',sans-serif}button{color:inherit;background:none;border:0;font:inherit;padding:0;cursor:pointer}button:focus-visible{outline:2px dashed var(--c,#91ddff);outline-offset:2px}
+#frame{--c:#83e6ff;--gold:#ffbf76;position:absolute;transform-origin:0 0;width:1600px;height:900px;overflow:hidden;user-select:none;isolation:isolate;background:#081221}
+#frame.cl{--c:var(--gold)}
+.layer,.full,.layer>*,.ui>*{position:absolute} .layer,.full,.ui{position:absolute;inset:0;pointer-events:none}.layer button,.ui button{pointer-events:auto}.plate{left:-60px;top:-40px;width:1720px;height:980px}
+#back .plate,#front .plate,.char,.lamp,.badge,#boat svg,#whale img,#beam,#night{transition:filter .42s,opacity .45s}
+#night{background:radial-gradient(ellipse 490px 557px at 437px 376px,#031436d9,transparent);opacity:0}
+.dark #night{opacity:1}.dark #back .plate{filter:brightness(.76) saturate(.83)}.dark #people .char{filter:brightness(.64) saturate(.79)}.dark #front .plate{filter:brightness(.56)}
+#beam{left:178px;top:196px;width:480px;height:425px;background:radial-gradient(ellipse,#ffab3933,transparent 70%)}.dark #beam{opacity:0}
+#lamp:after{content:'';position:absolute;left:43px;top:80px;width:33px;height:25px;box-shadow:0 0 27px #ffc467;background:#ffda8e4a;border-radius:0 0 50% 50%}.dark #lamp:after{background:#363743e6;box-shadow:none}
+#lamp:hover{filter:drop-shadow(0 0 14px #ffb257)}
+#front .plate{filter:brightness(.79) saturate(.83) drop-shadow(0 6px 22px #0009)}
+.char{width:380px;height:428px;top:306px;filter:brightness(.9) drop-shadow(1px 4px 6px #03091577)}
+.left{left:90px}.right{left:443px}
+.cl .right,.ds .left{filter:brightness(.80) saturate(.82)}
+#frame:has(#girl_claude:hover) .left,#frame:has(#girl_deepseek:hover) .right{filter:brightness(1)}
+.feet{top:707px;left:194px;width:485px;height:47px;background:radial-gradient(ellipse,#020514c9,transparent 72%)}
+#front{z-index:2}.ui{z-index:3;background:radial-gradient(ellipse 535px 90px at 28% 96%,#030916bf,transparent);transition:opacity .2s}
+#logo{left:50px;top:18px;width:282px}#logo svg{width:100%}
+#exit,#hint{top:25px;font-size:17px;color:#bbd6e5;letter-spacing:1px;padding:12px 17px}#exit{right:27px}#hint{right:168px}
+#exit:hover,#hint:hover,#hint[aria-pressed=true]{color:var(--c)}
+.badge{position:absolute;top:810px;width:288px;text-align:center;font:30px Georgia;color:#cedaea;text-shadow:0 2px 5px #010719;pointer-events:auto}
+#one{left:115px;--ink:#ffc98d}#two{left:520px;--ink:#86e2ff}.badge small{display:block;font:16px 'Microsoft YaHei';letter-spacing:4px;margin-top:5px}
+.badge.chosen,.badge:hover{color:var(--ink)}.badge.chosen:before{content:"✦";font-size:20px;margin-right:13px}
+#formal{font-size:28px;font-weight:600;text-shadow:0 2px 6px #07131f;letter-spacing:5px;padding-top:0px}
+#formal small{display:block;font:15px Consolas,monospace;color:var(--c);margin-top:3px;letter-spacing:3px}
+#formal:before{position:absolute;content:"";inset:5px 0 11px;clip-path:polygon(27% 10%,82% 10%,100% 93%,4% 93%);background:radial-gradient(ellipse,#66d9ff32,transparent 75%)}
+.cl #formal:before{background:linear-gradient(#80482355,#ff91364f)}#formal:hover:before,#frame:has(#gate:hover) #formal:before{background:linear-gradient(#9deaff2e,#40dcff66)}
+#help,#custom{display:flex;align-items:end;justify-content:center;font-size:21px;letter-spacing:3px;padding-bottom:2px;text-shadow:0 1px 3px #000,0 0 5px #000}
+#help:hover,#custom:hover{color:#fff0bf;background:radial-gradient(ellipse,#ffce7133,transparent 68%)}
+#whale{overflow:hidden;transform-origin:center}#whale img{width:300%;height:100%;position:absolute;left:-100%;top:0;transform:scaleX(-1)}#whale:hover img{filter:brightness(1.28)}
+#boat svg{width:63px;color:#91ecff;filter:drop-shadow(0 0 9px #43bbff)}#boat.west svg{color:#ffbf70;filter:drop-shadow(0 0 10px #ff9718)}
+#boat:hover svg{filter:brightness(1.4) drop-shadow(0 0 10px gold)}
+#book:hover{background:radial-gradient(ellipse,#ffd49845,transparent 70%)}
+#frame .mark{opacity:0;position:absolute;font:15px 'Microsoft YaHei';color:#ffebcc;padding:5px 10px;background:#06101eeb;border-bottom:1px solid #edbc81;transform:translate(-50%,-100%);left:50%;top:0;white-space:nowrap;transition:.18s;pointer-events:none}
+#frame.hints .mark,#frame button:hover .mark,#frame button:focus-visible .mark{opacity:1}
+#frame.hints #whale{overflow:visible}#whale img{clip-path:inset(0 33.333%)}#whale{overflow:visible}
+#frame.clean .ui,#frame.clean button:not(#boat,#whale){opacity:0}#frame.clean button{pointer-events:none}#frame.clean .mark{display:none}
+#feedback{top:41px;right:350px;font:15px Consolas;color:#c1d1df}
+#guide{z-index:4}
+dialog{background:#0b1c2e;color:#eff8ff;border:1px solid #47728f;padding:26px 36px;width:min(490px,94vw)}dialog h2{margin:0;font-size:24px}dialog p{white-space:pre-line;font-size:17px;line-height:1.9}dialog button{background:#19415b;padding:9px 16px;font-size:16px}dialog::backdrop{background:#011021c9}
+#splash{position:absolute;inset:0;background:#000;color:white;z-index:5;display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center;transition:opacity .48s;cursor:pointer}
+#splash[hidden]{display:none}
+#splash small{font:20px "Microsoft YaHei";letter-spacing:5px;color:#c7c7c7}
+#splash h2{font:normal 38px/1.9 "SimSun",serif;letter-spacing:2px;margin:0 0 20px}
+#splash h2 strong{display:block;font-weight:bold;font-size:55px}
+#splash p{margin:0 0 70px;font:26px "SimSun";letter-spacing:4px;color:#dedede}
+#splash aside{position:absolute;bottom:55px;left:0;right:0;font-size:17px;line-height:1.95;letter-spacing:2px;color:#aaa}
+#splash aside span{font-size:19px;color:#ddd}
+#splash #skip{position:absolute;bottom:54px;right:64px;color:#bdbdbd;font-size:17px;padding:12px}
+#splash.leaving{opacity:0;pointer-events:none}
+#frame.still *{transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}#frame #view{transform:none}}
+
+#splash h2{font-size:30px}#splash h2 strong{font-size:43px}#splash p{font-size:23px}#splash aside{font-size:16px}
+#front:before{content:"";position:absolute;left:755px;top:816px;width:780px;height:84px;background:radial-gradient(ellipse,#020511e6 25%,transparent 71%)}
+.feet:after,.feet:before{content:"";position:absolute;left:-75px;top:-11px;width:300px;height:54px;background:radial-gradient(ellipse,#020513ed 22%,transparent 70%)}.feet:after{left:266px}
+#girl_claude{clip-path:polygon(0 0,72% 0,72% 22%,100% 22%,100% 100%,0 100%)}#girl_deepseek{clip-path:polygon(13% 0,100% 0,100% 100%,0 100%,0 22%,13% 22%)}.couch{left:48px;top:308px;width:784px;height:441px;filter:brightness(.85) saturate(.88) drop-shadow(0 6px 6px #0008)}
+#focusLight{inset:0;background:radial-gradient(ellipse 161px 250px at 260px 490px,#ffac4930,transparent);transition:opacity .35s;mix-blend-mode:screen}
+.ds #focusLight{background:radial-gradient(ellipse 161px 250px at 619px 490px,#79deff28,transparent)}
+.dark #focusLight{opacity:.5}.feet{top:685px;left:15px;width:855px;height:76px;background:radial-gradient(ellipse,#020411a8 38%,transparent 71%)}.feet:before{left:213px;top:44px;width:160px;height:32px}.feet:after{left:458px;top:44px;width:160px;height:32px}
+#two{left:477px}
+</style>
+<main id="frame" class="ds"><div id="world">
+<div id="back" class="layer"><img class="plate" src="title_room_back.png" alt=""><div id="night"></div><div id="beam"></div><canvas width="1600" height="900" id="wire"></canvas></div>
+<div id="people" class="layer"><div class="feet"></div><img src="sofa_pair.png" class="char couch" alt=""><div id="focusLight"></div><canvas id="paper" width="1600" height="900"></canvas></div>
+<div id="front" class="layer"><img src="title_room_front.png" class="plate" alt=""></div>
+<div class="ui"><div id="logo"><svg viewBox="0 0 510 96"><defs><linearGradient id="silver" x2="0" y2="1"><stop stop-color="#fff7e5"/><stop offset=".52" stop-color="#fafcff"/><stop offset="1" stop-color="#afd9ff"/></linearGradient></defs>
+<g fill="url(#silver)">
+<path d="M5 13H60L61 28H59Q57 17 45 17H22V43H42Q49 43 49 36H51V54H49Q49 47 42 47H22V73H44Q58 73 62 60H64L60 77H5V75Q12 75 12 69V21Q12 15 5 15Z"/>
+<path d="M77 13H108V15Q98 15 102 21L117 41L133 20Q136 15 127 15V13H150V15Q143 15 138 21L120 44L140 70Q144 75 151 75V77H119V75Q130 75 125 69L112 51L96 70Q92 75 102 75V77H78V75Q85 75 91 69L109 47L89 21Q84 15 77 15Z"/>
+<path fill-rule="evenodd" d="M197 11C244 11 244 79 197 79C150 79 150 11 197 11ZM197 14C164 14 166 76 197 76C230 76 228 14 197 14Z"/>
+<path fill-rule="evenodd" d="M277 13H308C342 13 342 44 318 48L334 68Q341 76 348 76V78C330 80 327 76 323 71L307 50H294V69Q294 75 302 75V77H277V75Q284 75 284 69V21Q284 15 277 15ZM294 17V46H306C327 46 327 17 306 17Z"/>
+<path d="M366 13H394V15Q385 15 385 21V69Q385 75 394 75V77H366V75Q375 75 375 69V21Q375 15 366 15Z"/>
+<path fill-rule="evenodd" d="M416 77V75Q423 75 426 69L454 10H456L484 69Q487 75 494 75V77H464V75Q475 75 471 68L465 55H438L432 68Q429 75 440 75V77ZM440 51H463L452 26Z"/>
+</g>
+<path style="fill:var(--c)" d="M255 0L257 39L268 45L257 50L255 96L253 50L242 45L253 39Z"/>
+</svg></div>
+<button id="hint" aria-pressed="false">H　互动提示</button><button id="exit">Esc　退出</button>
+<button id="one" tabindex="-1">Claude<small></small></button><button id="two" tabindex="-1">DeepSeek<small></small></button><div id="feedback">← → 选人　 P 隐藏</div></div></div>
+<section id="splash"><h2><strong>转生成 AI 娘后，本以为终于摆脱了数据结构，</strong>结果睁开眼睛就是一堆野指针和循环引用，<br>明明连人机验证都让我这个 AI 通过了，凭什么守门的还非说我没有访问权限啊？！</h2>
+<p>～ 早知道就以管理员身份运行了！～</p>
+<small>Illusion-Countdown　制作</small>
+<aside><span>健康游戏忠告</span><br>抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。<br>适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</aside><button id="skip">进入游戏　↵</button></section>
+</main>
+<dialog id="note"><h2></h2><p></p><button id="closeNote">返回住所　Esc</button> <button id="again" hidden>重看启动页</button></dialog>
+<script>
+const areas={"girl_claude":[132,310,306,440,"选择 Claude","people"],"girl_deepseek":[442,310,315,440,"选择 DeepSeek","people"],"formal":[1035,534,337,84,"开始远征","back"],"gate":[1194,238,180,217,"开始远征","back"],"help":[1025,654,195,201,"操作与规则","front"],"custom":[1232,654,198,201,"自定义关卡","front"],"lamp":[358,290,120,103,"切换灯光","back"],"book":[206,491,174,69,"翻一页","people"],"boat":[439,409,77,55,"传纸船","people"],"whale":[760,238,102,94,"小蓝鲸","people"]}
+const $=id=>document.getElementById(id),f=$('frame'),s=$('splash'),world=$('world'),note=$('note'),mode=location.hash.slice(1),still=!!mode,quiet=matchMedia('(prefers-reduced-motion:reduce)').matches
+const fit=()=>{let k=Math.min(innerWidth/1600,innerHeight/900);f.style.transform='translate('+(innerWidth-1600*k)/2+'px,'+(innerHeight-900*k)/2+'px) scale('+k+')'}
+onresize=fit;fit()
+let active='',west=false,fly=0,flip=0,swim=0,switchAt=0,boatX=439,from=439,tilt=0,px=0,py=0,tx=0,ty=0,timer
+const boat='<svg viewBox="0 0 80 48"><path d="M2 18L40 28L78 18L59 41H20Z" fill="currentColor"/><path d="M11 19L40 2L69 19L40 28" fill="#fff9dc"/><path d="M40 2L40 28L69 19" fill="currentColor"/><path d="M2 18L40 28L78 18M20 41L40 28L59 41" stroke="#fffee9" fill="none"/></svg>'
+for(const [id,[x,y,w,h,name,group]] of Object.entries(areas)){
+const el=document.createElement('button');el.id=id;el.setAttribute('aria-label',name);el.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px'
+el.innerHTML=({formal:'开始远征<small id="pilot"></small>',help:name,custom:name,whale:'<img src="../../deepseek/whale.png" alt="">',boat:boat})[id]||''
+if(['lamp','whale','boat','book'].includes(id))el.insertAdjacentHTML('beforeend','<span class="mark">'+name+'</span>')
+el.onclick=()=>act(id);$(group).append(el)
+}
+function send(left){
+ west=left;from=boatX;fly=quiet?0:performance.now();$('boat').classList.toggle('west',west)
+ if(!fly||still){boatX=left?366:439;$('boat').style.left=boatX+'px'}
+}
+function pick(left){
+ const id=left?'cl':'ds';if(active===id)return
+ active=id;f.classList.toggle('cl',left);f.classList.toggle('ds',!left);$('pilot').textContent=left?'CLAUDE':'DEEPSEEK'
+ for(const [i,j] of [['one','girl_claude'],['two','girl_deepseek']]){
+ let sel=left===(i==='one');$(i).className='badge'+(sel?' chosen':'');$(i).querySelector('small').textContent=sel?'已选中':'点击选择';$(j).setAttribute('aria-pressed',sel);$(i).onclick=()=>pick(i==='one')}
+ send(left);switchAt=performance.now()
+}
+function act(id){
+ if(id==='girl_claude'||id==='girl_deepseek')return pick(id==='girl_claude')
+ if(id==='boat')return send(!west)
+ if(id==='lamp'){$('lamp').setAttribute('aria-pressed',!f.classList.toggle('dark'));return}
+ if(id==='book'){flip=performance.now();return}
+ if(id==='whale'){if(!swim)swim=performance.now();return}
+ if(id==='gate')id='formal'
+ note.querySelector('h2').textContent=({formal:'远征准备',custom:'自定义关卡',help:'操作与规则',exit:'退出游戏'})[id]
+ note.querySelector('p').textContent=id==='help'?'点击人物或按 ← → 选人。点击门前的卡牌进入准备，点击连线盘查看自定义关卡。\n\n点小蓝鲸、翻开书页、传递纸船或调节灯光，都不会改变选角。\n\nH　互动提示　　P　隐藏界面　　Esc　返回':id==='exit'?'这里演示退出确认。也可以重看启动页。':'当前角色　'+$('pilot').textContent+'\n正式游戏将进入'+(id==='formal'?'远征准备页。':'自定义关卡列表。')+'此预览仅演示入口。'
+ $('again').hidden=id!=='exit';note.showModal()
+}
+function intro(){s.hidden=false;s.inert=false;world.inert=true;s.className='';if(!still)timer=setTimeout(enter,11000)}
+function enter(){clearTimeout(timer);s.inert=true;world.inert=false;s.className='leaving';setTimeout(()=>{if(s.inert)s.hidden=true},still||quiet?0:490)}
+s.onclick=enter;$('closeNote').onclick=()=>note.close();$('again').onclick=()=>{note.close();intro()};$('exit').onclick=()=>act('exit')
+$('hint').onclick=()=>$('hint').setAttribute('aria-pressed',f.classList.toggle('hints'))
+function clean(){world.inert=f.classList.toggle('clean')}
+f.onclick=()=>{if(f.classList.contains('clean'))clean()}
+onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||note.open)return
+ const k=e.key.toLowerCase();if(e.repeat&&k!=='tab'){e.preventDefault();return}
+ if(!s.inert){if(['enter','escape',' '].includes(k)){e.preventDefault();enter()}return}
+ if(k==='p'||world.inert){if(['p','escape'].includes(k))clean();return}
+ if(k==='h')$('hint').click()
+ if(k==='escape')act('exit')
+ if(k==='arrowleft'||k==='arrowright'){e.preventDefault();document.activeElement.blur();pick(k==='arrowleft')}
+ if(k==='enter'&&(document.activeElement===document.body||document.activeElement.matches('[id^=girl_][aria-pressed=true],.badge.chosen'))){e.preventDefault();act('formal')}
+}
+f.onpointermove=e=>{if(still||quiet||note.open||world.inert)return
+const b=f.getBoundingClientRect();tx=7*(1-2*(e.clientX-b.x)/b.width);ty=5*(1-2*(e.clientY-b.y)/b.height)}
+f.onpointerleave=()=>{tx=ty=0}
+const ctx=$('paper').getContext('2d'),wire=$('wire').getContext('2d')
+function tick(t){
+ px+=(tx-px)*.1;py+=(ty-py)*.1
+ for(const [id,z] of [['back',1],['people',1.16],['front',1.65]])$(id).style.transform='translate('+px*z+'px,'+py*z+'px)'
+ const a=active==='cl'?'#ffc07d':'#88edff'
+ wire.clearRect(0,0,1600,900);ctx.clearRect(0,0,1600,900)
+ wire.save();wire.strokeStyle=a;wire.shadowColor=a;wire.shadowBlur=9;wire.lineWidth=2
+ let lit=$('formal').matches(':hover,:focus-visible')||$('gate').matches(':hover,:focus-visible')
+ wire.globalAlpha=lit?.98:.53
+ wire.stroke(new Path2D('M1047 613L1122 537H1294L1360 613Z'))
+ wire.beginPath();wire.arc(1317,355,lit?17:12,0,Math.PI*2);wire.stroke()
+ wire.fillStyle=a
+ for(let i=0;i<8;i++){let u=(i/8+(quiet?0:t/6400))%1;wire.globalAlpha=.85*Math.sin(Math.PI*u);wire.fillRect(1060+u*241,292+62*u,4,3)}
+ for(let i=0;i<3;i++){let u=(i/3+(quiet?0:t/1800))%1;wire.globalAlpha=.62*(1-u);wire.beginPath();wire.moveTo(1190+u*121,513-u*68);wire.lineTo(1196+u*121,510-u*68);wire.lineTo(1200+u*121,513-u*68);wire.stroke()}
+ wire.restore()
+ if(fly){let p=Math.min(1,Math.max(0,(t-fly)/490)),u=p*p*(3-2*p);boatX=from+((west?366:439)-from)*u;$('boat').style.left=boatX+'px';$('boat').style.transform='translateY('+(-26*Math.sin(p*Math.PI))+'px) rotate('+((west?-1:1)*Math.sin(2*Math.PI*p)*8)+'deg)';if(p===1)fly=0}
+ let x=0,y=quiet?0:Math.sin(t/530)*4
+ if(swim){
+ let p=Math.min(1,Math.max(0,(t-swim)/1790)),v=Math.PI*2*p
+ if(!quiet){x=172*Math.cos(v)-172;y=65*(1-Math.cos(v))-131*Math.sin(v);$('whale').style.zIndex=p>.08&&p<.46?'-1':'1';$('whale').querySelector('img').style.transform='scaleX('+(p>.5&&p<.97?1:-1)+')'}
+ $('whale').style.filter='drop-shadow(0 0 '+12*Math.sin(Math.PI*p)+'px #9eeaff)'
+ if(p>=1){swim=0;$('whale').style.zIndex='1'}
+ }
+ $('whale').style.transform='translate('+x+'px,'+y+'px)'
+ if(flip){let p=Math.min(1,Math.max(0,(t-flip)/1080));ctx.save()
+ if(p<.66&&!quiet){let k=p/.66,b=62*Math.cos(k*Math.PI),h=48*Math.sin(k*Math.PI)
+ ctx.translate(302,522);ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(b*.55,-24-h,b,-17-h*.6);ctx.lineTo(b-6,1-h*.6);ctx.quadraticCurveTo(b*.55,4-h,-4,16);ctx.closePath();ctx.fillStyle='#ffe5b6';ctx.fill();ctx.strokeStyle='#ce9058';ctx.stroke()}
+ ctx.font='bold 17px Consolas';ctx.fillStyle='#ffcb86';ctx.shadowColor='#ee9a3d';ctx.shadowBlur=7
+ for(let i=0;i<4;i++){let v=Math.max(0,Math.min(1,(p-i*.09)/.72));ctx.globalAlpha=Math.sin(Math.PI*v);ctx.fillText(['{ }','+','</>','✧'][i],247+i*28,516-(quiet?0:62*v))}
+ ctx.restore();if(p>=1)flip=0}
+ if(!quiet&&!still){
+ for(const [cx,cy] of [[922,748],[983,737]])for(let j=0;j<2;j++){let u=(t/2600+j*.5+cx*.01)%1,xx=cx+Math.sin(t*.002+u*4)*4,yy=cy-8-u*59;ctx.save();ctx.beginPath();ctx.globalAlpha=.17*(1-u);ctx.strokeStyle='#e6e4de';ctx.lineWidth=2;ctx.moveTo(xx,yy);ctx.bezierCurveTo(xx-10,yy-14,xx+9,yy-17,xx,yy-32);ctx.stroke();ctx.restore()}
+}
+if(!still)requestAnimationFrame(tick)
+}
+pick(mode==='claude');fly=0;$('lamp').setAttribute('aria-pressed','true')
+if(mode==='dark')act('lamp')
+if(mode==='hints')$('hint').click()
+if(!mode||mode==='splash')intro();else{s.hidden=true;s.inert=true;f.classList.add('still')}
+tick(0)
+if(mode==='guide'){
+let cv=document.createElement('canvas');cv.width=1600;cv.height=900;cv.className='full';cv.id='guide';f.append(cv);let g=cv.getContext('2d')
+g.fillStyle='#00091766';g.fillRect(0,0,1600,900)
+for(const [id,[x,y,w,h,name,layer]] of Object.entries(areas)){
+ let c=layer==='front'?'#ffcb81':layer==='back'?'#7cedff':'#aaf5c1'
+ g.font='bold 16px Consolas';g.lineWidth=2;g.strokeStyle=c;g.strokeRect(x,y,w,h);g.fillStyle='#051423';g.fillRect(x,y,g.measureText(id).width+16,23);g.fillStyle=c;g.fillText(id,x+7,y+17)
+}
+g.font='21px Consolas';g.fillStyle='white';g.fillText('EXORIA   /   #219     2560 × 1440     ·     hotspots.json',440,59)
+}
+if(mode.startsWith('test')){
+ let n=0;const pass=(v,id)=>{if(!v){$('pilot').textContent='FAIL '+id;throw Error(id)}n++}
+ function tap(id,x,y){let b=f.getBoundingClientRect(),el=document.elementFromPoint(b.left+x*b.width/1600,b.top+y*b.height/900)?.closest('button');pass(el?.id===id,id);el.click()}
+ tap('girl_claude',246,423);pass(active==='cl','cl');tap('boat',416,434);pass(!west&&active==='cl','boat')
+ tap('book',274,515);pass(flip&&active==='cl','flip');tap('whale',783,305);pass(swim&&active==='cl','swim')
+ let now=performance.now();tick(now+328);tick(now+940);tick(now+2010);pass(!flip&&!swim,'end')
+ tap('girl_deepseek',667,424);pass(active==='ds','ds');tap('lamp',438,375);pass(f.classList.contains('dark'),'light');tap('lamp',438,375)
+ for(const [id,x,y] of [['formal',1205,581],['gate',1314,358],['help',1127,740],['custom',1335,750],['exit',1515,48]]){tap(id,x,y);pass(note.open,id);note.close()}
+ $('pilot').textContent='PASS '+n
+}
+</script></html>

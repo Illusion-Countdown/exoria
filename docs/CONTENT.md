@@ -1,6 +1,6 @@
 # 《内存远征》当前内容清单
 
-> 版本：2026-12-17（基础牌 11 + 特殊牌 5 接入卡池、商店、奖励与自定义选卡）
+> 版本：2026-12-19（运行层事件与奖励程序世界重写 v3：16 个选择事件、4 个构筑向奖励、插件/升级接口）
 > 范围：只统计当前代码实际存在的内容。
 > 数据源：`memory_run/content/*`、`memory_run/battle/*`、`memory_run/platform/audio.py`
 > 说明：当前只有自定义关卡，不是最终关卡编成。
@@ -17,6 +17,9 @@
 | 精英敌人 | 3 |
 | 小BOSS 实体 | 1（`GC_CORE`，自定义关卡中可击杀） |
 | 自定义关卡 | 1 张示例，可继续添加 |
+| 运行层偶遇事件 | 16 个选择事件全部进随机池（8 程序概念角色交互 + 8 单人风险决策，共 48 选项） |
+| 插件目录（内容侧） | 10 枚本次实际投放的 v0.2 插件（与 main 插件运行时同 schema） |
+| 运行层奖励池 | 4 个奖励（段 2/1/1：三选一 / 四选二 / 三选一 / 三选二） |
 | 程序化音效 | 27+ |
 | 测试工具 | 见 `tools/run_all.py` |
 
@@ -194,6 +197,17 @@ python tools/level_editor.py --check
 - 商店只保留“卖手牌”的代码，不再生成模块/规则商品。
 - 整备与商店入口暂时不接入自定义关卡流程。
 - `make_module_rewards()` / `make_rule_rewards()` 保留空接口，方便以后接正常关卡。
+- 运行层 Git 地图的 6 个事件槽、4 个奖励槽已接内容；6 个商店槽仍未接入，继续占位。
+- 事件选项可让碎片收支（每次 ≤3）、当前生命/上限、移速、指定牌、随机牌、坏死格变化；奖励是纯收益，不给碎片。
+
+### 运行层事件与奖励
+
+- 事件数据：`memory_run/content/events/events.json`（schema 3，16 个选择事件 / 48 个选项，每篇 3 个；不再有固定无分支《歌词》）。
+  - 按世界观评审**推倒重写为程序世界版**：8 篇 `mode:"npc"`（死循环 `i`、递归 `dig(n)`、孤儿进程、GATE 双锁门、CYCLER 循环引用、缓存雪崩、LOH 大对象等程序概念/现有敌人）；8 篇 `mode:"solo"`（只读页、未署名补丁包、最后一格、回滚点、最后一帧、竞态窗口、缺页中断、GC 前夜）。不再使用现实职业/人间姓名。
+  - 全部 `in_pool:true`，每局按 seed 不重复抽 6 个；唯一文案文件 [RUNTIME_EVENT_STORIES.md](RUNTIME_EVENT_STORIES.md)（含 4 个奖励）。每篇 4 列表：选项/选择前代价/选择前收益/选择后反馈；无净值或赚亏字段。02《完蛋了我没女朋友了》为作者自写分支：暴力清除/置之不理/劝说它，插件「事件回执」。
+- 奖励数据：`memory_run/content/rewards/rewards.json`（schema 2，**三选一 / 四选二 / 三选一 / 三选二**）：`reward_link` 随机牌/插件「缓存预热」/插件名额+1；`reward_backup` 生命上限+8/升级一张牌/修复2格/护盾；`reward_compile` 插件「编译器优化」/随机两张牌/压缩牌；`reward_last` 随机两张牌/插件「全功率」/插件名额+1（已去「有损爆发」）。奖励纯收益、不给碎片。
+- 插件目录：`memory_run/content/plugins/plugins.json`（schema 2，10 枚：时基调度、事件回执、校验位、复制、内存整理、离线同步、内存压缩、缓存预热、编译器优化、全功率，含 `runtime_plugin` 候选池）；与 main 的 `run/plugin_runtime.py` 一致，`grant_plugin` 直接调用运行时事务接口，`plugin_capacity` 仍为每项 +1、事件层上限 6。`plugin_pool.py` 仅作目录展示封装。
+- 效果白名单与变量见 [EVENT_EFFECTS.md](EVENT_EFFECTS.md)：13 种允许改动全覆盖；卡牌升级仅保留 09-B 与奖励「备份」两处（++ 战斗数值增强仍归 A/Lead 确认），事件04 的复制、03 的校验位、08 的内存压缩等均为带明确代价的真实插件规则定义。实现在 `memory_run/run/event_effects.py`，会话 `runtime_flow.py`，内容池 `content_pools.py`，面板 `ui/runtime_rooms.py`。
 
 ---
 
@@ -210,6 +224,7 @@ python tools/level_editor.py --check
 - 新敌人的战斗行为与内容/编辑器接入（`enemy_v06_test.py`、`content_test.py`）；
 - 标题 → 选关 → 选卡 → 战斗；
 - 房间清空；
+- 运行层事件/奖励内容、结算边界、原子回滚、抽取与 headless 面板流程（`event_content_test.py`、`event_runtime_test.py`、`mapgen_test.py`）；
 - 音频与音效 cue。
 
 已移除只适用于旧 22 房间、旧 16 卡牌和旧振刀机制的测试。
@@ -221,4 +236,5 @@ python tools/level_editor.py --check
 - 加卡牌：只改 `content/card_defs.py`、`content/pools.py` 和对应动作；同步本文件卡表、相关测试；不要恢复已删除的 key。
 - 加敌人：先改 `battle/constants.py` 的 HP/颜色，再在 `battle/enemies.py` 加行为；内容层把 kind 加入 `level_schema.KEEP_ENEMIES`，同步默认半径/中文名、编辑器槽位和 [`ENEMIES.md`](ENEMIES.md)。
 - 加关卡：用编辑器保存 JSON，运行 `python tools/level_editor.py --check` 和 `python tools/run_all.py`。
+- 改事件/奖励：改 `content/events/events.json` / `content/rewards/rewards.json`，同步 `EVENT_EFFECTS.md`、对应文案文档与测试；效果只能使用 [EVENT_EFFECTS.md](EVENT_EFFECTS.md) 第 2 节白名单。
 - 设计文档（`docs/worldbuilding`）不随本次内容删减修改。

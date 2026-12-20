@@ -1,0 +1,155 @@
+# -*- coding: utf-8 -*-
+"""地图上事件 / 奖励房间的纯逻辑会话（不依赖 pygame，方便测试）。
+
+阶段：
+- 选择事件：``choose`` → 点选项 ``preview``（展示实际代价/收益）→ 确认 ``feedback``（只显示所选分支反馈）→ 完成
+- 无分支事件：``intro`` → 继续 ``after`` → 完成
+- 奖励：``choose``（选够 pick 个）→ 确认 ``feedback`` → 完成
+
+会话只做选择与调 :mod:`memory_run.run.event_effects`；不负责切换 App 状态或保存。
+"""
+from memory_run.run import event_effects
+
+
+class RuntimeSessionError(ValueError):
+    """会话操作顺序或参数不合法。"""
+
+
+class RuntimeSession:
+    def __init__(self, commit_id, kind, content, complete_node=True, exit_event=False):
+        if kind not in ("event", "reward"):
+            raise RuntimeSessionError("未知房间类型: %r" % kind)
+        if not isinstance(content, dict):
+            raise RuntimeSessionError("房间缺少内容")
+        self.commit_id = commit_id
+        self.kind = kind
+        self.content = content
+        self.complete_node = bool(complete_node)
+        self.exit_event = bool(exit_event)
+        self.selected = None                  # 事件：选项下标；奖励：下标列表
+        self.result = None
+        self.error = ""
+        if kind == "reward":
+            self.phase = "choose"
+            self.selected = []
+        elif content.get("structure") == "linear":
+            self.phase = "intro"
+        else:
+            self.phase = "choose"
+
+    @property
+    def title(self):
+        return str(self.content.get("title") or "")
+
+    @property
+    def options(self):
+        return list(self.content.get("options") or [])
+
+    @property
+    def pick(self):
+        return max(1, int(self.content.get("pick", 1) or 1))
+
+    # ------------------------------------------------------------ 事件
+    def choose(self, run, index):
+        """选中一个事件选项，进入确认前预览；不修改 run。"""
+        if self.kind != "event" or self.phase != "choose":
+            return False
+        if isinstance(index, bool) or not isinstance(index, int) or \
+                index < 0 or index >= len(self.options):
+            self.error = "选项不存在"
+            return False
+        option = self.options[index]
+        errors = event_effects.check_option(run, option)
+        if errors:
+            self.error = errors[0]
+            return False
+        self.selected = index
+        self.error = ""
+        self.phase = "preview"
+        return True
+
+    def cancel_preview(self):
+        if self.kind == "event" and self.phase == "preview":
+            self.selected = None
+            self.phase = "choose"
+            return True
+        return False
+
+    def confirm_event(self, run):
+        """确认所选事件选项：原子结算；成功后进入只显示该分支反馈的阶段。"""
+        if self.kind != "event" or self.phase != "preview" or self.selected is None:
+            return False
+        option = self.options[self.selected]
+        result = event_effects.apply_option(run, option)
+        self.result = result
+        if not result.get("ok"):
+            self.error = "；".join(result.get("errors") or ["结算失败"])
+            return False
+        self.error = ""
+        self.phase = "feedback"
+        return True
+
+    # ------------------------------------------------------------ 无分支事件
+    def advance_linear(self):
+        if self.kind != "event" or self.phase != "intro":
+            return False
+        self.phase = "after"
+        return True
+
+    # ------------------------------------------------------------ 奖励
+    def toggle_reward(self, index):
+        if self.kind != "reward" or self.phase != "choose":
+            return False
+        if isinstance(index, bool) or not isinstance(index, int) or \
+                index < 0 or index >= len(self.options):
+            self.error = "选项不存在"
+            return False
+        picked = list(self.selected or [])
+        if index in picked:
+            picked.remove(index)
+        elif self.pick == 1:
+            picked = [index]
+        elif len(picked) < self.pick:
+            picked.append(index)
+        else:
+            self.error = "最多选择 %d 项；先取消一个已选项" % self.pick
+            return False
+        self.selected = picked
+        self.error = ""
+        return True
+
+    @property
+    def reward_ready(self):
+        return self.kind == "reward" and self.phase == "choose" and \
+            len(self.selected or []) == self.pick
+
+    def confirm_reward(self, run):
+        if not self.reward_ready:
+            return False
+        picks = list(self.selected or [])
+        result = event_effects.apply_reward(run, self.content, picks)
+        self.result = result
+        if not result.get("ok"):
+            self.error = "；".join(result.get("errors") or ["领取失败"])
+            return False
+        self.error = ""
+        self.phase = "feedback"
+        return True
+
+    # ------------------------------------------------------------ 收尾
+    @property
+    def can_finish(self):
+        if self.kind == "reward":
+            return self.phase == "feedback"
+        if self.content.get("structure") == "linear":
+            return self.phase == "after"
+        return self.phase == "feedback"
+
+    def preview(self, index=None):
+        """返回选项的实际效果文本数据（供 UI 展示确认前代价/收益）。"""
+        idx = self.selected if index is None else index
+        if idx is None or not isinstance(idx, int) or idx < 0 or idx >= len(self.options):
+            return None
+        opt = self.options[idx]
+        return {"label": opt.get("label", ""), "cost": list(opt.get("cost") or []),
+                "gain": list(opt.get("gain") or []), "feedback": opt.get("feedback", "")}

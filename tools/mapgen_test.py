@@ -99,11 +99,25 @@ def check_generated(seed, data, skeleton, rules):
             if by_id[other]["type"] == "shop":
                 raise AssertionError("seed %d: %s 与 %s 两家商店相邻" % (seed, cid, other))
 
-    # 内容节点必须带 status: placeholder（battle 除外）
+    # 事件 / 奖励必须解析成具体内容；商店暂不接入，继续占位。
+    slot_segment = {c["id"]: c.get("segment") for c in skeleton["commits"]}
+    event_ids = []
     for commit in commits:
-        if commit["type"] in ("event", "shop", "reward"):
-            assert commit.get("status") == "placeholder", \
-                "seed %d: %s 缺少 placeholder" % (seed, commit["id"])
+        ctype = commit["type"]
+        if ctype == "event":
+            assert commit.get("status") != "placeholder"
+            assert commit.get("event") in mapgen.content_pools.pool_event_ids()
+            event_ids.append(commit["event"])
+        elif ctype == "reward":
+            assert commit.get("status") != "placeholder"
+            reward = mapgen.content_pools.get_reward(commit.get("reward"))
+            assert reward is not None and int(reward["segment"]) == int(slot_segment[commit["id"]])
+        elif ctype == "shop":
+            assert commit.get("status") == "placeholder", "商店暂不接入，应保留占位"
+        elif ctype == "guardian":
+            assert not commit.get("event"), "重写版没有固定无分支出口事件"
+    assert len(event_ids) == 6 and len(set(event_ids)) == 6
+    assert len(mapgen.content_pools.pool_event_ids()) == 16
 
 
 def check_p0(path):
@@ -112,7 +126,11 @@ def check_p0(path):
     assert data["id"] == mapgen.MAP_ID
     for commit in data["commits"]:
         if commit["type"] == "reward":
-            assert commit.get("reward"), "P0 的奖励节点缺少 reward 字段"
+            assert commit.get("reward") in mapgen.content_pools.reward_ids()
+            assert commit.get("status") != "placeholder"
+        elif commit["type"] == "event":
+            assert commit.get("event") in mapgen.content_pools.pool_event_ids()
+            assert commit.get("status") != "placeholder"
 
 
 def main():
@@ -133,6 +151,17 @@ def main():
                "seed %d 两次生成结果不同" % seed
         check_generated(seed, first, skeleton, rules)
     print("%d 个 seed 全部通过（含同 seed 复现）" % SEEDS)
+
+    # 容错：内容缺失回退占位。
+    good_file = mapgen.content_pools.EVENT_FILE
+    try:
+        mapgen.content_pools.EVENT_FILE = ROOT / "no_such_events.json"
+        fallback = mapgen.generate(0, skeleton, rules)
+        assert not validate_map(fallback)
+        assert all(c.get("status") == "placeholder" for c in fallback["commits"] if c["type"] == "event")
+    finally:
+        mapgen.content_pools.EVENT_FILE = good_file
+    print("容错 OK：内容缺失回退占位")
 
     # 反例：配额与槽位不匹配必须报错
     bad = json.loads(json.dumps(rules))

@@ -1,0 +1,51 @@
+{
+  "schema": 2,
+  "pools": {
+    "runtime_plugin": [
+      "PLG_CRON_WRITE", "PLG_RECEIPT", "PLG_PARITY_BIT", "PLG_COPY", "PLG_MEM_DEFRAG",
+      "PLG_OFFLINE_SYNC", "PLG_MEMORY_COMPRESS", "PLG_CACHE_WARMUP", "PLG_OPTIMIZER", "PLG_FULL_POWER"
+    ]
+  },
+  "plugins": [
+    {
+      "id": "PLG_CRON_WRITE", "name": "时基调度", "desc": "每 12 秒获得 1 层「下一次 WRITE 伤害 +8」，最多 2 层。", "rarity": 2,
+      "triggers": [{"type": "time", "every_s": 12, "effects": [{"type": "buff", "stat": "write_damage", "op": "add", "value": 8, "stack_max": 2, "consume_on": "BATTLE_WRITE_HIT"}]}]
+    },
+    {
+      "id": "PLG_RECEIPT", "name": "事件回执", "desc": "事件结算完成且本次消耗过生命时回复 2 生命，每层最多 2 次。", "rarity": 1,
+      "triggers": [{"type": "event", "on": "MAP_EVENT_FINISHED", "when": {"cost_hp": {"gt": 0}}, "uses": {"max": 2, "per": "layer"}, "effects": [{"type": "heal", "amount": 2}]}]
+    },
+    {
+      "id": "PLG_PARITY_BIT", "name": "校验位", "desc": "CUT 的 Work 消耗 −1；代价：WRITE 伤害 −10%。", "rarity": 0,
+      "triggers": [{"type": "passive", "effects": [{"type": "stat", "stat": "card_work_cost", "op": "add", "value": -1}, {"type": "stat", "stat": "write_damage", "op": "mul", "value": 0.9}]}]
+    },
+    {
+      "id": "PLG_COPY", "name": "复制", "desc": "复制前一张插件的完整有效规则（含负面代价）；放第一位或没有前一张时不生效。", "rarity": 2, "copy": "previous"
+    },
+    {
+      "id": "PLG_MEM_DEFRAG", "name": "内存整理", "desc": "战斗内点击：修复 2 个坏死格；代价：下一张使用的牌 Work 消耗 +1。每场 1 次。", "rarity": 2,
+      "triggers": [{"type": "active", "scene": "battle", "uses": {"max": 1, "per": "battle"}, "effects": [{"type": "repair_dead", "count": 2}, {"type": "buff", "stat": "card_work_cost", "op": "add", "value": 1, "stack_max": 1, "consume_on": "BATTLE_CARD_CAST"}]}]
+    },
+    {
+      "id": "PLG_OFFLINE_SYNC", "name": "离线同步", "desc": "战斗胜利结算后回复 4 生命；每场限 1 次。", "rarity": 1,
+      "triggers": [{"type": "out_of_battle", "on": "RUN_ROOM_CLEARED", "uses": {"max": 1, "per": "battle"}, "effects": [{"type": "heal", "amount": 4}]}]
+    },
+    {
+      "id": "PLG_MEMORY_COMPRESS", "name": "内存压缩", "desc": "所有伤害 +40%；代价：内存容量减半。", "rarity": 1,
+      "triggers": [{"type": "passive", "effects": [{"type": "stat", "stat": "all_damage", "op": "mul", "value": 1.4}, {"type": "stat", "stat": "memory_capacity", "op": "mul", "value": 0.5}]}]
+    },
+    {
+      "id": "PLG_CACHE_WARMUP", "name": "缓存预热", "desc": "每场战斗开始时一次：下一张使用的牌 Work 消耗 −2（最低 0）。", "rarity": 1,
+      "triggers": [{"type": "battle", "on": "BATTLE_DECK_ONLINE", "uses": {"max": 1, "per": "battle"}, "effects": [{"type": "buff", "stat": "card_work_cost", "op": "add", "value": -2, "stack_max": 1, "consume_on": "BATTLE_CARD_CAST"}]}]
+    },
+    {
+      "id": "PLG_OPTIMIZER", "name": "编译器优化", "desc": "所有牌 Work 消耗 −2（最低 0）；代价：每张牌每场使用次数 −1（最低 1）。", "rarity": 2,
+      "triggers": [{"type": "passive", "effects": [{"type": "stat", "stat": "card_work_cost", "op": "add", "value": -2}, {"type": "stat", "stat": "card_uses", "op": "add", "value": -1}]}]
+    },
+    {
+      "id": "PLG_FULL_POWER", "name": "全功率", "desc": "所有伤害 +50%；代价：手牌上限 −1（3→2，最低 1）。", "rarity": 2,
+      "triggers": [{"type": "passive", "effects": [{"type": "stat", "stat": "all_damage", "op": "mul", "value": 1.5}, {"type": "stat", "stat": "hand_limit", "op": "add", "value": -1}]}]
+    }
+  ],
+  "sets": []
+}

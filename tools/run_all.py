@@ -42,6 +42,8 @@ TESTS = [
     "map_runtime_test.py",
     "mapgen_test.py",
     "runtime_playtest_levels_test.py",
+    "event_content_test.py",
+    "event_runtime_test.py",
     "map_scene_test.py",
     "rooms_test.py",
     "audio_test.py",

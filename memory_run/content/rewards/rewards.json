@@ -1,0 +1,195 @@
+{
+  "schema": 2,
+  "pool": "runtime_reward",
+  "layer": "runtime",
+  "note": "奖励纯收益、代价为空。保留旧 id/段位/形式：三选一/四选二/三选一/三选二，最后的最后一次编译已去有损爆发。",
+  "rewards": [
+    {
+      "id": "reward_link",
+      "title": "多一条线",
+      "segment": 1,
+      "pick": 1,
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "随机一张牌",
+          "gain": [
+            {
+              "type": "card_random",
+              "count": 1
+            }
+          ],
+          "cost": [],
+          "feedback": "补给柜吐出一张牌，牌面还带着机器的余温。"
+        },
+        {
+          "id": "opt_2",
+          "label": "获得插件「缓存预热」",
+          "gain": [
+            {
+              "type": "grant_plugin",
+              "id": "PLG_CACHE_WARMUP"
+            }
+          ],
+          "cost": [],
+          "feedback": "一枚写着「CACHE WARMUP」的插件从柜子里弹出来：「每场开局，第一张牌会轻一点。」"
+        },
+        {
+          "id": "opt_3",
+          "label": "插件名额 +1",
+          "gain": [
+            {
+              "type": "plugin_capacity",
+              "delta": 1
+            }
+          ],
+          "cost": [],
+          "feedback": "补给柜弹出一张扩容贴条，插件架向外挪出一格。"
+        }
+      ]
+    },
+    {
+      "id": "reward_backup",
+      "title": "备份",
+      "segment": 1,
+      "pick": 2,
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "生命上限 +8",
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 8
+            }
+          ],
+          "cost": [],
+          "feedback": "备份成功，最大生命涨了一截。"
+        },
+        {
+          "id": "opt_2",
+          "label": "升级一张已有的牌",
+          "gain": [
+            {
+              "type": "upgrade_card"
+            }
+          ],
+          "cost": [],
+          "feedback": "备份顺带把一张牌重新编译了一遍，牌面亮起了金色的 ++。"
+        },
+        {
+          "id": "opt_3",
+          "label": "修复 2 个坏死格",
+          "gain": [
+            {
+              "type": "repair_dead",
+              "count": 2
+            }
+          ],
+          "cost": [],
+          "feedback": "两处坏格被备份覆盖，恢复了平整。"
+        },
+        {
+          "id": "opt_4",
+          "label": "获得「护盾」×1",
+          "gain": [
+            {
+              "type": "card",
+              "key": "SHIELD"
+            }
+          ],
+          "cost": [],
+          "feedback": "一份备份凝成了一面盾牌的牌面。"
+        }
+      ]
+    },
+    {
+      "id": "reward_compile",
+      "title": "编译选项",
+      "segment": 2,
+      "pick": 1,
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "获得插件「编译器优化」",
+          "gain": [
+            {
+              "type": "grant_plugin",
+              "id": "PLG_OPTIMIZER"
+            }
+          ],
+          "cost": [],
+          "feedback": "插件架的卡槽里多了一枚「OPTIMIZER」：牌更省内存了，但每张牌每场也少用一次。"
+        },
+        {
+          "id": "opt_2",
+          "label": "随机获得两张牌",
+          "gain": [
+            {
+              "type": "card_random",
+              "count": 2
+            }
+          ],
+          "cost": [],
+          "feedback": "编译器的出牌口一连掉了两张牌出来。"
+        },
+        {
+          "id": "opt_3",
+          "label": "获得「压缩」×1",
+          "gain": [
+            {
+              "type": "card",
+              "key": "COMPRESS"
+            }
+          ],
+          "cost": [],
+          "feedback": "编译产物凝成了一张「压缩」。"
+        }
+      ]
+    },
+    {
+      "id": "reward_last",
+      "title": "最后一次编译",
+      "segment": 3,
+      "pick": 2,
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "随机获得两张牌",
+          "gain": [
+            {
+              "type": "card_random",
+              "count": 2
+            }
+          ],
+          "cost": [],
+          "feedback": "编译器的出牌口一连掉了两张牌出来。"
+        },
+        {
+          "id": "opt_2",
+          "label": "获得插件「全功率」",
+          "gain": [
+            {
+              "type": "grant_plugin",
+              "id": "PLG_FULL_POWER"
+            }
+          ],
+          "cost": [],
+          "feedback": "一枚写着「FULL POWER」的插件装进了插件架：伤害更高了，手牌上限却少了一张。"
+        },
+        {
+          "id": "opt_3",
+          "label": "插件名额 +1",
+          "gain": [
+            {
+              "type": "plugin_capacity",
+              "delta": 1
+            }
+          ],
+          "cost": [],
+          "feedback": "插件架向外扩出一格，能装更多插件了。"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,191 @@
+{
+  "viewport": [
+    2560,
+    1440
+  ],
+  "plate": [
+    -96,
+    -64,
+    2752,
+    1568
+  ],
+  "parallax": {
+    "back": 1,
+    "people": 1.16,
+    "front": 1.65
+  },
+  "sprites": {
+    "sofa_pair": [
+      77,
+      493,
+      1254,
+      706
+    ]
+  },
+  "anchors": {
+    "boatClaude": [
+      586,
+      654
+    ],
+    "boatDeepSeek": [
+      702,
+      654
+    ],
+    "bookSpine": [
+      483,
+      835
+    ],
+    "lamp": [
+      669,
+      592
+    ],
+    "steam": [
+      [
+        1475,
+        1197
+      ],
+      [
+        1573,
+        1179
+      ]
+    ],
+    "nameCenters": [
+      [
+        414,
+        1325
+      ],
+      [
+        994,
+        1325
+      ]
+    ]
+  },
+  "hotspots": {
+    "girl_claude": {
+      "rect": [
+        211,
+        496,
+        490,
+        704
+      ],
+      "label": "选择 Claude",
+      "layer": "people"
+    },
+    "girl_deepseek": {
+      "rect": [
+        707,
+        496,
+        504,
+        704
+      ],
+      "label": "选择 DeepSeek",
+      "layer": "people"
+    },
+    "formal": {
+      "rect": [
+        1656,
+        854,
+        539,
+        134
+      ],
+      "label": "开始远征",
+      "layer": "back"
+    },
+    "gate": {
+      "rect": [
+        1910,
+        381,
+        288,
+        347
+      ],
+      "label": "开始远征",
+      "layer": "back"
+    },
+    "help": {
+      "rect": [
+        1640,
+        1046,
+        312,
+        322
+      ],
+      "label": "操作与规则",
+      "layer": "front"
+    },
+    "custom": {
+      "rect": [
+        1971,
+        1046,
+        317,
+        322
+      ],
+      "label": "自定义关卡",
+      "layer": "front"
+    },
+    "lamp": {
+      "rect": [
+        573,
+        464,
+        192,
+        165
+      ],
+      "label": "切换灯光",
+      "layer": "back"
+    },
+    "book": {
+      "rect": [
+        330,
+        786,
+        278,
+        110
+      ],
+      "label": "翻一页",
+      "layer": "people"
+    },
+    "boat": {
+      "rect": [
+        702,
+        654,
+        123,
+        88
+      ],
+      "label": "传纸船",
+      "layer": "people"
+    },
+    "whale": {
+      "rect": [
+        1216,
+        381,
+        163,
+        150
+      ],
+      "label": "小蓝鲸",
+      "layer": "people"
+    }
+  },
+  "labelCenters": {
+    "help": [
+      1796,
+      1346
+    ],
+    "custom": [
+      2130,
+      1346
+    ],
+    "girl_claude": [
+      414,
+      1325
+    ],
+    "formal": [
+      1925,
+      909
+    ],
+    "gate": [
+      1925,
+      909
+    ],
+    "girl_deepseek": [
+      994,
+      1325
+    ]
+  }
+}

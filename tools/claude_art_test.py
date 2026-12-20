@@ -138,14 +138,14 @@ def test_portrait_and_title():
         draw_girl(small, 260, 580, 2.0, portrait=True, gid="claude")
     assert len(calls) == 1, calls
     assert _pixels(small) > 0
-    # 标题场景也使用新立绘，不落到旧 Claude 图。
+    # 标题场景已改用 D 的双人/沙发合绘层，不再运行时叠 Claude 立绘。
     calls.clear()
     title = pygame.Surface((W, H))
     with _patched(art, "draw_portrait", spy):
         draw_title(title, 0.5, "claude")
-    assert len(calls) >= 1, calls
+    assert len(calls) == 0, calls
     assert _pixels(title) > 0
-    print("[ok] 选角/入口/标题 Claude 新立绘")
+    print("[ok] 选角/入口 Claude 新立绘；标题用双人沙发合绘层")
 
 
 def test_battle_actor_actions():

@@ -177,7 +177,7 @@ def test_portrait_and_title_wiring():
     draw_girl(small, 210, 400, 2.0, portrait=True, gid="deepseek")
     assert _pixels(small) > 0
 
-    # 标题页：当前 DeepSeek 自机走新立绘；没有常驻选角卡。
+    # 标题页改用 D 的双人/沙发合绘；不再运行时叠 DeepSeek 立绘。
     calls = []
     orig = art.draw_portrait
 
@@ -188,14 +188,14 @@ def test_portrait_and_title_wiring():
     title = pygame.Surface((W, H))
     with _patched(art, "draw_portrait", spy):
         draw_title(title, 0.5, "deepseek")
-    assert len(calls) == 1, len(calls)
+    assert len(calls) == 0, calls
     assert _pixels(title) > 0, "title rendered empty"
 
     calls.clear()
     with _patched(art, "draw_portrait", spy):
         draw_title(title, 0.5, "claude")
-    # 标题场景双人同屏：即使当前自机是 Claude，DeepSeek 仍在场。
-    assert len(calls) == 1, len(calls)
+    # 标题场景双人同屏由 D 的 sofa_pair 提供，不再依赖运行时立绘。
+    assert len(calls) == 0, calls
     assert _pixels(title) > 0
 
 
@@ -604,7 +604,7 @@ def main():
     test_playback_and_mirror()
     print("[ok] 循环、单次停末帧、镜像 pivot")
     test_portrait_and_title_wiring()
-    print("[ok] 立绘与标题/选角接线，Claude 使用自己的新图")
+    print("[ok] 立绘/选角接线；标题改用 D 双人合绘, Claude 使用自己的新图")
     test_whale_states()
     print("[ok] 小蓝鲸三态与可选占位字段")
     test_battle_pose_and_whale_wiring()
