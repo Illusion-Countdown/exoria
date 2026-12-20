@@ -34,7 +34,8 @@ class FinalBossMixin:
     FINAL_P3_DAMAGE_SCALE = 0.75
     FINAL_P3_WINDUP_SCALE = 1.45
     FINAL_P3_SUMMON_COUNT = 3
-    FINAL_REFILL_HEAL_RATE = 8.0
+    FINAL_REFILL_HEAL_RATE = 12.0
+    FINAL_MARK_COLLISION_TIME = 0.45
     # P1 投影→扫描→召唤标记 的演出时间（A 的状态时钟）。
     FINAL_P1_PROJECTION_S = 1.35
     FINAL_P1_SUMMON_S = 1.20
@@ -61,7 +62,8 @@ class FinalBossMixin:
                 continue
             state.hp = max(0.0, float(mark.hp))
             state.max_hp = float(mark.max_hp)
-            state.alive = bool(mark.alive)
+            state.alive = (bool(mark.alive)
+                           and not bool(mark.data.get("final_destroyed", False)))
             state.linked = bool(boss is not None and mark.alive
                                 and self.graph.between(boss, mark, STRONG))
             state.protected = bool(mark.alive and self.final_mark_protected(mark))
@@ -79,6 +81,8 @@ class FinalBossMixin:
         """刷新只读 HUD 汇总；B 可每帧读取 final_state 而不解析 node.data。"""
         state = self.final_state
         boss = self.final_boss
+        state.mark_collisions = [dict(c) for c in
+                                 getattr(self, "final_mark_collisions", [])]
         state.debt_count = int(self.run.final_debt.unresolved_count())
         if boss is not None:
             state.linked_mark_count = int(self.final_linked_mark_count())
@@ -148,6 +152,7 @@ class FinalBossMixin:
         cfg = load_p1_mark_encounter()
         self.final_cfg = cfg
         self.final_hazards = []
+        self.final_mark_collisions = []
         self.final_reserved = None
         self.final_pull_edge = None
         self.final_player_edge = None
@@ -323,6 +328,7 @@ class FinalBossMixin:
         self.final_state.p1_state = FINAL_P1_CLEARED
         self.final_reserved = None
         self.final_hazards = []
+        self.final_mark_collisions = []
         self.final_player_edge = None
         self.final_pull_edge = None
         boss.data.pop("final_warning", None)
@@ -567,13 +573,47 @@ class FinalBossMixin:
         pct = {"REFILL": 0.12, "WRITE_PROTECT": 0.06,
                "SHORT_SPAWN": 0.04, "OVERCLOCK": 0.06}.get(role, 0.04)
         boss = self.final_boss
+        collision = None
         if boss is not None and boss.alive:
-            boss.hp = max(1.0, boss.hp - boss.max_hp * pct)
+            duration = float(self.FINAL_MARK_COLLISION_TIME)
+            collision = {
+                "slot": slot, "role": role, "node_id": str(mark.uid),
+                "start_x": float(mark.x), "start_y": float(mark.y),
+                "target_x": float(boss.x), "target_y": float(boss.y),
+                "x": float(mark.x), "y": float(mark.y),
+                "t": duration, "duration": duration, "progress": 0.0,
+                "damage": float(boss.max_hp * pct),
+            }
+            self.final_mark_collisions.append(collision)
         self.bus.emit(events.BATTLE_FINAL_MARK_DESTROYED,
-                      node=mark, role=role, slot=slot)
+                      node=mark, role=role, slot=slot, collision=collision)
         if not any(s.alive for s in self.final_state.marks.values()):
             boss.data["final_weak"] = True
             self.bus.emit(events.BATTLE_FINAL_WEAKENED, node=boss)
+        self.final_sync_ui_state()
+
+    def final_update_mark_collisions(self, dt):
+        """归零标记的碎块飞向 Boss；到达前不扣血，到达才结算。"""
+        if not getattr(self, "final_mark_collisions", None):
+            return
+        boss = self.final_boss
+        frame_dt = max(0.0, float(dt))
+        staying = []
+        for collision in self.final_mark_collisions:
+            duration = max(1e-6, float(collision.get("duration", 0.0)))
+            collision["t"] = max(0.0, float(collision.get("t", 0.0)) - frame_dt)
+            progress = min(1.0, max(0.0, 1.0 - collision["t"] / duration))
+            collision["progress"] = progress
+            collision["x"] = collision["start_x"] + (
+                collision["target_x"] - collision["start_x"]) * progress
+            collision["y"] = collision["start_y"] + (
+                collision["target_y"] - collision["start_y"]) * progress
+            if collision["t"] > 0:
+                staying.append(collision)
+                continue
+            if boss is not None and boss.alive:
+                boss.hp = max(1.0, boss.hp - collision["damage"])
+        self.final_mark_collisions = staying
 
     def final_on_edge_cut(self, e):
         if not getattr(self, "final_state", None) or not self.final_state.active:
@@ -662,6 +702,7 @@ class FinalBossMixin:
             return
         self.final_update_cut_period(dt)
         self.final_update_hazards(dt)
+        self.final_update_mark_collisions(dt)
         for mark in self.final_marks.values():
             if not mark.alive:
                 continue

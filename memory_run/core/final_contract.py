@@ -185,6 +185,8 @@ class FinalBossState:
     p1_state_next: str = ""
     # 当前技能的预警契约；无技能时为空 dict。
     warning: dict = field(default_factory=dict)
+    # 已归零、正飞向 Boss 的标记碎块；到点扣血后从列表移除。
+    mark_collisions: list = field(default_factory=list)
     # HUD 可直接展示的汇总值。
     debt_count: int = 0
     linked_mark_count: int = 0
@@ -203,6 +205,7 @@ class FinalBossState:
             "p1_state_ends": self.p1_state_ends,
             "p1_state_next": self.p1_state_next,
             "warning": dict(self.warning),
+            "mark_collisions": [dict(c) for c in self.mark_collisions],
             "debt_count": self.debt_count,
             "linked_mark_count": self.linked_mark_count,
             "boss_shield_mult": self.boss_shield_mult,

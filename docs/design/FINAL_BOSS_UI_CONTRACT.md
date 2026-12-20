@@ -135,6 +135,33 @@ A 状态机现在按以下时间推进（`Battle.time` 为绝对战斗时间）�
 `FinalMarkState.to_dict()` 同时包含这些字段。`node.data` 同名 key 仍保留，
 但 B 应优先读 `final_state`。
 
+### 标记归零后撞向 Boss
+
+标记 HP 归零后，Boss 不会立刻掉血。A 会生成一个 `final_state.mark_collisions`
+飞行碎块，等它到达 Boss 后才按 `boss.max_hp × 角色撞击比例` 直接扣血
+（`REFILL 12% / WRITE_PROTECT 6% / SHORT_SPAWN 4% / OVERCLOCK 6%`，保底
+1 HP，不经过 WRITE_PROTECT 减伤）。标记本身在归零时立即 `alive=false`、
+断开连接，`final_state.marks[slot].final_destroyed=true`。
+
+`mark_collisions[*]` 的稳定字段：
+
+```python
+{
+    "slot": "top", "role": "REFILL", "node_id": "...",
+    "start_x": 1280.0, "start_y": 490.0,
+    "target_x": 1280.0, "target_y": 764.0,
+    "x": 1280.0, "y": 600.0,
+    "t": 0.225, "duration": 0.45, "progress": 0.5,
+    "damage": 72.0,
+}
+```
+
+`x/y` 由 A 按直线飞行逐帧更新；`progress` 从 0 到 1；到达后该条从列表
+移除并扣 Boss HP。`FINAL_MARK_COLLISION_TIME = 0.45s`。
+`BATTLE_FINAL_MARK_DESTROYED` 在碎块生成时仍照常发出，payload 新增
+`collision=` 同一份初始记录（含起点、目标、duration、damage）；B 可用它
+启动回收撞击/轨迹表现，并逐帧从 `final_state.mark_collisions` 读取位置。
+
 ### 债务数量 / 回声数量
 
 - **HUD 的“债务数量”用 `final_state.debt_count`**，等于
@@ -154,6 +181,7 @@ A 状态机现在按以下时间推进（`Battle.time` 为绝对战斗时间）�
 - `FINAL_P3_DAMAGE_SCALE = 0.75`（除注明外技能伤害 × 此值）
 - `FINAL_P3_WINDUP_SCALE = 1.45`（已有延迟区的时间 × 此值）
 - `FINAL_P3_SUMMON_COUNT = 3`
+- `FINAL_REFILL_HEAL_RATE = 12.0` HP/s（REFILL 连接存活时）
 - P3 入场/动作后休息仍由 `final_p3_rest_t` 控制（入场 0.7s、动作后 1.2s），
   技能冷却 `final_p3_cd = 2.6s`；B 只需读 `final_action` / `final_state.warning`。
 - `OVERCLOCK` 只乘直接技能伤害 ×1.2，当前**不实现攻速倍率**。

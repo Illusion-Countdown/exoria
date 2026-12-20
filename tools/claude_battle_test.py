@@ -63,7 +63,8 @@ def _find(b, key):
 def test_factory_and_sequence():
     b = make_battle()
     assert isinstance(b, ClaudeBattle)
-    assert b.interval == 0.55 and b.power == 18.0
+    assert b.interval == 1.0 and b.power == 23.0
+    assert b.write_range == ws(420)
     word = b.word
     assert len(word) == 3, word
     assert 1 <= word.count("C") <= 2 and word.count("P") >= 2, word
@@ -201,7 +202,7 @@ def test_input_and_animation_hooks():
     b.write_attack()
     assert b.anim_kind == "write"
     assert abs(b.write_cd - b.interval) < 1e-9
-    assert b.write_cd == 0.55
+    assert b.write_cd == 1.0
 
     # Q 只是副本选择的快捷方式；滚轮也会把副本纳入选择循环。
     b.echo = Card("STRIKE")
@@ -225,7 +226,7 @@ def test_input_and_animation_hooks():
 
 def test_write_out_of_range_has_no_feedback():
     b = make_battle(deck=("SHIELD",) * 6)
-    far = add_enemy(b, "FAR", x=b.player_node.x + ws(400),
+    far = add_enemy(b, "FAR", x=b.player_node.x + ws(500),
                     y=b.player_node.y, hp=200)
     b.word = "PCP"
     b.pos = 0
@@ -245,6 +246,16 @@ def test_write_out_of_range_has_no_feedback():
     assert b.write_cd == 0.0, b.write_cd
     assert seen == [], seen
     assert b.pos == 0, "空挥不能推进连招"
+
+    # Claude 的射程大幅提高：旧射程 ws(170) 之外、ws(420) 以内的目标可命中。
+    mid = add_enemy(b, "MID", x=b.player_node.x + ws(400),
+                    y=b.player_node.y, hp=200)
+    b.mouse = (mid.x, mid.y)
+    b.write_cd = 0.0
+    seen.clear()
+    assert b.write_attack() is True
+    assert seen == ["write", "write_hit"], seen
+    assert b.write_cd == b.interval
 
     near = add_enemy(b, "NEAR", x=b.player_node.x + ws(80),
                      y=b.player_node.y, hp=200)
@@ -275,7 +286,7 @@ def test_write_hit_advances_and_old_fracture_gone():
         assert n.hp < hp and b.pos == expected
     assert n.data.get("fracture", 0) == 0, "旧裂纹不能继续叠加"
     assert n.data.get("vuln_t", 0) == 0, "旧裂纹易伤不能触发"
-    assert b.power == 18.0 and b.interval == 0.55
+    assert b.power == 23.0 and b.interval == 1.0
 
     # 错序：此处需要出牌，右键命中只造成伤害，不推进进度。
     b.word = "PCP"
@@ -283,7 +294,7 @@ def test_write_hit_advances_and_old_fracture_gone():
     b.write_cd = 0.0
     assert b.write_attack() is True
     assert b.pos == 1
-    print("[ok] 右键命中推进连招 / 超距空挥不推进 / 旧裂纹移除 / 18,0.55")
+    print("[ok] 右键命中推进连招 / 超距空挥不推进 / 旧裂纹移除 / 23,1.0,ws420")
 
 
 def test_gold_requires_basic_and_empty_release_does_not_advance():
@@ -373,7 +384,7 @@ def test_write_tuning_and_weak_mark_kill_threshold():
     b.echo = None
     b.write_cd = 0.0
     assert b.write_attack() is True
-    assert not n.alive and n.hp <= 0.0, "弱标记下 18×1.35 可一击击杀 24 HP"
+    assert not n.alive and n.hp <= 0.0, "弱标记下 23×1.35 可一击击杀 24 HP"
 
     b = make_battle()
     n = add_enemy(b, "NORMAL.24", x=b.player_node.x + ws(80),
@@ -385,8 +396,8 @@ def test_write_tuning_and_weak_mark_kill_threshold():
     b.echo = None
     b.write_cd = 0.0
     assert b.write_attack() is True
-    assert n.alive and n.hp == 6.0, "无弱标记时 18 伤需要两击"
-    print("[ok] 18 伤害 / 0.55 秒定值 / 弱标记 24 HP 击杀阈值")
+    assert n.alive and n.hp == 1.0, "无弱标记时 23 伤仍需要两击"
+    print("[ok] 23 伤害 / 1.0 秒 / 弱标记 24 HP 击杀阈值 / 射程 ws(420)")
 
 
 def test_default_and_expanded_decks_can_roll():

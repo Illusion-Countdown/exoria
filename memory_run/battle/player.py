@@ -483,13 +483,14 @@ class PlayerMixin:
         px, py = self.player_node.x, self.player_node.y
         mx, my = self.mouse
         ang = math.atan2(my - py, mx - px)
+        reach = getattr(self, "write_range", WRITE_RANGE)
         best = None
         bestd = 1e9
         for n in self.graph.hostiles():
             if not n.alive:
                 continue
             d = vdist(px, py, n.x, n.y)
-            if d > WRITE_RANGE or d < 1:
+            if d > reach or d < 1:
                 continue
             a = math.atan2(n.y - py, n.x - px)
             diff = abs((a - ang + math.pi) % math.tau - math.pi)

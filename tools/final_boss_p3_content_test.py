@@ -629,7 +629,7 @@ def test_runtime_boss_rules(data):
     battle.final_p3_update(short_cfg["summon_interval_s"])
     assert len(spawned()) == 1, "同一标记连接最多同时保留 1 只 SHORT"
 
-    # ---- 撞击百分比：按角色 12/6/4/6% 的 Boss 最大生命直接扣血，最低保留 1 HP。
+    # ---- 撞击百分比：归零后碎块飞向 Boss，到达才按最大生命 12/6/4/6% 扣血。
     for mark_cfg in data["marks"]:
         battle = make_p3_battle()
         boss = battle.final_boss
@@ -638,6 +638,16 @@ def test_runtime_boss_rules(data):
         battle.apply_damage(mark, 99999, source="test")
         assert not mark.alive
         assert not battle.graph.between(boss, mark, "STRONG")
+        assert close(boss.hp, enter_hp), "飞行中不应提前扣血"
+        assert len(battle.final_mark_collisions) == 1
+        collision = battle.final_mark_collisions[0]
+        assert collision["slot"] == mark_cfg["slot"]
+        assert close(collision["damage"], drop)
+        battle.final_update_mark_collisions(battle.FINAL_MARK_COLLISION_TIME / 2.0)
+        assert battle.final_mark_collisions and close(boss.hp, enter_hp)
+        assert 0.0 < collision["progress"] < 1.0
+        battle.final_update_mark_collisions(battle.FINAL_MARK_COLLISION_TIME / 2.0)
+        assert not battle.final_mark_collisions
         assert close(boss.hp, enter_hp - drop), (mark_cfg["role"], boss.hp, drop)
         assert not battle.final_mark_linked(mark_cfg["role"]), "撞击后永久失去该 Buff"
 
@@ -646,6 +656,8 @@ def test_runtime_boss_rules(data):
     top = battle.final_marks["top"]
     boss.hp = 10.0
     battle.apply_damage(top, 99999, source="test")
+    assert close(boss.hp, 10.0)
+    battle.final_update_mark_collisions(battle.FINAL_MARK_COLLISION_TIME)
     assert close(boss.hp, rules["collision_boss_hp_floor"]), "撞击不能把 Boss 打到 1 HP 以下"
 
     # ---- 回血标记回收才解除 30% 锁：回收撞击后血量可低于 30%，之后可正常受伤。
@@ -656,6 +668,8 @@ def test_runtime_boss_rules(data):
     assert boss.hp == 180.0
     battle.apply_damage(top, 99999, source="test")
     assert not top.alive
+    assert close(boss.hp, 180.0), "撞击到点后再结算"
+    battle.final_update_mark_collisions(battle.FINAL_MARK_COLLISION_TIME)
     assert close(boss.hp, 180.0 - 600.0 * 0.12)
     assert boss.hp < boss.max_hp * 0.30
     before = boss.hp
@@ -994,7 +1008,9 @@ def test_runtime_skills(data):
     assert top.data["final_refill_protocol"] == 0.0
     assert top.data["final_refill_used"] is False
     assert not top.alive
+    assert close(boss.hp, boss_hp_before_cut), "CUT 归零后碎块仍在飞行"
     after_cut_hp = boss_hp_before_cut - 600.0 * 0.12
+    battle.final_update_mark_collisions(battle.FINAL_MARK_COLLISION_TIME)
     assert close(boss.hp, after_cut_hp)
     battle.final_p3_update(5.0)
     assert not top.alive and top.data["final_refill_used"] is False

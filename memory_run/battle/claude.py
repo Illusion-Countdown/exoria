@@ -11,7 +11,7 @@
 - ``anim_start`` / ``anim_kind`` / ``anim_flip``：给 B 侧动作表现用的意图。
 
 不改变其他角色。右键 WRITE 命中按一次普攻推进连招；旧裂纹机制已被
-「未完待续」替换。最终右键定值：18 伤害 / 0.55 秒。
+「未完待续」替换。最终右键定值：23 伤害 / 1.0 秒，射程 ws(420)。
 """
 from itertools import product
 from random import Random
@@ -19,6 +19,7 @@ from random import Random
 import pygame
 
 from memory_run import events
+from memory_run.battle.constants import ws
 from memory_run.core.cards import Card
 from memory_run.battle.battle import Battle
 
@@ -26,9 +27,10 @@ from memory_run.battle.battle import Battle
 class ClaudeBattle(Battle):
     """Claude 子类：连招、副本与其表现时机。"""
 
-    # #242 最终定值：单次稍重，弱标记增伤后仍按 18 基础伤害计算。
-    WRITE_INTERVAL = 0.55
-    WRITE_POWER = 18.0
+    # 单次更重、间隔更长、射程更远；23 基础伤害保留弱标记的击杀阈值差异。
+    WRITE_INTERVAL = 1.0
+    WRITE_POWER = 23.0
+    WRITE_RANGE = ws(420)
 
     def __init__(self, run, fx, bus):
         # shuffle_room() 在 super().__init__() 内就会调用 aim_selected()，
@@ -36,6 +38,7 @@ class ClaudeBattle(Battle):
         self.reading = False
         self.echo = None
         super().__init__(run, fx, bus)
+        self.write_range = self.WRITE_RANGE
         # 旧裂纹/易伤不再属于 Claude；清掉旧房间可能残留的状态。
         for node in self.graph.nodes:
             node.data.pop("fracture", None)
