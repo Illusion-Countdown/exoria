@@ -1,0 +1,41 @@
+{
+  "intro": "运行时层 · 区 BOSS · 引用风暴",
+  "hint": "剪断 ROOT 与引用锚的 STRONG 入边削减引用层数；归零后抓住 4 秒暴露窗口输出。",
+  "code": "rt_08_refstorm",
+  "title": "BOSS · REFSTORM",
+  "cn": "引用风暴 · 溢出者",
+  "zone": 0,
+  "danger": 3,
+  "boss": true,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "refstorm",
+      "kind": "REFSTORM",
+      "p": [
+        0.5,
+        0.52
+      ],
+      "name": "REFSTORM.01",
+      "hp": 420
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "refstorm",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

@@ -139,7 +139,7 @@
       "lane": "L2",
       "rank": 7,
       "type": "boss",
-      "boss": "gc_core",
+      "boss": "refstorm",
       "buff_pool": "runtime"
     },
     {

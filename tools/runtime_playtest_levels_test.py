@@ -90,17 +90,29 @@ def main():
     assert sorted(c.get("level") for c in static_layer["commits"]
                   if c.get("type") == "battle") == sorted(map_battles)
 
-    # 两个区 Boss 都走 GC_CORE 三塔；层 Boss 走梁文峰；未知 id 回退 GC_CORE。
+    # d4 走 GC_CORE 三塔，e7 走引用风暴（#239）；层 Boss 走梁文峰；
+    # 未知 id（含旧占位 auditor）仍回退 GC_CORE。
     fake = SimpleNamespace(levels=levels)
     def route(commit):
         lv = App._level_for_commit(fake, commit)
         return lv and lv.get("code")
     assert route({"type": "boss", "boss": "gc_core"}) == "custom_01"
+    assert route({"type": "boss", "boss": "refstorm"}) == "rt_08_refstorm"
     assert route({"type": "boss", "boss": "auditor"}) == "custom_01"
     assert route({"type": "guardian", "boss": "runtime_layer_boss"}) == \
         "rt_07"
     assert route({"type": "boss", "boss": "not_a_real_boss"}) == \
         "custom_01"
+    ref_level = by["rt_08_refstorm"]
+    assert ref_level["boss"] is True
+    assert any(n["kind"] == "REFSTORM" for n in ref_level["nodes"])
+    b_ref = build(ref_level)
+    boss = next(n for n in b_ref.graph.nodes if n.kind == "REFSTORM")
+    assert boss.alive and boss.hp == boss.max_hp == 420.0
+    assert boss.data.get("boss") == "refstorm"
+    assert b_ref.contract is None
+    assert b_ref.refstorm_layers(boss) == 3
+    assert len(b_ref.refstorm_anchors(boss)) == 2
 
     # 选关列表：8 个关卡只看 5 行，但必须能选中最后一项且按钮不重叠。
     surf = pygame.Surface((2560, 1440))

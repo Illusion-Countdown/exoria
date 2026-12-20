@@ -103,6 +103,11 @@ KEEP_ENEMIES = (
 VALID_KINDS = (ROOT_KIND,) + KEEP_ENEMIES
 EDGE_TYPES = ("STRONG", "WEAK")
 
+# 运行时内部 Boss 节点：只允许出现在指定内部关卡里，不进入公开编辑器、
+# ENEMY_* 表或 KEEP_ENEMIES。REF_ANCHOR 由战斗层生成，不是可编辑节点。
+RUNTIME_INTERNAL_KINDS = ("REFSTORM",)
+RUNTIME_INTERNAL_LEVEL_CODES = ("rt_08_refstorm",)
+
 # 敌人分组、中文名与编辑器默认半径。数值均为暂定值，后续按体验调整。
 # 半径沿用 battle/core.py 的 1920 设计基准（ws(...) 的入参），编辑器按
 # 当前逻辑宽度等比换算；HP 则优先读取 battle.constants。
@@ -193,6 +198,8 @@ _FALLBACK_HP = {
     "REQUEST": 20,
     "ENDPOINT": 80,
     "WORKER": 24,
+    # 运行时内部区 Boss（仅 rt_08_refstorm）；与 battle.constants.DEFAULT_HP 一致。
+    "REFSTORM": 420,
 }
 
 _HP_TABLE_NAMES = ("ENEMY_HP", "DEFAULT_HP", "NODE_HP")
@@ -419,6 +426,13 @@ def _hp_table():
     return table
 
 
+def _allowed_kinds_for(code):
+    """公开关卡只认 VALID_KINDS；指定内部关卡额外允许运行时 Boss 节点。"""
+    if isinstance(code, str) and code.strip() in RUNTIME_INTERNAL_LEVEL_CODES:
+        return VALID_KINDS + RUNTIME_INTERNAL_KINDS
+    return VALID_KINDS
+
+
 def node_hp(kind):
     """返回某类节点的默认 HP；ROOT 返回 0（它本身不可被击杀）。"""
     kind = str(kind).upper()
@@ -598,6 +612,7 @@ def validate_level(data):
     code = data.get("code")
     if not isinstance(code, str) or not code.strip():
         errors.append("code 必须是非空字符串")
+    allowed_kinds = _allowed_kinds_for(code) if isinstance(code, str) else VALID_KINDS
 
     title = data.get("title")
     if not isinstance(title, str) or not title.strip():
@@ -657,9 +672,9 @@ def validate_level(data):
                 ids[nid] = i
 
             kind = spec.get("kind")
-            if kind not in VALID_KINDS:
+            if kind not in allowed_kinds:
                 errors.append("%s.kind 非法: %r（允许 %s）"
-                              % (where, kind, ", ".join(VALID_KINDS)))
+                              % (where, kind, ", ".join(allowed_kinds)))
 
             if not _is_point(spec.get("p")):
                 errors.append("%s.p 必须是两个 0..1 之间的数字" % where)
@@ -769,7 +784,7 @@ def validate_level(data):
                 else:
                     wids.add(nid)
                 kind = spec.get("kind")
-                if kind not in VALID_KINDS:
+                if kind not in allowed_kinds:
                     errors.append("%s.kind 非法: %r" % (nw, kind))
                 if not _is_point(spec.get("p")):
                     errors.append("%s.p 必须是两个 0..1 之间的数字" % nw)
@@ -824,6 +839,7 @@ def normalize_level(data):
     out = copy.deepcopy(data)
 
     code = str(out.get("code") or "").strip() or DEFAULT_CODE
+    allowed_kinds = _allowed_kinds_for(code)
     title = str(out.get("title") or "").strip() or code.upper()
     cn = str(out.get("cn") or "").strip() or title
 
@@ -889,7 +905,8 @@ def normalize_level(data):
         hp = node.get("hp")
         if _is_number(hp) and hp > 0:
             node["hp"] = int(hp) if float(hp).is_integer() else float(hp)
-        elif kind in KEEP_ENEMIES:
+        elif kind in KEEP_ENEMIES or (kind in RUNTIME_INTERNAL_KINDS
+                                      and kind in allowed_kinds):
             node["hp"] = node_hp(kind)
         else:
             node.pop("hp", None)
@@ -967,7 +984,8 @@ def normalize_level(data):
             hp = node.get("hp")
             if _is_number(hp) and hp > 0:
                 node["hp"] = int(hp) if float(hp).is_integer() else float(hp)
-            elif kind in KEEP_ENEMIES:
+            elif kind in KEEP_ENEMIES or (kind in RUNTIME_INTERNAL_KINDS
+                                          and kind in allowed_kinds):
                 node["hp"] = node_hp(kind)
             wnodes.append(node)
         wout["nodes"] = wnodes

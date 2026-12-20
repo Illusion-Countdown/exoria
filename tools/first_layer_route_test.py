@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#128 第一层路线收尾：5 普通战斗 / 2 GC_CORE 区 Boss / 梁文峰 / P1 债务回声。"""
+"""第一层路线：#128 收尾 + #239 e7 REFSTORM；5 普通战斗 / 梁文峰 / P1 债务回声。"""
 import copy
 import os
 import sys
@@ -35,7 +35,7 @@ def test_level_selection_and_boss_routes():
     fixed = {c["id"]: c for c in skeleton["commits"]
              if c.get("role") in ("boss", "guardian")}
     assert fixed["d4"]["boss"] == "gc_core"
-    assert fixed["e7"]["boss"] == "gc_core"
+    assert fixed["e7"]["boss"] == "refstorm"
     assert fixed["g00"]["boss"] == "runtime_layer_boss"
 
     by = {lv["code"]: lv for lv in load_levels()}
@@ -65,12 +65,42 @@ def test_level_selection_and_boss_routes():
         lv = App._level_for_commit(fake, commit)
         return lv and lv.get("code")
     assert route({"type": "boss", "boss": "gc_core"}) == "custom_01"
+    assert route({"type": "boss", "boss": "refstorm"}) == "rt_08_refstorm"
     assert route({"type": "guardian", "boss": "runtime_layer_boss"}) == "rt_07"
     assert route({"type": "boss", "boss": "not_a_real_boss"}) == "custom_01"
+    assert route({"type": "boss", "boss": "auditor"}) == "custom_01"
+    assert by["rt_08_refstorm"]["boss"] is True
+    assert any(n["kind"] == "REFSTORM" for n in by["rt_08_refstorm"]["nodes"])
     assert by["rt_07"]["id"] == "final_boss_p1_mark"
     assert by["custom_01"]["boss"] is True
     assert any(n["kind"] == "GC_CORE" for n in by["custom_01"]["nodes"])
-    print("[ok] 五场战斗精英覆盖 / 纯普通关 / 两区 GC_CORE / 梁文峰")
+    print("[ok] 五场战斗精英覆盖 / 纯普通关 / d4 GC_CORE / e7 REFSTORM / 梁文峰")
+
+
+def test_e7_enters_refstorm_battle():
+    """#239：第一层地图 e7 真实进入 REFSTORM 战斗，而不是 GC_CORE。"""
+    app = App(fullscreen=False, headless=True)
+    app.run = RunState(level=app.levels[0], deck_keys=["CUT"] * 5, seed=1)
+    assert app.start_map(mapgen.generate(0))
+    state = app.map_state
+    route = ["b1", "b2", "b3", "d4", "b5", "b6", "e7"]
+    for cid in route:
+        assert state.arrive(cid), (cid, state.last_error)
+        if cid != "e7":
+            assert state.complete(), (cid, state.last_error)
+    assert state.head == "e7"
+    assert state.enter("e7").get("boss") == "refstorm"
+    assert app.map_enter_node()
+    assert app.state == "battle", app.state
+    battle = app.battle
+    assert battle.room["code"] == "rt_08_refstorm", battle.room["code"]
+    boss = next(n for n in battle.graph.nodes if n.kind == "REFSTORM")
+    assert boss.alive and boss.hp == boss.max_hp == 420.0
+    assert boss.data.get("boss") == "refstorm"
+    assert battle.refstorm_layers(boss) == 3
+    assert len(battle.refstorm_anchors(boss)) == 2
+    assert not any(n.kind == "GC_CORE" for n in battle.graph.nodes)
+    print("[ok] e7 进入 rt_08_refstorm：420 HP / 初始 3 层 / 2 个引用锚")
 
 
 def test_unvisited_marked_enemies_become_p1_echoes():
@@ -153,6 +183,7 @@ def test_damage_killed_marked_enemy_records_after_clear_only():
 
 def main():
     test_level_selection_and_boss_routes()
+    test_e7_enters_refstorm_battle()
     test_unvisited_marked_enemies_become_p1_echoes()
     test_damage_killed_marked_enemy_records_after_clear_only()
     print("FIRST LAYER ROUTE 128 OK")

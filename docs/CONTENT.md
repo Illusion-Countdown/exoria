@@ -1,6 +1,6 @@
 # 《内存远征》当前内容清单
 
-> 版本：2026-12-20（v0.8 应用层 9 种敌人内容接入 #233；#258：插件内容/商店/事件奖励定稿，18 个选择事件、4 个奖励、22 枚插件）
+> 版本：2026-12-20（v0.8 应用层 9 种敌人 #233；#258 插件内容/商店/事件奖励定稿：18 个选择事件、4 个奖励、22 枚插件；第一层 e7 接入引用风暴·溢出者 REFSTORM，Boss 解析与内部关卡 rt_08_refstorm）
 > 范围：只统计当前代码实际存在的内容。
 > 数据源：`memory_run/content/*`、`memory_run/battle/*`、`memory_run/platform/audio.py`
 > 说明：当前只有自定义关卡，不是最终关卡编成。
@@ -16,7 +16,8 @@
 | 普通敌人 | 17 |
 | 精英敌人 | 5 |
 | 小BOSS 实体 | 1（`GC_CORE`，自定义关卡中可击杀） |
-| 关卡 | 17 张（8 张自定义战斗关 + 7 张运行时试玩关 + 2 张应用层试玩关） |
+| 运行时内部区 Boss | 1（`REFSTORM` 引用风暴·溢出者；仅运行时 e7 使用，不进入公开编辑器） |
+| 关卡 | 18 张（8 张自定义战斗关 + 8 张运行时试玩/Boss 关 + 2 张应用层试玩关） |
 | 运行层偶遇事件 | 18 个选择事件全部进随机池（9 程序概念角色交互 + 9 单人风险决策，共 54 选项） |
 | 插件目录（内容侧） | 22 枚（21 枚可直接获取 + 1 枚「守护进程」合成结果；含 7 类触发与商店按层权重配置） |
 | 运行层奖励池 | 4 个奖励（段 2/1/1：三选一 / 四选二 / 三选一 / 三选二） |
@@ -134,6 +135,14 @@
 `GEMINI`、更新缓存组不在本轮范围。默认半径与 A 的 `APP_ENEMY_RADIUS`
 同源（1920 设计基准），详细机制与暂定数值见 [`ENEMIES.md`](ENEMIES.md)。
 
+### 运行时内部区 BOSS（1，不进入 `KEEP_ENEMIES` / 公开编辑器）
+
+| kind | 中文名 | 默认 HP（暂定） | 说明 |
+|---|---|---:|---|
+| `REFSTORM` | 引用风暴 · 溢出者 | 420 | 第一层 `e7` 区 Boss；只能伤害击杀，不能被 GC 秒杀。初始 3 层引用（`ROOT→Boss` + 2 个引用锚），上限 4 层；每层减伤 12%、敌方伤害 +10%、攻击间隔 -4%。未满层时外溢补充引用锚，满层释放 12 发带 1 个安全缺口的环形弹幕；层数归零进入 4 秒暴露（停止攻击、受伤 ×1.5），随后重建 `ROOT→Boss` 1 条 + 1 个引用锚。HP ≤50% 进入二阶段。 |
+
+`REFSTORM` 与运行时由战斗层生成的 `REF_ANCHOR`（引用锚）只作为运行时 Boss 内部数据：不出现在 `KEEP_ENEMIES` / `VALID_KINDS` / `ENEMY_NAMES` / 公开编辑器面板中，公开自定义关卡写这两种 kind 会被校验拒绝。`REFSTORM` 仅允许出现在内部关卡 `rt_08_refstorm`（`boss: true`，节点 `scope → refstorm` 的普通 STRONG 引用）；`REF_ANCHOR` 不由关卡 JSON 编写，由战斗层初始/外溢时生成，不计入清场、不可选中，Boss 死亡时一并清除。
+
 已删除的敌人：`SENTINEL`、`BOMB`、`CRAWLER`、`ERASER`、`AUDITOR`、`KERNEL`、`GLITCH`、`TEAR`、`SLASHER`、`LUNGER`、`EXECUTOR`。
 
 振刀/`PARRY` 机制已删除。
@@ -191,8 +200,10 @@ memory_run/content/levels/*.json
   `BOSS P1 MARKED xN`，并补齐 `mark_source`（默认 `custom_level`）、
   `clean`、`visited`、`origin_node_id`、`debt_type`、`echo_candidate` 字段。
 - 第一层路线（#128）：普通战斗节点使用 `custom_02 / custom_04 / custom_03 /
-  custom_05 / custom_07`；`d4` / `e7` 两个区 Boss 都是 `gc_core`，层 Boss
-  `runtime_layer_boss` 走梁文峰（`rt_07`）。未访问战斗节点的 marked 敌人记
+  custom_05 / custom_07`。区 Boss 解析（#239）：`d4` 为 `gc_core` →
+  `custom_01`；`e7` 为 `refstorm` → `rt_08_refstorm`（引用风暴·溢出者）；
+  层 Boss `runtime_layer_boss` 走梁文峰（`rt_07`）。未知 boss id（含旧占位
+  `auditor`）仍回退 `gc_core` 的 `custom_01`。未访问战斗节点的 marked 敌人记
   `unvisited`，战斗中伤害击杀的 marked 敌人清场后记 `damage_killed`，两者都会
   进入 `run.final_debt` 并在梁文峰 P1 变成债务回声；CUT/GC 干净回收不记债。
 - v0.8 应用层试玩房间（#233）：`rt_08_app_popup_ad`（弹窗广告组：
@@ -220,6 +231,8 @@ python tools/level_editor.py --check
   模式，点击 GATE 的 STRONG 入边切换锁。
 - 游戏内编辑器通过背包选择当前全部 23 种敌人（8 列 × 3 行）；从选关界面进入，也可以
   运行 `python run.py --editor`。
+
+`REFSTORM` / `REF_ANCHOR` 不开放给公开编辑器与 `KEEP_ENEMIES`；`rt_08_refstorm` 是运行时内部 Boss 关卡，由地图 `e7` 的 `refstorm` 解析进入，编辑器的敌人面板不会出现内部节点，普通自定义关卡也不能通过校验写入它们。
 
 ---
 

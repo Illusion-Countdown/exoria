@@ -41,10 +41,12 @@ from memory_run.ui.screens import (
 TITLE = "悬垂：内存远征  DANGLING RUN"
 
 # 第一层地图的 boss id → 本地关卡。地图文件里不需要写 level；
-# 两个区 Boss 先用 GC_CORE 三塔关，层 Boss 走梁文峰（最终 Boss P1 入口）。
-# 未知 boss id 同样回退 GC_CORE，避免地图卡在缺关上。
+# d4 走 GC_CORE 三塔关（custom_01），e7 走引用风暴区 Boss（rt_08_refstorm），
+# 层 Boss 走梁文峰（rt_07）。未知 boss id（含旧占位 auditor）回退 GC_CORE，
+# 避免地图卡在缺关上。
 BOSS_LEVEL_CODES = {
     "gc_core": "custom_01",
+    "refstorm": "rt_08_refstorm",
     "runtime_layer_boss": "rt_07",
 }
 BOSS_FALLBACK_LEVEL = "custom_01"
