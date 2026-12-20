@@ -437,6 +437,18 @@ def _state_elapsed(b, phase, p1_state, t_now):
     return max(0.0, (t_now - memo.get("started", t_now)) * 1000.0)
 
 
+def _phase_elapsed(b, phase, t_now):
+    """记录阶段本身进入的时刻；用于 P3 开场的 compact 单次动作。"""
+    memo = getattr(b, "_final_boss_art_phase_memo", None)
+    if memo is None:
+        memo = {}
+        setattr(b, "_final_boss_art_phase_memo", memo)
+    if memo.get("phase") != phase:
+        memo["phase"] = phase
+        memo["started"] = t_now
+    return max(0.0, (t_now - memo.get("started", t_now)) * 1000.0)
+
+
 _P2_ACTION_CLIPS = {
     "contact_combo": "melee_combo",
     "stack_quake": "stack_slam",
@@ -520,11 +532,36 @@ def _clip_for_boss(b, n, t_now):
             return ("weakened",
                     max(0.0, 3.0 - float(n.data["final_weak_t"])) * 1000.0,
                     None)
+        # P3 入场先播一次「压缩」，随后回到 cast 第 0 格站桩。
+        clip_key, clip = _clip_entry("compact")
+        if clip:
+            entry_ms = _phase_elapsed(b, phase, t_now)
+            if entry_ms <= _clip_total_ms(clip) + 60.0:
+                return clip.get("id") or clip_key or "compact", entry_ms, None
     return None, 0.0, None
+
+
+def p1_hidden(b, n):
+    """P1 建场时节点已存在但不该提前出现；可见性以 p1_state 为准。"""
+    state = getattr(b, "final_state", None)
+    if state is None or not getattr(state, "active", False):
+        return False
+    if state.phase != FINAL_PHASE_MARK:
+        return False
+    p1 = state.p1_state
+    if n.kind == FINAL_MARK_KIND:
+        return p1 in (FINAL_P1_IDLE, FINAL_P1_PROJECTION)
+    if (n.kind == FINAL_CURSOR_KIND
+            or n.data.get("final_echo_source") is not None):
+        return p1 in (FINAL_P1_IDLE, FINAL_P1_PROJECTION,
+                      FINAL_P1_SUMMON_MARKS)
+    return False
 
 
 def draw_node(surf, b, n, x, y, hover=False, t_now=0.0):
     """绘制最终 Boss 相关节点；返回 True 表示已接管该节点。"""
+    if p1_hidden(b, n):
+        return True
     if n.kind == FINAL_BOSS_KIND:
         phase = _phase(b, n, "phase")
         clip, t_ms, loop = _clip_for_boss(b, n, t_now)
@@ -564,11 +601,14 @@ def draw_node(surf, b, n, x, y, hover=False, t_now=0.0):
         if phase == FINAL_PHASE_MARK:
             _draw_mark_icon(surf, role, x, y, _MARK_SIZE, 140, grey=True)
         else:
-            _draw_mark_icon(surf, role, x, y, _MARK_SIZE, 255)
-            if phase == FINAL_PHASE_COMPACT:
-                hp = n.data.get("final_hp", n.hp)
-                max_hp = n.data.get("final_max_hp", n.max_hp)
-                _draw_pips(surf, role, x, y, hp, max_hp)
+            state = getattr(b, "final_state", None)
+            slot = n.data.get("final_slot")
+            mark_state = (getattr(state, "marks", {}).get(slot)
+                          if state is not None else None)
+            linked = (bool(mark_state.linked) if mark_state is not None
+                      else bool(n.data.get("final_linked")))
+            _draw_mark_icon(surf, role, x, y, _MARK_SIZE,
+                            255 if linked else 105, grey=not linked)
         return True
     if n.kind == FINAL_CURSOR_KIND:
         meta = _meta()

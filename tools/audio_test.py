@@ -32,7 +32,11 @@ if not ok:
 REQUIRED = ("shield_up", "shield_hit", "shield_break", "boss_phase",
             "boss_invuln", "ring_warn", "ring_fire", "core_burst", "pylon_down",
             "heal", "regen", "strike", "corrode", "slice",
-            "recharge", "bind", "overdue", "full_gc", "timestop", "bind_expire")
+            "recharge", "bind", "overdue", "full_gc", "timestop", "bind_expire",
+            "final_projection", "final_marks", "final_cursor", "final_echo",
+            "final_echo_clear", "final_phase_clear", "final_phase",
+            "final_warn", "final_stun", "final_mark_down", "final_weak",
+            "final_address", "final_victory")
 missing = [n for n in REQUIRED if n not in audio._sounds]
 if missing:
     print("缺少音效:", missing)

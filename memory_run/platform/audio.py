@@ -251,6 +251,34 @@ def _build():
     s["bind_expire"] = _sweep(360, 90, 0.35, 0.34, "tri", decay=3.2,
                               noise=0.18)
 
+    # ---------------------------------------------------------- 最终 BOSS
+    s["final_projection"] = _sweep(84, 190, 0.95, 0.34, "tri", decay=1.8,
+                                   noise=0.12)
+    s["final_marks"] = _chord([330, 440, 554, 740], 0.46, 0.28, decay=3.0,
+                              gap=0.055)
+    s["final_cursor"] = _sweep(1500, 620, 0.20, 0.25, "square", decay=5.5,
+                               noise=0.38)
+    s["final_echo"] = _sweep(520, 260, 0.26, 0.24, "tri", decay=3.8,
+                             noise=0.20)
+    s["final_echo_clear"] = _sweep(860, 300, 0.24, 0.26, "sine", decay=3.3,
+                                   noise=0.22)
+    s["final_phase_clear"] = _chord([392, 523, 659, 988], 0.52, 0.30,
+                                    decay=2.3, gap=0.05)
+    s["final_phase"] = _chord([98, 146, 196, 392], 0.88, 0.36, decay=1.6,
+                              gap=0.075)
+    s["final_warn"] = _sweep(132, 260, 0.30, 0.28, "square", decay=2.2,
+                             noise=0.10)
+    s["final_stun"] = _sweep(570, 92, 0.50, 0.36, "saw", decay=2.2,
+                             noise=0.24)
+    s["final_mark_down"] = _chord([330, 247, 147], 0.42, 0.34, decay=2.4,
+                                  gap=0.045)
+    s["final_weak"] = _sweep(330, 520, 0.30, 0.28, "tri", decay=3.0,
+                             noise=0.08)
+    s["final_address"] = _sweep(180, 600, 0.30, 0.28, "sine", decay=2.4,
+                                noise=0.22)
+    s["final_victory"] = _chord([392, 523, 659, 784, 1046], 0.90, 0.34,
+                                decay=1.6, gap=0.06)
+
 
 def toggle_mute():
     global _muted

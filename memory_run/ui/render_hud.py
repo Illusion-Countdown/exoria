@@ -12,6 +12,7 @@ from memory_run.content import TUTORIAL_COUNT, RUN_ROOMS
 from memory_run.ui import card_art
 from memory_run.ui import application_ui
 from memory_run.ui import refstorm_ui
+from memory_run.ui import final_boss_ui
 
 
 def used_work_cells(work_used, cells):
@@ -58,6 +59,7 @@ def _wrap_t(s, size, maxw):
 class HudMixin:
     def draw_ui(self, screen, b, mouse):
         self.draw_top(screen, b)
+        final_boss_ui.draw_hud(screen, b)
         self.draw_memory(screen, b)
         self.draw_status(screen, b)
         self.draw_hand(screen, b, mouse)
@@ -74,7 +76,10 @@ class HudMixin:
         T.txt_px(screen, "> ZONE.%02d" % max(1, b.run.zone), (45, 7), 10,
                  T.UI_AMBER_L, mono=True)
         T.txt(screen, zone, (45, 32), 18, T.UI_AMBER, bloom=0.3)
-        T.txt(screen, f"{r['code']} · {r['title']}", (45, 83), 13, T.UI_AMBER_M)
+        caption = (final_boss_ui.phase_caption(b)
+                   if final_boss_ui.is_final(b)
+                   else f"{r['code']} · {r['title']}")
+        T.txt(screen, caption, (45, 83), 13, T.UI_AMBER_M)
 
         # 计时
         mm = int(b.time // 60)
@@ -148,7 +153,10 @@ class HudMixin:
                 label = f"{int(boss.hp)}/{int(boss.max_hp)}"
             T.txt(screen, label, (bx + bw, 165), 13, T.UI_WHITE, mono=True,
                   anchor="topright")
-            refstorm_ui.draw_hud(screen, b, bx, bw, boss=boss)
+            if final_boss_ui.is_final_boss(b, boss):
+                final_boss_ui.draw_boss_bar(screen, b, boss, bx, bw)
+            else:
+                refstorm_ui.draw_hud(screen, b, bx, bw, boss=boss)
         application_ui.draw_contract_hud(screen, b)
 
     # ------------------------------------------------------------ 左侧内存块

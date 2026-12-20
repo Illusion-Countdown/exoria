@@ -1,16 +1,20 @@
 # -*- coding: utf-8 -*-
-"""梁文峰技能预警与地面特效。
+"""梁文峰技能预警与地面特效（#148 / #151 / #155 正式表现层）。
 
-只读 Battle 的 final_hazards / final_reserved / final_action 状态；不结算伤害。
+预警以 A 的 ``final_state.warning.shapes`` 为几何主入口；延迟结算的
+``final_hazards`` 与保留区 ``final_reserved`` 只读消费，不结算伤害、
+不推进计时，也不从 boss.data 猜招式。
 """
 import math
 
 import pygame
 
-from memory_run.ui import final_boss_art
-from memory_run.ui.render_deps import *
+from .render_deps import *
+from . import final_boss_art
 from memory_run.battle.constants import ws
-from memory_run.core.final_contract import FINAL_PHASE_SWEEP, FINAL_PHASE_COMPACT
+from memory_run.core.final_contract import (
+    FINAL_PHASE_SWEEP, FINAL_PHASE_COMPACT,
+)
 
 
 _HAZARD_COLORS = {
@@ -36,6 +40,9 @@ _SKILL_EFFECT = {
     "radial_barrage": 18, "snapshot_replay": 19,
     "refill_protocol": 20,
 }
+# 这三种技能会自己生成 projectile/summon，hazard 只是计时器；
+# 它们的几何由 warning.shapes 画，避免重复叠一个假圆圈。
+_IMMEDIATE_HAZARDS = {"pulse_shot", "short_volley", "radial_barrage"}
 
 
 def _circle_warning(surf, h, ox, oy, t):
@@ -50,13 +57,16 @@ def _circle_warning(surf, h, ox, oy, t):
     pygame.draw.circle(surf, with_alpha(col, 190), (int(x), int(y)), r, 3)
     dashed_circle(surf, col, x, y, max(8, int(r * (0.42 + 0.22 * pulse))),
                   8, 6, 2, alpha=170)
-    # 剩余时间刻度：让危险区与结算瞬间可读。
     rem = max(0.0, float(h.get("t", 0.0)))
     try:
         blit_text(surf, _HAZARD_LABELS.get(kind, kind.replace("_", " ").upper()),
-                  (x, y - r - 12), 11, col, anchor="midbottom", mono=True)
+                  (x, y - r - 12), 12, col, anchor="midbottom", mono=True,
+                  shadow=2)
         blit_text(surf, f"{rem:0.1f}s", (x, y), 14, col,
-                  anchor="center", mono=True, bold=True)
+                  anchor="center", mono=True, bold=True, shadow=2)
+        if float(h.get("stun", 0.0) or 0.0) > 0.0:
+            blit_text(surf, "STUN", (x, y + r + 14), 11, col,
+                      anchor="midtop", mono=True, shadow=1)
     except Exception:
         pass
 
@@ -89,36 +99,10 @@ def _boundary_warning(surf, h, ox, oy, t):
         ]
     pulse = 0.5 + 0.5 * math.sin(t * 9.0)
     for rect in band:
-        pygame.draw.rect(surf, with_alpha(col, int(18 + 16 * pulse)),
+        pygame.draw.rect(surf, with_alpha(col, int(20 + 16 * pulse)),
                          rect, border_radius=2)
-        pygame.draw.rect(surf, with_alpha(col, 210), rect, 3, border_radius=2)
-    if band:
-        rect = band[0]
-        blit_text(surf, "BOUNDARY CHECK · SAFE GAP", rect.center,
-                  11, col, anchor="center", mono=True)
-
-
-def draw_world(surf, b, ox, oy, t):
-    """绘制最底层的技能预警；随后引用边/节点/子弹会压在上面。"""
-    state = getattr(b, "final_state", None)
-    if state is None or not getattr(state, "active", False):
-        return
-    for h in list(getattr(b, "final_hazards", []) or []):
-        if h.get("kind") == "boundary":
-            _boundary_warning(surf, h, ox, oy, t)
-        elif h.get("rect"):
-            _rect_warning(surf, h, ox, oy, t)
-        else:
-            _circle_warning(surf, h, ox, oy, t)
-    r = getattr(b, "final_reserved", None)
-    if r:
-        _rect_warning(surf, r, ox, oy, t, reserved=True)
-
-    boss = getattr(b, "final_boss", None)
-    if boss is None or not boss.alive:
-        return
-    _action_warning(surf, b, boss, ox, oy, t)
-    _skill_effect(surf, boss, ox, oy, float(getattr(b, "time", 0.0)))
+        pygame.draw.rect(surf, with_alpha(col, 215), rect, 3,
+                         border_radius=2)
 
 
 def _rect_warning(surf, r, ox, oy, t, reserved=False):
@@ -131,78 +115,292 @@ def _rect_warning(surf, r, ox, oy, t, reserved=False):
     pulse = 0.5 + 0.5 * math.sin(t * 8.0)
     pygame.draw.rect(surf, with_alpha(col, int(18 + 22 * pulse)),
                      rect, border_radius=3)
-    pygame.draw.rect(surf, with_alpha(col, 210), rect, 3, border_radius=3)
+    pygame.draw.rect(surf, with_alpha(col, 215), rect, 3, border_radius=3)
+    if reserved:
+        # 斜纹是「保留区」的固定图案，不与普通圆形预警共用边线。
+        layer = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+        for dx in range(-rect.h, rect.w, 34):
+            pygame.draw.line(layer, with_alpha(col, 54), (dx, rect.h),
+                             (dx + rect.h, 0), 3)
+        surf.blit(layer, rect.topleft)
     label = "RESERVED ZONE" if reserved else (
         str(r.get("kind") or "RECT").replace("_", " ").upper())
-    blit_text(surf, label, (rect.centerx, rect.y + 16), 11, col,
-              anchor="midtop", mono=True)
+    blit_text(surf, label, (rect.centerx, rect.y + 16), 12, col,
+              anchor="midtop", mono=True, shadow=2)
     rem = max(0.0, float(r.get("t", 0.0)))
-    blit_text(surf, f"{rem:0.1f}s", rect.center, 13, col,
-              anchor="center", mono=True, bold=True)
+    blit_text(surf, f"{rem:0.1f}s", rect.center, 14, col,
+              anchor="center", mono=True, bold=True, shadow=2)
+    if reserved:
+        blit_text(surf, "CUT 可断 · 标记受保护", (rect.centerx,
+                                                  rect.bottom - 16),
+                  11, col, anchor="midbottom", shadow=1)
 
 
-def _action_warning(surf, b, boss, ox, oy, t):
-    state = getattr(b, "final_state", None)
-    action = boss.data.get("final_action")
-    if not action:
+# ------------------------------------------------------------ warning.shapes
+def _cone_points(cx, cy, radius, facing, half_angle, steps=26):
+    pts = [(cx, cy)]
+    for i in range(steps + 1):
+        a = facing - half_angle + (2.0 * half_angle) * i / steps
+        pts.append((cx + math.cos(a) * radius,
+                    cy + math.sin(a) * radius))
+    return pts
+
+
+def _draw_cone_warning(surf, s, ox, oy, now, started):
+    kind = s.get("kind")
+    cx = float(s.get("x", 0.0)) + ox
+    cy = float(s.get("y", 0.0)) + oy
+    radius = max(12.0, float(s.get("radius", ws(120))))
+    face = float(s.get("facing", 0.0))
+    half = max(0.02, float(s.get("half_angle", 0.5)))
+    at = float(s.get("at", now))
+    rem = max(0.0, at - now)
+    total = max(0.01, at - float(started or now))
+    k = clamp(1.0 - rem / total, 0.0, 1.0)
+    if kind == "row_scan":
+        col = (255, 178, 102)
+    else:
+        col = (255, 119, 108)
+    pts = _cone_points(cx, cy, radius, face, half)
+    pygame.draw.polygon(surf, with_alpha(col, int(17 + 24 * k)), pts)
+    pygame.draw.lines(surf, with_alpha(col, 70), True, pts, 2)
+    # 外沿弧加粗：对侧（半扇以外）保持空缺，不能画成整圈。
+    arc = []
+    for i in range(31):
+        a = face - half + (2.0 * half) * i / 30.0
+        arc.append((cx + math.cos(a) * radius,
+                    cy + math.sin(a) * radius))
+    pygame.draw.lines(surf, with_alpha(col, 205), False, arc, 4)
+    for a in (face - half, face + half):
+        pygame.draw.line(surf, with_alpha(col, 150), (cx, cy),
+                         (cx + math.cos(a) * radius,
+                          cy + math.sin(a) * radius), 2)
+    # 两段 short arc 的倒计时分别写在外弧附近，便于区分 combo 两拍。
+    lx = cx + math.cos(face) * radius * 0.70
+    ly = cy + math.sin(face) * radius * 0.70
+    if kind == "row_scan":
+        for j in range(3):
+            rr = radius * (0.44 + j * 0.19)
+            ay = cy - math.sin(face) * 0.0
+            arc2 = _cone_points(cx, cy, rr, face, half * 0.82)[1:]
+            pygame.draw.lines(surf, with_alpha(col, 70 + j * 25), False,
+                              arc2, 1)
+        blit_text(surf, "ROW SCAN  %.1fs" % rem, (lx, ly), 13, col,
+                  anchor="center", mono=True, bold=True, shadow=2)
+    else:
+        blit_text(surf, "%.1fs" % rem, (lx, ly), 14, col, anchor="center",
+                  mono=True, bold=True, shadow=2)
+
+
+def _draw_line_warning(surf, s, ox, oy, now):
+    col = (255, 142, 107)
+    a = s.get("start") or (0.0, 0.0)
+    z = s.get("end") or a
+    ax, ay = float(a[0]) + ox, float(a[1]) + oy
+    bx, by = float(z[0]) + ox, float(z[1]) + oy
+    width = max(18.0, float(s.get("width", 180.0)))
+    dx, dy = bx - ax, by - ay
+    d = math.hypot(dx, dy) or 1.0
+    nx, ny = -dy / d * width / 2.0, dx / d * width / 2.0
+    quad = [(ax + nx, ay + ny), (bx + nx, by + ny),
+            (bx - nx, by - ny), (ax - nx, ay - ny)]
+    pygame.draw.polygon(surf, with_alpha(col, 32), quad)
+    pygame.draw.lines(surf, with_alpha(col, 170), True, quad, 2)
+    dashed_line(surf, col, (ax, ay), (bx, by), 16, 11, 2, alpha=160)
+    # 落点方括角 / impact circle
+    rr = float(s.get("impact_radius", width / 2.0))
+    corner = max(20.0, min(rr * 0.76, 95.0))
+    for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        ex, ey = bx + sx * corner, by + sy * corner
+        pygame.draw.line(surf, col, (ex, ey), (ex - sx * 18, ey), 4)
+        pygame.draw.line(surf, col, (ex, ey), (ex, ey - sy * 18), 4)
+    dashed_circle(surf, col, bx, by, rr, 13, 9, 2, alpha=135)
+    rem = max(0.0, float(s.get("at", now)) - now)
+    blit_text(surf, "JMP DASH  %.1fs" % rem,
+              ((ax + bx) / 2.0, (ay + by) / 2.0 - 22), 13, col,
+              anchor="midbottom", mono=True, bold=True, shadow=2)
+
+
+def _draw_fan_warning(surf, s, ox, oy, now, skill):
+    col = (255, 142, 107) if skill == "address_rush" else (107, 224, 255)
+    x, y = float(s.get("x", 0.0)) + ox, float(s.get("y", 0.0)) + oy
+    angles = [float(a) for a in (s.get("angles") or [])]
+    if not angles:
         return
+    length = 335.0 if skill == "address_rush" else 430.0
+    radius = max(5.0, float(s.get("projectile_radius", ws(6))))
+    for a in angles:
+        ca, sa = math.cos(a), math.sin(a)
+        ex, ey = x + ca * length, y + sa * length
+        pygame.draw.line(surf, with_alpha(col, 125), (x, y), (ex, ey), 2)
+        pygame.draw.circle(surf, with_alpha(col, 105), (int(ex), int(ey)),
+                           int(radius + 6), 2)
+        # short cross tick at launch direction
+        pygame.draw.line(surf, with_alpha(col, 220),
+                         (ex - sa * 11, ey + ca * 11),
+                         (ex + sa * 11, ey - ca * 11), 3)
+    # 扇面边界和弦，便于看清哪些方向被覆盖。
+    for a in (min(angles) - 0.08, max(angles) + 0.08):
+        ex, ey = x + math.cos(a) * length, y + math.sin(a) * length
+        pygame.draw.line(surf, with_alpha(col, 100), (x, y), (ex, ey), 1)
+    rem = max(0.0, float(s.get("at", now)) - now)
+    mid = (min(angles) + max(angles)) / 2.0
+    lx = x + math.cos(mid) * length * 0.56
+    ly = y + math.sin(mid) * length * 0.56
+    label = "ADDRESS RUSH ×%d" % len(angles) if skill == "address_rush" \
+        else "PULSE SHOT ×%d" % len(angles)
+    blit_text(surf, "%s  %.1fs" % (label, rem), (lx, ly), 13, col,
+              anchor="center", mono=True, bold=True, shadow=2)
+
+
+def _draw_radial_warning(surf, s, ox, oy, now):
+    col = (90, 240, 220)
+    x, y = float(s.get("x", 0.0)) + ox, float(s.get("y", 0.0)) + oy
+    angles = [float(a) for a in (s.get("angles") or [])]
+    if not angles:
+        return
+    rem = max(0.0, float(s.get("at", now)) - now)
+    for a in angles:
+        ca, sa = math.cos(a), math.sin(a)
+        p0 = (x + ca * 150, y + sa * 150)
+        p1 = (x + ca * 310, y + sa * 310)
+        pygame.draw.line(surf, with_alpha(col, 180), p0, p1, 3)
+        pygame.draw.circle(surf, col, (int(p1[0]), int(p1[1])), 4)
+    # 不攻击的安全角：朝上、朝左两个缺口，用短线标出。
+    for a in (s.get("safe_angles") or []):
+        a = float(a)
+        p0 = (x + math.cos(a) * 130, y + math.sin(a) * 130)
+        p1 = (x + math.cos(a) * 315, y + math.sin(a) * 315)
+        pygame.draw.line(surf, with_alpha(col, 70), p0, p1, 2)
+    blit_text(surf, "RADIAL BARRAGE  %.1fs" % rem,
+              (x, y - 352), 13, col, anchor="center", mono=True,
+              bold=True, shadow=2)
+
+
+def _draw_summon_warning(surf, s, ox, oy, now):
+    col = (255, 205, 99)
+    x, y = float(s.get("x", 0.0)) + ox, float(s.get("y", 0.0)) + oy
+    count = max(1, int(s.get("count", 3) or 3))
+    rem = max(0.0, float(s.get("at", now)) - now)
+    pulse = 0.5 + 0.5 * math.sin(now * 10.0)
+    for i in range(count):
+        ang = -math.pi / 2 + i * math.tau / count
+        cx = x + math.cos(ang) * 38
+        cy = y + math.sin(ang) * 26
+        pygame.draw.circle(surf, with_alpha(col, 40 + int(40 * pulse)),
+                           (int(cx), int(cy)), 23)
+        pygame.draw.circle(surf, col, (int(cx), int(cy)), 23, 2)
+        pygame.draw.line(surf, col, (cx - 7, cy), (cx + 7, cy), 2)
+        pygame.draw.line(surf, col, (cx, cy - 7), (cx, cy + 7), 2)
+    blit_text(surf, "SHORT VOLLEY ×%d  %.1fs" % (count, rem),
+              (x, y - 66), 13, col, anchor="midbottom", mono=True,
+              bold=True, shadow=2)
+
+
+def _draw_pull_warning(surf, s, ox, oy, now):
+    col = (226, 143, 255)
+    x, y = float(s.get("x", 0.0)) + ox, float(s.get("y", 0.0)) + oy
+    tx = float(s.get("target_x", x)) + ox
+    ty = float(s.get("target_y", y)) + oy
+    rem = max(0.0, float(s.get("at", now)) - now)
+    dashed_line(surf, col, (x, y), (tx, ty), 12, 8, 3, alpha=180)
+    for px, py in ((x, y), (tx, ty)):
+        pygame.draw.circle(surf, col, (int(px), int(py)), 19, 2)
+        pygame.draw.circle(surf, with_alpha(col, 55), (int(px), int(py)),
+                           13)
+    dx, dy = x - tx, y - ty
+    d = math.hypot(dx, dy) or 1.0
+    # 三段向梁文峰收拢的小箭头（只表示朝向，不是额外连接线）。
+    for i in range(3):
+        u = 0.33 + i * 0.19 + (now * 0.35) % 0.13
+        if u >= 1.0:
+            continue
+        px, py = tx + dx * u, ty + dy * u
+        ax, ay = -dx / d, -dy / d
+        nx, ny = -ay, ax
+        tip = (px + ax * 12, py + ay * 12)
+        left = (px + nx * 7, py + ny * 7)
+        right = (px - nx * 7, py - ny * 7)
+        pygame.draw.polygon(surf, with_alpha(col, 190),
+                            [tip, left, right])
+
+
+def _draw_mark_attach_warning(surf, warning, b, ox, oy, now):
+    target = warning.get("target") if isinstance(warning, dict) else None
+    if not isinstance(target, dict):
+        return
+    boss = getattr(b, "final_boss", None)
+    if boss is None:
+        return
+    col = (255, 184, 111)
+    x = float(target.get("x", 0.0)) + ox
+    y = float(target.get("y", 0.0)) + oy
     bx, by = boss.x + ox, boss.y + oy
-    col = (255, 126, 112)
-    if state.phase == FINAL_PHASE_SWEEP:
-        if action == "contact_combo":
-            r = int(ws(145))
-            dashed_circle(surf, col, bx, by, r, 9, 7, 2, alpha=175)
-            blit_text(surf, "CONTACT COMBO", (bx, by - r - 12), 11, col,
-                      anchor="midbottom", mono=True)
-        elif action == "row_scan":
-            r = int(ws(250))
-            pygame.draw.circle(surf, with_alpha(col, 12), (int(bx), int(by)), r)
-            dashed_circle(surf, col, bx, by, r, 11, 8, 2, alpha=200)
-            blit_text(surf, "ROW SCAN", (bx, by - r - 12), 11, col,
-                      anchor="midbottom", mono=True)
-        elif action == "jmp_dash":
-            tx = boss.data.get("final_target_x")
-            ty = boss.data.get("final_target_y")
-            if tx is not None and ty is not None:
-                a = (bx, by)
-                z = (float(tx) + ox, float(ty) + oy)
-                dashed_line(surf, col, a, z, 11, 8, 2, alpha=170)
-                pygame.draw.circle(surf, with_alpha(col, 220),
-                                   (int(z[0]), int(z[1])), int(ws(45)), 2)
-                blit_text(surf, "JMP DASH", (z[0], z[1] - ws(55)), 11, col,
-                          anchor="midbottom", mono=True)
-        elif action == "address_rush":
-            edge = getattr(b, "final_player_edge", None)
-            if edge is not None and edge.alive:
-                dashed_line(surf, col, (edge.src.x + ox, edge.src.y + oy),
-                            (edge.dst.x + ox, edge.dst.y + oy),
-                            12, 8, 2, alpha=195)
-                blit_text(surf, "ADDRESS RUSH", (bx, by - boss.r - 38),
-                          11, col, anchor="midbottom", mono=True)
-    elif state.phase == FINAL_PHASE_COMPACT:
-        if action == "reference_pull":
-            edge = getattr(b, "final_pull_edge", None)
-            if edge is not None and edge.alive:
-                dashed_line(surf, (226, 132, 255),
-                            (edge.src.x + ox, edge.src.y + oy),
-                            (edge.dst.x + ox, edge.dst.y + oy),
-                            12, 8, 2, alpha=205)
-        elif action == "reference_aftershock":
-            pass
+    dashed_line(surf, col, (x, y), (bx, by), 12, 9, 2, alpha=160)
+    pygame.draw.circle(surf, col, (int(x), int(y)), 52, 2)
+    pygame.draw.circle(surf, col, (int(x), int(y)), 34, 2)
+    role = target.get("role", "")
+    cn = {"REFILL": "回血", "WRITE_PROTECT": "防御",
+          "SHORT_SPAWN": "召唤", "OVERCLOCK": "攻击"}.get(role, role)
+    rem = max(0.0, float(target.get("at", now)) - now)
+    blit_text(surf, "MOUNT · %s  %.1fs" % (cn, rem),
+              (x, y - 68), 13, col, anchor="midbottom", bold=True,
+              shadow=2)
 
 
-def _skill_effect(surf, boss, ox, oy, now):
-    skill = boss.data.get("final_skill")
-    if not skill:
-        return
-    started = boss.data.get("final_skill_t")
-    if started is None:
+def _draw_mark_protocol_warning(surf, s, ox, oy, now):
+    x = float(s.get("x", 0.0)) + ox
+    y = float(s.get("y", 0.0)) + oy
+    rem = max(0.0, float(s.get("at", now)) - now)
+    dashed_circle(surf, (155, 234, 104), x, y, 65, 8, 6, 3, alpha=200)
+    blit_text(surf, "REFILL PROTOCOL  %.1fs" % rem,
+              (x, y + 84), 13, (155, 234, 104), anchor="midtop",
+              bold=True, shadow=2)
+
+
+def _warning_shapes(surf, b, state, ox, oy, t, now):
+    warning = state.warning if isinstance(state.warning, dict) else {}
+    skill = str(warning.get("skill") or "")
+    started = warning.get("started_at")
+    shapes = warning.get("shapes") or []
+    for s in shapes:
+        if not isinstance(s, dict):
+            continue
+        kind = s.get("kind")
+        if kind == "cone":
+            _draw_cone_warning(surf, s, ox, oy, now, started)
+        elif kind == "line":
+            _draw_line_warning(surf, s, ox, oy, now)
+        elif kind == "fan":
+            _draw_fan_warning(surf, s, ox, oy, now, skill)
+        elif kind == "radial":
+            _draw_radial_warning(surf, s, ox, oy, now)
+        elif kind == "summon":
+            _draw_summon_warning(surf, s, ox, oy, now)
+        elif kind == "pull":
+            _draw_pull_warning(surf, s, ox, oy, now)
+        elif kind == "mark_protocol":
+            _draw_mark_protocol_warning(surf, s, ox, oy, now)
+        # circle / boundary / rect 由 final_hazards / final_reserved 画，
+        # 不在这里重复叠一次。
+    if skill == "mark_attach":
+        _draw_mark_attach_warning(surf, warning, b, ox, oy, now)
+
+
+def _skill_effect(surf, b, state, ox, oy, now):
+    warning = state.warning if isinstance(state.warning, dict) else {}
+    skill = str(warning.get("skill") or "")
+    started = warning.get("started_at")
+    if not skill or started is None:
         return
     elapsed = float(now) - float(started)
     if elapsed < 0.0 or elapsed > 0.60:
         return
-    effect_id = _SKILL_EFFECT.get(str(skill))
+    effect_id = _SKILL_EFFECT.get(skill)
     if effect_id is None:
+        return
+    boss = getattr(b, "final_boss", None)
+    if boss is None:
         return
     alpha = int(230 * min(1.0, max(0.0, (0.60 - elapsed) / 0.22)))
     try:
@@ -212,3 +410,30 @@ def _skill_effect(surf, boss, ox, oy, now):
             alpha=alpha)
     except Exception:
         pass
+
+
+def draw_world(surf, b, ox, oy, t):
+    """绘制最底层的技能预警；随后引用边/节点/子弹会压在上面。"""
+    state = getattr(b, "final_state", None)
+    if state is None or not getattr(state, "active", False):
+        return
+    now = float(getattr(b, "time", 0.0))
+    for h in list(getattr(b, "final_hazards", []) or []):
+        kind = h.get("kind")
+        if kind in _IMMEDIATE_HAZARDS:
+            continue
+        if kind == "boundary":
+            _boundary_warning(surf, h, ox, oy, t)
+        elif h.get("rect"):
+            _rect_warning(surf, h, ox, oy, t)
+        else:
+            _circle_warning(surf, h, ox, oy, t)
+    r = getattr(b, "final_reserved", None)
+    if r:
+        _rect_warning(surf, r, ox, oy, t, reserved=True)
+
+    _warning_shapes(surf, b, state, ox, oy, t, now)
+    boss = getattr(b, "final_boss", None)
+    if boss is None or not boss.alive:
+        return
+    _skill_effect(surf, b, state, ox, oy, now)
