@@ -113,8 +113,11 @@ CARD_DEFS = {
         "cn": "定时爆破", "en": "OVERDUE", "category": "special",
         "shape": (1, 2), "color": GOLD, "target": "node", "rarity": 2,
         "work": 5,
-        "desc": "选择一名敌人附着 5 秒倒计时；期间仅该目标狂暴（伤害 +20%%、移速 +40%%；Boss 不狂暴），结束时以其位置为中心在半径 %d 内造成范围爆炸伤害。"
-                % world_px(OVERDUE_RADIUS),
+        "desc": (
+            "选择一名敌对单位，5 秒倒计时；期间只有该目标狂暴（伤害 +20%%、"
+            "移速 +40%%；Boss 不狂暴）；倒计时结束以目标所在位置为中心造成范围"
+            "爆炸伤害（半径约 %dpx、120 伤害）。"
+        ) % world_px(OVERDUE_RADIUS),
     },
     "FULL_GC": {
         "cn": "全量回收", "en": "FULL GC", "category": "special",

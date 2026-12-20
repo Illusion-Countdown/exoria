@@ -10,11 +10,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from memory_run.content.card_defs import CARD_DEFS, CARD_USES, SHAPE_NAMES
+from memory_run.core.cards import Card
 from memory_run.content.level_schema import load_levels
 from memory_run.content.pools import CARD_POOL_ZONE
 from memory_run.run.runstate import RunState
 
-# 基础牌 11 张：对齐 v0.11 总表 (shape, target, work, uses, rarity)
+# 基础牌 11 张：对齐 v0.11 总表 + #222 修订 (shape, target, work, uses, rarity)
 EXPECTED_BASIC = {
     "CUT": ((1, 2), "edge", 2, 2, 0),
     "SWEEP": ((2, 1), "area", 4, 2, 1),
@@ -30,6 +31,7 @@ EXPECTED_BASIC = {
 }
 SPECIAL = {"RECHARGE", "BIND", "OVERDUE", "FULL_GC", "TIMESTOP"}
 BASIC = set(EXPECTED_BASIC)
+STRIKE_DESC = "对单个目标造成 60 伤害。"
 
 
 def test_basic_card_defs_aligned_with_v011():
@@ -45,6 +47,12 @@ def test_basic_card_defs_aligned_with_v011():
         assert d["rarity"] == rarity, (key, d["rarity"])
         assert d.get("cn") and d.get("en") and d.get("desc"), key
         assert "up" not in d and "uses_up" not in d, key
+    # #222：STRIKE 的文案与结算数值同步为 60，目标仍是单个敌对节点。
+    assert CARD_DEFS["STRIKE"]["target"] == "node"
+    assert CARD_DEFS["STRIKE"]["desc"] == STRIKE_DESC, CARD_DEFS["STRIKE"]["desc"]
+    assert "45" not in CARD_DEFS["STRIKE"]["desc"]
+    # 运行时卡牌、自定义选卡/牌面都直接读取 CARD_DEFS，不保留旧文案副本。
+    assert Card("STRIKE").d is CARD_DEFS["STRIKE"]
     assert len(BASIC) == 11
     for shape in {(1, 1), (1, 2), (2, 1), (2, 2), (2, 3)}:
         assert SHAPE_NAMES.get(shape), shape
@@ -53,7 +61,7 @@ def test_basic_card_defs_aligned_with_v011():
     for key, d in CARD_DEFS.items():
         if d["rarity"] >= 1:
             assert d["shape"][0] * d["shape"][1] <= 2, (key, d["shape"])
-    print("[ok] 基础牌 11 张最终定义与 v0.11 对齐，无 ++ / REWIRE")
+    print("[ok] 基础牌 11 张最终定义与 v0.11/#222 对齐，STRIKE 为 60 伤害，无 ++ / REWIRE")
 
 
 def test_pools_cover_all_basic_cards():

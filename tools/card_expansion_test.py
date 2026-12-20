@@ -11,7 +11,9 @@ import pygame
 
 from memory_run.const import W, H
 from memory_run.content.avatars import GIRL_BASE_STATS
-from memory_run.content.card_defs import CARD_DEFS, CARD_USES, SHAPE_NAMES
+from memory_run.content.card_defs import (
+    CARD_DEFS, CARD_USES, OVERDUE_RADIUS, SHAPE_NAMES, world_px,
+)
 from memory_run.core.cards import Card
 from memory_run.core.model import Node, STRONG
 from memory_run.run.runstate import RunState
@@ -65,7 +67,14 @@ def test_card_defs():
     assert SHAPE_NAMES[(2, 2)] == "2×2"
     assert GIRL_BASE_STATS["regen"] == 4.0
     assert CARD_DEFS["OVERDUE"]["target"] == "node"
-    assert "60" in CARD_DEFS["STRIKE"]["desc"]
+    overdue_desc = CARD_DEFS["OVERDUE"]["desc"]
+    assert "60 伤害" in CARD_DEFS["STRIKE"]["desc"]
+    assert "45" not in CARD_DEFS["STRIKE"]["desc"]
+    assert world_px(OVERDUE_RADIUS) == 293
+    for token in ("只有该目标狂暴", "+20%", "+40%", "Boss 不狂暴",
+                  "293px", "120 伤害"):
+        assert token in overdue_desc, (token, overdue_desc)
+    assert "区域内敌人狂暴" not in overdue_desc
 
 
 def test_work_regen_and_costs():
