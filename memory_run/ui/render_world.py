@@ -727,13 +727,24 @@ class WorldMixin:
                       anchor="midtop", mono=True)
         if (n.data.get("marked") and n.hostile
                 and n.kind not in ("ROOT", "FINAL_MARK", "FINAL_CURSOR")):
-            rr = n.r + 13
-            pygame.draw.arc(surf, with_alpha(GOLD, 220),
-                            (x - rr, y - rr, rr * 2, rr * 2),
-                            -math.pi * 0.82, -math.pi * 0.18, 2)
-            mark_y = y - n.r - (38 if n.data.get("weak_mark") else 26)
-            blit_text(surf, "BOSS MARK", (x, mark_y), 11, GOLD,
-                      anchor="midtop", mono=True)
+            # 金环 + 脉冲光 + 带底色的牌签，确保 P1 被标记敌人一眼可见。
+            pulse = 0.5 + 0.5 * math.sin(self.t * 4.0)
+            rr = n.r + 12 + 2 * pulse
+            glow(surf, x, y, n.r * 3.2, GOLD, 0.16 + 0.10 * pulse)
+            pygame.draw.circle(surf, with_alpha(GOLD, 225),
+                               (int(x), int(y)), int(rr), 3)
+            label = "BOSS P1 标记"
+            tw = T.txt_w(label, 12, mono=True)
+            tag = pygame.Rect(int(x - tw / 2 - 18), int(y - n.r - 58),
+                              int(tw + 36), 29)
+            pygame.draw.rect(surf, (34, 23, 9), tag, border_radius=5)
+            pygame.draw.rect(surf, GOLD, tag, 2, border_radius=5)
+            py = tag.centery
+            pygame.draw.polygon(surf, GOLD, [
+                (tag.x + 13, py - 5), (tag.x + 18, py),
+                (tag.x + 13, py + 5), (tag.x + 8, py)])
+            T.txt(surf, label, (tag.centerx + 6, tag.centery), 12, GOLD,
+                  anchor="center", mono=True)
         if n.stun > 0:
             pygame.draw.arc(surf, AMBER, (x - n.r - 6, y - n.r - 6,
                                           (n.r + 6) * 2, (n.r + 6) * 2),

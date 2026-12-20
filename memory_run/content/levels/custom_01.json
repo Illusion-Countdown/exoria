@@ -42,7 +42,10 @@
         0.47,
         0.48
       ],
-      "name": "PYLON.M"
+      "name": "PYLON.M",
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "pylon_r",

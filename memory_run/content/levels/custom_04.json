@@ -43,7 +43,10 @@
         0.47
       ],
       "name": "CYCLER.01",
-      "partner": "a"
+      "partner": "a",
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "d",

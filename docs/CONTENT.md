@@ -172,7 +172,8 @@ memory_run/content/levels/*.json
 - `GATE` 节点可用 `gate_id` 标识，并用 `gate_locks` 指定两条锁边来源；
   两条都必须是 STRONG 入边，规则和例子见 [`ENEMIES.md`](ENEMIES.md)。
 - 敌人节点可加 `"marked": true` 挂上 Boss 一阶段的“被标记敌人”状态；战斗中
-  敌人上方会显示 `BOSS MARK`，并补齐 `mark_source`（默认 `custom_level`）、
+  敌人带金色脉冲环和带底色的 `BOSS P1 标记` 牌签，顶部 HUD 显示
+  `BOSS P1 MARKED xN`，并补齐 `mark_source`（默认 `custom_level`）、
   `clean`、`visited`、`origin_node_id`、`debt_type`、`echo_candidate` 字段。
 
 编辑器：

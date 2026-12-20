@@ -107,6 +107,11 @@ class HudMixin:
             wtxt = "WAVE %d/%d" % (b.wave_index, max(wave_total, 1))
             wcol = T.UI_AMBER_L
         T.txt_px(screen, wtxt, (px, 78), 11, wcol, mono=True)
+        marked = sum(1 for n in b.graph.hostiles()
+                     if n.data.get("marked"))
+        if marked:
+            T.txt_px(screen, "BOSS P1 MARKED x%d" % marked,
+                     (px, 100), 11, GOLD, mono=True, bloom=0.35)
 
         # 右上：HP / WORK / QUAL / REF
         free = max(1, b.deck.grid.free_count())

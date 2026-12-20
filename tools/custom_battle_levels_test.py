@@ -55,7 +55,7 @@ def test_custom_level_content():
                     double_lock_seen += 1
                     assert [s for s in sources if s not in locks]
     assert double_lock_seen >= 2, double_lock_seen
-    assert marked_levels >= 4, marked_levels
+    assert marked_levels == len(by), marked_levels
 
     # custom_01 是旧回归使用的 GC_CORE 固定关卡，不带额外波次。
     assert by["custom_01"].get("boss") is True
