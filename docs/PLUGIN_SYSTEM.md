@@ -595,3 +595,17 @@ MAP_EVENT_FINISHED   事件选项结算完成
 - 夹紧：`hand_limit` 最低 1（手牌槽按本场上限创建）；`card_uses` 最低 1；`card_work_cost` 最低 0；`dodge_chance` 夹到 0–0.8，用 `run.rng` 逐次判定；`max_hp`、`speed` 在战斗开始应用，`max_hp` 在战斗结束还原。
 - `memory_capacity`：`floor(base_area × 插件乘区)`、最低 6 格；在基础网格内取能放 2×3 牌的最大子矩形，同面积优先宽不小于高（5×5 → 4×3，叠乘到 6 格 → 3×2）；Boss 扩格后按同一规则重算，越界牌进仓库。
 - 测试端点：`tools/plugin_battle_test.py`（已进入 `run_all.py`）。自定义 test catalog 可通过 `run.plugin_catalog` 注入；`install_plugin(..., catalog=...)` 也会记住本次传入的 catalog。
+
+## 13. C 侧内容、商店与事件落地（#258，2026-12-20）
+
+> 本节回填 §4.4 / §7.1 / §11 待确认项；不改变前文已评审的容量 4、每插件 1 名额、复制含代价、守护进程合成结果占 1 名额等规则。
+
+- **目录**：`memory_run/content/plugins/plugins.json` schema 2 现有 22 枚：§9 首批 9 枚 + 无人值守 + 守护进程套装 4 枚（3 组件 + 结果）+ §9.4 八枚（复制、复利、清场返现、事件分红、商店会员、全功率、内存压缩、缓存预热）；其中 `PLG_DAEMON` 为 `synthesis_only`，其余 21 枚在 `pools.runtime_plugin`。所有插件固定 1 名额、无 `slots`。ID 与中文名：`PLG_WRITE_THROUGH` 直写、`PLG_LOW_MEM_GUARD` 低内存保护、`PLG_DEBUG_VIEW` 调试视图、`PLG_UNATTENDED` 无人值守、`PLG_INLINE_CACHE` 内联缓存、`PLG_REDUNDANT_COPY` 冗余副本、`PLG_PARITY_BIT` 校验位、`PLG_DAEMON` 守护进程、`PLG_COMPOUND_INTEREST` 复利、`PLG_CLEAR_REBATE` 清场返现、`PLG_EVENT_DIVIDEND` 事件分红、`PLG_SHOP_MEMBER` 商店会员。
+- **商店**：`shop` 配置位于插件目录：池 `runtime_plugin`、默认 1 位、可配 0–2 位、基础定价 `5 + rarity*2`（显式 `price` 覆盖：无人值守 10、复制 12）；按层权重 runtime 60/30/10、application 45/35/20、kernel 30/35/35（基础/进阶/稀有，对应 rarity 0/1/2）。`RunState.make_shop_plugin_items(count=None, layer=None, pool=None)` 用 `run.rng` 不放回抽、排除已装/合成专用/已完成套装件；`buy_shop_item(item, replace_id=None)` 成功才扣碎片，满容量必须传替换旧插件 ID，取消/非法替换零扣款。`shop_price`（商店会员 ×0.8）同时作用于卡牌与插件价格，向下取整最低 0。
+- **事件**：`grant_plugin` 的单次上限扩展为 `count` 1 或 2（仅 count=2 时必须 `pool`，逐枚安装）；新增代价效果 `lose_plugin {random:true,count:1}`；`plugin_capacity` 仍为 +1/次、整局上限 6。`check_option/apply_option/apply_effects` 支持可选 `replacements`（旧插件 ID 列表，按溢出授予顺序消耗），满容量替换走 `plugin_runtime.grant_plugin(..., replace_id=...)`；取消或非法替换整项原子回滚且不扣代价（快照含 plugin_state/RNG）。`RunState` 商店购买采用同样“成功才扣款”。
+- **两个用户口述事件方向正式定稿**（写入 `events.json`，同一事件结算链）：
+  - 17《热插拔》`EV_HOT_SWAP`：随机失去 1 枚已装插件（对已装均匀，`run.rng`）→ 从本关合法池随机授予 2 枚不同插件（均匀、逐枚、不放回；失去的旧 ID 可重新抽到；可中途触发套装自动合成，结果不参与后续候选）；可选条件：至少已装 1 枚、失去后可用候选至少 2 枚、结算后不超容量；满容量时普通 UI 不可选，需先腾位（API 可传 replacements）。
+  - 18《扩容的代价》`EV_PLUGIN_EXPANSION`：同事件互斥选项 A `max_hp −10 → plugin_capacity +1`、B `speed −24 → plugin_capacity +1`（均为永久基础值并随存档保存），C `hp −2` 放弃；每次访问最多 +1，整局初始 4、上限 6（最多 2 次）。未采用手牌上限/内存基础扣减作为代价：当前缺少 A/Lead 的持久基础手牌上限与基础内存网格接口，不伪造无效效果。对应效果字段仍为 `plugin_capacity.delta`、`max_hp.delta`、`speed.delta`，无新事件名/EventBus 规则。
+  - 奖励房移除两处免费 `plugin_capacity +1`；`reward_link` 第三项改「清场返现」、`reward_last` 第三项改「复利」，奖励仍纯收益无代价。
+- **自定义关卡插件字段**：顶层可选 `plugin_config`：`pool`（池名字符串或可直接获取插件 ID 数组，缺省 `runtime_plugin`；约束按池授予/商店/自由选卡范围）、`choices`（显式可选 ID 数组，须为 pool 子集；缺省=pool 全部）、`initial`（进入关卡按顺序安装的 ID，不重复/非合成结果/数量≤capacity）、`capacity`（1–6，缺省4）、`shop_slots`（0–2，缺省1）。battle/shop 都合法，校验/归一化/round-trip 在 `content/level_schema.py`；`RunState` 已接 capacity/initial，商店方法已读 pool/shop_slots；标准编辑器 `tools/level_editor.py` 左侧可点击行 `P-POOL/P-CHOICE/P-INIT/P-CAP/P-SHOP` 编辑。B 的选关/自由选卡/游戏内编辑器与 UI 仍归 #175。
+- **测试**：新增 `tools/plugin_content_test.py`（目录/套装/权重/定价/购买替换/商店会员/自定义初始化），并扩充 `event_content_test.py`、`event_runtime_test.py`、`custom_level_test.py`、`mapgen_test.py`；全部进入 `tools/run_all.py`。内容/C 侧已可独立验收；父 #175 的 B 侧 UI 接入与 A 侧 `movement` 战斗接线不在此 PR 范围。

@@ -256,6 +256,112 @@ def main():
     scene.draw(app3.screen)
     pygame.quit()
 
+    # 7. 自定义关卡插件配置（#258）：battle/shop 均可携带，校验/保存/读取往返。
+    from memory_run.content import plugin_pool
+    cfg = {
+        "pool": "runtime_plugin",
+        "choices": ["PLG_OPTIMIZER", "PLG_FULL_POWER"],
+        "initial": ["PLG_OPTIMIZER", "PLG_COPY"],
+        "capacity": 5,
+        "shop_slots": 2,
+    }
+    assert all(pid in plugin_pool.direct_plugin_ids() for pid in
+               cfg["choices"] + cfg["initial"])
+    battle_plugin = new_level("plugin_battle", "PLUGIN BATTLE", "插件战斗关",
+                              plugin_config=cfg)
+    shop_cfg = {
+        "pool": ["PLG_STATIC_INLINE", "PLG_OPTIMIZER", "PLG_COPY"],
+        "choices": ["PLG_STATIC_INLINE", "PLG_COPY"],
+        "initial": ["PLG_COPY"],
+        "capacity": 6,
+        "shop_slots": 1,
+    }
+    shop_plugin = new_level("plugin_shop", "PLUGIN SHOP", "插件商店关",
+                            type="shop", shards=15, plugin_config=shop_cfg)
+    for lv in (battle_plugin, shop_plugin):
+        assert not validate_level(lv), validate_level(lv)
+        norm = normalize_level(lv)
+        assert norm["plugin_config"] == lv["plugin_config"]
+    with tempfile.TemporaryDirectory() as folder:
+        p_battle = save_level(battle_plugin, Path(folder) / "pb.json")
+        p_shop = save_level(shop_plugin, Path(folder) / "ps.json")
+        loaded_battle = load_level_file(p_battle)
+        loaded_shop = load_level_file(p_shop)
+    assert loaded_battle["type"] == "battle"
+    assert loaded_battle["plugin_config"] == cfg
+    assert loaded_shop["type"] == "shop" and loaded_shop["shards"] == 15
+    assert loaded_shop["plugin_config"] == shop_cfg
+    # 缺省/空池可用；未知字段、未知或合成专用 ID、重复、越界、choices 不在 pool 内都拒绝。
+    assert not validate_level(new_level("plugin_default"))
+    empty_pool = new_level("plugin_empty_pool", plugin_config={
+        "pool": [], "choices": [], "initial": []})
+    assert not validate_level(empty_pool), validate_level(empty_pool)
+    bad_cases = [
+        {"slots": 1},
+        {"pool": "no_such_pool"},
+        {"pool": ["PLG_NOT_A_PLUGIN"]},
+        {"pool": ["PLG_DAEMON"]},
+        {"pool": ["PLG_COPY", "PLG_COPY"]},
+        {"choices": ["PLG_DAEMON"]},
+        {"choices": ["PLG_OPTIMIZER", "PLG_OPTIMIZER"]},
+        {"pool": ["PLG_OPTIMIZER"], "choices": ["PLG_COPY"]},
+        {"initial": ["PLG_OPTIMIZER", "PLG_OPTIMIZER"]},
+        {"initial": ["PLG_NOT_A_PLUGIN"]},
+        {"initial": ["PLG_DAEMON"]},
+        {"capacity": 0}, {"capacity": 7}, {"capacity": 4.5}, {"capacity": True},
+        {"capacity": 1, "initial": ["PLG_OPTIMIZER", "PLG_COPY"]},
+        {"choices": "PLG_OPTIMIZER"}, {"initial": "PLG_COPY"}, {"pool": 3},
+        {"shop_slots": -1}, {"shop_slots": 3}, {"shop_slots": 1.5},
+        None, [], "runtime_plugin",
+    ]
+    for bad_cfg in bad_cases:
+        bad = new_level("plugin_bad")
+        bad["plugin_config"] = copy.deepcopy(bad_cfg)
+        assert validate_level(bad), "应拒绝 plugin_config=%r" % (bad_cfg,)
+    bad_type = new_level("plugin_bad_type")
+    bad_type["plugin_config"] = []
+    assert validate_level(bad_type)
+    # 标准编辑器：点击 PLUGIN 行输入，逗号分隔列表与数值范围校验。
+    ed2 = LevelEditor()
+    rows = ed2._type_rows()
+    assert ed2._panel_click(rows["plugin_pool"].center) and ed2.input_field == "plugin_pool"
+    ed2.input_text = "PLG_OPTIMIZER, PLG_COPY, PLG_FULL_POWER"
+    ed2.commit_input()
+    ed2.begin_input("plugin_choices")
+    ed2.input_text = "PLG_OPTIMIZER, PLG_COPY"
+    ed2.commit_input()
+    ed2.begin_input("plugin_initial")
+    ed2.input_text = "PLG_OPTIMIZER，PLG_COPY"
+    ed2.commit_input()
+    ed2.begin_input("plugin_capacity")
+    ed2.input_text = "5"
+    ed2.commit_input()
+    ed2.begin_input("plugin_shop_slots")
+    ed2.input_text = "2"
+    ed2.commit_input()
+    edited_cfg = ed2.level["plugin_config"]
+    assert edited_cfg == {
+        "pool": ["PLG_OPTIMIZER", "PLG_COPY", "PLG_FULL_POWER"],
+        "choices": ["PLG_OPTIMIZER", "PLG_COPY"],
+        "initial": ["PLG_OPTIMIZER", "PLG_COPY"],
+        "capacity": 5, "shop_slots": 2}
+    assert not validate_level(ed2.level), validate_level(ed2.level)
+    old_capacity = edited_cfg["capacity"]
+    ed2.begin_input("plugin_capacity")
+    ed2.input_text = "9"
+    ed2.commit_input()
+    assert ed2.input_field == "plugin_capacity" and edited_cfg["capacity"] == old_capacity
+    assert "1–6" in ed2.status
+    ed2.input_text = "5"
+    ed2.commit_input()
+    ed2.begin_input("plugin_pool")
+    ed2.input_text = "runtime_plugin"
+    ed2.commit_input()
+    assert edited_cfg["pool"] == "runtime_plugin"
+    assert not validate_level(ed2.level), validate_level(ed2.level)
+    ed2.draw()  # 行/输入提示不与波次区重叠导致绘制异常
+    pygame.quit()
+
     print("CUSTOM LEVEL OK")
 
 

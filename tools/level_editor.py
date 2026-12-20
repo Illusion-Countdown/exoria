@@ -24,6 +24,8 @@
     T              切换关卡类型 battle / shop
     P              编辑商店池 pool（Enter 确认 / Esc 取消）
     S              编辑初始碎片 shards（Enter 确认 / Esc 取消）
+    点击左侧 PLUGIN 字段：编辑 plugin_config 的 pool / choices / initial /
+                   capacity / shop_slots（Enter 确认 / Esc 取消；列表用逗号分隔）
     [ / ]          碎片 -10 / +10
     , / .          上一波 / 下一波
     O              出生口编辑模式（左键加、右键删）
@@ -34,6 +36,7 @@ import argparse
 import copy
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -65,6 +68,16 @@ CANVAS = pygame.Rect(PANEL_W, 74, W - PANEL_W, PLAY.h - 74)
 
 def _edge_kind_label(kind):
     return "WEAK" if kind == "WEAK" else "STRONG"
+
+
+def _split_plugin_ids(text):
+    """编辑器输入：逗号（中英文）/空白分隔的插件 ID 列表。"""
+    return [part for part in re.split(r"[,，\s]+", str(text or "").strip()) if part]
+
+
+def _abbrev(text, limit=22):
+    text = str(text)
+    return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
 class LevelEditor:
@@ -198,13 +211,38 @@ class LevelEditor:
             self.level.setdefault("shards", 0)
             self.status = "type shop：不加载地图，保存后从选关直接进商店"
 
+    def _plugin_cfg(self, create=False):
+        """返回关卡 plugin_config 对象；create=True 时按需创建。"""
+        cfg = self.level.get("plugin_config")
+        if isinstance(cfg, dict):
+            return cfg
+        if not create:
+            return {}
+        cfg = {}
+        self.level["plugin_config"] = cfg
+        return cfg
+
     def begin_input(self, field):
-        """开始编辑一个标量字段（pool / shards）。"""
+        """开始编辑字段：商店 card pool / shards 或 plugin_config.*。"""
         if field == "pool":
             self.input_text = str(self.level.get("pool") or "")
-        else:
+            self.input_field = field
+        elif field == "shards":
             self.input_text = str(int(self.level.get("shards", 0) or 0))
-        self.input_field = field
+            self.input_field = field
+        elif isinstance(field, str) and field.startswith("plugin_"):
+            key = field[len("plugin_"):]
+            value = self._plugin_cfg(False).get(key)
+            if key in ("choices", "initial", "pool") and isinstance(value, list):
+                self.input_text = ", ".join(str(x) for x in value)
+            elif value is None:
+                self.input_text = ""
+            else:
+                self.input_text = str(value)
+            self.input_field = field
+        else:
+            self.status = "未知编辑字段: %s" % field
+            return
         self.status = "edit %s：Enter 确认 / Esc 取消" % field
 
     def begin_wave_input(self, field):
@@ -232,6 +270,53 @@ class LevelEditor:
                 return
             self.level["shards"] = int(text)
             self.status = "shards %d" % int(text)
+        elif isinstance(self.input_field, str) and self.input_field.startswith("plugin_"):
+            key = self.input_field[len("plugin_"):]
+            text = self.input_text.strip()
+            cfg = self._plugin_cfg(True)
+            if key == "pool":
+                if not text:
+                    cfg.pop("pool", None)
+                    self.status = "plugin pool <default runtime_plugin>"
+                elif "," in text or "，" in text or text.upper().startswith("PLG_"):
+                    ids = _split_plugin_ids(text)
+                    cfg["pool"] = list(dict.fromkeys(ids))
+                    self.status = "plugin pool [%d IDs]" % len(cfg["pool"])
+                else:
+                    cfg["pool"] = text
+                    self.status = "plugin pool " + text
+            elif key in ("choices", "initial"):
+                ids = list(dict.fromkeys(_split_plugin_ids(text)))
+                if ids:
+                    cfg[key] = ids
+                    self.status = "plugin %s [%d IDs]" % (key, len(ids))
+                else:
+                    cfg.pop(key, None)
+                    default = "<pool>" if key == "choices" else "<none>"
+                    self.status = "plugin %s %s" % (key, default)
+            elif key == "capacity":
+                if not text:
+                    cfg.pop("capacity", None)
+                    self.status = "plugin capacity <default 4>"
+                elif text.isdigit() and 1 <= int(text) <= 6:
+                    cfg["capacity"] = int(text)
+                    self.status = "plugin capacity %d" % cfg["capacity"]
+                else:
+                    self.status = "plugin capacity 需要 1–6 的整数"
+                    return
+            elif key == "shop_slots":
+                if not text:
+                    cfg.pop("shop_slots", None)
+                    self.status = "plugin shop_slots <default 1>"
+                elif text.isdigit() and 0 <= int(text) <= 2:
+                    cfg["shop_slots"] = int(text)
+                    self.status = "plugin shop_slots %d" % cfg["shop_slots"]
+                else:
+                    self.status = "plugin shop_slots 需要 0–2 的整数"
+                    return
+            else:
+                self.status = "未知插件字段: " + key
+                return
         elif self.input_field in ("name", "wait", "spawn"):
             if self.wave is None:
                 self.input_field = None
@@ -750,15 +835,14 @@ class LevelEditor:
                     self.edge_mode = not self.edge_mode
                     self.lock_mode = False
                 return True
-        # 类型 / 商店字段行
-        if self._type_rows()["type"].collidepoint(pos):
-            self.toggle_type()
-            return True
-        if self._type_rows()["pool"].collidepoint(pos):
-            self.begin_input("pool")
-            return True
-        if self._type_rows()["shards"].collidepoint(pos):
-            self.begin_input("shards")
+        # 类型 / 商店 / 插件配置字段行
+        for key, r in self._type_rows().items():
+            if not r.collidepoint(pos):
+                continue
+            if key == "type":
+                self.toggle_type()
+            else:
+                self.begin_input(key)
             return True
         # 波次列表与操作
         for i, r in enumerate(self._wave_row_rects()):
@@ -774,12 +858,12 @@ class LevelEditor:
 
     def _file_rects(self):
         """左列可见的关卡文件行（最多 6 个，F 可继续轮换）。"""
-        return [pygame.Rect(14, 712 + i * 24, 280, 22)
+        return [pygame.Rect(14, 684 + i * 21, 280, 19)
                 for i in range(min(len(self.files), 6))]
 
     def _wave_row_rects(self):
         """左列可见的波次行（最多 8 行）。"""
-        return [pygame.Rect(14, 1120 + i * 24, 280, 22)
+        return [pygame.Rect(14, 1146 + i * 20, 280, 18)
                 for i in range(min(self.wave_count(), 8))]
 
     def _wave_buttons(self):
@@ -791,9 +875,14 @@ class LevelEditor:
 
     def _type_rows(self):
         return {
-            "type": pygame.Rect(14, 948, 280, 26),
-            "pool": pygame.Rect(14, 976, 280, 26),
-            "shards": pygame.Rect(14, 1004, 280, 26),
+            "type": pygame.Rect(14, 888, 280, 22),
+            "pool": pygame.Rect(14, 912, 280, 22),
+            "shards": pygame.Rect(14, 936, 280, 22),
+            "plugin_pool": pygame.Rect(14, 978, 280, 20),
+            "plugin_choices": pygame.Rect(14, 1000, 280, 20),
+            "plugin_initial": pygame.Rect(14, 1022, 280, 20),
+            "plugin_capacity": pygame.Rect(14, 1044, 280, 20),
+            "plugin_shop_slots": pygame.Rect(14, 1066, 280, 20),
         }
 
     def _buttons(self):
@@ -933,13 +1022,13 @@ class LevelEditor:
             blit_text(s, str(ENEMY_HP.get(kind, "?")), (r.right - 5,
                                                          r.y + 10),
                       8, DIM2, mono=True, anchor="topright")
-        blit_text(s, "COUNT  %d   [+ / -]" % self.count, (14, 602), 11, DIM, mono=True)
-        blit_text(s, "EDGE  %s   [E]" % self.edge_kind, (14, 624), 11,
+        blit_text(s, "COUNT  %d   [+ / -]" % self.count, (14, 596), 11, DIM, mono=True)
+        blit_text(s, "EDGE  %s   [E]" % self.edge_kind, (14, 616), 11,
                   PURPLE if self.edge_kind == "WEAK" else CYAN, mono=True)
         mode = "LOCK" if self.lock_mode else ("EDGE" if self.edge_mode else "PLACE")
         blit_text(s, "MODE  %s   [Tab / L]" % mode,
-                  (14, 646), 11, GOLD if mode != "PLACE" else DIM, mono=True)
-        blit_text(s, "FILES  [F next / click]", (14, 686), 10, DIM, mono=True)
+                  (14, 636), 11, GOLD if mode != "PLACE" else DIM, mono=True)
+        blit_text(s, "FILES  [F next / click]", (14, 666), 10, DIM, mono=True)
         for i, (path, r) in enumerate(zip(self.files[:6], self._file_rects())):
             on = i == self.file_idx
             if on:
@@ -953,15 +1042,30 @@ class LevelEditor:
             pygame.draw.rect(s, CYAN if key == "edge" and self.edge_mode else DIM2,
                              r, 1, border_radius=4)
             blit_text(s, label, r.center, 10, WHITE, mono=True, anchor="center")
-        blit_text(s, "Ctrl+S save   N new   F next", (14, 870), 9, DIM2, mono=True)
-        blit_text(s, "Tab edge mode   E STRONG/WEAK", (14, 887), 9, DIM2, mono=True)
-        blit_text(s, "B boss   Del remove   RMB delete", (14, 904), 9, DIM2, mono=True)
-        blit_text(s, "L gate lock   Shift+1-7 v0.6   Alt+1-9 app", (14, 921), 9,
+        blit_text(s, "Ctrl+S save   N new   F next", (14, 820), 9, DIM2, mono=True)
+        blit_text(s, "Tab edge mode   E STRONG/WEAK", (14, 836), 9, DIM2, mono=True)
+        blit_text(s, "B boss   Del remove   RMB delete", (14, 852), 9, DIM2, mono=True)
+        blit_text(s, "L gate lock   Shift+1-7 v0.6   Alt+1-9 app", (14, 868), 9,
                   DIM2, mono=True)
 
-        # 类型 / 商店字段
+        # 类型 / 商店 / 插件配置字段
         is_shop = self.level.get("type") == "shop"
         rows = self._type_rows()
+        cfg = self._plugin_cfg(False)
+        p_pool = cfg.get("pool", "<default runtime_plugin>")
+        if isinstance(p_pool, list):
+            p_pool = ",".join(p_pool) if p_pool else "<none>"
+        if "choices" in cfg:
+            p_choices = cfg.get("choices")
+            p_choices = (",".join(p_choices) if p_choices else "<none>") \
+                if isinstance(p_choices, list) else str(p_choices)
+        else:
+            p_choices = "<pool>"
+        p_initial = cfg.get("initial")
+        p_initial = (",".join(p_initial) if p_initial else "<none>") \
+            if isinstance(p_initial, list) else "<none>"
+        p_cap = cfg.get("capacity", "<default 4>")
+        p_slots = cfg.get("shop_slots", "<default 1>")
         entries = (
             ("type", "TYPE    %s" % ("SHOP" if is_shop else "BATTLE"),
              "[T]", GOLD if is_shop else WHITE),
@@ -969,20 +1073,27 @@ class LevelEditor:
              "[P]", WHITE),
             ("shards", "SHARDS  %d" % int(self.level.get("shards", 0) or 0),
              "[S]  [ ]", WHITE),
+            ("plugin_pool", "P-POOL  %s" % _abbrev(p_pool, 20), "[EDIT]", WHITE),
+            ("plugin_choices", "P-CHOICE %s" % _abbrev(p_choices, 18), "[EDIT]", WHITE),
+            ("plugin_initial", "P-INIT  %s" % _abbrev(p_initial, 20), "[EDIT]", WHITE),
+            ("plugin_capacity", "P-CAP   %s" % p_cap, "[EDIT]", WHITE),
+            ("plugin_shop_slots", "P-SHOP  %s" % p_slots, "[EDIT]", WHITE),
         )
         for key, text, hint, color in entries:
             r = rows[key]
             blit_text(s, text, (14, r.y + 6), 11, color, mono=True)
             blit_text(s, hint, (r.right - 6, r.y + 7), 9, DIM2,
                       mono=True, anchor="topright")
+        blit_text(s, "PLUGIN CONFIG  [click row to edit]", (14, 964), 9,
+                  DIM, mono=True)
         if self.input_field:
-            blit_text(s, "> %s_" % self.input_text, (14, 1044), 13, WHITE,
+            blit_text(s, "> %s_" % self.input_text, (14, 1092), 13, WHITE,
                       mono=True)
-            blit_text(s, "Enter confirm / Esc cancel", (14, 1070), 9, DIM2,
+            blit_text(s, "Enter confirm / Esc cancel", (14, 1110), 9, DIM2,
                       mono=True)
 
         # 波次列表
-        blit_text(s, "WAVES   [,] prev   [.] next", (14, 1096), 10, DIM,
+        blit_text(s, "WAVES   [,] prev   [.] next", (14, 1130), 10, DIM,
                   mono=True)
         for i, r in enumerate(self._wave_row_rects()):
             on = (i - 1) == self.wave_index
@@ -991,12 +1102,12 @@ class LevelEditor:
             label = "WAVE 1 · base" if i == 0 else self.wave_label(i - 1)
             blit_text(s, label, (r.x + 6, r.y + 4), 10,
                       CYAN if on else DIM2, mono=True)
-        if self.wave is not None:
+        if self.wave is not None and not self.input_field:
             blit_text(s, "W wait %s   M spawn %s   O entrances" % (
                 self.wave.get("wait", 1.5),
                 self.wave.get("spawn", DEFAULT_WAVE_SPAWN)),
-                (14, 1318), 9, GOLD if self.entrance_mode else DIM, mono=True)
-            blit_text(s, "R rename current wave", (14, 1336), 9, DIM2,
+                (14, 1312), 9, GOLD if self.entrance_mode else DIM, mono=True)
+            blit_text(s, "R rename current wave", (14, 1328), 9, DIM2,
                       mono=True)
         for key, r in self._wave_buttons().items():
             pygame.draw.rect(s, (14, 20, 28), r, border_radius=4)

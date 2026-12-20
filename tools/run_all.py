@@ -64,6 +64,7 @@ TESTS = [
     "special_card_ui_test.py",
     "plugin_runtime_test.py",
     "plugin_battle_test.py",
+    "plugin_content_test.py",
 ]
 
 

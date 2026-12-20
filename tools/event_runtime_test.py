@@ -21,6 +21,7 @@ def snapshot(run):
     return (float(run.hp), float(run.max_hp), float(run.speed), int(run.shards),
             [(c.key, bool(c.up), getattr(c, "anchor", None)) for c in run.deck.cards],
             sorted(run.deck.grid.dead), list(run.plugins), int(run.plugin_capacity),
+            copy.deepcopy(getattr(run, "plugin_state", None)),
             copy.deepcopy(run.stats), run.rng.getstate())
 
 
@@ -70,17 +71,88 @@ def test_engine():
     restored = RunState(seed=7)
     mapsave.restore_run(restored, mapsave.capture_run(pool_run))
     assert restored.plugins == ["PLG_COPY", "PLG_OPTIMIZER"] and restored.plugin_capacity == 5
-    # 全量 48 选项 + 奖励全部选项在真实 RunState 可结算
+    # #258：满容量 grant_plugin 需要替换；取消/非法替换不扣代价并完整回滚，包括套标记。
+    run = RunState(seed=11, deck_keys=["CUT"])
+    run.hp = 80
+    run.plugins = ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_COPY"]
+    plain_opt = {"cost": [{"type": "hp", "delta": -6}],
+                 "gain": [{"type": "grant_plugin", "id": "PLG_STATIC_INLINE"}]}
+    before = snapshot(run)
+    cancelled = ee.apply_option(run, plain_opt)
+    assert not cancelled["ok"] and "需要先替换" in cancelled["errors"][0]
+    assert snapshot(run) == before, "取消替换必须整项不执行、零代价"
+    bad_replace = ee.apply_option(run, plain_opt, replacements=["PLG_NOT_INSTALLED"])
+    assert not bad_replace["ok"] and snapshot(run) == before
+    replaced = ee.apply_option(run, plain_opt, replacements="PLG_COPY")
+    assert replaced["ok"], replaced
+    assert run.plugins == ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_STATIC_INLINE"]
+    assert run.hp == 74.0 and run.plugin_capacity == 4
+    # #258：热插拔（失去 1 随机已装，获得 2 随机插件），同 seed 完全可复现。
+    def _hot_run():
+        r = RunState(seed=12, deck_keys=["CUT"])
+        r.hp = 80
+        assert ee.apply_effects(r, [
+            {"type": "grant_plugin", "id": "PLG_OPTIMIZER"},
+            {"type": "grant_plugin", "id": "PLG_FULL_POWER"}])[1] == []
+        return r
+    hot = cp.get_event("EV_HOT_SWAP")
+    hot_opt = hot["options"][0]
+    r1, r2 = _hot_run(), _hot_run()
+    assert ee.check_option(r1, hot_opt) == []
+    res1, res2 = ee.apply_option(r1, hot_opt), ee.apply_option(r2, hot_opt)
+    assert res1["ok"] and res2["ok"], (res1, res2)
+    assert r1.plugins == r2.plugins and len(r1.plugins) == 3
+    assert len(set(r1.plugins)) == 3 and r1.plugin_capacity == 4
+    assert len(set(r1.plugins) & {"PLG_OPTIMIZER", "PLG_FULL_POWER"}) == 1
+    fresh = RunState(seed=12, deck_keys=["CUT"])
+    before = snapshot(fresh)
+    assert ee.check_option(fresh, hot_opt), "没有已装插件时热插拔不可选"
+    assert not ee.apply_option(fresh, hot_opt)["ok"] and snapshot(fresh) == before
+    full_hot = _hot_run()
+    full_hot.plugins += ["PLG_DEBUG_VIEW", "PLG_COPY"]
+    before = snapshot(full_hot)
+    assert any("需要先替换" in x for x in ee.check_option(full_hot, hot_opt)), \
+        "满容量时净增 1 枚的热插拔不可选，必须先腾出空位"
+    assert not ee.apply_option(full_hot, hot_opt)["ok"] and snapshot(full_hot) == before
+    narrow = _hot_run()
+    narrow.level = dict(narrow.level or {}, plugin_config={
+        "pool": ["PLG_OPTIMIZER", "PLG_FULL_POWER"], "capacity": 4})
+    assert any("没有足够的插件可授予" in x for x in ee.check_option(narrow, hot_opt)), \
+        "失去 1 后候选不足 2 时应判为不可选"
+    # 两个授予逐枚走运行时；第三件组件自动合成守护进程（占 1 名额）。
+    synth_run = RunState(seed=13, deck_keys=["CUT"])
+    assert ee.apply_effects(synth_run, [
+        {"type": "grant_plugin", "id": "PLG_INLINE_CACHE"},
+        {"type": "grant_plugin", "id": "PLG_REDUNDANT_COPY"},
+        {"type": "grant_plugin", "id": "PLG_PARITY_BIT"}])[1] == []
+    assert synth_run.plugins == ["PLG_DAEMON"] and synth_run.plugin_state["completed_sets"] == ["SET_DAEMON"]
+    # #258：扩容事件以永久基础数值换名额；1 次 +1，容量上限 6，第三次不可选且零变化。
+    expand = cp.get_event("EV_PLUGIN_EXPANSION")
+    ex = RunState(seed=14, deck_keys=["CUT"])
+    assert ex.max_hp == 106 and ex.speed == 268 and ex.plugin_capacity == 4
+    assert ee.apply_option(ex, expand["options"][0])["ok"]
+    assert ex.max_hp == 96 and ex.plugin_capacity == 5 and ex.hp <= ex.max_hp
+    assert ee.apply_option(ex, expand["options"][1])["ok"]
+    assert ex.speed == 244 and ex.plugin_capacity == 6
+    before = snapshot(ex)
+    third = ee.apply_option(ex, expand["options"][0])
+    assert not third["ok"] and any("最多 6" in x for x in third["errors"])
+    assert snapshot(ex) == before
+    # 全量 54 选项 + 奖励全部选项在真实 RunState 可结算
     n = 0
     for e in cp.load_events():
         for o in e["options"]:
             r = RunState(seed=100 + n, deck_keys=["CUT", "SWEEP", "ECC"])
             r.hp, r.shards = 80, 8
+            if e["id"] == "EV_HOT_SWAP" and o["id"] == "opt_1":
+                assert ee.apply_effects(r, [
+                    {"type": "grant_plugin", "id": "PLG_DEBUG_VIEW"},
+                    {"type": "grant_plugin", "id": "PLG_OPTIMIZER"}])[1] == []
             res = ee.apply_option(r, o)
             assert res["ok"], (e["id"], o["label"], res)
             assert 1 <= r.hp <= r.max_hp and r.shards >= 0 and r.speed >= 40 and len(r.plugins) <= r.plugin_capacity
             n += 1
-    assert n == 48
+    assert n == 54
     for rw in cp.load_rewards():
         for i in range(len(rw["options"])):
             picks = [i] if rw["pick"] == 1 else [i, (i + 1) % len(rw["options"])]
@@ -93,11 +165,11 @@ def test_engine():
     before = snapshot(r)
     for bad_pick in ([0], [0, 0], [0, 1, 2], [99], ["no_such"]):
         assert not ee.apply_reward(r, backup, bad_pick)["ok"] and snapshot(r) == before
-    print("ENGINE OK：原子回滚、卡牌升级、插件授予/扩槽/存档、48 选项与 4 奖励全量结算")
+    print("ENGINE OK：原子回滚、卡牌升级、插件授予/替换/热插拔/扩槽/存档、54 选项与 4 奖励全量结算")
 
 
 def test_pool_and_sessions():
-    assert cp.content_ready() and len(cp.event_ids()) == 16 and len(cp.pool_event_ids()) == 16
+    assert cp.content_ready() and len(cp.event_ids()) == 18 and len(cp.pool_event_ids()) == 18
     assert cp.get_exit_event() is None
     data = mapgen.generate(0)
     nodes = [c for c in data["commits"] if c["type"] == "event"]
@@ -121,7 +193,7 @@ def test_pool_and_sessions():
     assert reward.toggle_reward(0) and reward.toggle_reward(1) and reward.reward_ready
     assert not reward.toggle_reward(2) and reward.confirm_reward(r) and r.plugins == ["PLG_FULL_POWER"]
     assert not reward.confirm_reward(r)
-    print("POOL/SESSION OK：16 事件进池、《歌词》已取消、预览不扣资源、确认只结算一次")
+    print("POOL/SESSION OK：18 事件进池、《歌词》已取消、预览不扣资源、确认只结算一次")
 
 
 def test_ui():

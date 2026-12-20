@@ -1,6 +1,6 @@
 # 《内存远征》当前内容清单
 
-> 版本：2026-12-20（v0.8 应用层 9 种敌人内容接入 #233）
+> 版本：2026-12-20（v0.8 应用层 9 种敌人内容接入 #233；#258：插件内容/商店/事件奖励定稿，18 个选择事件、4 个奖励、22 枚插件）
 > 范围：只统计当前代码实际存在的内容。
 > 数据源：`memory_run/content/*`、`memory_run/battle/*`、`memory_run/platform/audio.py`
 > 说明：当前只有自定义关卡，不是最终关卡编成。
@@ -17,8 +17,8 @@
 | 精英敌人 | 5 |
 | 小BOSS 实体 | 1（`GC_CORE`，自定义关卡中可击杀） |
 | 关卡 | 17 张（8 张自定义战斗关 + 7 张运行时试玩关 + 2 张应用层试玩关） |
-| 运行层偶遇事件 | 16 个选择事件全部进随机池（8 程序概念角色交互 + 8 单人风险决策，共 48 选项） |
-| 插件目录（内容侧） | 10 枚本次实际投放的 v0.2 插件（与 main 插件运行时同 schema） |
+| 运行层偶遇事件 | 18 个选择事件全部进随机池（9 程序概念角色交互 + 9 单人风险决策，共 54 选项） |
+| 插件目录（内容侧） | 22 枚（21 枚可直接获取 + 1 枚「守护进程」合成结果；含 7 类触发与商店按层权重配置） |
 | 运行层奖励池 | 4 个奖励（段 2/1/1：三选一 / 四选二 / 三选一 / 三选二） |
 | 程序化音效 | 27+ |
 | 测试工具 | 见 `tools/run_all.py` |
@@ -226,20 +226,20 @@ python tools/level_editor.py --check
 ## 5. 经济 / 商店
 
 - 当前自定义关卡不产出碎片。
-- 商店只保留“卖手牌”的代码，不再生成模块/规则商品。
-- 整备与商店入口暂时不接入自定义关卡流程。
+- 现有商店界面的 `make_shop_items()` 仍只生成 3 个手牌商品；插件商品由 #258 的 `RunState.make_shop_plugin_items()` 独立生成（默认 1 位、可配 0–2 位），购买/满容量替换走 `buy_shop_item(item, replace_id=...)`，B 的商店 UI 待接。
+- 自定义关卡可携带 `plugin_config`（pool/choices/initial/capacity/shop_slots）；`RunState` 已应用 battle/shop 的 capacity/initial 与商店 pool/shop_slots，B 的选关/自由选卡/游戏内编辑器入口待接。
 - `make_module_rewards()` / `make_rule_rewards()` 保留空接口，方便以后接正常关卡。
 - 运行层 Git 地图的 6 个事件槽、4 个奖励槽已接内容；6 个商店槽仍未接入，继续占位。
 - 事件选项可让碎片收支（每次 ≤3）、当前生命/上限、移速、指定牌、随机牌、坏死格变化；奖励是纯收益，不给碎片。
 
 ### 运行层事件与奖励
 
-- 事件数据：`memory_run/content/events/events.json`（schema 3，16 个选择事件 / 48 个选项，每篇 3 个；不再有固定无分支《歌词》）。
-  - 按世界观评审**推倒重写为程序世界版**：8 篇 `mode:"npc"`（死循环 `i`、递归 `dig(n)`、孤儿进程、GATE 双锁门、CYCLER 循环引用、缓存雪崩、LOH 大对象等程序概念/现有敌人）；8 篇 `mode:"solo"`（只读页、未署名补丁包、最后一格、回滚点、最后一帧、竞态窗口、缺页中断、GC 前夜）。不再使用现实职业/人间姓名。
+- 事件数据：`memory_run/content/events/events.json`（schema 3，18 个选择事件 / 54 个选项，每篇 3 个；不再有固定无分支《歌词》）。
+  - #256 的 16 篇程序世界版原样保留：8 篇 `mode:"npc"` + 8 篇 `mode:"solo"`；#258 追加 17《热插拔》（npc 概念交互，随机失去 1 枚已装换 2 枚随机插件）与 18《扩容的代价》（solo，以永久 max_hp −10 或 speed −24 换插件名额 +1，互斥、每次最多 1 格、整局上限 6），现在共 9+9，仍在同一事件结算链。
   - 全部 `in_pool:true`，每局按 seed 不重复抽 6 个；唯一文案文件 [RUNTIME_EVENT_STORIES.md](RUNTIME_EVENT_STORIES.md)（含 4 个奖励）。每篇 4 列表：选项/选择前代价/选择前收益/选择后反馈；无净值或赚亏字段。02《完蛋了我没女朋友了》为作者自写分支：暴力清除/置之不理/劝说它，插件「事件回执」。
-- 奖励数据：`memory_run/content/rewards/rewards.json`（schema 2，**三选一 / 四选二 / 三选一 / 三选二**）：`reward_link` 随机牌/插件「缓存预热」/插件名额+1；`reward_backup` 生命上限+8/升级一张牌/修复2格/护盾；`reward_compile` 插件「编译器优化」/随机两张牌/压缩牌；`reward_last` 随机两张牌/插件「全功率」/插件名额+1（已去「有损爆发」）。奖励纯收益、不给碎片。
-- 插件目录：`memory_run/content/plugins/plugins.json`（schema 2，10 枚：时基调度、事件回执、校验位、复制、内存整理、离线同步、内存压缩、缓存预热、编译器优化、全功率，含 `runtime_plugin` 候选池）；与 main 的 `run/plugin_runtime.py` 一致，`grant_plugin` 直接调用运行时事务接口，`plugin_capacity` 仍为每项 +1、事件层上限 6。`plugin_pool.py` 仅作目录展示封装。
-- 效果白名单与变量见 [EVENT_EFFECTS.md](EVENT_EFFECTS.md)：13 种允许改动全覆盖；卡牌升级仅保留 09-B 与奖励「备份」两处（++ 战斗数值增强仍归 A/Lead 确认），事件04 的复制、03 的校验位、08 的内存压缩等均为带明确代价的真实插件规则定义。实现在 `memory_run/run/event_effects.py`，会话 `runtime_flow.py`，内容池 `content_pools.py`，面板 `ui/runtime_rooms.py`。
+- 奖励数据：`memory_run/content/rewards/rewards.json`（schema 2，**三选一 / 四选二 / 三选一 / 三选二**，纯收益、不给碎片、无代价）：`reward_link` 随机牌/插件「缓存预热」/插件「清场返现」；`reward_backup` 生命上限+8/升级一张牌/修复2格/护盾；`reward_compile` 插件「编译器优化」/随机两张牌/压缩牌；`reward_last` 随机两张牌/插件「全功率」/插件「复利」。#258 移除了两个奖励里的免费「插件名额 +1」，扩槽改为事件永久代价换取。
+- 插件目录：`memory_run/content/plugins/plugins.json`（schema 2，22 枚 = 21 直接获取 + 合成结果 `PLG_DAEMON`，含 `runtime_plugin` 池、`SET_DAEMON` 配方与 `shop` 按层权重/定价配置）。全部通过 main `run/plugin_runtime.py::validate_catalog`：固定 1 名额、无 slots。`plugin_pool.py` 负责目录、池、定价与加权抽取；`RunState.make_shop_plugin_items/buy_shop_item` 负责商店发放/满容量替换；`event_effects.py` 负责 `grant_plugin`（支持 pool count=2）、`lose_plugin`、`plugin_capacity` 与原子回滚。详见 [EVENT_EFFECTS.md](EVENT_EFFECTS.md) §2–§5。
+- 效果白名单与变量见 [EVENT_EFFECTS.md](EVENT_EFFECTS.md)：14 种允许改动全覆盖（新增 `lose_plugin`）；卡牌升级仅保留 09-B 与奖励「备份」两处；插件获取只通过商店/事件（含自定义关卡初始配置入口）。实现在 `memory_run/run/event_effects.py`，会话 `runtime_flow.py`，内容池 `content_pools.py`，面板 `ui/runtime_rooms.py`。B 的 UI/自由选卡/游戏内编辑器与 A/B 的插件表现仍归 #175。
 
 ---
 
@@ -258,6 +258,7 @@ python tools/level_editor.py --check
 - 标题 → 选关 → 选卡 → 战斗；
 - 房间清空；
 - 运行层事件/奖励内容、结算边界、原子回滚、抽取与 headless 面板流程（`event_content_test.py`、`event_runtime_test.py`、`mapgen_test.py`）；
+- 插件内容/套装/商店权重/定价/购买替换/自定义关卡初始化与编辑器字段（`plugin_content_test.py`、`custom_level_test.py`）；
 - 音频与音效 cue。
 
 已移除只适用于旧 22 房间、旧 16 卡牌和旧振刀机制的测试。
