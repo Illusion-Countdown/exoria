@@ -629,21 +629,22 @@ class WorldMixin:
         if hover:
             pygame.draw.circle(surf, with_alpha(col, 110), (int(x), int(y)),
                                n.r + 9, 1)
-        if (n.kind not in enemy_art.KIND_ART
-                and n.kind not in enemy_art.LEGACY_V06_KINDS):
+        if (n.kind not in enemy_art.LEGACY_V06_KINDS
+                and n.kind not in enemy_art.V06_COMMON_KINDS):
             glow(surf, x, y, n.r * 2.6, col, 0.22)
         if enemy_fx is not None:
             enemy_fx.draw_under_node(surf, b, n, x, y)
         if final_boss_art.draw_echo(surf, b, n, x, y):
             pass
-        # 旧敌人和新精英用 D 的 v06 新图；新普通暂时保留旧金色形象。
+        # 旧敌人、四个新普通与三个新精英都使用 D 的 v06 图集。
         elif n.kind in enemy_art.LEGACY_V06_KINDS and enemy_art.draw_v06_legacy(
                 surf, n, x, y):
             pass
+        elif (n.kind in enemy_art.V06_COMMON_KINDS
+              and enemy_art.draw_v06_common(surf, n, x, y)):
+            pass
         elif (n.kind in enemy_art.V06_ELITE_KINDS
               and enemy_art.draw_v06_new_elite(surf, n, x, y, battle=b)):
-            pass
-        elif enemy_art.draw_small_enemy(surf, n, x, y, self.t):
             pass
         elif n.kind == "ROOT":
             self.shape_root(surf, n, x, y, col, hover)

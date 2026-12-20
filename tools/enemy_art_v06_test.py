@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""旧敌人换 v06 新图、新精英用 v06、新普通暂用旧金色形象与预警叠层回归。"""
+"""敌人 v06 图集：旧敌人占位、新普通 normal/warning、新精英与旧 small 清理。"""
 import os
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -90,6 +91,50 @@ def test_new_elite_clips():
             surf, n, 120, 120, battle=_FxBattle()), kind
         assert pygame.mask.from_surface(surf).count() > 0, kind
     print("[ok] 新精英用 v06 精英图（SPLITTER/GATE/LOH）")
+
+
+def test_common_clips_and_frames():
+    warning_data = {
+        "RUNNER": {"dash_windup": 0.24},
+        "BRUTE": {"charge_windup": 0.3},
+        "MARKSMAN": {"aim_t": 0.5},
+        "SHORT": {"fuse": 0.25},
+    }
+    for kind, base in enemy_art.V06_COMMON_BASE.items():
+        assert enemy_art.v06_common_clip(_node(kind)) == ("common", base)
+        assert enemy_art.v06_common_clip(
+            _node(kind, **warning_data[kind])) == ("common", base + 4)
+        for k in enemy_art.V06_COMMON_KINDS:
+            assert enemy_art.legacy_v06_clip(_node(k)) is None
+    assert enemy_art.v06_common_clip(_node("MINION")) is None
+    assert enemy_art.v06_common_clip(_node("SPLITTER")) is None
+    assert enemy_art.v06_common_clip(
+        _node("RUNNER", dash_windup=0.0)) == ("common", 0)
+    assert enemy_art.v06_common_clip(
+        _node("BRUTE", charge_windup=0.0)) == ("common", 1)
+    assert enemy_art.v06_common_clip(
+        _node("MARKSMAN", aim_t=0.0)) == ("common", 2)
+    assert enemy_art.v06_common_clip(
+        _node("SHORT", fuse=0.0)) == ("common", 7)
+    assert enemy_art.v06_common_clip(_node("SHORT", fuse=None)) == ("common", 3)
+
+    for kind, base in enemy_art.V06_COMMON_BASE.items():
+        normal = pygame.Surface((240, 240), pygame.SRCALPHA)
+        warning = pygame.Surface((240, 240), pygame.SRCALPHA)
+        n = _node(kind)
+        assert enemy_art.draw_v06_common(normal, n, 120, 120), kind
+        assert enemy_art.draw_v06_common(
+            warning, _node(kind, **warning_data[kind]), 120, 120), kind
+        assert pygame.mask.from_surface(normal).count() > 0, kind
+        assert pygame.image.tobytes(normal, "RGBA") != \
+            pygame.image.tobytes(warning, "RGBA"), kind + " 预警帧没切换"
+        flash = _node(kind)
+        flash.hit_flash = 1.0
+        lit = pygame.Surface((240, 240), pygame.SRCALPHA)
+        enemy_art.draw_v06_common(lit, flash, 120, 120)
+        assert pygame.image.tobytes(normal, "RGBA") != \
+            pygame.image.tobytes(lit, "RGBA"), kind + " 受击没闪白"
+    print("[ok] 新普通 4 怪：common[0..3] 正常 / common[4..7] 预警 / 闪白")
 
 
 def test_draw_legacy_flash_and_warning_frames():
@@ -193,24 +238,35 @@ def test_level_select_preview():
     screen = pygame.Surface((W, H), pygame.SRCALPHA)
     calls = []
     original_elite = enemy_art.draw_v06_new_elite
+    original_common = enemy_art.draw_v06_common
 
     def spy_elite(surf, n, x, y, battle=None):
         calls.append(n.kind)
         return original_elite(surf, n, x, y, battle=battle)
 
+    common_calls = []
+
+    def spy_common(surf, n, x, y):
+        common_calls.append(n.kind)
+        return original_common(surf, n, x, y)
+
     enemy_art.draw_v06_new_elite = spy_elite
+    enemy_art.draw_v06_common = spy_common
     try:
         buttons = screens.draw_level_select(screen, [level], 0)
     finally:
         enemy_art.draw_v06_new_elite = original_elite
+        enemy_art.draw_v06_common = original_common
     assert "start" in buttons and "back" in buttons
     assert pygame.mask.from_surface(screen).count() > 0
     assert {"SPLITTER", "GATE", "LOH"} <= set(calls), calls
-    print("[ok] 选关页敌人预览（旧敌人/新精英 v06，新普通旧金色）")
+    assert {"RUNNER", "BRUTE", "MARKSMAN", "SHORT"} <= set(common_calls), \
+        common_calls
+    print("[ok] 选关页敌人预览（旧敌人、新普通与新精英共用 v06 映射）")
 
 
 def test_render_world_mapping():
-    """App 实机：旧敌人走新图，新敌人继续旧金色/几何占位。"""
+    """App 实机：旧敌人占位、新普通、新精英全部走 v06 图集。"""
     old = [
         ("minion", "MINION", 0.12, 0.22),
         ("pylon", "PYLON", 0.24, 0.22),
@@ -245,19 +301,19 @@ def test_render_world_mapping():
     battle.state = "playing"
     battle.intro_t = 0.0
 
-    legacy_calls, elite_calls, small_calls, overlay_calls = [], [], [], []
+    legacy_calls, common_calls, elite_calls, overlay_calls = [], [], [], []
     original_legacy = enemy_art.draw_v06_legacy
+    original_common = enemy_art.draw_v06_common
     original_elite = enemy_art.draw_v06_new_elite
-    original_small = enemy_art.draw_small_enemy
     original_overlay = BattleRenderer._draw_v06_overlay
 
     def spy_legacy(surf, n, x, y):
         legacy_calls.append(n.kind)
         return original_legacy(surf, n, x, y)
 
-    def spy_small(surf, n, x, y, t):
-        small_calls.append(n.kind)
-        return original_small(surf, n, x, y, t)
+    def spy_common(surf, n, x, y):
+        common_calls.append(n.kind)
+        return original_common(surf, n, x, y)
 
     def spy_elite(surf, n, x, y, battle=None):
         elite_calls.append(n.kind)
@@ -268,8 +324,8 @@ def test_render_world_mapping():
         return original_overlay(renderer, surf, b, n, x, y, col, ox, oy)
 
     enemy_art.draw_v06_legacy = spy_legacy
+    enemy_art.draw_v06_common = spy_common
     enemy_art.draw_v06_new_elite = spy_elite
-    enemy_art.draw_small_enemy = spy_small
     BattleRenderer._draw_v06_overlay = spy_overlay
     try:
         app = App(fullscreen=False, headless=True)
@@ -279,26 +335,38 @@ def test_render_world_mapping():
         app.draw_battle()
     finally:
         enemy_art.draw_v06_legacy = original_legacy
+        enemy_art.draw_v06_common = original_common
         enemy_art.draw_v06_new_elite = original_elite
-        enemy_art.draw_small_enemy = original_small
         BattleRenderer._draw_v06_overlay = original_overlay
     old_kinds = {kind for _, kind, _, _ in old}
     new_kinds = {kind for _, kind, _, _ in new}
     assert old_kinds <= set(legacy_calls), legacy_calls
-    assert not (old_kinds & set(small_calls)), small_calls
     assert not (new_kinds & set(legacy_calls)), legacy_calls
+    common_kinds = {"RUNNER", "BRUTE", "MARKSMAN", "SHORT"}
+    elite_kinds = {"SPLITTER", "GATE", "LOH"}
     for kind in ("RUNNER", "BRUTE", "MARKSMAN", "SHORT"):
-        assert kind in small_calls, small_calls
+        assert kind in common_calls, common_calls
         assert kind in overlay_calls, overlay_calls
     for kind in ("SPLITTER", "GATE", "LOH"):
         assert kind not in legacy_calls, legacy_calls
-        assert kind not in small_calls, small_calls
         assert kind in elite_calls, elite_calls
         assert kind in overlay_calls, overlay_calls
-    for kind in ("RUNNER", "BRUTE", "MARKSMAN", "SHORT"):
-        assert kind not in elite_calls, elite_calls
+    assert common_kinds <= set(common_calls), common_calls
+    assert elite_kinds <= set(elite_calls), elite_calls
+    assert not (common_kinds & set(elite_calls)), elite_calls
+    assert not (elite_kinds & set(common_calls)), common_calls
+    assert not (old_kinds & set(common_calls)), common_calls
     assert not (old_kinds & set(elite_calls)), elite_calls
-    print("[ok] App 实机：旧敌人/新精英用 v06，新普通保留旧金色")
+    print("[ok] App 实机：旧敌人/新普通/新精英全部走 v06")
+
+
+def test_old_small_assets_removed():
+    root = Path(enemy_art.__file__).resolve().parents[2]
+    old = root / "memory_run" / "assets" / "enemies" / "small"
+    assert not old.exists() or not any(old.iterdir()), "旧 small 图未清理"
+    assert not hasattr(enemy_art, "KIND_ART"), "KIND_ART 旧映射仍在"
+    assert not hasattr(enemy_art, "draw_small_enemy"), "draw_small_enemy 旧路径仍在"
+    print("[ok] 旧 10 张 small 图与 KIND_ART/draw_small_enemy 已移除")
 
 
 def main():
@@ -307,11 +375,13 @@ def main():
     test_assets_and_rects()
     test_legacy_clips()
     test_new_elite_clips()
+    test_common_clips_and_frames()
     test_draw_legacy_flash_and_warning_frames()
     test_overlays_and_split_chains()
     test_marksman_beam()
     test_level_select_preview()
     test_render_world_mapping()
+    test_old_small_assets_removed()
     pygame.quit()
     print("ENEMY ART V06 OK")
 
