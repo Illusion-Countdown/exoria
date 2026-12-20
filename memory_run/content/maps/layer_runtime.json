@@ -22,7 +22,7 @@
       "lane": "L1",
       "rank": 1,
       "type": "battle",
-      "level": "rt_01"
+      "level": "custom_02"
     },
     {
       "id": "a2",
@@ -44,7 +44,7 @@
       "lane": "L2",
       "rank": 1,
       "type": "battle",
-      "level": "rt_02"
+      "level": "custom_04"
     },
     {
       "id": "b2",
@@ -118,7 +118,7 @@
       "lane": "L2",
       "rank": 6,
       "type": "battle",
-      "level": "rt_03"
+      "level": "custom_03"
     },
     {
       "id": "c5",
@@ -132,14 +132,14 @@
       "lane": "L3",
       "rank": 6,
       "type": "battle",
-      "level": "rt_04"
+      "level": "custom_05"
     },
     {
       "id": "e7",
       "lane": "L2",
       "rank": 7,
       "type": "boss",
-      "boss": "auditor",
+      "boss": "gc_core",
       "buff_pool": "runtime"
     },
     {
@@ -154,7 +154,7 @@
       "lane": "L1",
       "rank": 9,
       "type": "battle",
-      "level": "rt_05"
+      "level": "custom_07"
     },
     {
       "id": "b8",

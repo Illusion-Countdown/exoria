@@ -14,7 +14,8 @@ from memory_run.platform import audio
 from memory_run.core.cards import CARD_DEFS
 from memory_run.content import (DEFAULT_GIRL_ID, GIRL_BY_ID, TUTORIAL_COUNT,
                                 RUN_ROOMS)
-from memory_run.content.level_schema import load_levels
+from memory_run.content.level_schema import load_levels, enemy_group
+from memory_run.core.final_contract import marked_enemy_debt_id
 from memory_run.content.content_pools import get_event, get_reward
 from memory_run.ui import layout as L
 from memory_run.ui.battle_factory import create_battle
@@ -39,13 +40,14 @@ from memory_run.ui.screens import (
 
 TITLE = "悬垂：内存远征  DANGLING RUN"
 
-# 第一层地图的 boss id → 本地试玩关卡。地图文件里不需要写 level；
-# auditor 尚未独立成关，和未知 id 一样回退 GC_CORE。
+# 第一层地图的 boss id → 本地关卡。地图文件里不需要写 level；
+# 两个区 Boss 先用 GC_CORE 三塔关，层 Boss 走梁文峰（最终 Boss P1 入口）。
+# 未知 boss id 同样回退 GC_CORE，避免地图卡在缺关上。
 BOSS_LEVEL_CODES = {
-    "gc_core": "rt_06_gc",
+    "gc_core": "custom_01",
     "runtime_layer_boss": "rt_07",
 }
-BOSS_FALLBACK_LEVEL = "rt_06_gc"
+BOSS_FALLBACK_LEVEL = "custom_01"
 
 
 class App:
@@ -155,6 +157,7 @@ class App:
         if not self.run or not self.run.room:
             self.end_run(True)
             return
+        self._record_unvisited_final_marked_debts()
         self.run.begin_room()
         self.battle = create_battle(self.run)
         self.state = "battle"
@@ -327,6 +330,37 @@ class App:
             if level.get("boss"):
                 return level
         return self.levels[0] if self.levels else None
+
+    def _record_unvisited_final_marked_debts(self):
+        """进入层守卫（梁文峰）前，把没走过战斗节点里的 marked 敌人记债。"""
+        map_state = self.map_state
+        if (map_state is None
+                or getattr(self.run, "map", None) is not map_state):
+            return 0
+        head = map_state.commit(map_state.head) or {}
+        if head.get("type") != "guardian":
+            return 0
+        added = 0
+        for cid, commit in map_state.commits.items():
+            if commit.get("type") != "battle" or cid in map_state.visited:
+                continue
+            level = self._level_for_commit(commit)
+            if level is None:
+                continue
+            for wave in [level] + list(level.get("extra_waves") or []):
+                for spec in wave.get("nodes", []):
+                    if not spec.get("marked"):
+                        continue
+                    before = len(self.run.final_debt.records)
+                    self.run.final_debt.record_unvisited(
+                        marked_enemy_debt_id(cid, spec["id"]),
+                        spec["kind"],
+                        elite=(enemy_group(spec["kind"]) == "elite"),
+                        battle_id=cid,
+                        echo_allowed=bool(spec.get("echo_candidate", True)))
+                    if len(self.run.final_debt.records) > before:
+                        added += 1
+        return added
 
     def map_complete(self):
         if not self.map_state or not self.map_state.complete():

@@ -1,0 +1,194 @@
+{
+  "code": "custom_03",
+  "title": "CUSTOM 03 · DOUBLE LOCK",
+  "cn": "自定义关卡 03 · 双锁回廊",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "gate",
+      "kind": "GATE",
+      "p": [
+        0.5,
+        0.37
+      ],
+      "name": "GATE.01",
+      "gate_id": "gate_main",
+      "gate_locks": [
+        "scope",
+        "pylon_lock"
+      ]
+    },
+    {
+      "id": "pylon_lock",
+      "kind": "PYLON",
+      "p": [
+        0.23,
+        0.38
+      ],
+      "name": "PYLON.LOCK"
+    },
+    {
+      "id": "relay",
+      "kind": "MINION",
+      "p": [
+        0.75,
+        0.3
+      ],
+      "name": "MINION.01",
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "ward",
+      "kind": "WARD",
+      "p": [
+        0.76,
+        0.55
+      ],
+      "name": "WARD.01"
+    },
+    {
+      "id": "runner",
+      "kind": "RUNNER",
+      "p": [
+        0.54,
+        0.61
+      ],
+      "name": "RUNNER.01"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "gate",
+      "STRONG"
+    ],
+    [
+      "pylon_lock",
+      "gate",
+      "STRONG"
+    ],
+    [
+      "relay",
+      "gate",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon_lock",
+      "STRONG"
+    ],
+    [
+      "pylon_lock",
+      "relay",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "relay",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ward",
+      "STRONG"
+    ],
+    [
+      "gate",
+      "runner",
+      "STRONG"
+    ]
+  ],
+  "intro": "两条锁线在门里，第三条链在门外。",
+  "hint": "GATE 的 gate_locks 只认两条锁边（2 锁 80% / 1 锁 30% / 0 锁 0%）。relay→gate 只是普通 STRONG 链：剪它不减伤，但能拆掉一个引用。",
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 巡查队",
+      "wait": 1.0,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.07
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "w2_m1",
+          "kind": "MINION",
+          "p": [
+            0.35,
+            0.33
+          ],
+          "name": "MINION.02"
+        },
+        {
+          "id": "w2_r1",
+          "kind": "RUNNER",
+          "p": [
+            0.54,
+            0.32
+          ],
+          "name": "RUNNER.02"
+        },
+        {
+          "id": "w2_r2",
+          "kind": "RUNNER",
+          "p": [
+            0.69,
+            0.36
+          ],
+          "name": "RUNNER.03"
+        },
+        {
+          "id": "w2_s1",
+          "kind": "SHORT",
+          "p": [
+            0.46,
+            0.6
+          ],
+          "name": "SHORT.01"
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "w2_m1",
+          "STRONG"
+        ],
+        [
+          "w2_m1",
+          "w2_r1",
+          "STRONG"
+        ],
+        [
+          "w2_m1",
+          "w2_r2",
+          "STRONG"
+        ],
+        [
+          "w2_r1",
+          "w2_r2",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

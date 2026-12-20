@@ -1,0 +1,198 @@
+{
+  "code": "custom_05",
+  "title": "CUSTOM 05 · SPLITTER OUTPOST",
+  "cn": "自定义关卡 05 · 分裂前哨",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "splitter",
+      "kind": "SPLITTER",
+      "p": [
+        0.46,
+        0.3
+      ],
+      "name": "SPLITTER.01"
+    },
+    {
+      "id": "ward",
+      "kind": "WARD",
+      "p": [
+        0.73,
+        0.34
+      ],
+      "name": "WARD.01",
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "pylon",
+      "kind": "PYLON",
+      "p": [
+        0.24,
+        0.39
+      ],
+      "name": "PYLON.01"
+    },
+    {
+      "id": "feeder",
+      "kind": "MINION",
+      "p": [
+        0.52,
+        0.5
+      ],
+      "name": "MINION.01"
+    },
+    {
+      "id": "runner",
+      "kind": "RUNNER",
+      "p": [
+        0.31,
+        0.58
+      ],
+      "name": "RUNNER.01"
+    },
+    {
+      "id": "short",
+      "kind": "SHORT",
+      "p": [
+        0.8,
+        0.61
+      ],
+      "name": "SHORT.01"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "splitter",
+      "STRONG"
+    ],
+    [
+      "pylon",
+      "splitter",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ward",
+      "STRONG"
+    ],
+    [
+      "splitter",
+      "ward",
+      "STRONG"
+    ],
+    [
+      "ward",
+      "feeder",
+      "STRONG"
+    ],
+    [
+      "splitter",
+      "runner",
+      "STRONG"
+    ],
+    [
+      "runner",
+      "feeder",
+      "STRONG"
+    ]
+  ],
+  "intro": "分裂体还没长大，护盾已经先到了。",
+  "hint": "WARD 会给最近的友军套盾；SPLITTER 越受伤越会分裂。先剪掉供给它的引用，再处理碎块与 SHORT。",
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 备用塔",
+      "wait": 1.0,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.07
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "w2_p",
+          "kind": "PYLON",
+          "p": [
+            0.33,
+            0.3
+          ],
+          "name": "PYLON.02"
+        },
+        {
+          "id": "w2_m",
+          "kind": "MINION",
+          "p": [
+            0.58,
+            0.32
+          ],
+          "name": "MINION.02"
+        },
+        {
+          "id": "w2_r",
+          "kind": "RUNNER",
+          "p": [
+            0.45,
+            0.54
+          ],
+          "name": "RUNNER.02"
+        },
+        {
+          "id": "w2_s",
+          "kind": "SHORT",
+          "p": [
+            0.74,
+            0.57
+          ],
+          "name": "SHORT.02"
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "w2_p",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2_m",
+          "STRONG"
+        ],
+        [
+          "w2_p",
+          "w2_m",
+          "STRONG"
+        ],
+        [
+          "w2_m",
+          "w2_r",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

@@ -138,6 +138,7 @@ class GcMixin:
         if n is self.player_node:
             self.die("self")
             return
+        self.note_marked_damage_kill(n, source=source)
         if getattr(self, "final_state", None) is not None:
             self.final_on_node_killed(n, source=source)
         if hasattr(self, "refstorm_on_node_killed"):
@@ -295,6 +296,7 @@ class GcMixin:
     def gc_erase(self, n):
         x, y, kind = n.x, n.y, n.kind
         count, max_depth = self.graph.subtree_stats(n)
+        self.note_marked_damage_kill(n, source="gc")
         if hasattr(self, "deepseek_note_kill"):
             self.deepseek_note_kill(n)
         self.handle_enemy_death(n, "gc")

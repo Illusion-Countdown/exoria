@@ -171,6 +171,15 @@ memory_run/content/levels/*.json
 - `boss` 字段只是关卡标记；Boss 实体不再有独立奖励。
 - `GATE` 节点可用 `gate_id` 标识，并用 `gate_locks` 指定两条锁边来源；
   两条都必须是 STRONG 入边，规则和例子见 [`ENEMIES.md`](ENEMIES.md)。
+- 敌人节点可加 `"marked": true` 挂上 Boss 一阶段的“被标记敌人”状态；战斗中
+  敌人带金色脉冲环和带底色的 `BOSS P1 标记` 牌签，顶部 HUD 显示
+  `BOSS P1 MARKED xN`，并补齐 `mark_source`（默认 `custom_level`）、
+  `clean`、`visited`、`origin_node_id`、`debt_type`、`echo_candidate` 字段。
+- 第一层路线（#128）：普通战斗节点使用 `custom_02 / custom_04 / custom_03 /
+  custom_05 / custom_07`；`d4` / `e7` 两个区 Boss 都是 `gc_core`，层 Boss
+  `runtime_layer_boss` 走梁文峰（`rt_07`）。未访问战斗节点的 marked 敌人记
+  `unvisited`，战斗中伤害击杀的 marked 敌人清场后记 `damage_killed`，两者都会
+  进入 `run.final_debt` 并在梁文峰 P1 变成债务回声；CUT/GC 干净回收不记债。
 
 编辑器：
 

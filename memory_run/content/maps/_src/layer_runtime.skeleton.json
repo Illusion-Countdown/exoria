@@ -33,7 +33,7 @@
     {"id": "c5", "lane": "L3", "rank": 5, "role": "slot", "segment": 2},
     {"id": "c6", "lane": "L3", "rank": 6, "role": "slot", "segment": 2},
 
-    {"id": "e7", "lane": "L2", "rank": 7, "role": "boss", "boss": "auditor", "buff_pool": "runtime"},
+    {"id": "e7", "lane": "L2", "rank": 7, "role": "boss", "boss": "gc_core", "buff_pool": "runtime"},
 
     {"id": "a8", "lane": "L1", "rank": 8, "role": "slot", "segment": 3},
     {"id": "a9", "lane": "L1", "rank": 9, "role": "slot", "segment": 3},
