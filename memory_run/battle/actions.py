@@ -26,6 +26,9 @@ class ActionsMixin:
     def use_card(self, card, where, target=None):
         if self.state != "playing":
             return False
+        if self.player_is_stunned():
+            self.nope("眩晕中：无法出牌")
+            return False
         if where and where[0] == "slot" and self.slot_blocked(where[1]):
             self.nope("这个手牌槽被弹窗遮挡")
             return False
@@ -74,6 +77,9 @@ class ActionsMixin:
     def release_without_target(self, card, where):
         """单剪/横扫等非连接卡：没有有效目标时也允许释放并进入抽牌循环。"""
         if self.state != "playing":
+            return False
+        if self.player_is_stunned():
+            self.nope("眩晕中：无法出牌")
             return False
         if not self.spend_work(card):
             return False

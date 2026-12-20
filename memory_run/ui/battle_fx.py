@@ -88,6 +88,7 @@ class BattleFx:
             (events.BATTLE_FINAL_ECHO_SPAWNED, self._final_event),
             (events.BATTLE_FINAL_ECHO_CLEARED, self._final_event),
             (events.BATTLE_FINAL_P1_CLEARED, self._final_event),
+            (events.BATTLE_FINAL_P1_STATE_ENTERED, self._final_event),
             (events.BATTLE_FINAL_PHASE_CHANGED, self._final_event),
             (events.BATTLE_FINAL_BOSS_DEFEATED, self._final_event),
             (events.BATTLE_FINAL_MARK_DESTROYED, self._final_event),

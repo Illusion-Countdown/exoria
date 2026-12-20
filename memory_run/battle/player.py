@@ -2,6 +2,9 @@
 from .deps import *
 
 class PlayerMixin:
+    def player_is_stunned(self):
+        return getattr(self, "player_stun", 0.0) > 0.0
+
     def update_player(self, dt, inp):
         if self.iframe > 0:
             self.iframe -= dt
@@ -41,7 +44,8 @@ class PlayerMixin:
                                        mvy * sp, wf(2600) * dt)
         self.player_node.x += self.player_node.vx * dt
         self.player_node.y += self.player_node.vy * dt
-        if inp.get("dash") and self.dash_cd <= 0:
+        if inp.get("dash") and self.dash_cd <= 0 \
+                and not self.player_is_stunned():
             self.dash_cd = 1.8
             self.dash_t = 0.16
             dx = self.mouse[0] - self.player_node.x
@@ -495,6 +499,9 @@ class PlayerMixin:
         return best
 
     def write_attack(self):
+        if self.player_is_stunned():
+            self.nope("眩晕中：无法攻击")
+            return
         if self.write_cd > 0:
             return
         best = self.write_target()

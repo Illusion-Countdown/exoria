@@ -46,6 +46,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.slash = []
         self.projectiles = []
         self.final_state = FinalBossState()
+        self.final_cut_grants = set()   # 已发放过的阶段标签
+        self.final_cut_pending = 0      # 手牌满时等待空槽的应急单剪
         self.player_stun = 0.0
         self.final_hazards = []
         self.final_reserved = None
@@ -379,6 +381,12 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         """从牌堆顶抽 1 张；牌堆空或手牌满时什么也不做。"""
         if self.hand.free_slots() <= 0:
             return None
+        # 最终 Boss 发放的应急单剪优先补进空槽，不能被普通抽牌挤掉。
+        take_token = getattr(self, "final_take_pending_cut", None)
+        if callable(take_token):
+            token = take_token()
+            if token is not None:
+                return token
         # 坏死格上的卡不能抽出来，本房暂时放在一边
         while self.pile and self.pile[-1].anchor and \
                 self.deck.grid.card_corroded(self.pile[-1]):
@@ -431,6 +439,10 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             return
         if self.state != "playing":
             return
+        # 应急单剪等待队列：只要手牌槽空出就补进手牌，不依赖下一次抽牌。
+        take_pending = getattr(self, "final_take_pending_cut", None)
+        if callable(take_pending):
+            take_pending()
         if self.clock.hitstop > 0:
             self.clock.hitstop = max(0.0, self.clock.hitstop - dt)
             return

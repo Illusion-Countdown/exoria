@@ -116,12 +116,7 @@ class HudMixin:
         for i, (label, frac, val, col, segs) in enumerate(rows):
             y = 9 + i * 39
             T.txt_px(screen, label, (2083, y + 2), 13, T.UI_AMBER_L, mono=True)
-            if label == "WORK":
-                # 顶栏同样按 1 点 = 1 格，与左侧 MEMORY_GRID 的 WORK 一致。
-                draw_work_cells(screen, 2170, y, 224, 13, b.work_used,
-                                max(1, int(round(free))), gap=1)
-            else:
-                T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
+            T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
             T.txt(screen, val, (2515, y), 13, T.UI_WHITE, mono=True,
                   anchor="topright")
         T.txt_px(screen, "REF", (2083, 128), 13, T.UI_AMBER_L, mono=True)
@@ -168,7 +163,7 @@ class HudMixin:
         T.txt(screen, f"{used}/{total_cells}", (x + w - 19, y + 16), 13,
               T.UI_AMBER_M, mono=True, anchor="topright")
         self.mini_grid(screen, pygame.Rect(x + 19, y + 45, w - 39, 189),
-                       b.deck.grid)
+                       b.deck.grid, b.work_used)
         free = max(1, b.deck.grid.free_count())
         work_label = f"WORK {int(b.work_used)}/{free}"
         if b.recharge_t > 0:
@@ -180,10 +175,10 @@ class HudMixin:
         rate = scale / max(0.01, b.work_regen)
         T.txt(screen, f"+{rate:.2f}/s", (x + w - 19, y + 253), 11,
               T.UI_CYAN, mono=True, anchor="topright")
-        # 工作内存按点显示：已用/恢复中的点用琥珀色，剩余可用点用青色。
-        # 不按比例切 10 段，避免 5/20 看起来只亮 2.5 段。
-        draw_work_cells(screen, x + 19, y + 279, w - 39, 9,
-                        b.work_used, max(1, int(round(free))))
+        # 工作内存条保持 STATUS 同款 10 段进度条；另外 5×5 网格的空闲格
+        # 会用琥珀色额外标出已使用/恢复中的工作内存（1 点 = 1 格）。
+        T.seg_bar(screen, x + 19, y + 279, w - 39, 1 - b.work_used / free,
+                  T.UI_CYAN, segs=10, h=9)
         T.txt(screen, f"PILE {len(b.pile)}   RECYCLE {b.returned}   "
                       f"USED {len(b.used)}", (x + 19, y + 304), 13,
               T.UI_AMBER_M, mono=True)
@@ -236,9 +231,11 @@ class HudMixin:
                       clamp(remain / max(0.01, total), 0.0, 1.0),
                       col, segs=8, h=6)
 
-    def mini_grid(self, screen, rect, grid):
+    def mini_grid(self, screen, rect, grid, work_used=0.0):
         cw = rect.w / grid.w
         ch = rect.h / grid.h
+        free_cells = grid.free_cells()
+        marked = set(free_cells[:used_work_cells(work_used, len(free_cells))])
         pygame.draw.rect(screen, (10, 8, 6), rect)
         for r in range(grid.h):
             for c in range(grid.w):
@@ -256,8 +253,13 @@ class HudMixin:
                     card = grid.owner[(r, c)]
                     pygame.draw.rect(screen, dim(card.color, 0.30), cell)
                     pygame.draw.rect(screen, dim(card.color, 0.80), cell, 1)
+                elif (r, c) in marked:
+                    # 空闲格里的工作内存占用：1 点=1 格，恢复中逐格退回。
+                    pygame.draw.rect(screen, dim(T.UI_AMBER, 0.46), cell)
+                    pygame.draw.rect(screen, T.UI_AMBER, cell, 2)
                 else:
-                    pygame.draw.rect(screen, (40, 30, 16), cell, 1)
+                    pygame.draw.rect(screen, dim(T.UI_CYAN, 0.16), cell)
+                    pygame.draw.rect(screen, dim(T.UI_CYAN, 0.72), cell, 1)
         pygame.draw.rect(screen, T.UI_AMBER_X, rect, 1)
 
     # ------------------------------------------------------------ 右侧提示

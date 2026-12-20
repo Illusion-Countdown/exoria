@@ -1,0 +1,23 @@
+{
+  "code": "rt_07",
+  "title": "FINAL BOSS · LIANG WENFENG",
+  "cn": "最终 BOSS · 梁文峰",
+  "zone": 0,
+  "danger": 1,
+  "boss": true,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    }
+  ],
+  "edges": [],
+  "id": "final_boss_p1_mark",
+  "intro": "运行时层出口 · 最终 BOSS",
+  "hint": "梁文峰的三阶段最终 Boss 战；触发点是关卡 id，不是普通节点。"
+}

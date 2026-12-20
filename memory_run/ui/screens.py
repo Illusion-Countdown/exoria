@@ -210,8 +210,16 @@ def draw_level_select(screen, levels, selected, t=0.0):
     blit_text(screen, "关卡来自 memory_run/content/levels/*.json",
               (L.sx(108), L.sy(197)), L.ss(16), DIM2, mono=True)
     buttons = {}
-    y = L.sy(252)
-    for i, level in enumerate(levels):
+    # 列表窗口固定 5 行，避免 7+ 关时盖住下方按钮；↑/↓ 循环自动滚动。
+    visible = 5
+    total = len(levels)
+    if total > visible:
+        start = max(0, min(selected - visible // 2, total - visible))
+    else:
+        start = 0
+    for row, i in enumerate(range(start, min(start + visible, total))):
+        level = levels[i]
+        y = L.sy(252) + row * L.sy(110)
         r = pygame.Rect(L.sx(108), y, L.sx(912), L.sy(94))
         on = i == selected
         pygame.draw.rect(screen, (13, 18, 26) if on else (9, 12, 18), r,
@@ -238,7 +246,10 @@ def draw_level_select(screen, levels, selected, t=0.0):
         blit_text(screen, tail, (r.right - L.sx(24), r.y + L.sy(19)),
                   L.ss(12), tail_col, mono=True, anchor="topright")
         buttons[i] = r
-        y += L.sy(110)
+    if total > visible:
+        blit_text(screen, "%d / %d" % (selected + 1, total),
+                  (L.sx(1020), L.sy(197)), L.ss(15), CYAN,
+                  mono=True, anchor="topright")
     if not levels:
         blit_text(screen, "没有关卡。先运行 tools/level_editor.py 创建 JSON。",
                   (L.sx(108), L.sy(276)), L.ss(22), AMBER)
@@ -258,7 +269,7 @@ def draw_level_select(screen, levels, selected, t=0.0):
                                         right - start_x, L.sy(58)),
                                "编辑当前关卡", GREEN,
                                "选敌人 → 放到战场上 → 保存", size=L.ss(22))
-    blit_text(screen, "↑/↓ 选择关卡  ·  也可以从标题进游戏后再点“编辑当前关卡”",
+    blit_text(screen, "↑/↓ 选择关卡（自动滚动）  ·  也可以从标题进游戏后再点“编辑当前关卡”",
               (start_x, L.sy(732)), L.ss(14), DIM2, mono=True)
     return buttons
 

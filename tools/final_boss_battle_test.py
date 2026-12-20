@@ -54,6 +54,15 @@ def test_p1_mark_room_and_transition():
     b.resolve_gc()
     assert all(m.alive for m in b.final_marks.values())
 
+    # P1 是分阶段时钟：投影 → 召唤四标记 → 清场回声。
+    assert b.final_state.p1_state == "projection"
+    b.final_update(b.FINAL_P1_PROJECTION_S)
+    assert b.final_state.p1_state == "summon_marks"
+    b.final_update(b.FINAL_P1_SUMMON_S - 0.01)
+    assert b.final_state.p1_state == "summon_marks"
+    b.final_update(0.02)
+    assert b.final_state.p1_state == "clear_echoes"
+    assert b.final_state.phase == FINAL_PHASE_MARK
     kill_all_hostiles(b)
     b.final_update(0.1)
     assert b.final_state.phase == FINAL_PHASE_SWEEP
@@ -62,6 +71,8 @@ def test_p1_mark_room_and_transition():
 
     plain = make_battle(seed_debt=False)
     assert not [n for n in plain.graph.nodes if n.data.get("final_echo_source")]
+    plain.final_update(plain.FINAL_P1_PROJECTION_S
+                       + plain.FINAL_P1_SUMMON_S + 0.01)
     kill_all_hostiles(plain)
     plain.final_update(0.1)
     assert plain.final_state.phase == FINAL_PHASE_SWEEP
@@ -102,7 +113,8 @@ def test_p2_links_address_cut_and_p3_transition():
     assert buffs.final_link_mark(bbottom)
     bboss.hp = 500.0
     buffs.final_update(1.0)
-    assert abs(bboss.hp - 505.0) < 1e-6, "REFILL heals 5/s"
+    assert abs(bboss.hp - (500.0 + buffs.FINAL_REFILL_HEAL_RATE)) < 1e-6, \
+        "REFILL heals at the tuned rate"
     hp = bboss.hp
     buffs.apply_damage(bboss, 10, source="test")
     assert abs((hp - bboss.hp) - 5.5) < 1e-6, "WRITE_PROTECT reduces damage"

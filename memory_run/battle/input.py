@@ -167,6 +167,9 @@ class InputMixin:
         return True
 
     def necro_bomb(self):
+        if self.player_is_stunned():
+            self.nope("眩晕中：无法行动")
+            return
         if not self.run.has("necro_bomb") or self.necro_bomb_used:
             self.nope("没有可用的坏死引爆")
             return
@@ -182,6 +185,9 @@ class InputMixin:
         self.bus.emit(events.BATTLE_NECRO_BOMB, player=self.player_node)
 
     def dead_code(self):
+        if self.player_is_stunned():
+            self.nope("眩晕中：无法行动")
+            return
         if not self.run.has("dead_code") or self.dead_code_used:
             self.nope("没有死代码消除")
             return

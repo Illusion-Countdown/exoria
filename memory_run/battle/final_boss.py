@@ -8,13 +8,15 @@ from .deps import *
 from memory_run.core.final_contract import (
     FINAL_BOSS_KIND, FINAL_MARK_KIND, FINAL_CURSOR_KIND,
     FINAL_PHASE_MARK, FINAL_PHASE_SWEEP, FINAL_PHASE_COMPACT,
-    FINAL_P1_CLEARED, FINAL_P1_CLEAR_ECHOES,
+    FINAL_P1_PROJECTION, FINAL_P1_SUMMON_MARKS,
+    FINAL_P1_CLEAR_ECHOES, FINAL_P1_CLEARED,
     FINAL_MARK_SLOTS, FINAL_MARK_LAYOUT, FINAL_MARK_MAX_HP,
     FINAL_BOSS_DEFAULT_POS, FINAL_CURSOR_DEFAULT_POS,
     FinalMarkState,
 )
 from memory_run.content.final_boss import load_p1_mark_encounter
 from memory_run.content.final_sweep import load_p2_sweep_config
+from memory_run.content.card_defs import FINAL_CUT_TOKEN_DEF
 
 
 class FinalBossMixin:
@@ -23,10 +25,104 @@ class FinalBossMixin:
         "reference_pull", "reference_aftershock", "boundary_check",
         "radial_barrage", "snapshot_replay", "refill_protocol",
     )
+    # 试玩难度 A 侧调优：放慢出招、给更长的可读前摇，并降低伤害。
+    FINAL_P2_ACTION_REST = 0.9
+    FINAL_P2_START_REST = 0.8
+    FINAL_P2_RUSH_COOLDOWN = 14.0
+    FINAL_P3_ACTION_REST = 1.2
+    FINAL_P3_START_REST = 0.7
+    FINAL_P3_DAMAGE_SCALE = 0.75
+    FINAL_P3_WINDUP_SCALE = 1.45
+    FINAL_P3_SUMMON_COUNT = 3
+    FINAL_REFILL_HEAL_RATE = 8.0
+    # P1 投影→扫描→召唤标记 的演出时间（A 的状态时钟）。
+    FINAL_P1_PROJECTION_S = 1.35
+    FINAL_P1_SUMMON_S = 1.20
+    # P3 三种“立即生效”技能现在也有独立前摇，给 B 可读预警。
+    FINAL_P3_PULSE_WINDUP_S = 0.35
+    FINAL_P3_SHORT_WINDUP_S = 0.90
+    FINAL_P3_RADIAL_WINDUP_S = 0.80
+    FINAL_CUT_PERIODS = {
+        FINAL_PHASE_SWEEP: 12.0,
+        FINAL_PHASE_COMPACT: 9.0,
+    }
+    FINAL_CUT_TOKEN_MAX = 2
 
     # ------------------------------------------------------------ 构建 / 转场
     def final_pos(self, p):
         return PLAY.x + float(p[0]) * PLAY.w, PLAY.y + float(p[1]) * PLAY.h
+
+    def final_sync_mark_states(self):
+        """把 node.data 中的 HUD 字段同步到稳定的 FinalMarkState。"""
+        boss = self.final_boss
+        for slot, mark in self.final_marks.items():
+            state = self.final_state.marks.get(slot)
+            if state is None:
+                continue
+            state.hp = max(0.0, float(mark.hp))
+            state.max_hp = float(mark.max_hp)
+            state.alive = bool(mark.alive)
+            state.linked = bool(boss is not None and mark.alive
+                                and self.graph.between(boss, mark, STRONG))
+            state.protected = bool(mark.alive and self.final_mark_protected(mark))
+            state.final_lockout = float(mark.data.get("final_lockout", 0.0) or 0.0)
+            state.final_mark_iframe = float(
+                mark.data.get("final_mark_iframe", 0.0) or 0.0)
+            state.final_refill_protocol = float(
+                mark.data.get("final_refill_protocol", 0.0) or 0.0)
+            state.final_refill_used = bool(
+                mark.data.get("final_refill_used", False))
+            state.final_destroyed = bool(
+                mark.data.get("final_destroyed", False))
+
+    def final_sync_ui_state(self):
+        """刷新只读 HUD 汇总；B 可每帧读取 final_state 而不解析 node.data。"""
+        state = self.final_state
+        boss = self.final_boss
+        state.debt_count = int(self.run.final_debt.unresolved_count())
+        if boss is not None:
+            state.linked_mark_count = int(self.final_linked_mark_count())
+            state.boss_shield_mult = float(self.final_boss_damage_mult(boss))
+            if not boss.data.get("final_action"):
+                boss.data.pop("final_warning", None)
+            state.warning = dict(boss.data.get("final_warning") or {})
+        self.final_sync_mark_states()
+
+    def final_set_p1_state(self, state, duration=0.0, next_state=""):
+        """切换 P1 状态并为 B 留下绝对时间和持续时间。"""
+        now = float(self.time)
+        duration = max(0.0, float(duration))
+        self.final_state.p1_state = state
+        self.final_state.p1_state_started = now
+        self.final_state.p1_state_duration = duration
+        self.final_state.p1_state_ends = now + duration if duration > 0 else 0.0
+        self.final_state.p1_state_next = next_state or ""
+        self.final_p1_state_t = duration
+        if self.final_boss is not None:
+            self.final_boss.data["final_p1_state"] = state
+        self.bus.emit(events.BATTLE_FINAL_P1_STATE_ENTERED,
+                      state=state, phase=self.final_state.phase,
+                      started_at=now, duration=duration,
+                      ends_at=(now + duration) if duration > 0 else None,
+                      next_state=next_state or None)
+
+    def final_emit_marks_spawned(self):
+        self.bus.emit(events.BATTLE_FINAL_MARKS_SPAWNED,
+                      marks=[{"slot": m.data["final_slot"],
+                              "role": m.data["final_role"],
+                              "node_id": str(m.uid)}
+                             for m in self.final_marks.values()])
+
+    def final_emit_p1_hostiles_spawned(self):
+        if self.final_cursor is not None:
+            self.bus.emit(events.BATTLE_FINAL_CURSOR_SPAWNED,
+                          node=self.final_cursor)
+        for node in self.graph.nodes:
+            source = node.data.get("final_echo_source")
+            if source is not None:
+                self.bus.emit(events.BATTLE_FINAL_ECHO_SPAWNED, node=node,
+                              source=source,
+                              elite=bool(node.data.get("final_echo_elite")))
 
     def _final_mark_node(self, spec, max_hp):
         x, y = self.final_pos(spec["p"])
@@ -80,7 +176,6 @@ class FinalBossMixin:
         })
         g.add_node(boss)
         self.final_boss = boss
-        self.final_state.p1_state = "summon_marks"
         for mspec in cfg["marks"]:
             slot = mspec["slot"]
             role = mspec["role"]
@@ -92,11 +187,6 @@ class FinalBossMixin:
                 slot=slot, role=role, node_id=str(mark.uid),
                 hp=max_hp, max_hp=max_hp, linked=False, alive=True)
             self.final_state.marks[slot].node_id = str(mark.uid)
-        self.bus.emit(events.BATTLE_FINAL_MARKS_SPAWNED,
-                      marks=[{"slot": m.data["final_slot"],
-                              "role": m.data["final_role"],
-                              "node_id": str(m.uid)}
-                             for m in self.final_marks.values()])
         cspec = cfg["cursor"]
         cx, cy = self.final_pos(cspec["p"])
         cursor = Node(cspec["kind"], cx, cy, cspec.get("name") or "游标",
@@ -112,7 +202,6 @@ class FinalBossMixin:
         g.add_node(cursor)
         self.final_cursor = cursor
         self.final_state.cursor_id = str(cursor.uid)
-        self.bus.emit(events.BATTLE_FINAL_CURSOR_SPAWNED, node=cursor)
         echo_cfg = cfg.get("echo", {})
         ratio = float(echo_cfg.get("hp_ratio", 0.35))
         for i, rec in enumerate(self.run.final_debt.echo_candidates()):
@@ -138,8 +227,6 @@ class FinalBossMixin:
             self._init_enemy_data(node)
             g.add_node(node)
             self.final_state.echo_ids.append(str(node.uid))
-            self.bus.emit(events.BATTLE_FINAL_ECHO_SPAWNED, node=node,
-                          source=rec.node_id, elite=bool(rec.elite))
         # 玩家节点；最终房间没有公开关卡 ROOT。
         self.player_node = Node("PLAYER", PLAY.centerx, PLAY.bottom - ws(120),
                                 self.run.girl.get("name", "PLAYER"), hp=self.hp,
@@ -152,9 +239,11 @@ class FinalBossMixin:
         g.player = self.player_node
         self.root = None
         self.extra_waves = []
-        self.final_state.p1_state = FINAL_P1_CLEAR_ECHOES
-        boss.data["final_p1_state"] = self.final_state.p1_state
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_MARK)
+        self.final_set_p1_state(FINAL_P1_PROJECTION,
+                                self.FINAL_P1_PROJECTION_S,
+                                FINAL_P1_SUMMON_MARKS)
+        self.final_sync_ui_state()
 
     def final_enter_p2(self):
         cfg = load_p2_sweep_config()
@@ -187,6 +276,7 @@ class FinalBossMixin:
             "final_short_t": {},
             "final_skill": None,
             "final_skill_t": None,
+            "final_p2_rest_t": self.FINAL_P2_START_REST,
         })
         for mark in self.final_marks.values():
             mark.hostile = False
@@ -196,11 +286,15 @@ class FinalBossMixin:
         for state in self.final_state.marks.values():
             state.linked = False
         self.final_state.phase = FINAL_PHASE_SWEEP
-        self.final_state.p1_state = FINAL_P1_CLEARED
+        self.final_set_p1_state(FINAL_P1_CLEARED)
+        boss.data.pop("final_warning", None)
         self.bus.emit(events.BATTLE_FINAL_P1_CLEARED)
         self.bus.emit(events.BATTLE_FINAL_PHASE_CHANGED,
                       from_phase=FINAL_PHASE_MARK, to_phase=FINAL_PHASE_SWEEP)
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_SWEEP)
+        self.final_grant_cut_card("sweep")
+        self.final_cut_period_t = self.FINAL_CUT_PERIODS[FINAL_PHASE_SWEEP]
+        self.final_sync_ui_state()
 
     def final_enter_p3(self):
         boss = self.final_boss
@@ -223,6 +317,7 @@ class FinalBossMixin:
             "final_cd": {},
             "final_weak": False,
             "final_short_t": {},
+            "final_p3_rest_t": self.FINAL_P3_START_REST,
         })
         self.final_state.phase = FINAL_PHASE_COMPACT
         self.final_state.p1_state = FINAL_P1_CLEARED
@@ -230,6 +325,8 @@ class FinalBossMixin:
         self.final_hazards = []
         self.final_player_edge = None
         self.final_pull_edge = None
+        boss.data.pop("final_warning", None)
+        self.final_state.warning = {}
         for slot, mark in self.final_marks.items():
             mark.hp = mark.max_hp = float(FINAL_MARK_MAX_HP[mark.data["final_role"]])
             mark.hostile = True
@@ -253,6 +350,71 @@ class FinalBossMixin:
         self.bus.emit(events.BATTLE_FINAL_PHASE_CHANGED,
                       from_phase=FINAL_PHASE_SWEEP, to_phase=FINAL_PHASE_COMPACT)
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_COMPACT)
+        self.final_grant_cut_card("compact")
+        self.final_cut_period_t = self.FINAL_CUT_PERIODS[FINAL_PHASE_COMPACT]
+        self.final_sync_ui_state()
+
+    # ------------------------------------------------------------ 试炼临时牌
+    def final_cut_token_count(self):
+        """当前同时拥有的应急单剪数量（手牌 + 待领取队列）。"""
+        in_hand = sum(1 for c in self.hand.slots
+                      if c is not None and getattr(c, "is_token", False))
+        return in_hand + getattr(self, "final_cut_pending", 0)
+
+    def final_grant_cut_card(self, tag):
+        """阶段/周期发放应急单剪；同时拥有上限 2，手牌满则排队。"""
+        tag = str(tag)
+        grants = getattr(self, "final_cut_grants", None)
+        if grants is None:
+            grants = self.final_cut_grants = set()
+        if tag in grants:
+            return None
+        if self.final_cut_token_count() >= self.FINAL_CUT_TOKEN_MAX:
+            return None
+        grants.add(tag)
+        self.final_cut_pending = getattr(self, "final_cut_pending", 0) + 1
+        card = self.final_take_pending_cut()
+        if card is not None:
+            self.toast("获得「应急单剪」：临时牌，不耗内存，仅一次", 2.8)
+            self.bus.emit(events.BATTLE_NOTICE, player=self.player_node,
+                          msg="获得「应急单剪」：临时牌，不耗内存，仅一次")
+        else:
+            self.toast("应急单剪待领取：腾出一个手牌槽", 2.8)
+            self.bus.emit(events.BATTLE_NOTICE, player=self.player_node,
+                          msg="应急单剪待领取：腾出一个手牌槽")
+        return card
+
+    def final_take_pending_cut(self):
+        """有空槽时把排队中的应急单剪加入手牌；由 draw_one 优先调用。"""
+        if getattr(self, "final_cut_pending", 0) <= 0:
+            return None
+        if self.hand.free_slots() <= 0:
+            return None
+        card = Card("CUT", special_def=FINAL_CUT_TOKEN_DEF)
+        where = self.hand.add(card)
+        if where is None:
+            return None
+        self.final_cut_pending -= 1
+        self.bus.emit(events.BATTLE_DRAW, player=self.player_node, card=card)
+        return card
+
+    def final_update_cut_period(self, dt):
+        """P2/P3 期间按周期再发应急单剪（手牌满会自动排队）。"""
+        phase = self.final_state.phase
+        period = self.FINAL_CUT_PERIODS.get(phase)
+        if period is None:
+            return
+        timer = getattr(self, "final_cut_period_t", None)
+        if timer is None:
+            timer = period
+        timer -= dt
+        while timer <= 0.0:
+            self.final_cut_period_seq = getattr(
+                self, "final_cut_period_seq", 0) + 1
+            self.final_grant_cut_card(
+                "period:%s:%d" % (phase, self.final_cut_period_seq))
+            timer += period
+        self.final_cut_period_t = timer
 
     # ------------------------------------------------------------ 查询 / 辅助
     def final_mark_by_role(self, role):
@@ -381,8 +543,10 @@ class FinalBossMixin:
         elif n.data.get("final_echo_source") is not None:
             self.final_state.echo_ids = [i for i in self.final_state.echo_ids
                                          if i != str(n.uid)]
+            self.run.final_debt.mark_cleared(n.data["final_echo_source"])
             self.bus.emit(events.BATTLE_FINAL_ECHO_CLEARED, node=n,
                           source=n.data.get("final_echo_source"))
+            self.final_sync_ui_state()
         elif n.kind == FINAL_CURSOR_KIND:
             self.final_state.cursor_id = ""
 
@@ -421,6 +585,9 @@ class FinalBossMixin:
                 boss.stun = max(boss.stun, 1.5)
                 boss.data["final_action"] = None
                 boss.data["final_stage"] = ""
+                boss.data["final_p2_rest_t"] = max(
+                    boss.data.get("final_p2_rest_t", 0.0),
+                    self.FINAL_P2_ACTION_REST)
                 self.final_player_edge = None
                 self.final_break_mark_links(10.0)
                 self.projectiles = []
@@ -431,6 +598,9 @@ class FinalBossMixin:
                 self.final_pull_edge = None
                 boss.data["final_action"] = None
                 boss.data["final_stage"] = ""
+                boss.data["final_p3_rest_t"] = max(
+                    boss.data.get("final_p3_rest_t", 0.0),
+                    self.FINAL_P3_ACTION_REST)
             return
         if e.src is boss and e.dst.kind == FINAL_MARK_KIND:
             mark = e.dst
@@ -456,13 +626,41 @@ class FinalBossMixin:
                     self.kill_node(mark, source="cut")
 
     # ------------------------------------------------------------ update
+    def final_advance_p1_intro(self, dt):
+        """推进 P1 的限时演出状态；clear_echoes 没有固定结束点。"""
+        remaining = max(0.0, float(dt))
+        while remaining > 0:
+            state = self.final_state.p1_state
+            if state not in (FINAL_P1_PROJECTION, FINAL_P1_SUMMON_MARKS):
+                return
+            left = max(0.0, float(getattr(self, "final_p1_state_t", 0.0)))
+            if left > remaining:
+                self.final_p1_state_t = left - remaining
+                return
+            remaining -= left
+            if state == FINAL_P1_PROJECTION:
+                self.final_set_p1_state(
+                    FINAL_P1_SUMMON_MARKS, self.FINAL_P1_SUMMON_S,
+                    FINAL_P1_CLEAR_ECHOES)
+                self.final_emit_marks_spawned()
+            elif state == FINAL_P1_SUMMON_MARKS:
+                self.final_set_p1_state(FINAL_P1_CLEAR_ECHOES)
+                self.final_emit_p1_hostiles_spawned()
+                return
+
     def final_update(self, dt):
         if not getattr(self, "final_state", None) or not self.final_state.active:
             return
         if self.final_state.phase == FINAL_PHASE_MARK:
-            if not any(n.alive and n.hostile for n in self.graph.nodes):
+            self.final_advance_p1_intro(dt)
+            if (self.final_state.p1_state == FINAL_P1_CLEAR_ECHOES
+                    and not any(n.alive and n.hostile
+                                for n in self.graph.nodes)):
                 self.final_enter_p2()
+            else:
+                self.final_sync_ui_state()
             return
+        self.final_update_cut_period(dt)
         self.final_update_hazards(dt)
         for mark in self.final_marks.values():
             if not mark.alive:
@@ -477,11 +675,13 @@ class FinalBossMixin:
             self.final_p2_update(dt)
         elif self.final_state.phase == FINAL_PHASE_COMPACT:
             self.final_p3_update(dt)
+        self.final_sync_ui_state()
 
     def final_p2_update(self, dt):
         boss = self.final_boss
         if self.final_mark_linked("REFILL"):
-            boss.hp = min(boss.max_hp, boss.hp + 5.0 * dt)
+            boss.hp = min(boss.max_hp,
+                          boss.hp + self.FINAL_REFILL_HEAL_RATE * dt)
         mark = self.final_mark_by_role("SHORT_SPAWN")
         if mark is not None and self.graph.between(boss, mark, STRONG):
             t = mark.data.get("final_short_t", 1.0) - dt
@@ -495,7 +695,8 @@ class FinalBossMixin:
     def final_p3_update(self, dt):
         boss = self.final_boss
         if self.final_refill_alive() and self.final_mark_linked("REFILL"):
-            boss.hp = min(boss.max_hp, boss.hp + 5.0 * dt)
+            boss.hp = min(boss.max_hp,
+                          boss.hp + self.FINAL_REFILL_HEAL_RATE * dt)
         mark = self.final_mark_by_role("SHORT_SPAWN")
         if mark is not None and self.graph.between(boss, mark, STRONG):
             t = mark.data.get("final_short_t", 1.0) - dt
@@ -540,7 +741,8 @@ class FinalBossMixin:
             if r["tick"] <= 0:
                 r["tick"] = 0.5
                 if self.final_point_in_rect(self.player_node, r):
-                    self.damage_player(4.0, force=True)
+                    self.damage_player(
+                        4.0 * self.FINAL_P3_DAMAGE_SCALE, force=True)
             if r["t"] <= 0:
                 self.final_reserved = None
 
@@ -552,6 +754,31 @@ class FinalBossMixin:
         for h in list(self.final_hazards):
             h["t"] -= dt
             if h["t"] > 0:
+                continue
+            if h.get("kind") == "pulse_shot":
+                for a in h.get("angles", []):
+                    self.projectiles.append(Projectile(
+                        h["x"], h["y"], math.cos(a) * h["speed"],
+                        math.sin(a) * h["speed"], h["projectile_radius"],
+                        h["damage"], h.get("color", CYAN)))
+                self.bus.emit(events.BATTLE_ENEMY_SHOT,
+                              node=self.final_boss)
+                self.final_hazards.remove(h)
+                continue
+            if h.get("kind") == "short_volley":
+                for _ in range(int(h.get("count", self.FINAL_P3_SUMMON_COUNT))):
+                    self.final_spawn_short(pos=(h["x"], h["y"]))
+                self.final_hazards.remove(h)
+                continue
+            if h.get("kind") == "radial_barrage":
+                for a in h.get("angles", []):
+                    self.projectiles.append(Projectile(
+                        h["x"], h["y"], math.cos(a) * h["speed"],
+                        math.sin(a) * h["speed"], h["projectile_radius"],
+                        h["damage"], h.get("color", TEAL)))
+                self.bus.emit(events.BATTLE_ENEMY_SHOT,
+                              node=self.final_boss)
+                self.final_hazards.remove(h)
                 continue
             hit = False
             if h.get("kind") == "boundary":
@@ -608,7 +835,7 @@ class FinalBossMixin:
         self.enemy_attack(n, dt, float(n.data.get("final_attack_interval", 2.2)),
                           180, float(n.data.get("final_attack_damage", 4.0)), GOLD)
 
-    def final_spawn_short(self, mark=None):
+    def final_short_spawn_pos(self, mark=None):
         boss = self.final_boss
         if boss is None:
             return None
@@ -617,6 +844,17 @@ class FinalBossMixin:
                   PLAY.right - ws(40))
         y = clamp(boss.y + math.sin(ang) * ws(170), PLAY.y + ws(40),
                   PLAY.bottom - ws(40))
+        return x, y
+
+    def final_spawn_short(self, mark=None, pos=None):
+        boss = self.final_boss
+        if boss is None:
+            return None
+        if pos is None:
+            pos = self.final_short_spawn_pos(mark)
+            if pos is None:
+                return None
+        x, y = pos
         n = Node("SHORT", x, y, "FINAL.SHORT", hp=12.0, r=ws(18))
         n.hostile = True
         n.targetable = True
@@ -633,15 +871,29 @@ class FinalBossMixin:
         if self.final_state.phase == FINAL_PHASE_SWEEP:
             self.final_p2_boss_ai(n, dt)
         elif self.final_state.phase == FINAL_PHASE_COMPACT:
+            if not n.data.get("final_action") and \
+                    n.data.get("final_p3_rest_t", 0.0) > 0.0:
+                n.data["final_p3_rest_t"] = max(
+                    0.0, n.data["final_p3_rest_t"] - dt)
+                return
+            was_action = n.data.get("final_action") is not None
             self.final_p3_boss_ai(n, dt)
+            if was_action and n.data.get("final_action") is None:
+                n.data["final_p3_rest_t"] = self.FINAL_P3_ACTION_REST
 
     def final_p2_boss_ai(self, boss, dt):
         cd = boss.data.setdefault("final_cd", {})
         for k in list(cd):
             cd[k] = max(0.0, cd[k] - dt)
+        rest = boss.data.get("final_p2_rest_t", 0.0)
+        if rest > 0.0:
+            boss.data["final_p2_rest_t"] = max(0.0, rest - dt)
+            return
         action = boss.data.get("final_action")
         if action:
             self.final_p2_advance_action(boss, action, dt)
+            if boss.data.get("final_action") is None:
+                boss.data["final_p2_rest_t"] = self.FINAL_P2_ACTION_REST
             return
         dx = self.player_node.x - boss.x
         dy = self.player_node.y - boss.y
@@ -662,8 +914,8 @@ class FinalBossMixin:
         if d <= ws(210) and cd.get("stack_quake", 0) <= 0:
             roll = boss.data.get("final_roll_t", 0.0) - dt
             if roll <= 0:
-                roll = 0.55
-                if self.run.rng.random() < 0.37:
+                roll = 0.80
+                if self.run.rng.random() < 0.25:
                     boss.data["final_roll_t"] = roll
                     self.final_p2_start_action(boss, "stack_quake")
                     return
@@ -697,52 +949,115 @@ class FinalBossMixin:
         return self.run.rng.choice(pool)
 
     def final_p2_start_action(self, boss, key):
+        now = float(self.time)
+        facing = math.atan2(self.player_node.y - boss.y,
+                            self.player_node.x - boss.x)
+        boss.data["final_facing"] = facing
+        hazard_start = len(self.final_hazards)
+        start_x, start_y = boss.x, boss.y
         boss.data["final_skill"] = key
         boss.data["final_skill_t"] = self.time
         boss.data["final_action"] = key
         boss.data["final_stage"] = "windup"
         boss.data["final_hit_done"] = 0
+        boss.data.pop("final_attach_target", None)
+        boss.data["final_attach_target_id"] = ""
         if key == "contact_combo":
-            boss.data["final_action_t"] = self.run.rng.uniform(0.50, 0.58)
+            boss.data["final_action_t"] = self.run.rng.uniform(0.85, 0.98)
         elif key == "stack_quake":
-            boss.data["final_action_t"] = 1.55 + 0.25 + 1.50
+            boss.data["final_action_t"] = 2.40 + 1.50
             self.final_hazards.append({
                 "kind": "stack_quake", "x": boss.x, "y": boss.y,
-                "r": ws(180), "t": 1.55 + 0.25, "damage": 18.0 * self.final_overclock_mult(),
-                "stun": 2.0,
+                "r": ws(180), "t": 2.40, "damage": 12.0 * self.final_overclock_mult(),
+                "stun": 1.2,
             })
         elif key == "jmp_dash":
-            boss.data["final_action_t"] = 0.28
+            boss.data["final_action_t"] = 0.72
             boss.data["final_target_x"] = self.player_node.x
             boss.data["final_target_y"] = self.player_node.y
         elif key == "row_scan":
-            boss.data["final_action_t"] = 0.85
+            boss.data["final_action_t"] = 1.25
         elif key == "address_rush":
-            boss.data["final_action_t"] = self.run.rng.uniform(0.20, 0.30)
+            boss.data["final_action_t"] = self.run.rng.uniform(0.65, 0.80)
             boss.data["final_target_x"] = self.player_node.x
             boss.data["final_target_y"] = self.player_node.y
             # 从起手就进冷却：即使玩家剪断连接打断，也不能立刻再次寻址突袭。
-            boss.data.setdefault("final_cd", {})["address_rush"] = 10.0
+            boss.data.setdefault("final_cd", {})["address_rush"] = \
+                self.FINAL_P2_RUSH_COOLDOWN
             edge = self.graph.add_edge(boss, self.player_node, STRONG, unique=False)
             self.final_player_edge = edge
             self.bus.emit(events.BATTLE_FINAL_ADDRESS_LINK, node=boss, edge=edge)
         elif key == "mark_attach":
-            boss.data["final_action_t"] = 0.45
+            boss.data["final_action_t"] = 0.80
+            target = self.final_attach_candidate()
+            boss.data["final_attach_target"] = target
+            boss.data["final_attach_target_id"] = (
+                str(target.uid) if target is not None else "")
+        shapes = [self.final_warning_shape_for_hazard(h)
+                  for h in self.final_hazards[hazard_start:]]
+        if key == "contact_combo":
+            for at in (now + float(boss.data["final_action_t"]),
+                       now + float(boss.data["final_action_t"]) + 0.45):
+                shapes.append({
+                    "kind": "cone", "x": boss.x, "y": boss.y,
+                    "radius": ws(145), "half_angle": 0.50,
+                    "facing": facing, "at": at,
+                    "damage": 4.0 * self.final_overclock_mult(),
+                })
+        elif key == "jmp_dash":
+            shapes.append({
+                "kind": "line", "start": [start_x, start_y],
+                "end": [float(boss.data["final_target_x"]),
+                        float(boss.data["final_target_y"])],
+                "width": 2.0 * (boss.r + PLAYER_R + ws(45)),
+                "impact_radius": boss.r + PLAYER_R + ws(45),
+                "at": now + float(boss.data["final_action_t"]),
+            })
+        elif key == "row_scan":
+            shapes.append({
+                "kind": "cone", "x": boss.x, "y": boss.y,
+                "radius": ws(250), "half_angle": 1.10,
+                "facing": facing, "at": now + float(boss.data["final_action_t"]),
+                "damage": 8.0 * self.final_overclock_mult(),
+            })
+        elif key == "address_rush":
+            shapes.append({
+                "kind": "fan", "x": boss.x, "y": boss.y,
+                "facing": facing, "count": 5, "spread": 0.25,
+                "angles": [facing + (i - 2) * 0.25 for i in range(5)],
+                "speed": wf(750), "projectile_radius": ws(8),
+                "damage": 3.0 * self.final_overclock_mult(),
+                "at": now + float(boss.data["final_action_t"]),
+            })
+        warning = {
+            "skill": key, "phase": FINAL_PHASE_SWEEP, "started_at": now,
+            "facing": facing, "shapes": shapes,
+        }
+        if key == "mark_attach":
+            target = boss.data.get("final_attach_target")
+            warning["target"] = None if target is None else {
+                "id": str(target.uid), "slot": target.data.get("final_slot"),
+                "role": target.data.get("final_role"),
+                "x": float(target.x), "y": float(target.y),
+                "at": now + float(boss.data["final_action_t"]),
+            }
+        boss.data["final_warning"] = warning
+        self.final_state.warning = warning
         self.bus.emit(events.BATTLE_FINAL_SKILL, node=boss, skill=key,
-                      phase=FINAL_PHASE_SWEEP)
+                      phase=FINAL_PHASE_SWEEP, warning=warning)
 
     def final_p2_advance_action(self, boss, key, dt):
         tkey = "final_action_t"
         boss.data[tkey] -= dt
         if key == "contact_combo":
             if boss.data["final_stage"] == "windup" and boss.data[tkey] <= 0:
-                self.final_hit_cone(boss, ws(145), 0.50, 6.0)
+                self.final_hit_cone(boss, ws(145), 0.50, 4.0)
                 boss.data["final_hit_done"] = 1
                 boss.data["final_stage"] = "gap"
-                boss.data[tkey] = 0.30
+                boss.data[tkey] = 0.45
             elif boss.data["final_stage"] == "gap" and boss.data[tkey] <= 0:
-                self.final_hit_cone(boss, ws(145), 0.50, 6.0)
-                boss.data["final_cd"]["contact_combo"] = self.run.rng.uniform(1.2, 1.5)
+                self.final_hit_cone(boss, ws(145), 0.50, 4.0)
+                boss.data["final_cd"]["contact_combo"] = self.run.rng.uniform(2.2, 2.8)
                 boss.data["final_action"] = None
         elif key == "jmp_dash":
             if boss.data["final_stage"] == "windup" and boss.data[tkey] <= 0:
@@ -762,36 +1077,41 @@ class FinalBossMixin:
                     boss.y += dy / d * step
                 if vdist(boss.x, boss.y, self.player_node.x, self.player_node.y) <= \
                         boss.r + PLAYER_R + ws(45):
-                    self.damage_player(10.0 * self.final_overclock_mult(), force=True)
-                    self.final_knockback(ws(60))
+                    self.damage_player(6.0 * self.final_overclock_mult(), force=True)
+                    self.final_knockback(ws(40))
                     boss.data["final_stage"] = "recover"
                     boss.data[tkey] = 0.55
             elif boss.data["final_stage"] == "recover":
                 if boss.data[tkey] <= 0:
-                    boss.data["final_cd"]["jmp_dash"] = 6.0
+                    boss.data["final_cd"]["jmp_dash"] = 8.0
                     boss.data["final_action"] = None
         elif key == "row_scan":
             if boss.data[tkey] <= 0:
-                self.final_hit_cone(boss, ws(250), 1.10, 12.0)
-                self.final_knockback(ws(90))
-                boss.data["final_cd"]["row_scan"] = 8.0
+                self.final_hit_cone(boss, ws(250), 1.10, 8.0)
+                self.final_knockback(ws(55))
+                boss.data["final_cd"]["row_scan"] = 11.0
                 boss.data["final_action"] = None
         elif key == "stack_quake":
             if boss.data[tkey] <= 0:
-                boss.data["final_cd"]["stack_quake"] = 5.0
+                boss.data["final_cd"]["stack_quake"] = 8.0
                 boss.data["final_action"] = None
         elif key == "mark_attach":
             if boss.data[tkey] <= 0:
-                mark = self.final_attach_candidate()
-                if mark is not None and self.final_linked_mark_count() < 3:
+                # 目标在起手时就已锁定，B 可以在 0.8s 前摇里高亮它；
+                # 到点若仍有效才真正连接，不在命中帧偷偷换目标。
+                mark = boss.data.get("final_attach_target")
+                if (mark is not None and mark.alive
+                        and not self.graph.between(boss, mark, STRONG)
+                        and mark.data.get("final_lockout", 0.0) <= 0
+                        and self.final_linked_mark_count() < 3):
                     self.final_link_mark(mark)
-                    boss.data["final_cd"]["mark_attach"] = 9.0
+                    boss.data["final_cd"]["mark_attach"] = 11.0
                 boss.data["final_action"] = None
         elif key == "address_rush":
             if boss.data["final_stage"] == "windup" and boss.data[tkey] <= 0:
                 self.final_fan_shot(boss)
                 boss.data["final_stage"] = "delay"
-                boss.data[tkey] = 0.35
+                boss.data[tkey] = 0.55
             elif boss.data["final_stage"] == "delay" and boss.data[tkey] <= 0:
                 if self.final_player_edge is None or not self.final_player_edge.alive:
                     boss.data["final_action"] = None
@@ -805,24 +1125,73 @@ class FinalBossMixin:
                 dx = self.player_node.x - boss.x
                 dy = self.player_node.y - boss.y
                 d = math.hypot(dx, dy) or 1.0
-                boss.x += dx / d * wf(330) * dt
-                boss.y += dy / d * wf(330) * dt
+                boss.x += dx / d * wf(250) * dt
+                boss.y += dy / d * wf(250) * dt
                 if d <= boss.r + PLAYER_R + ws(25):
-                    self.damage_player(8.0 * self.final_overclock_mult(), force=True)
-                    self.player_stun = max(getattr(self, "player_stun", 0.0), 0.35)
+                    self.damage_player(6.0 * self.final_overclock_mult(), force=True)
+                    self.player_stun = max(getattr(self, "player_stun", 0.0), 0.25)
                     self.graph.remove_edge(edge)
                     self.final_player_edge = None
                     self.final_hazards.append({
                         "kind": "stack_quake", "x": boss.x, "y": boss.y,
-                        "r": ws(180), "t": 0.2,
-                        "damage": 18.0 * self.final_overclock_mult(),
-                        "stun": 2.0,
+                        "r": ws(180), "t": 0.4,
+                        "damage": 10.0 * self.final_overclock_mult(),
+                        "stun": 1.0,
                     })
                     boss.data["final_stage"] = "recover"
                     boss.data[tkey] = 0.45
             elif boss.data["final_stage"] == "recover" and boss.data[tkey] <= 0:
-                boss.data["final_cd"]["address_rush"] = 10.0
+                boss.data["final_cd"]["address_rush"] = self.FINAL_P2_RUSH_COOLDOWN
                 boss.data["final_action"] = None
+
+    def final_warning_shape_for_hazard(self, h):
+        """把一条实际结算用的 hazard 转成 B 可读的几何快照。"""
+        now = float(self.time)
+        at = now + max(0.0, float(h.get("t", 0.0)))
+        kind = str(h.get("kind") or "")
+        if kind == "boundary":
+            return {
+                "kind": "boundary", "side": h.get("side", "left"),
+                "gap": float(h.get("gap", 0.22)),
+                "thickness": float(h.get("thickness", ws(150))),
+                "at": at,
+            }
+        if kind == "pulse_shot":
+            return {
+                "kind": "fan", "x": float(h["x"]), "y": float(h["y"]),
+                "facing": float(h.get("facing", 0.0)),
+                "angles": list(h.get("angles", [])),
+                "speed": float(h.get("speed", wf(420))),
+                "projectile_radius": float(h.get("projectile_radius", ws(6))),
+                "damage": float(h.get("damage", 0.0)), "at": at,
+            }
+        if kind == "radial_barrage":
+            return {
+                "kind": "radial", "x": float(h["x"]), "y": float(h["y"]),
+                "angles": list(h.get("angles", [])),
+                "safe_angles": list(h.get("safe_angles", [])),
+                "speed": float(h.get("speed", wf(260))),
+                "projectile_radius": float(h.get("projectile_radius", ws(6))),
+                "damage": float(h.get("damage", 0.0)), "at": at,
+            }
+        if kind == "short_volley":
+            return {
+                "kind": "summon", "x": float(h["x"]), "y": float(h["y"]),
+                "count": int(h.get("count", self.FINAL_P3_SUMMON_COUNT)),
+                "radius": ws(18), "at": at,
+            }
+        if h.get("rect"):
+            return {
+                "kind": "rect", "x": float(h["x"]), "y": float(h["y"]),
+                "w": float(h["w"]), "h": float(h["h"]), "at": at,
+            }
+        return {
+            "kind": "circle", "hazard_kind": kind,
+            "x": float(h.get("x", 0.0)), "y": float(h.get("y", 0.0)),
+            "radius": float(h.get("r", 0.0)), "at": at,
+            "damage": float(h.get("damage", 0.0)),
+            "stun": float(h.get("stun", 0.0)),
+        }
 
     def final_hit_cone(self, boss, radius, half_angle, damage):
         dx = self.player_node.x - boss.x
@@ -830,7 +1199,10 @@ class FinalBossMixin:
         d = math.hypot(dx, dy) or 1.0
         if d <= radius + self.player_node.r:
             ang = math.atan2(dy, dx)
-            face = math.atan2(self.player_node.y - boss.y, self.player_node.x - boss.x)
+            # 朝向必须是起手瞬间锁定的方向，不能在命中帧跟踪玩家。
+            face = boss.data.get("final_facing")
+            if face is None:
+                face = ang
             if abs((ang - face + math.pi) % math.tau - math.pi) <= half_angle or d <= boss.r:
                 self.damage_player(damage * self.final_overclock_mult(), force=True)
 
@@ -849,7 +1221,7 @@ class FinalBossMixin:
             a = ang + (i - 2) * 0.25
             self.projectiles.append(Projectile(
                 boss.x, boss.y, math.cos(a) * wf(750), math.sin(a) * wf(750),
-                ws(8), 4.0 * self.final_overclock_mult(), GOLD))
+                ws(8), 3.0 * self.final_overclock_mult(), GOLD))
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=boss)
 
     # ------------------------------------------------------------ P3
@@ -887,26 +1259,38 @@ class FinalBossMixin:
         boss.data["final_skill_t"] = self.time
         boss.data["final_action"] = key
         boss.data["final_action_t"] = 0.35
+        facing = math.atan2(self.player_node.y - boss.y,
+                            self.player_node.x - boss.x)
+        boss.data["final_facing"] = facing
+        hazard_start = len(self.final_hazards)
         if key == "pulse_shot":
-            ang = math.atan2(self.player_node.y - boss.y,
-                             self.player_node.x - boss.x)
-            for i in range(3):
-                a = ang + (i - 1) * 0.08
-                self.projectiles.append(Projectile(
-                    boss.x, boss.y, math.cos(a) * wf(420),
-                    math.sin(a) * wf(420), ws(6),
-                    4.0 * self.final_overclock_mult(), CYAN))
+            angles = [facing + (i - 1) * 0.08 for i in range(3)]
+            boss.data["final_action_t"] = self.FINAL_P3_PULSE_WINDUP_S
+            self.final_hazards.append({
+                "kind": "pulse_shot", "x": boss.x, "y": boss.y,
+                "t": self.FINAL_P3_PULSE_WINDUP_S,
+                "angles": angles, "facing": facing, "speed": wf(420),
+                "projectile_radius": ws(6),
+                "damage": 4.0 * self.final_overclock_mult()
+                * self.FINAL_P3_DAMAGE_SCALE, "color": CYAN,
+            })
         elif key == "footprint_blast":
             px, py = self.player_node.x, self.player_node.y
             for i, t in enumerate((0.5, 0.9, 1.3)):
                 self.final_hazards.append({
                     "kind": "footprint", "x": px, "y": py,
-                    "r": ws(140), "t": t,
-                    "damage": 8.0 * self.final_overclock_mult(),
+                    "r": ws(140), "t": t * self.FINAL_P3_WINDUP_SCALE,
+                    "damage": 8.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE,
                 })
         elif key == "short_volley":
-            for _ in range(5):
-                self.final_spawn_short()
+            px, py = self.final_short_spawn_pos()
+            boss.data["final_action_t"] = self.FINAL_P3_SHORT_WINDUP_S
+            self.final_hazards.append({
+                "kind": "short_volley", "x": px, "y": py,
+                "t": self.FINAL_P3_SHORT_WINDUP_S,
+                "count": self.FINAL_P3_SUMMON_COUNT,
+            })
         elif key == "reserved_zone":
             candidates = [m for m in self.final_marks.values() if m.alive]
             chosen = self.run.rng.sample(candidates, min(len(candidates),
@@ -927,45 +1311,91 @@ class FinalBossMixin:
             self.final_player_edge = edge
             boss.data["final_action"] = "reference_pull"
             boss.data["final_stage"] = "windup"
-            boss.data["final_action_t"] = 1.0
+            boss.data["final_action_t"] = self.FINAL_P3_WINDUP_SCALE
         elif key == "reference_aftershock":
             for i, (rad, t) in enumerate(((ws(130), 1.0), (ws(190), 1.6),
                                           (ws(250), 2.2))):
                 self.final_hazards.append({
                     "kind": "reference_aftershock", "group": "aftershock",
-                    "x": boss.x, "y": boss.y, "r": rad, "t": t,
-                    "damage": 10.0 * self.final_overclock_mult(),
+                    "x": boss.x, "y": boss.y, "r": rad,
+                    "t": t * self.FINAL_P3_WINDUP_SCALE,
+                    "damage": 10.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE,
                     "stun": 1.5,
                 })
         elif key == "boundary_check":
             for i, side in enumerate(("top", "right", "bottom", "left")):
                 self.final_hazards.append({
                     "kind": "boundary", "side": side,
-                    "t": 0.8 + i * 0.7, "gap": 0.22,
-                    "damage": 9.0 * self.final_overclock_mult(),
+                    "t": (0.8 + i * 0.7) * self.FINAL_P3_WINDUP_SCALE,
+                    "gap": 0.22,
+                    "damage": 9.0 * self.final_overclock_mult()
+                    * self.FINAL_P3_DAMAGE_SCALE,
                 })
         elif key == "radial_barrage":
-            for i in range(16):
-                if i in (0, 8):
-                    continue
-                a = i * math.tau / 16
-                self.projectiles.append(Projectile(
-                    boss.x, boss.y, math.cos(a) * wf(260),
-                    math.sin(a) * wf(260), ws(6),
-                    5.0 * self.final_overclock_mult(), TEAL))
+            angles = [i * math.tau / 16 for i in range(16)
+                      if i not in (0, 8)]
+            boss.data["final_action_t"] = self.FINAL_P3_RADIAL_WINDUP_S
+            self.final_hazards.append({
+                "kind": "radial_barrage", "x": boss.x, "y": boss.y,
+                "t": self.FINAL_P3_RADIAL_WINDUP_S,
+                "angles": angles, "safe_angles": [0.0, math.pi],
+                "speed": wf(260), "projectile_radius": ws(6),
+                "damage": 5.0 * self.final_overclock_mult()
+                * self.FINAL_P3_DAMAGE_SCALE, "color": TEAL,
+            })
         elif key == "snapshot_replay":
             self.final_hazards.append({
                 "kind": "snapshot", "x": self.player_node.x,
-                "y": self.player_node.y, "r": ws(120), "t": 1.2,
-                "damage": 12.0 * self.final_overclock_mult(),
+                "y": self.player_node.y, "r": ws(120),
+                "t": 1.2 * self.FINAL_P3_WINDUP_SCALE,
+                "damage": 12.0 * self.final_overclock_mult()
+                * self.FINAL_P3_DAMAGE_SCALE,
             })
         elif key == "refill_protocol":
             refill = self.final_mark_by_role("REFILL")
             if refill is not None and refill.hp <= 100.0 and \
                     self.graph.between(boss, refill, STRONG):
                 refill.data["final_refill_protocol"] = 1.0
+        shapes = [self.final_warning_shape_for_hazard(h)
+                  for h in self.final_hazards[hazard_start:]]
+        if key == "reserved_zone" and self.final_reserved:
+            r = self.final_reserved
+            shapes.append({
+                "kind": "rect", "x": r["x"], "y": r["y"],
+                "w": r["w"], "h": r["h"], "at": self.time,
+                "expires_at": self.time + float(r.get("t", 0.0)),
+                "tick_interval": 0.5,
+            })
+        elif key == "reference_pull":
+            shapes.append({
+                "kind": "pull", "x": boss.x, "y": boss.y,
+                "target_x": self.player_node.x,
+                "target_y": self.player_node.y,
+                "at": self.time + self.FINAL_P3_WINDUP_SCALE,
+                "duration": 2.0, "speed": wf(360),
+                "stop_radius": boss.r + PLAYER_R + ws(40),
+            })
+        elif key == "refill_protocol":
+            refill = self.final_mark_by_role("REFILL")
+            if refill is not None and refill.data.get(
+                    "final_refill_protocol", 0.0) > 0:
+                shapes.append({
+                    "kind": "mark_protocol", "role": "REFILL",
+                    "id": str(refill.uid), "slot": "top",
+                    "x": float(refill.x), "y": float(refill.y),
+                    "at": self.time + float(
+                        refill.data["final_refill_protocol"]),
+                })
+        warning = {
+            "skill": key, "phase": FINAL_PHASE_COMPACT,
+            "started_at": float(self.time), "facing": facing,
+            "shapes": shapes,
+        }
+        boss.data["final_warning"] = warning
+        self.final_state.warning = warning
         self.bus.emit(events.BATTLE_FINAL_SKILL, node=boss, skill=key,
-                      phase=FINAL_PHASE_COMPACT)
+                      phase=FINAL_PHASE_COMPACT, warning=warning)
         return True
 
     def final_p3_advance_pull(self, boss, dt):

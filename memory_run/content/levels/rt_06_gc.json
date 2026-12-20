@@ -1,0 +1,113 @@
+{
+  "code": "rt_06_gc",
+  "title": "BOSS · GC_CORE",
+  "cn": "回收核心 · GC_CORE",
+  "zone": 0,
+  "danger": 2,
+  "boss": true,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.07
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "gc_core",
+      "kind": "GC_CORE",
+      "p": [
+        0.5,
+        0.4
+      ],
+      "name": "GC_CORE",
+      "hp": 600
+    },
+    {
+      "id": "pylon_l",
+      "kind": "PYLON",
+      "p": [
+        0.2,
+        0.63
+      ],
+      "name": "PYLON.L",
+      "hp": 80
+    },
+    {
+      "id": "pylon_m",
+      "kind": "PYLON",
+      "p": [
+        0.5,
+        0.72
+      ],
+      "name": "PYLON.M",
+      "hp": 80
+    },
+    {
+      "id": "pylon_r",
+      "kind": "PYLON",
+      "p": [
+        0.8,
+        0.63
+      ],
+      "name": "PYLON.R",
+      "hp": 80
+    },
+    {
+      "id": "minion_l",
+      "kind": "MINION",
+      "p": [
+        0.3,
+        0.38
+      ],
+      "name": "MINION.L",
+      "hp": 24
+    },
+    {
+      "id": "minion_r",
+      "kind": "MINION",
+      "p": [
+        0.7,
+        0.38
+      ],
+      "name": "MINION.R",
+      "hp": 24
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "gc_core",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon_l",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon_m",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon_r",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "minion_l",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "minion_r",
+      "STRONG"
+    ]
+  ],
+  "intro": "回收核心 · GC_CORE",
+  "hint": "先拆三根 PYLON；打掉一半血还会再生一轮塔架。"
+}

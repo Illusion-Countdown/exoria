@@ -93,11 +93,11 @@ class StubFx:
 
 def test_card_faces_and_rarity():
     expected = {
-        "RECHARGE": ((2, 3), 0, 2, 1),
-        "BIND": ((2, 3), 6, 2, 1),
-        "OVERDUE": ((2, 2), 5, 2, 1),
-        "FULL_GC": ((2, 3), 8, 2, 1),
-        "TIMESTOP": ((2, 3), 7, 2, 1),
+        "RECHARGE": ((1, 2), 0, 2, 1),
+        "BIND": ((1, 2), 6, 2, 1),
+        "OVERDUE": ((1, 2), 5, 2, 1),
+        "FULL_GC": ((1, 2), 8, 2, 1),
+        "TIMESTOP": ((1, 2), 7, 2, 1),
     }
     surf = pygame.Surface((900, 500))
     surf.fill((10, 9, 8))
@@ -108,11 +108,11 @@ def test_card_faces_and_rarity():
             assert tuple(d["shape"]) == shape, (key, d["shape"])
             assert d["work"] == work and d["rarity"] == rarity
             assert d.get("uses", 2) == uses
-            assert SHAPE_NAMES[d["shape"]] in ("2×3", "2×2")
+            assert SHAPE_NAMES[d["shape"]] == "1×2"
             T.card_face(surf, pygame.Rect(20, 20, 264, 152), Card(key),
                         selected=True)
     assert sum("稀有" in label for label in labels) >= len(SPECIALS), labels
-    assert len({CARD_DEFS[k]["shape"] for k in SPECIALS}) == 2
+    assert len({CARD_DEFS[k]["shape"] for k in SPECIALS}) == 1
     renderer = BattleRenderer()
     with capture_text(T) as detail_labels:
         renderer.draw_card_detail(surf, Card("BIND"),

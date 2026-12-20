@@ -245,7 +245,7 @@ def card_face(dst, rect, card, selected=False, hover=False, dimmed=False,
     def fsize(base):
         return max(5, int(round(base * ts)))
 
-    d = CARD_DEFS[card.key]
+    d = card.d
     col = d["color"]
     up = getattr(card, "up", False)
     c = dim(col, 0.5) if dimmed else col
@@ -301,9 +301,14 @@ def card_face(dst, rect, card, selected=False, hover=False, dimmed=False,
     dotted(dst, (rect.x + 9, dy), (rect.right - 9, dy), UI_AMBER_X, 6, 3)
     tag_cn = {"edge": "划边", "two": "双目标", "node": "点对象",
               "area": "区域", "self": "自身", "dead": "修复"}[d["target"]]
-    rarity = RARITY_CN[min(len(RARITY_CN) - 1, max(0, int(d.get("rarity", 0))))]
-    txt(dst, f"{tag_cn} · {rarity} · {SHAPE_NAMES.get(d['shape'], '?')}格",
-        (rect.centerx, dy + 5), fsize(6), UI_AMBER_M, anchor="midtop")
+    if getattr(card, "is_token", False):
+        tag_line = "划边 · 临时牌 · 不占内存"
+    else:
+        rarity = RARITY_CN[min(len(RARITY_CN) - 1,
+                              max(0, int(d.get("rarity", 0))))]
+        tag_line = f"{tag_cn} · {rarity} · {SHAPE_NAMES.get(d['shape'], '?')}格"
+    txt(dst, tag_line, (rect.centerx, dy + 5), fsize(6),
+        UI_AMBER_M, anchor="midtop")
     if selected:
         corners(dst, (rect.x - 4, rect.y - 4, rect.w + 8, rect.h + 8),
                 UI_AMBER, 16, 2)
