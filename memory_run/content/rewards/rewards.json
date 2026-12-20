@@ -36,15 +36,15 @@
         },
         {
           "id": "opt_3",
-          "label": "插件名额 +1",
+          "label": "获得插件「清场返现」",
           "gain": [
             {
-              "type": "plugin_capacity",
-              "delta": 1
+              "type": "grant_plugin",
+              "id": "PLG_CLEAR_REBATE"
             }
           ],
           "cost": [],
-          "feedback": "补给柜弹出一张扩容贴条，插件架向外挪出一格。"
+          "feedback": "补给柜这次吐出一枚写着「CLEAR REBATE」的插件：「每次清完一场，我都会替你捡回一枚碎片。」"
         }
       ]
     },
@@ -179,15 +179,15 @@
         },
         {
           "id": "opt_3",
-          "label": "插件名额 +1",
+          "label": "获得插件「复利」",
           "gain": [
             {
-              "type": "plugin_capacity",
-              "delta": 1
+              "type": "grant_plugin",
+              "id": "PLG_COMPOUND_INTEREST"
             }
           ],
           "cost": [],
-          "feedback": "插件架向外扩出一格，能装更多插件了。"
+          "feedback": "一枚写着「COMPOUND INTEREST」的插件嵌进插件架：「每进入新的一层，你手里的碎片都会多长出十分之一。」"
         }
       ]
     }

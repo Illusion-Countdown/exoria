@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """一局自定义关卡的状态：牌组、生命、碎片与经济接口。"""
+import math
 import random
 
 from memory_run.core.cards import Deck, CARD_DEFS, memory_grid_size
@@ -68,6 +69,31 @@ class RunState:
         self.ended = False
         self.victory = False
         self.tutorial_done = False
+        self._init_level_plugin_config()
+
+    def _init_level_plugin_config(self):
+        """应用自定义关卡的本关插件配置（#258）。
+
+        ``plugin_config`` 是可选对象：``capacity`` 起始名额、``initial`` 初始
+        已装插件（有序）。``pool`` / ``choices`` 由商店/选关 UI 读取，这里不
+        提前安装。正式流程不经过该入口获得插件。
+        """
+        cfg = self.level.get("plugin_config") if isinstance(self.level, dict) else None
+        if not isinstance(cfg, dict):
+            return
+        capacity = cfg.get("capacity")
+        if (isinstance(capacity, int) and not isinstance(capacity, bool)
+                and 1 <= capacity <= 6):
+            self.plugin_capacity = capacity
+        initial = cfg.get("initial")
+        if not isinstance(initial, list):
+            return
+        from memory_run.run import plugin_runtime as pr
+        for plugin_id in initial:
+            result = pr.install_plugin(self, plugin_id)
+            if not result.get("ok"):
+                raise ValueError("关卡初始插件配置无效: %s (%s)"
+                                 % (plugin_id, result.get("reason")))
 
     # ------------------------------------------------------------ 查询
     @property
@@ -292,24 +318,118 @@ class RunState:
         self.stats["cards"] += 1
         return card
 
+    # ------------------------------------------------------------ 商店（#258）
+    def _shop_price(self, base_price):
+        """插件商店折扣：应用 ``shop_price`` 常驻修正后向下取整，最低 0。"""
+        base = max(0.0, float(base_price))
+        try:
+            from memory_run.run import plugin_runtime as pr
+            value = pr.stat_total(self, "shop_price", base)
+        except Exception:
+            value = base
+        return max(0, int(math.floor(value + 1e-9)))
+
+    def make_shop_plugin_items(self, count=None, layer=None, pool=None):
+        """生成本商店的插件商品（默认 1 位，可配置 0–2 位，默认商店配置）。
+
+        - 候选由 ``plugin_runtime.available_plugin_ids`` 给出：排除已装、
+          合成专用结果、已完成套装的组件/结果；
+        - 按层稀有度权重用本局 ``run.rng`` 不放回抽取，同种子同结果；
+        - 自定义关卡 ``plugin_config.pool`` 可限定本关商店池，
+          ``plugin_config.shop_slots`` 可覆盖本关插件位数；
+        - 返回商品：``{"kind":"plugin","id","price","rarity","name","desc","layer"}``。
+        """
+        from memory_run.content import plugin_pool
+        from memory_run.run import plugin_runtime as pr
+        shop = plugin_pool.load_shop_config()
+        level_cfg = self.level.get("plugin_config") if isinstance(self.level, dict) else None
+        if not isinstance(level_cfg, dict):
+            level_cfg = {}
+        max_slots = shop.get("max_slots", plugin_pool.PLUGIN_SHOP_SLOTS_MAX)
+        if not isinstance(max_slots, int) or isinstance(max_slots, bool):
+            max_slots = plugin_pool.PLUGIN_SHOP_SLOTS_MAX
+        if count is None:
+            override = level_cfg.get("shop_slots")
+            if isinstance(override, int) and not isinstance(override, bool):
+                count = override
+            else:
+                count = shop.get("default_slots", 1)
+        try:
+            count = int(count)
+        except (TypeError, ValueError):
+            count = 0
+        count = max(0, min(int(max_slots), count))
+        if count <= 0:
+            return []
+        if layer is None:
+            layer = getattr(self, "shop_layer", None) or "runtime"
+        if pool is None:
+            if "pool" in level_cfg and level_cfg.get("pool") is not None:
+                pool = level_cfg.get("pool")
+            else:
+                pool = shop.get("pool") or plugin_pool.PLUGIN_POOL_ID
+        cat = pr.load_plugin_catalog()
+        candidates = pr.available_plugin_ids(self, cat, pool=pool)
+        picked = plugin_pool.draw_shop_ids(
+            candidates, cat.plugins, layer, self.rng, count, shop=shop)
+        items = []
+        for pid in picked:
+            pdef = cat.plugins[pid]
+            items.append({
+                "kind": "plugin",
+                "id": pid,
+                "price": self._shop_price(plugin_pool.plugin_price_base(pdef, shop)),
+                "rarity": pdef.get("rarity", 0),
+                "name": pdef.get("name") or pid,
+                "desc": pdef.get("desc") or "",
+                "layer": str(layer),
+            })
+        return items
+
+    def buy_shop_plugin_item(self, item, replace_id=None):
+        """购买插件商品：成功才扣碎片；容量满时必须带 ``replace_id``。
+
+        取消购买/替换只需不调用本接口，或传错替目标时由原子事务回滚，均不扣碎片。
+        """
+        from memory_run.content import plugin_pool
+        from memory_run.run import plugin_runtime as pr
+        if not isinstance(item, dict) or item.get("kind") != "plugin":
+            return False, "不是插件商品"
+        plugin_id = item.get("id")
+        price = item.get("price")
+        if not isinstance(price, int) or isinstance(price, bool) or price < 0:
+            return False, "插件价格不合法"
+        if self.shards < price:
+            return False, "碎片不足"
+        result = pr.grant_plugin(self, plugin_id=plugin_id, replace_id=replace_id)
+        if not result.get("ok"):
+            reason = result.get("reason") or "插件购买失败"
+            if "名额已满" in reason:
+                reason += "；请选择要替换的插件或取消"
+            return False, reason
+        self.shards -= price
+        return True, "已安装插件「%s」" % plugin_pool.plugin_name(plugin_id)
+
     def make_shop_items(self):
-        """当前商店只卖手牌；模块/规则商品已删除。"""
+        """手牌商品（3 位）；插件商品由 ``make_shop_plugin_items`` 独立给出。"""
         pool, _weights = self.card_pool()
         self.rng.shuffle(pool)
         items = []
         for key in pool[:3]:
-            price = 2 + CARD_DEFS[key]["rarity"] * 2
+            price = self._shop_price(2 + CARD_DEFS[key]["rarity"] * 2)
             items.append({"kind": "card", "key": key, "price": price})
         return items
 
-    def buy_shop_item(self, item):
+    def buy_shop_item(self, item, replace_id=None):
         if not item or self.shards < item["price"]:
             return False, "碎片不足"
+        if item["kind"] == "plugin":
+            return self.buy_shop_plugin_item(item, replace_id=replace_id)
         if item["kind"] == "card":
             self.add_card(item["key"])
             self.shards -= item["price"]
             return True, f"{CARD_DEFS[item['key']]['cn']} 已入库"
-        return False, "当前商店只卖手牌"
+        return False, "未知商品类型"
 
     def card_sell_price(self, card):
         base = 2 + int(CARD_DEFS[card.key].get("rarity", 0)) * 2

@@ -27,6 +27,20 @@
   ``shards`` 是进入商店时的初始碎片（默认 0）；
 - ``"event"``：名字预留给后续版本，当前校验会拒绝。
 
+自定义关卡插件配置（#258）是可选的顶层对象 ``plugin_config``，``battle`` 与
+``shop`` 两种关卡都可以携带：
+
+- ``pool``：插件池名（如 ``"runtime_plugin"``）或直接可获取插件 ID 的数组；
+  限定本关商店/事件按池抽取与自由选卡的可选范围，缺省为 ``runtime_plugin``；
+- ``choices``：显式可选的插件 ID 数组（自由选卡用），必须是 ``pool`` 的子集；
+  缺省等同于 ``pool`` 的全部可直接获取插件；
+- ``initial``：进入关卡时已经按顺序安装的插件 ID 数组（不可重复、不可为合成
+  专用结果），缺省为空；
+- ``capacity``：起始插件名额，1–6 的整数，缺省 4；``initial`` 数量不能超过它；
+- ``shop_slots``：本关商店插件位数量，0–2 的整数，缺省沿用商店配置（1）。
+
+正式流程仍然只能通过商店/事件获得插件；这些字段只服务自定义关卡入口。
+
 后续波次 ``extra_waves`` 每波还有 ``name`` / ``wait`` / ``spawn`` /
 ``entrances``：``wait`` 是清场后的等待秒数（>= 0.2，默认 1.5），
 ``spawn`` 是 ``batch`` / ``sequence`` / ``group``，``entrances`` 是
@@ -49,6 +63,8 @@ import copy
 import importlib
 import json
 from pathlib import Path
+
+from memory_run.content import plugin_pool
 
 # ---------------------------------------------------------------- 常量
 LEVEL_DIR = Path(__file__).resolve().parent / "levels"
@@ -142,6 +158,14 @@ DEFAULT_LEVEL_TYPE = "battle"
 SUPPORTED_LEVEL_TYPES = ("battle", "shop")
 LEVEL_TYPES = SUPPORTED_LEVEL_TYPES + ("event",)
 
+# 自定义关卡插件配置（#258）。
+DEFAULT_PLUGIN_POOL = "runtime_plugin"
+DEFAULT_PLUGIN_CAPACITY = 4
+MIN_PLUGIN_CAPACITY = 1
+MAX_PLUGIN_CAPACITY = 6
+MAX_PLUGIN_SHOP_SLOTS = 2
+PLUGIN_CONFIG_KEYS = ("pool", "choices", "initial", "capacity", "shop_slots")
+
 DEFAULT_CODE = "custom_01"
 
 # battle/constants.py 找不到时用的兜底值，与那边保持一致。
@@ -210,6 +234,163 @@ def _level_type(value):
     if text in LEVEL_TYPES:
         return text
     return None
+
+
+# ---------------------------------------------------------------- 插件配置
+def _plugin_catalog_info():
+    """读取插件目录的只读索引；目录故障返回 None（由调用方报错）。"""
+    try:
+        data = plugin_pool.load_catalog()
+    except Exception:
+        return None
+    plugins = {p.get("id"): p for p in data.get("plugins", [])
+               if isinstance(p, dict) and isinstance(p.get("id"), str)}
+    pools = data.get("pools") if isinstance(data.get("pools"), dict) else {}
+    direct = {pid for pid, p in plugins.items() if not p.get("synthesis_only")}
+    return {"plugins": plugins, "pools": pools, "direct": direct}
+
+
+def _named_plugin_pool(pool, info):
+    raw = info["pools"].get(pool)
+    if isinstance(raw, dict):
+        raw = raw.get("ids")
+    if not isinstance(raw, list):
+        return None
+    return {pid for pid in raw if isinstance(pid, str)}
+
+
+def validate_plugin_config(config, where, errors):
+    """校验关卡 ``plugin_config``；只读插件目录，不修改数据。"""
+    if not isinstance(config, dict):
+        errors.append("%s 必须是对象" % where)
+        return
+    for key in config:
+        if key not in PLUGIN_CONFIG_KEYS:
+            errors.append("%s 未知字段: %s（允许 %s）"
+                          % (where, key, " / ".join(PLUGIN_CONFIG_KEYS)))
+    info = _plugin_catalog_info()
+    if info is None:
+        errors.append("%s 无法读取插件目录，不能校验插件配置" % where)
+        return
+
+    pool_ids = set(info["direct"])
+    if "pool" in config:
+        pool = config.get("pool")
+        if isinstance(pool, str):
+            if not pool.strip():
+                errors.append("%s.pool 必须是非空池名或插件 ID 数组" % where)
+                pool_ids = set()
+            else:
+                named = _named_plugin_pool(pool.strip(), info)
+                if named is None:
+                    errors.append("%s.pool 未知插件池: %s" % (where, pool))
+                    pool_ids = set()
+                else:
+                    pool_ids = named & info["direct"]
+        elif isinstance(pool, list):
+            pool_ids = set()
+            for i, pid in enumerate(pool):
+                pw = "%s.pool[%d]" % (where, i)
+                if not isinstance(pid, str) or not pid.strip():
+                    errors.append("%s 必须是非空插件 ID" % pw)
+                elif pid in pool_ids:
+                    errors.append("%s 重复: %s" % (pw, pid))
+                elif pid not in info["direct"]:
+                    errors.append("%s 未知或不可直接获得的插件: %s" % (pw, pid))
+                else:
+                    pool_ids.add(pid)
+        else:
+            errors.append("%s.pool 必须是池名字符串或插件 ID 数组" % where)
+            pool_ids = set()
+
+    if "choices" in config:
+        choices = config.get("choices")
+        if not isinstance(choices, list):
+            errors.append("%s.choices 必须是插件 ID 数组" % where)
+        else:
+            seen = set()
+            for i, pid in enumerate(choices):
+                cw = "%s.choices[%d]" % (where, i)
+                if not isinstance(pid, str) or not pid.strip():
+                    errors.append("%s 必须是非空插件 ID" % cw)
+                elif pid in seen:
+                    errors.append("%s 重复: %s" % (cw, pid))
+                elif pid not in info["direct"]:
+                    errors.append("%s 未知或不可直接获得的插件: %s" % (cw, pid))
+                elif pid not in pool_ids:
+                    errors.append("%s 不在本关 pool 中: %s" % (cw, pid))
+                else:
+                    seen.add(pid)
+
+    capacity = DEFAULT_PLUGIN_CAPACITY
+    if "capacity" in config:
+        raw_cap = config.get("capacity")
+        if (not isinstance(raw_cap, int) or isinstance(raw_cap, bool)
+                or not (MIN_PLUGIN_CAPACITY <= raw_cap <= MAX_PLUGIN_CAPACITY)):
+            errors.append("%s.capacity 必须是 %d–%d 的整数"
+                          % (where, MIN_PLUGIN_CAPACITY, MAX_PLUGIN_CAPACITY))
+        else:
+            capacity = raw_cap
+
+    if "initial" in config:
+        initial = config.get("initial")
+        if not isinstance(initial, list):
+            errors.append("%s.initial 必须是插件 ID 数组" % where)
+        else:
+            seen = set()
+            for i, pid in enumerate(initial):
+                iw = "%s.initial[%d]" % (where, i)
+                if not isinstance(pid, str) or not pid.strip():
+                    errors.append("%s 必须是非空插件 ID" % iw)
+                elif pid in seen:
+                    errors.append("%s 重复: %s" % (iw, pid))
+                elif pid not in info["direct"]:
+                    errors.append("%s 未知或不可直接获得的插件: %s" % (iw, pid))
+                else:
+                    seen.add(pid)
+            if len(seen) > capacity:
+                errors.append("%s.initial 数量 %d 超过插件容量 %d"
+                              % (where, len(seen), capacity))
+
+    if "shop_slots" in config:
+        slots = config.get("shop_slots")
+        if (not isinstance(slots, int) or isinstance(slots, bool)
+                or not (0 <= slots <= MAX_PLUGIN_SHOP_SLOTS)):
+            errors.append("%s.shop_slots 必须是 0–%d 的整数"
+                          % (where, MAX_PLUGIN_SHOP_SLOTS))
+
+
+def _normalize_plugin_config(config):
+    """尽力整理 ``plugin_config``；非法输入由 ``validate_plugin_config`` 报错。"""
+    if not isinstance(config, dict):
+        return None
+    out = {}
+    if "pool" in config:
+        pool = config.get("pool")
+        if isinstance(pool, str) and pool.strip():
+            out["pool"] = pool.strip()
+        elif isinstance(pool, list):
+            ids = []
+            for pid in pool:
+                if isinstance(pid, str) and pid.strip() and pid not in ids:
+                    ids.append(pid.strip())
+            out["pool"] = ids
+    for key in ("choices", "initial"):
+        if key in config and isinstance(config.get(key), list):
+            ids = []
+            for pid in config[key]:
+                if isinstance(pid, str) and pid.strip() and pid not in ids:
+                    ids.append(pid.strip())
+            out[key] = ids
+    capacity = config.get("capacity")
+    if (isinstance(capacity, int) and not isinstance(capacity, bool)
+            and MIN_PLUGIN_CAPACITY <= capacity <= MAX_PLUGIN_CAPACITY):
+        out["capacity"] = capacity
+    slots = config.get("shop_slots")
+    if (isinstance(slots, int) and not isinstance(slots, bool)
+            and 0 <= slots <= MAX_PLUGIN_SHOP_SLOTS):
+        out["shop_slots"] = slots
+    return out
 
 
 def _wave_default_name(index):
@@ -446,6 +627,10 @@ def validate_level(data):
             or not float(shards).is_integer()):
         errors.append("shards 必须是 >=0 的整数")
 
+    # ------------------------------------------------------------ 插件配置（#258）
+    if "plugin_config" in data:
+        validate_plugin_config(data.get("plugin_config"), "plugin_config", errors)
+
     # ------------------------------------------------------------ 节点
     nodes = data.get("nodes")
     ids = {}
@@ -670,6 +855,13 @@ def normalize_level(data):
     else:
         out["shards"] = 0
 
+    if "plugin_config" in out:
+        cfg = _normalize_plugin_config(out.get("plugin_config"))
+        if cfg is None:
+            out.pop("plugin_config", None)
+        else:
+            out["plugin_config"] = cfg
+
     # ------------------------------------------------------------ 节点
     nodes = []
     raw_nodes = out.get("nodes")
@@ -803,7 +995,7 @@ def normalize_level(data):
 # ---------------------------------------------------------------- 新建
 def new_level(code=DEFAULT_CODE, title=None, cn=None, zone=0, danger=1,
               boss=False, type=DEFAULT_LEVEL_TYPE, pool=None, shards=0,
-              **extra):
+              plugin_config=None, **extra):
     """新建一张空白关卡。
 
     默认是只含 ROOT 的战斗关卡；``type="shop"`` 时建商店关卡，不生成
@@ -835,6 +1027,8 @@ def new_level(code=DEFAULT_CODE, title=None, cn=None, zone=0, danger=1,
     })
     if isinstance(pool, str) and pool.strip():
         out["pool"] = pool.strip()
+    if isinstance(plugin_config, dict):
+        out["plugin_config"] = copy.deepcopy(plugin_config)
     if level_type == "battle":
         out["nodes"] = [{
             "id": "scope",
