@@ -50,6 +50,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.final_cut_pending = 0      # 手牌满时等待空槽的应急单剪
         self.player_stun = 0.0
         self.final_hazards = []
+        self.final_mark_collisions = []
         self.final_reserved = None
         self.final_pull_edge = None
         self.final_player_edge = None

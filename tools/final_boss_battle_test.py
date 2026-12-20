@@ -143,7 +143,11 @@ def test_p3_marks_lock_cut_reconnect_and_weak():
 
     b.apply_damage(top, 99999, source="test")
     assert not top.alive
-    assert boss.hp < 180.0
+    hp_before_collision = boss.hp
+    assert hp_before_collision > 180.0, "回血标记重连后 Boss 回了一些血"
+    assert boss.hp == hp_before_collision, "标记碎块飞行中，到达 Boss 前不应扣血"
+    b.final_update_mark_collisions(b.FINAL_MARK_COLLISION_TIME)
+    assert boss.hp < hp_before_collision
     b.apply_damage(boss, 10, source="test")
     assert boss.hp < 180.0, "lock releases after REFILL mark is recovered"
 

@@ -212,12 +212,46 @@ def test_hud_state_fields_are_synced():
     assert "final_refill_protocol" in dump
 
 
+def test_mark_collision_moves_then_damages():
+    b = make_battle()
+    b.final_enter_p2()
+    b.final_enter_p3()
+    boss = b.final_boss
+    hp = boss.hp
+    mark = b.final_marks["bottom"]
+    damage = boss.max_hp * 0.06
+    b.apply_damage(mark, 99999, source="test")
+    assert not mark.alive and math.isclose(boss.hp, hp)
+    collisions = b.final_state.mark_collisions
+    assert len(collisions) == 1
+    collision = collisions[0]
+    assert collision["slot"] == "bottom"
+    assert math.isclose(collision["damage"], damage)
+    assert collision["start_x"] == mark.x and collision["start_y"] == mark.y
+    assert collision["target_x"] == boss.x and collision["target_y"] == boss.y
+
+    half = b.FINAL_MARK_COLLISION_TIME / 2.0
+    b.final_update_mark_collisions(half)
+    b.final_sync_ui_state()
+    flying = b.final_state.mark_collisions[0]
+    assert math.isclose(flying["progress"], 0.5)
+    assert math.isclose(flying["x"], (collision["start_x"] + boss.x) / 2.0)
+    assert math.isclose(flying["y"], (collision["start_y"] + boss.y) / 2.0)
+    assert math.isclose(boss.hp, hp), "碎块还在途中，不能提前扣血"
+
+    b.final_update_mark_collisions(half)
+    b.final_sync_ui_state()
+    assert not b.final_state.mark_collisions
+    assert math.isclose(boss.hp, hp - damage)
+
+
 def main():
     test_p1_state_timing_contract()
     test_cone_geometry_and_locked_facing()
     test_mark_attach_target_is_fixed_at_windup()
     test_p3_immediate_skills_have_warning_windup()
     test_hud_state_fields_are_synced()
+    test_mark_collision_moves_then_damages()
     print("FINAL BOSS UI CONTRACT OK")
 
 

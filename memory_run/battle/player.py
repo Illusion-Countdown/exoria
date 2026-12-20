@@ -483,13 +483,14 @@ class PlayerMixin:
         px, py = self.player_node.x, self.player_node.y
         mx, my = self.mouse
         ang = math.atan2(my - py, mx - px)
+        reach = getattr(self, "write_range", WRITE_RANGE)
         best = None
         bestd = 1e9
         for n in self.graph.hostiles():
             if not n.alive:
                 continue
             d = vdist(px, py, n.x, n.y)
-            if d > WRITE_RANGE or d < 1:
+            if d > reach or d < 1:
                 continue
             a = math.atan2(n.y - py, n.x - px)
             diff = abs((a - ang + math.pi) % math.tau - math.pi)
@@ -501,13 +502,13 @@ class PlayerMixin:
     def write_attack(self):
         if self.player_is_stunned():
             self.nope("眩晕中：无法攻击")
-            return
+            return False
         if self.write_cd > 0:
-            return
+            return False
         best = self.write_target()
         if best is None:
             # 射程/瞄准锥内没有目标：不显示攻击，不播音效，也不进入冷却。
-            return
+            return False
         self.write_cd = getattr(self, "interval", 0.38)
         px, py = self.player_node.x, self.player_node.y
         tx, ty = best.x, best.y
@@ -528,5 +529,6 @@ class PlayerMixin:
         self.fracture_hit(best)
         self.bus.emit(events.BATTLE_WRITE_HIT, player=self.player_node,
                       start=(px, py), end=(tx, ty), hit=True)
+        return True
 
     # ================================================================ 敌人
