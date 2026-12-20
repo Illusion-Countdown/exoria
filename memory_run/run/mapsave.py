@@ -13,6 +13,7 @@ from pathlib import Path
 
 from memory_run.content import GIRL_BY_ID, GIRLS, DEFAULT_GIRL_ID
 from memory_run.core.cards import Card, Deck
+from memory_run.core.final_contract import FinalDebt
 
 SAVE_VERSION = 1
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +44,7 @@ def capture_run(run):
         "plugin_state": copy.deepcopy(getattr(
             run, "plugin_state",
             {"uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": []})),
+        "final_debt": copy.deepcopy(run.final_debt.snapshot()),
         "fields": {name: getattr(run, name, None) for name in _RUN_FIELDS},
         "stats": copy.deepcopy(run.stats),
         "log": copy.deepcopy(run.log),
@@ -91,6 +93,7 @@ def restore_run(run, data):
     }
     run.plugin_battle_active = False
     run.plugin_session = None
+    run.final_debt = FinalDebt.from_snapshot(data.get("final_debt"))
     run.last_room = copy.deepcopy(data.get("last_room", None))
     run.modules = copy.deepcopy(data.get("modules", []))
     run.rules = copy.deepcopy(data.get("rules", []))

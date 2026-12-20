@@ -93,6 +93,11 @@ FINAL_DEBT_DAMAGE_KILLED = "damage_killed"
 FINAL_DEBT_SOURCES = (FINAL_DEBT_UNVISITED, FINAL_DEBT_DAMAGE_KILLED)
 
 
+def marked_enemy_debt_id(battle_id, level_node_id):
+    """跨战斗稳定的被标记敌人 ID：地图 commit + 关卡内节点 id。"""
+    return "%s:%s" % (battle_id, level_node_id)
+
+
 # ---------------------------------------------------------------- P1 配置模板
 def default_final_mark_states():
     """返回默认四标记状态（仅数据模板，不创建 graph 节点）。"""
@@ -297,3 +302,31 @@ class FinalDebt:
 
     def snapshot(self):
         return [record.to_dict() for record in self.records]
+
+    @classmethod
+    def from_snapshot(cls, records):
+        """从 ``snapshot()`` / 存档里的列表恢复，忽略损坏或旧格式项。"""
+        out = cls()
+        if not isinstance(records, (list, tuple)):
+            return out
+        for raw in records:
+            if not isinstance(raw, dict):
+                continue
+            source = raw.get("source")
+            if source not in FINAL_DEBT_SOURCES:
+                continue
+            node_id = raw.get("node_id")
+            kind = raw.get("kind")
+            if not isinstance(node_id, str) or not node_id:
+                continue
+            if not isinstance(kind, str) or not kind:
+                continue
+            out.records.append(FinalDebtRecord(
+                node_id=node_id, kind=kind, source=source,
+                elite=bool(raw.get("elite", False)),
+                visited=bool(raw.get("visited", False)),
+                cleared=bool(raw.get("cleared", False)),
+                echo_allowed=bool(raw.get("echo_allowed", True)),
+                battle_id=str(raw.get("battle_id", "")),
+            ))
+        return out

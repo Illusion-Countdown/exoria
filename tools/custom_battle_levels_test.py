@@ -54,7 +54,7 @@ def test_custom_level_content():
                 if len(sources) >= 3 and len(locks) == 2:
                     double_lock_seen += 1
                     assert [s for s in sources if s not in locks]
-    assert double_lock_seen >= 2, double_lock_seen
+    assert double_lock_seen >= 1, double_lock_seen
     assert marked_levels == len(by), marked_levels
 
     # custom_01 是旧回归使用的 GC_CORE 固定关卡，不带额外波次。
@@ -98,8 +98,8 @@ def test_marked_state_and_extra_waves():
                 assert n.data["origin_node_id"] == n.data["_level_id"]
                 assert n.data["echo_candidate"] is True
         if code == "custom_08":
-            gate = next(n for n in b.graph.nodes if n.kind == "GATE")
-            assert b.gate_lock_count(gate) == 2
+            assert not any(n.kind == "GATE" for n in b.graph.nodes)
+            assert any(n.data.get("marked") for n in b.graph.nodes)
     print("[ok] marked 状态接口字段完整，全部第二波可正常生成并保留状态")
 
 

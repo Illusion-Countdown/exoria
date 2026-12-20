@@ -13,7 +13,7 @@
     "no_same_type_on_path": false
   },
   "payload": {
-    "battle": {"levels": ["rt_01", "rt_02", "rt_03", "rt_04", "rt_05"]},
+    "battle": {"levels": ["custom_02", "custom_04", "custom_03", "custom_05", "custom_07"]},
     "event": {"event": "runtime_event_pool"},
     "shop": {"pool": "runtime_shop"},
     "reward": {"reward": "runtime_reward"}

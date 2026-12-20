@@ -35,6 +35,8 @@ def main():
     by = by_code(levels)
     wanted = ["rt_%02d" % i for i in range(1, 6)]
     wanted += ["rt_06_gc", "rt_07"]
+    map_battles = ["custom_02", "custom_04", "custom_03", "custom_05",
+                   "custom_07"]
     for code in wanted:
         assert code in by, "缺少本地试玩关卡: %s" % code
         level = by[code]
@@ -78,27 +80,27 @@ def main():
     assert b_final.final_boss is not None
     assert b_final.final_state.active
 
-    # mapgen：五场战斗依次拿到 runtime_01..05，且同 seed 稳定。
+    # mapgen：五场普通战斗用最后一次整理的自定义关卡，且同 seed 稳定。
     for seed in (0, 7, 424242):
         layer = mapgen.generate(seed)
         battle_levels = [c.get("level") for c in layer["commits"]
                          if c.get("type") == "battle"]
-        assert sorted(battle_levels) == wanted[:5], (seed, battle_levels)
+        assert sorted(battle_levels) == sorted(map_battles), (seed, battle_levels)
     static_layer = mapgen.load_fallback()
     assert sorted(c.get("level") for c in static_layer["commits"]
-                  if c.get("type") == "battle") == wanted[:5]
+                  if c.get("type") == "battle") == sorted(map_battles)
 
-    # boss id → 本地 Boss 关；auditor / 未知 id 回退 GC_CORE。
+    # 两个区 Boss 都走 GC_CORE 三塔；层 Boss 走梁文峰；未知 id 回退 GC_CORE。
     fake = SimpleNamespace(levels=levels)
     def route(commit):
         lv = App._level_for_commit(fake, commit)
         return lv and lv.get("code")
-    assert route({"type": "boss", "boss": "gc_core"}) == "rt_06_gc"
-    assert route({"type": "boss", "boss": "auditor"}) == "rt_06_gc"
+    assert route({"type": "boss", "boss": "gc_core"}) == "custom_01"
+    assert route({"type": "boss", "boss": "auditor"}) == "custom_01"
     assert route({"type": "guardian", "boss": "runtime_layer_boss"}) == \
         "rt_07"
     assert route({"type": "boss", "boss": "not_a_real_boss"}) == \
-        "rt_06_gc"
+        "custom_01"
 
     # 选关列表：8 个关卡只看 5 行，但必须能选中最后一项且按钮不重叠。
     surf = pygame.Surface((2560, 1440))

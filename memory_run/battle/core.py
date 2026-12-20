@@ -12,7 +12,7 @@ from .refstorm import RefstormMixin
 from .contracts import ContractsMixin
 from .plugins import PluginBattleMixin
 from memory_run.content.encounters import encounter_edges, encounter_nodes
-from memory_run.core.final_contract import FinalBossState
+from memory_run.core.final_contract import FinalBossState, marked_enemy_debt_id
 
 
 class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
@@ -112,6 +112,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.gc_dirty = False
         self.gc_cascade_count = 0
         self._resolving = False
+        self._marked_debt_pending = {}
         self.necro_bomb_used = False
         self.dead_code_used = False
         self.exception_used = False
@@ -515,6 +516,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.check_clear()
 
     def finalize(self, cleared):
+        if cleared:
+            self._commit_marked_debts()
         self.plugin_end_battle()
         q = self.quality()
         damage = (self.run.last_room or {}).get("damage", 0.0)
@@ -526,3 +529,29 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             self.state = "clear"
         else:
             self.state = "dead"
+
+    def note_marked_damage_kill(self, n, source=None):
+        """被标记敌人被伤害击杀时先记下，清场成功再写入跨战斗债务。"""
+        if not n.data.get("marked"):
+            return
+        if source in ("gc", "full_gc", "cut"):
+            n.data["clean"] = True
+            n.data["debt_type"] = None
+            return
+        n.data["clean"] = False
+        n.data["visited"] = True
+        n.data["debt_type"] = "damage_killed"
+        map_state = getattr(self.run, "map", None)
+        battle_id = (getattr(map_state, "head", None)
+                     or (self.room or {}).get("code") or "battle")
+        level_node_id = str(n.data.get("_level_id") or n.uid)
+        node_id = marked_enemy_debt_id(str(battle_id), level_node_id)
+        from memory_run.content.level_schema import enemy_group
+        self._marked_debt_pending[node_id] = (
+            str(n.kind), enemy_group(n.kind) == "elite", str(battle_id))
+
+    def _commit_marked_debts(self):
+        for node_id, (kind, elite, battle_id) in self._marked_debt_pending.items():
+            self.run.final_debt.record_damage_killed(
+                node_id, kind, elite=elite, battle_id=battle_id)
+        self._marked_debt_pending.clear()

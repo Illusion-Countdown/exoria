@@ -1,7 +1,7 @@
 {
   "code": "custom_08",
-  "title": "CUSTOM 08 · MIXED TRIAL",
-  "cn": "自定义关卡 08 · 混编试炼",
+  "title": "CUSTOM 08 · NORMAL MIX",
+  "cn": "自定义关卡 08 · 常规混编",
   "zone": 0,
   "danger": 3,
   "boss": false,
@@ -19,12 +19,13 @@
     },
     {
       "id": "spin",
-      "kind": "SPLITTER",
+      "kind": "CYCLER",
       "p": [
         0.39,
         0.29
       ],
-      "name": "SPLITTER.01"
+      "name": "CYCLER.01",
+      "partner": "mark"
     },
     {
       "id": "mark",
@@ -141,8 +142,8 @@
       "WEAK"
     ]
   ],
-  "intro": "把前面见过的引用，再混在一起看一次。",
-  "hint": "前一波拆开 SPLITTER、WARD、BRUTE 的支撑链；后一波是双锁门：两条 gate_locks 负责减伤，relay→gate 的普通 STRONG 链只负责吊着门。",
+  "intro": "把普通敌人和引用链再混在一起看一次。",
+  "hint": "前一波拆开 WARD、BRUTE、CYCLER 的支撑链；后一波的 BRUTE 同时被三条边撑着，普通链也能靠引用留人。",
   "extra_waves": [
     {
       "name": "WAVE 2 · 门后援军",
@@ -159,18 +160,13 @@
           "name": "SCOPE.W2"
         },
         {
-          "id": "w2_gate",
-          "kind": "GATE",
+          "id": "w2_brute",
+          "kind": "BRUTE",
           "p": [
             0.5,
             0.42
           ],
-          "name": "GATE.01",
-          "gate_id": "gate_w2",
-          "gate_locks": [
-            "scope2",
-            "w2_lock"
-          ],
+          "name": "BRUTE.02",
           "marked": true,
           "mark_source": "boss_scan",
           "echo_candidate": true
@@ -218,17 +214,17 @@
       "edges": [
         [
           "scope2",
-          "w2_gate",
+          "w2_brute",
           "STRONG"
         ],
         [
           "w2_lock",
-          "w2_gate",
+          "w2_brute",
           "STRONG"
         ],
         [
           "w2_relay",
-          "w2_gate",
+          "w2_brute",
           "STRONG"
         ],
         [
@@ -247,7 +243,7 @@
           "STRONG"
         ],
         [
-          "w2_gate",
+          "w2_brute",
           "w2_runner",
           "STRONG"
         ]

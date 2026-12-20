@@ -175,6 +175,11 @@ memory_run/content/levels/*.json
   敌人带金色脉冲环和带底色的 `BOSS P1 标记` 牌签，顶部 HUD 显示
   `BOSS P1 MARKED xN`，并补齐 `mark_source`（默认 `custom_level`）、
   `clean`、`visited`、`origin_node_id`、`debt_type`、`echo_candidate` 字段。
+- 第一层路线（#128）：普通战斗节点使用 `custom_02 / custom_04 / custom_03 /
+  custom_05 / custom_07`；`d4` / `e7` 两个区 Boss 都是 `gc_core`，层 Boss
+  `runtime_layer_boss` 走梁文峰（`rt_07`）。未访问战斗节点的 marked 敌人记
+  `unvisited`，战斗中伤害击杀的 marked 敌人清场后记 `damage_killed`，两者都会
+  进入 `run.final_debt` 并在梁文峰 P1 变成债务回声；CUT/GC 干净回收不记债。
 
 编辑器：
 
