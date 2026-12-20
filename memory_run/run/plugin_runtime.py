@@ -548,6 +548,9 @@ def install_plugin(run, plugin_id, catalog=None, replace_id=None):
     """安装插件；容量满时用 ``replace_id`` 先卸后装。返回结果 dict。"""
     _ensure_run(run)
     cat = _as_catalog(catalog)
+    # 调用方显式传入的 catalog（测试桩 / 自定义内容包）留给战斗层继续解析。
+    if catalog is not None:
+        run.plugin_catalog = cat
     if getattr(run, "plugin_battle_active", False):
         return _result(False, "战斗内不能安装/替换插件")
     if plugin_id not in cat.plugins:

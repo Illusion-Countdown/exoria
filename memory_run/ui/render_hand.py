@@ -19,10 +19,14 @@ class HandMixin:
     def _slot_targets(self, b):
         cx = W // 2
         order = b.hand_order()          # [选中, 下一张, 上一张]
-        return (
-            (order[0], cx - CARD_W // 2, BASE_Y - LIFT, True),
-            (order[1], cx + SIDE_X - CARD_W // 2, BASE_Y + LIFT, False),
-            (order[2], cx - SIDE_X - CARD_W // 2, BASE_Y + LIFT, False),
+        spots = (
+            (cx - CARD_W // 2, BASE_Y - LIFT, True),
+            (cx + SIDE_X - CARD_W // 2, BASE_Y + LIFT, False),
+            (cx - SIDE_X - CARD_W // 2, BASE_Y + LIFT, False),
+        )
+        return tuple(
+            (order[i], spec[0], spec[1], spec[2])
+            for i, spec in enumerate(spots) if i < len(order)
         )
 
     def _hand_state(self):

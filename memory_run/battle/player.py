@@ -426,6 +426,10 @@ class PlayerMixin:
             return
         if self.iframe > 0 and not force:
             return
+        if hasattr(self, "plugin_dodge_chance"):
+            dodge = self.plugin_dodge_chance()
+            if dodge > 0.0 and self.run.rng.random() < dodge:
+                return
         linked = [n for n in self.graph.hostiles()
                   if n.alive and self.graph.between(self.player_node, n, STRONG)]
         share = min(0.45, 0.15 * len(linked))
@@ -451,6 +455,10 @@ class PlayerMixin:
             self.hp = max(0.0, self.alias_pool.hp)
             self.bus.emit(events.BATTLE_PLAYER_HURT, player=self.player_node,
                           dmg=taken, linked=False, share=0.0, mode="alias")
+            self.plugin_hook("BATTLE_PLAYER_HURT", {
+                "hit": True, "dmg": taken, "linked": False,
+                "share": 0.0, "mode": "alias",
+            })
             if self.alias_pool.hp <= 0:
                 self.kill_pool(self.alias_pool)
             return
@@ -461,6 +469,10 @@ class PlayerMixin:
         self.hurt_flash = 1.0
         self.bus.emit(events.BATTLE_PLAYER_HURT, player=self.player_node,
                       dmg=taken, linked=bool(linked), share=share, mode="normal")
+        self.plugin_hook("BATTLE_PLAYER_HURT", {
+            "hit": True, "dmg": taken, "linked": bool(linked),
+            "share": share, "mode": "normal",
+        })
         if self.hp <= 0:
             self.die("hp")
 
@@ -521,6 +533,9 @@ class PlayerMixin:
             dmg *= 1.2
         if self.run.has("wreck"):
             dmg *= 1.0 + min(0.30, len(self.deck.grid.dead) * 0.03)
+        if hasattr(self, "plugin_stat"):
+            dmg = self.plugin_stat(
+                "write_damage", dmg, {"enemy_kind": best.kind})
         self.deepseek_begin_action()
         self.apply_damage(best, dmg, CYAN,
                           source="inline" if self.run.has("inline") else "write")
@@ -529,6 +544,9 @@ class PlayerMixin:
         self.fracture_hit(best)
         self.bus.emit(events.BATTLE_WRITE_HIT, player=self.player_node,
                       start=(px, py), end=(tx, ty), hit=True)
+        self.plugin_hook("BATTLE_WRITE_HIT", {
+            "hit": True, "target_uid": best.uid, "enemy_kind": best.kind,
+        })
         return True
 
     # ================================================================ 敌人

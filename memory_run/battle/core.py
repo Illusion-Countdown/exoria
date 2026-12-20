@@ -10,12 +10,13 @@ from .enemies import EnemiesMixin
 from .final_boss import FinalBossMixin
 from .refstorm import RefstormMixin
 from .contracts import ContractsMixin
+from .plugins import PluginBattleMixin
 from memory_run.content.encounters import encounter_edges, encounter_nodes
 from memory_run.core.final_contract import FinalBossState
 
 
 class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
-             FinalBossMixin, RefstormMixin, ContractsMixin):
+             FinalBossMixin, RefstormMixin, ContractsMixin, PluginBattleMixin):
     def __init__(self, run, fx, bus):
         if bus is None:
             raise ValueError("Battle requires an EventBus; use ui.battle_factory")
@@ -137,6 +138,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.start_dead = len(run.deck.grid.dead)
         self.wave_t = 6.0
         self.wave_left = 0
+        self.plugin_begin_battle()
         self.build_room()
         self.shuffle_room()
 
@@ -276,7 +278,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
 
     def shuffle_room(self):
         self.pile = self.run.deck.room_pile(self.run.rng)
-        self.hand = Hand()
+        self.hand = Hand(self.hand_limit)
         self.used = []
         self.discarded = []
         self.returned = 0
@@ -294,38 +296,57 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             for key in need:
                 # 直接造一张临时卡；它不属于牌组，用完即消失
                 self.hand.add(Card(key))
-            while self.hand.total() < Hand.LIMIT:
+            while self.hand.total() < self.hand_limit:
                 if self.draw_one(initial=True) is None:
                     break
         else:
-            for _ in range(Hand.LIMIT):
+            for _ in range(self.hand_limit):
                 self.draw_one(initial=True)
         self.normalize_selection()
         self.aim_selected()
         self.bus.emit(events.BATTLE_DECK_ONLINE, player=self.player_node)
+        self.plugin_hook("BATTLE_DECK_ONLINE", {})
 
     # ================================================================ 手牌顺序
 
     def hand_order(self):
         """返回 [选中, 下一张, 上一张]；底部 UI 以选中牌为中心。"""
-        return [(idx, self.hand.slots[idx])
-                for idx in ((self.selected % 3, (self.selected + 1) % 3,
-                             (self.selected + 2) % 3))]
+        n = len(self.hand.slots)
+        if n <= 0:
+            return []
+        if n == 1:
+            return [(0, self.hand.slots[0])]
+        idxs = [self.selected % n]
+        if n == 2:
+            idxs.append((self.selected + 1) % n)
+        else:
+            idxs.extend(((self.selected + 1) % n, (self.selected - 1) % n))
+        return [(idx, self.hand.slots[idx]) for idx in idxs]
 
     def normalize_selection(self):
+        if not self.hand.slots:
+            return
+        if not 0 <= self.selected < len(self.hand.slots):
+            self.selected = min(1, len(self.hand.slots) - 1)
         if self.hand.slots[self.selected] is not None:
             if not self.slot_blocked(self.selected):
                 return
-        for step in range(Hand.LIMIT):
-            idx = (self.selected + step) % Hand.LIMIT
+        n = len(self.hand.slots)
+        for step in range(n):
+            idx = (self.selected + step) % n
             if (self.hand.slots[idx] is not None
                     and not self.slot_blocked(idx)):
                 self.selected = idx
                 return
-        self.selected = 1
+        self.selected = min(1, max(0, n - 1))
 
     def aim_selected(self):
         """中间牌始终保持选中并处于可瞄准状态。"""
+        if not self.hand.slots:
+            self.aim = None
+            return None
+        if not 0 <= self.selected < len(self.hand.slots):
+            self.selected = min(1, len(self.hand.slots) - 1)
         card = self.hand.slots[self.selected]
         if card is None or self.slot_blocked(self.selected):
             self.normalize_selection()
@@ -380,7 +401,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
 
     def draw_one(self, initial=False):
         """从牌堆顶抽 1 张；牌堆空或手牌满时什么也不做。"""
-        if self.hand.free_slots() <= 0:
+        if self.hand.free_slots() <= 0 or \
+                self.hand.total() >= getattr(self, "hand_limit", Hand.LIMIT):
             return None
         # 最终 Boss 发放的应急单剪优先补进空槽，不能被普通抽牌挤掉。
         take_token = getattr(self, "final_take_pending_cut", None)
@@ -406,7 +428,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         """每张牌按 CARD_USES 的单场次数回收；DeepSeek 无额外复用。"""
         uses = self.card_uses.get(card.uid, 0) + 1
         self.card_uses[card.uid] = uses
-        max_uses = card_max_uses(card)
+        max_uses = self.plugin_card_max_uses(card)
         if card in self.deck.cards and uses < max_uses:
             if self.run.has_rule("reg"):
                 self.pile.append(card)      # 回收置顶
@@ -422,6 +444,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
     # ================================================================ 输入
 
     def update(self, dt, inp):
+        self.plugin_reset_frame()
         self.mouse = inp.get("mouse", self.mouse)
         if self.state == "intro":
             self.intro_t -= dt
@@ -455,6 +478,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             self.focus = min(self.focus_max, self.focus + dt * 0.45)
         wdt = dt * (0.35 if self.plan else 1.0) * self.clock.time_scale()
         self.time += wdt
+        self.plugin_tick(wdt)
         self.tick_fracture(wdt)
         self.update_player(wdt, inp)
         self.update_deepseek_whale(wdt)
@@ -479,6 +503,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.check_clear()
 
     def finalize(self, cleared):
+        self.plugin_end_battle()
         q = self.quality()
         damage = (self.run.last_room or {}).get("damage", 0.0)
         new_dead = max(0, len(self.deck.grid.dead) - self.start_dead)

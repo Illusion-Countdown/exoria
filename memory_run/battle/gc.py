@@ -43,6 +43,16 @@ class GcMixin:
             q = self.quality()
             dmg *= max(0.2, 1.0 - (75.0 - q) * 0.04)
             shielded = True
+        if hasattr(self, "plugin_stat"):
+            context = self.plugin_card_context()
+            context["enemy_kind"] = n.kind
+            # 即时卡牌伤害有结算上下文；腐蚀/倒计时/析构等延迟卡牌伤害
+            # 结算时上下文已结束，用来源标记继续吃 card_damage。
+            if self.plugin_card_context() or source in (
+                    "strike", "reflect", "corrode", "overdue", "lossy",
+                    "boom"):
+                dmg = self.plugin_stat("card_damage", dmg, context)
+            dmg = self.plugin_stat("all_damage", dmg, context)
         # 应用层：数值护盾先吸收伤害；旧敌人没有 shield_hp，不受影响。
         shield_hp = float(n.data.get("shield_hp", 0.0) or 0.0)
         if shield_hp > 0.0 and dmg > 0.0:
@@ -144,6 +154,9 @@ class GcMixin:
         if n.data.get("boss"):
             self.clock.slow(0.28, 0.9)
         self.bus.emit(events.BATTLE_NODE_KILLED, node=n, source=source)
+        self.plugin_hook("BATTLE_NODE_KILLED", {
+            "target_uid": n.uid, "enemy_kind": kind, "source": source,
+        })
         self.note_erase(n, source)
         if source in ("write", "lossy") and not self.run.has("inline") and \
                 (n.data.get("boss") or n.max_hp >= 100 or self.run.rng.random() < 0.15):
@@ -224,12 +237,20 @@ class GcMixin:
         self.bus.emit(events.BATTLE_GC_SHOCKWAVE, node=n, radius=radius,
                       color=color, big=radius > wf(360))
         if self.state != "playing" or dist > radius:
+            self.plugin_hook("BATTLE_GC_SHOCKWAVE", {
+                "target_uid": n.uid, "enemy_kind": n.kind,
+                "radius": radius, "hit": False,
+            })
             return
         dmg = self.shock_damage(count, max_depth, dist, radius)
         self.damage_player(dmg, force=True)
         added = bool(self.run.add_dead_cells(1))
         self.bus.emit(events.BATTLE_SHOCK_HIT, player=self.player_node,
                       dmg=dmg, color=color, corrupt=added)
+        self.plugin_hook("BATTLE_GC_SHOCKWAVE", {
+            "target_uid": n.uid, "enemy_kind": n.kind,
+            "radius": radius, "hit": True, "dmg": dmg,
+        })
 
     def resolve_gc(self):
         if not self.gc_dirty:
@@ -286,6 +307,9 @@ class GcMixin:
         self.clock.add_hitstop(0.012)
         self.bus.emit(events.BATTLE_GC_ERASED, node=n)
         self.note_erase(n, source="gc")
+        self.plugin_hook("BATTLE_NODE_KILLED", {
+            "target_uid": n.uid, "enemy_kind": kind, "source": "gc",
+        })
         self.gc_dirty = True
 
     def check_clear(self):
@@ -308,5 +332,6 @@ class GcMixin:
         self.end_t = 1.8
         self.aim = None
         self.bus.emit(events.BATTLE_ROOM_CLEAR, player=self.player_node)
+        self.plugin_hook("BATTLE_ROOM_CLEAR", {"hit": True})
 
     # ================================================================ 战斗更新

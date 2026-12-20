@@ -1,0 +1,211 @@
+# -*- coding: utf-8 -*-
+"""#259 战斗层插件接口：确定性钩子、常驻修正、即时效果宿主。
+
+EventBus 仍然只负责表现/音频；这里直接调用 Lead 的 plugin_runtime。
+"""
+import math
+
+from memory_run.battle.constants import wf
+from memory_run.core.cards import Hand
+from memory_run.run import plugin_runtime
+
+
+class PluginBattleMixin:
+    PLUGIN_DODGE_CAP = 0.8
+    PLUGIN_SPEED_FLOOR = 40.0
+    PLUGIN_MEMORY_FLOOR = 6
+
+    # ------------------------------------------------------------ 生命周期
+    def plugin_begin_battle(self):
+        session = plugin_runtime.begin_battle(
+            self.run, catalog=getattr(self.run, "plugin_catalog", None),
+            host=self)
+        self.plugin_session = session
+        self._plugin_card_stack = []
+        self._plugin_base_max_hp = float(self.run.max_hp)
+        base_max_hp = float(self.max_hp)
+        self.max_hp = max(1.0, float(self.plugin_stat(
+            "max_hp", base_max_hp, {})))
+        self.hp = min(float(self.hp), self.max_hp)
+        # 本场战斗内让 Lead 的 heal / hp_pct 条件也看到插件 max_hp。
+        self.run.max_hp = self.max_hp
+        self.run.hp = min(float(self.run.hp), self.max_hp)
+        base_speed = float(self.run.speed)
+        self.speed = wf(max(self.PLUGIN_SPEED_FLOOR, float(self.plugin_stat(
+            "speed", base_speed, {}))))
+        limit = int(round(self.plugin_stat(
+            "hand_limit", float(Hand.LIMIT), {})))
+        self.hand_limit = max(1, limit)
+        self.plugin_apply_memory_capacity()
+
+    def plugin_end_battle(self):
+        if hasattr(self, "_plugin_base_max_hp"):
+            self.run.max_hp = self._plugin_base_max_hp
+            self.run.hp = min(float(self.run.hp), float(self.run.max_hp))
+        if self.run.plugin_session is getattr(self, "plugin_session", None):
+            plugin_runtime.end_battle(self.run)
+        self.plugin_session = None
+
+    def plugin_reset_frame(self):
+        plugin_runtime.reset_frame(self.run)
+
+    def plugin_tick(self, dt):
+        session = getattr(self.run, "plugin_session", None)
+        if session is None:
+            return []
+        self.run.hp = max(0.0, min(self.max_hp, float(self.hp)))
+        out = session.tick_time(dt)
+        if not session.processing:
+            out.extend(session.check_conditions({}))
+        self.hp = max(0.0, min(self.max_hp, float(self.run.hp)))
+        return out
+
+    # ------------------------------------------------------------ 数值查询
+    def plugin_stat(self, stat, base, context=None):
+        session = getattr(self.run, "plugin_session", None)
+        if session is None:
+            return base
+        value = plugin_runtime.stat_total(
+            self.run, stat, base, catalog=session.catalog, session=session,
+            context=context if context is not None else {})
+        return value
+
+    def plugin_dodge_chance(self):
+        value = float(self.plugin_stat("dodge_chance", 0.0, {}))
+        return max(0.0, min(self.PLUGIN_DODGE_CAP, value))
+
+    def plugin_card_max_uses(self, card):
+        value = self.plugin_stat(
+            "card_uses", float(self.plugin_card_base_uses(card)),
+            {"card_key": getattr(card, "key", None)})
+        return max(1, int(round(value)))
+
+    @staticmethod
+    def plugin_card_base_uses(card):
+        from memory_run.core.cards import card_max_uses
+        return card_max_uses(card)
+
+    @staticmethod
+    def plugin_memory_dims(base_w, base_h, target_area):
+        """在基础网格内取能放 2×3 牌、面积不超目标的最大子矩形。"""
+        target = max(1, min(int(base_w) * int(base_h), int(target_area)))
+        best = None
+        for w in range(1, int(base_w) + 1):
+            for h in range(1, int(base_h) + 1):
+                area = w * h
+                if area > target or area < 6:
+                    continue
+                if not ((w >= 3 and h >= 2) or (w >= 2 and h >= 3)):
+                    continue
+                key = (area, 1 if w >= h else 0, w)
+                if best is None or key > best[0]:
+                    best = (key, (w, h))
+        return best[1] if best is not None else (int(base_w), int(base_h))
+
+    def plugin_apply_memory_capacity(self):
+        grid = self.deck.grid
+        base = getattr(self.run, "plugin_base_grid", None)
+        if base is None:
+            base = (int(grid.w), int(grid.h))
+            self.run.plugin_base_grid = base
+        factor = float(self.plugin_stat("memory_capacity", 1.0, {}))
+        base_area = int(base[0]) * int(base[1])
+        target = max(self.PLUGIN_MEMORY_FLOOR,
+                     int(math.floor(base_area * max(0.0, factor))))
+        target = min(base_area, target)
+        dims = self.plugin_memory_dims(base[0], base[1], target)
+        if (grid.w, grid.h) != dims:
+            self.run._expand_to(dims[0], dims[1])
+
+    # ------------------------------------------------------------ 钩子
+    def plugin_hook(self, hook, payload=None):
+        session = getattr(self.run, "plugin_session", None)
+        if session is None:
+            return []
+        payload = dict(payload or {})
+        payload.setdefault("hand_size", self.hand.total())
+        if getattr(session, "host", None) is not self:
+            session.host = self
+        self.run.hp = max(0.0, min(self.max_hp, float(self.hp)))
+        out = session.dispatch(hook, payload)
+        self.hp = max(0.0, min(self.max_hp, float(self.run.hp)))
+        return out
+
+    def plugin_begin_card_effect(self, card):
+        stack = getattr(self, "_plugin_card_stack", None)
+        if stack is None:
+            stack = self._plugin_card_stack = []
+        stack.append(getattr(card, "key", None))
+
+    def plugin_end_card_effect(self):
+        stack = getattr(self, "_plugin_card_stack", None)
+        if stack:
+            stack.pop()
+
+    def plugin_card_context(self):
+        stack = getattr(self, "_plugin_card_stack", None)
+        if stack:
+            return {"card_key": stack[-1]}
+        return {}
+
+    # ------------------------------------------------------------ 即时效果宿主
+    def apply_effect(self, effect, context):
+        """plugin_runtime 的 host.apply_effect 正式入口。"""
+        etype = effect.get("type")
+        if etype == "damage":
+            self._plugin_apply_damage_effect(effect, context)
+        elif etype == "upgrade_card":
+            from memory_run.run import event_effects
+            event_effects._upgrade_card(self.run, effect.get("key"))
+        elif etype == "remove_card":
+            from memory_run.run import event_effects
+            event_effects._remove_card(
+                self.run, effect.get("key"),
+                int(effect.get("count", 1) or 1))
+        elif etype == "grant_card":
+            keys = self.run.make_card_rewards(1)
+            if keys:
+                self.run.add_card(keys[0])
+        else:
+            raise ValueError("unsupported plugin effect: %r" % (etype,))
+
+    def _plugin_find_node(self, uid):
+        if uid is None:
+            return None
+        for node in self.graph.nodes:
+            if node.uid == uid:
+                return node
+        for node in getattr(self, "final_marks", {}).values():
+            if node.uid == uid:
+                return node
+        return None
+
+    def _plugin_target_nodes(self, effect, context):
+        payload = context.get("payload") if isinstance(context, dict) else {}
+        target = effect.get("target")
+        hostiles = [n for n in self.graph.hostiles() if n.alive]
+        if target == "all_hostiles":
+            return hostiles
+        if target == "nearest":
+            if not hostiles:
+                return []
+            return [min(hostiles, key=lambda n: math.hypot(
+                n.x - self.player_node.x, n.y - self.player_node.y))]
+        if target == "random_hostile":
+            return [self.run.rng.choice(hostiles)] if hostiles else []
+        if target == "enemy_kind":
+            kind = effect.get("kind") or payload.get("enemy_kind")
+            return [n for n in hostiles if n.kind == kind]
+        if target == "trigger_target":
+            uid = payload.get("target_uid")
+            node = self._plugin_find_node(uid)
+            return [node] if node is not None else []
+        return []
+
+    def _plugin_apply_damage_effect(self, effect, context):
+        amount = float(effect.get("amount", 0.0) or 0.0)
+        if amount <= 0.0:
+            return
+        for node in self._plugin_target_nodes(effect, context):
+            if node is not None and node.alive:
+                self.apply_damage(node, amount, source="plugin")

@@ -2,7 +2,7 @@
 """一局自定义关卡的状态：牌组、生命、碎片与经济接口。"""
 import random
 
-from memory_run.core.cards import Deck, CARD_DEFS
+from memory_run.core.cards import Deck, CARD_DEFS, memory_grid_size
 from memory_run.core.final_contract import FinalDebt
 from memory_run.content import (
     ROOMS, CARD_POOL_ZONE, ZONE_NAMES,
@@ -28,6 +28,8 @@ class RunState:
         self.deck = Deck()
         keys = DEFAULT_DECK if deck_keys is None else deck_keys
         self.deck.start(keys)
+        # memory_capacity 的缩放基线；插件缩格是派生状态，不覆盖这个基础尺寸。
+        self.plugin_base_grid = (self.deck.grid.w, self.deck.grid.h)
         # 四名 AI 娘当前共享基础属性；数据结构不再参与自机选择。
         self.max_hp = GIRL_BASE_STATS["hp"]
         self.hp = self.max_hp
@@ -154,10 +156,27 @@ class RunState:
     def _expand_after_boss(self):
         idx = min(len(EXPANSIONS) - 1, self.bosses_cleared)
         base_w, base_h = EXPANSIONS[idx]
-        # 网格规则是持久的额外 +1；Boss 扩容不能把已有的更大网格缩回去。
-        w = max(self.deck.grid.w, min(7, base_w + self.grid_bonus))
-        h = max(self.deck.grid.h, min(7, base_h + self.grid_bonus))
-        self._expand_to(w, h)
+        old_w, old_h = getattr(
+            self, "plugin_base_grid",
+            (self.deck.grid.w, self.deck.grid.h))
+        w = max(old_w, min(7, base_w + self.grid_bonus))
+        h = max(old_h, min(7, base_h + self.grid_bonus))
+        self.plugin_base_grid = (w, h)
+        # Boss 扩格后仍按 memory_capacity 的同一映射重算。
+        try:
+            from memory_run.run import plugin_runtime as pr
+            session = (self.plugin_session
+                       if getattr(self, "plugin_battle_active", False)
+                       else None)
+            factor = pr.stat_total(
+                self, "memory_capacity", 1.0,
+                catalog=(session.catalog if session is not None else None),
+                session=session,
+                context={})
+        except Exception:
+            factor = 1.0
+        target = max(6, min(w * h, int(w * h * max(0.0, float(factor)))))
+        self._expand_to(*memory_grid_size(w, h, target))
 
     def _expand(self, dw, dh):
         g = self.deck.grid

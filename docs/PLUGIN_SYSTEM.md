@@ -584,3 +584,14 @@ MAP_EVENT_FINISHED   事件选项结算完成
 3. 数值与目录：复利 10%、全功率 +50%/-1、内存压缩 +40%/×0.5、价格/稀有度均为初稿，A/Lead 可调；插件池最终数量以内容表为准。
 4. 复制唯一性：当前按同一 ID 唯一，只投放 1 张“复制”；如果允许多张复制或第二个复制类插件，需要另定复制链规则。
 5. 旧规则继续有效：卸载不返还碎片、不设背包；主动插件仅在战斗中点击图标；`battle`/`event` 触发为事后响应；普通插件 1–2 个触发片段；守护进程的“每回合修格”仍按每场战斗开始。
+
+---
+
+## 12. A 侧战斗接口落地（#259）
+
+- 战斗层直连 `plugin_runtime.PluginSession`，不通过 EventBus 改规则；`Battle` 初始化时 `begin_battle`，`finalize` 时 `end_battle`。每帧 `reset_frame`，用战斗有效时间 `tick_time`。
+- 七个钩子在对应结算完成后同帧调用：`BATTLE_DECK_ONLINE` / `BATTLE_CARD_CAST` / `BATTLE_WRITE_HIT` / `BATTLE_NODE_KILLED`（含 GC 击杀）/ `BATTLE_PLAYER_HURT` / `BATTLE_GC_SHOCKWAVE` / `BATTLE_ROOM_CLEAR`。payload 带 `hand_size`、按钩子带 `hit` / `card_key` / `target_uid` / `enemy_kind` / `source`。
+- `write_damage` 只进 WRITE；`card_damage` 覆盖卡牌结算上下文及卡牌延迟来源（strike / reflect / corrode / overdue / lossy / boom）；`all_damage` 在所有既有伤害乘区后、护盾/非致死夹紧前作为最终乘区。
+- 夹紧：`hand_limit` 最低 1（手牌槽按本场上限创建）；`card_uses` 最低 1；`card_work_cost` 最低 0；`dodge_chance` 夹到 0–0.8，用 `run.rng` 逐次判定；`max_hp`、`speed` 在战斗开始应用，`max_hp` 在战斗结束还原。
+- `memory_capacity`：`floor(base_area × 插件乘区)`、最低 6 格；在基础网格内取能放 2×3 牌的最大子矩形，同面积优先宽不小于高（5×5 → 4×3，叠乘到 6 格 → 3×2）；Boss 扩格后按同一规则重算，越界牌进仓库。
+- 测试端点：`tools/plugin_battle_test.py`（已进入 `run_all.py`）。自定义 test catalog 可通过 `run.plugin_catalog` 注入；`install_plugin(..., catalog=...)` 也会记住本次传入的 catalog。

@@ -251,7 +251,12 @@ class ClaudeBattle(Battle):
         old = self.work_used
         if not self.spend_work(card):
             return False
-        if not self.apply_card(card, target):
+        self.plugin_begin_card_effect(card)
+        try:
+            applied = self.apply_card(card, target)
+        finally:
+            self.plugin_end_card_effect()
+        if not applied:
             self.work_used = old
             self.nope("目标无效，副本保留")
             return False
@@ -266,6 +271,9 @@ class ClaudeBattle(Battle):
         self.run.stats["cards"] += 1
         self.bus.emit(events.BATTLE_CARD_CAST, card=card,
                       work=self.card_work(card), player=self.player_node)
+        self.plugin_hook("BATTLE_CARD_CAST", {
+            "card_key": card.key, "target_uid": getattr(target, "uid", None),
+        })
         return True
 
     # ------------------------------------------------------------ 表现意图
