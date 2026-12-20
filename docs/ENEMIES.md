@@ -7,6 +7,8 @@
 > 本文件记录内容、编辑器与关卡 JSON 的接入约定。
 >
 > **所有 HP、半径、伤害等数值均为暂定值**，后续按实际体验调整。
+>
+> 运行时内部区 Boss `REFSTORM`（引用风暴·溢出者）与战斗层生成的引用锚 `REF_ANCHOR` 不属于公开可编辑敌人，不进入 `KEEP_ENEMIES` / 编辑器面板；配置与路线见 [`CONTENT.md`](CONTENT.md) 和 `rt_08_refstorm`。
 
 ## 1. v0.6 新增 kind
 

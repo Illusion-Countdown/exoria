@@ -15,6 +15,7 @@ import pygame
 from memory_run.content import ROOMS, RUN_ROOMS
 from memory_run.content.level_schema import (
     ENEMY_GROUPS, ENEMY_NAMES, ENEMY_RADIUS, GATE_LOCK_LIMIT, KEEP_ENEMIES,
+    RUNTIME_INTERNAL_KINDS, RUNTIME_INTERNAL_LEVEL_CODES, VALID_KINDS,
     enemy_group, enemy_name, enemy_radius, load_level_file, load_levels,
     new_level, node_hp, normalize_level, save_level, validate_level,
 )
@@ -357,6 +358,103 @@ def check_v08_application_enemies():
     print("[ok] v0.8 应用层 9 种 kind：默认值/名称/分组、双编辑器、两张房间与自动功能边")
 
 
+def check_refstorm_content():
+    """#239：REFSTORM 仅作运行时内部 Boss；e7 路由到专属关卡。"""
+    assert RUNTIME_INTERNAL_KINDS == ("REFSTORM",)
+    assert RUNTIME_INTERNAL_LEVEL_CODES == ("rt_08_refstorm",)
+    for internal in ("REFSTORM", "REF_ANCHOR"):
+        assert internal not in KEEP_ENEMIES, internal
+        assert internal not in VALID_KINDS, internal
+        assert internal not in ENEMY_NAMES, internal
+    assert node_hp("REFSTORM") == 420, node_hp("REFSTORM")
+
+    # 公开自定义关卡不能写内部 Boss / 引用锚；指定内部关卡才允许 REFSTORM。
+    for internal in ("REFSTORM", "REF_ANCHOR"):
+        public = new_level("unit_internal_%s" % internal.lower(),
+                           "INTERNAL TEST", "内部节点测试")
+        public["nodes"].append({"id": "internal", "kind": internal,
+                                "p": [0.5, 0.5], "name": internal,
+                                "hp": 420})
+        public["edges"] = [["scope", "internal", "STRONG"]]
+        errors = validate_level(public)
+        assert errors and any("kind" in e for e in errors), (internal, errors)
+
+    levels = load_levels()
+    by = {lv["code"]: lv for lv in levels}
+    assert levels[0]["code"] == "custom_01"
+    level = by["rt_08_refstorm"]
+    assert not validate_level(level), validate_level(level)
+    assert level["type"] == "battle" and level["boss"] is True, level
+    assert level["title"] == "BOSS · REFSTORM", level["title"]
+    assert level["cn"] == "引用风暴 · 溢出者", level["cn"]
+    assert not level.get("extra_waves"), level
+    kinds = [n["kind"] for n in level["nodes"]]
+    assert kinds == ["ROOT", "REFSTORM"], kinds
+    spec = level["nodes"][1]
+    assert spec["id"] == "refstorm" and spec["hp"] == 420, spec
+    assert spec["p"] == [0.5, 0.52], spec
+    assert level["edges"] == [["scope", "refstorm", "STRONG"]], level["edges"]
+
+    # 保存/加载往返保留内部节点与普通 STRONG 引用。
+    with tempfile.TemporaryDirectory() as folder:
+        saved = save_level(level, Path(folder) / "rt_08_refstorm.json")
+        loaded = load_level_file(saved)
+    assert [n["kind"] for n in loaded["nodes"]] == ["ROOT", "REFSTORM"]
+    assert loaded["nodes"][1]["hp"] == 420
+    assert loaded["edges"] == [["scope", "refstorm", "STRONG"]]
+
+    # 地图里 e7 是 REFSTORM；Boss 解析命中专属关卡；未知/旧 id 回退 GC_CORE。
+    from memory_run.content import mapgen
+    skeleton = mapgen.load_skeleton()
+    fixed = {c["id"]: c for c in skeleton["commits"]
+             if c.get("role") in ("boss", "guardian")}
+    assert fixed["d4"]["boss"] == "gc_core", fixed["d4"]
+    assert fixed["e7"]["boss"] == "refstorm", fixed["e7"]
+    assert fixed["g00"]["boss"] == "runtime_layer_boss", fixed["g00"]
+    assert mapgen.load_fallback()["commits"]
+    fallback_by = {c["id"]: c for c in mapgen.load_fallback()["commits"]}
+    assert fallback_by["e7"]["boss"] == "refstorm", fallback_by["e7"]
+    assert fallback_by["d4"]["boss"] == "gc_core", fallback_by["d4"]
+    assert fallback_by["g00"]["boss"] == "runtime_layer_boss", fallback_by["g00"]
+
+    from types import SimpleNamespace
+    from memory_run.ui.app import BOSS_LEVEL_CODES, App
+    assert BOSS_LEVEL_CODES["refstorm"] == "rt_08_refstorm", BOSS_LEVEL_CODES
+    fake = SimpleNamespace(levels=levels)
+
+    def route(commit):
+        found = App._level_for_commit(fake, commit)
+        return found and found.get("code")
+
+    assert route({"type": "boss", "boss": "refstorm"}) == "rt_08_refstorm"
+    assert route({"type": "boss", "boss": "gc_core"}) == "custom_01"
+    assert route({"type": "guardian", "boss": "runtime_layer_boss"}) == "rt_07"
+    for unknown in ("unknown_boss", "auditor"):
+        assert route({"type": "boss", "boss": unknown}) == "custom_01", unknown
+
+    # 实际关卡进入战斗：REFSTORM 420 HP、初始 ROOT→Boss + 2 锚 = 3 层。
+    b = create_battle(RunState(level=level, deck_keys=["CUT"] * 4, seed=123))
+    bosses = [n for n in b.graph.nodes if n.kind == "REFSTORM"]
+    assert len(bosses) == 1, bosses
+    boss = bosses[0]
+    assert boss.name == "REFSTORM.01" and boss.hp == boss.max_hp == 420.0
+    assert boss.data.get("boss") == "refstorm", boss.data
+    assert boss.immortal and not boss.collectible, boss
+    assert boss.hostile and boss.targetable, boss
+    assert b.refstorm_layers(boss) == 3, b.refstorm_layers(boss)
+    anchors = b.refstorm_anchors(boss)
+    assert len(anchors) == 2, anchors
+    assert all(a.kind == "REF_ANCHOR" and a.alive for a in anchors)
+    assert all(not a.hostile and not a.targetable and not a.collectible
+               and a.immortal for a in anchors)
+    strong_in = [e for e in b.graph.incoming(boss, "STRONG") if e.alive]
+    assert len(strong_in) == 3, len(strong_in)
+    assert sum(1 for e in strong_in if e.src is b.root) == 1
+    assert sum(1 for e in strong_in if e.src.data.get("ref_anchor")) == 2
+    assert b.contract is None, b.contract
+    print("[ok] REFSTORM 仅内部使用：rt_08_refstorm 可加载，e7→refstorm 解析命中且初始 3 层/2 锚")
+
+
 def main():
     assert len(ROOMS) == len(RUN_ROOMS) and ROOMS, ROOMS
     assert {n["kind"] for n in ROOMS[0]["nodes"]} <= set(KEEP_ENEMIES) | {"ROOT"}
@@ -432,6 +530,7 @@ def main():
                for e in ed.level["edges"])
     check_v06_enemies()
     check_v08_application_enemies()
+    check_refstorm_content()
     pygame.quit()
     print("CONTENT OK")
 
