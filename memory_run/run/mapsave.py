@@ -38,6 +38,8 @@ def capture_run(run):
     return {
         "plugins": copy.deepcopy(getattr(run, "plugins", [])),
         "plugin_capacity": int(getattr(run, "plugin_capacity", 4)),
+        "plugin_base_grid": list(getattr(
+            run, "plugin_base_grid", (run.deck.grid.w, run.deck.grid.h))),
         "plugin_state": copy.deepcopy(getattr(
             run, "plugin_state",
             {"uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": []})),
@@ -96,6 +98,12 @@ def restore_run(run, data):
     run.girl_id = str(run.girl_id or DEFAULT_GIRL_ID)
     run.girl = GIRL_BY_ID.get(run.girl_id, GIRLS[0])
     run.deck = _deck_from_dict(data.get("deck", {}))
+    base = data.get("plugin_base_grid")
+    if (isinstance(base, list) and len(base) == 2
+            and all(isinstance(v, int) and v >= 1 for v in base)):
+        run.plugin_base_grid = (min(7, base[0]), min(7, base[1]))
+    else:
+        run.plugin_base_grid = (run.deck.grid.w, run.deck.grid.h)
     run.rng = random.Random()
     run.rng.setstate(_rng_from_list(data.get("rng")))
     return run

@@ -150,6 +150,23 @@ def card_max_uses(card):
     return int(d.get("uses", 2))
 
 
+def memory_grid_size(base_w, base_h, target_area):
+    """在基础网格内取可放 2×3 卡牌的最大子矩形；同面积优先宽不小于高。"""
+    target = max(1, min(int(base_w) * int(base_h), int(target_area)))
+    best = None
+    for w in range(1, int(base_w) + 1):
+        for h in range(1, int(base_h) + 1):
+            area = w * h
+            if area > target or area < 6:
+                continue
+            if not ((w >= 3 and h >= 2) or (w >= 2 and h >= 3)):
+                continue
+            key = (area, 1 if w >= h else 0, w)
+            if best is None or key > best[0]:
+                best = (key, (w, h))
+    return best[1] if best is not None else (int(base_w), int(base_h))
+
+
 class Deck:
     """网格 + 仓库（放不进网格的卡）。"""
 
@@ -244,12 +261,13 @@ class Deck:
 
 
 class Hand:
-    """3 张手牌；没有备用槽，也没有溢出槽。"""
+    """手牌槽；基础上限 3，战斗层插件可调整本场上限。"""
 
     LIMIT = 3
 
-    def __init__(self):
-        self.slots = [None] * self.LIMIT
+    def __init__(self, limit=None):
+        self.limit = max(1, int(limit if limit is not None else self.LIMIT))
+        self.slots = [None] * self.limit
         self.msg = ""
 
     def total(self):
@@ -276,7 +294,7 @@ class Hand:
 
     def discard_all(self):
         out = [c for c in self.slots if c]
-        self.slots = [None] * self.LIMIT
+        self.slots = [None] * len(self.slots)
         return out
 
     def find_card(self, card):

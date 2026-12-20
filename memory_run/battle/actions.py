@@ -10,7 +10,10 @@ class ActionsMixin:
             w = 0
         if card.up and card.key == "STEAL":
             w = max(0, w - 1)
-        return w
+        if hasattr(self, "plugin_stat"):
+            w = self.plugin_stat(
+                "card_work_cost", float(w), {"card_key": card.key})
+        return max(0, int(round(w)))
 
     def spend_work(self, card):
         cost = self.card_work(card)
@@ -42,6 +45,7 @@ class ActionsMixin:
                            and card.key in self.DEEPSEEK_DAMAGE_KEYS)
         if deepseek_action:
             self.deepseek_begin_action()
+        self.plugin_begin_card_effect(card)
         try:
             ok = self.apply_card(card, target)
         except Exception as exc:
@@ -52,6 +56,8 @@ class ActionsMixin:
                 self.deepseek_cancel_action()
             self.nope("工具执行失败，已安全取消")
             return False
+        finally:
+            self.plugin_end_card_effect()
         if not ok:
             # 费用已经付出，但无效目标不该吃掉卡：把工作内存退回
             self.work_used = max(0.0, self.work_used - self.card_work(card))
@@ -72,6 +78,10 @@ class ActionsMixin:
         self.run.stats["cards"] += 1
         self.bus.emit(events.BATTLE_CARD_CAST, card=card,
                       work=self.card_work(card), player=self.player_node)
+        self.plugin_hook("BATTLE_CARD_CAST", {
+            "card_key": card.key,
+            "target_uid": getattr(target, "uid", None),
+        })
         return True
 
     def release_without_target(self, card, where):

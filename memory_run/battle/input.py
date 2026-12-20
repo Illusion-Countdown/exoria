@@ -137,7 +137,7 @@ class InputMixin:
         self.hand.take_slot(self.selected)
         uses = self.card_uses.get(card.uid, 0) + 1
         self.card_uses[card.uid] = uses
-        max_uses = card_max_uses(card)
+        max_uses = self.plugin_card_max_uses(card)
         uses_left = max(0, max_uses - uses)
         # 先重抽：避免弃掉的牌在本回合被同一张直接抽回。
         drawn = self.draw_one()
