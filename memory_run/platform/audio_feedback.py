@@ -51,6 +51,19 @@ class BattleAudio:
             (events.BATTLE_PYLON_DOWN, self._pylon_down),
             (events.BATTLE_BOSS_RING, self._ring_fire),
             (events.BATTLE_DAMAGE, self._damage),
+            # --- 最终 BOSS：三阶段表现与技能预警 ---
+            (events.BATTLE_FINAL_PHASE_ENTERED, self._final_phase_entered),
+            (events.BATTLE_FINAL_MARKS_SPAWNED, self._final_marks_spawned),
+            (events.BATTLE_FINAL_CURSOR_SPAWNED, self._final_cursor_spawned),
+            (events.BATTLE_FINAL_ECHO_SPAWNED, self._final_echo_spawned),
+            (events.BATTLE_FINAL_ECHO_CLEARED, self._final_echo_cleared),
+            (events.BATTLE_FINAL_P1_CLEARED, self._final_p1_cleared),
+            (events.BATTLE_FINAL_BOSS_DEFEATED, self._final_boss_defeated),
+            (events.BATTLE_FINAL_MARK_DESTROYED, self._final_mark_destroyed),
+            (events.BATTLE_FINAL_BOSS_STUNNED, self._final_boss_stunned),
+            (events.BATTLE_FINAL_ADDRESS_LINK, self._final_address_link),
+            (events.BATTLE_FINAL_SKILL, self._final_skill),
+            (events.BATTLE_FINAL_WEAKENED, self._final_weakened),
         )
         for name, handler in handlers:
             bus.subscribe(name, handler)
@@ -188,6 +201,45 @@ class BattleAudio:
     def _damage(self, p):
         if p.get("mode") == "immune":
             audio.play("boss_invuln", 0.45)
+
+    # ---------------------------------------------------------- 最终 BOSS 音效
+    def _final_phase_entered(self, p):
+        phase = p.get("phase")
+        audio.play("final_projection" if phase == "mark" else "final_phase",
+                   0.9)
+
+    def _final_marks_spawned(self, p):
+        audio.play("final_marks", 0.85)
+
+    def _final_cursor_spawned(self, p):
+        audio.play("final_cursor", 0.8)
+
+    def _final_echo_spawned(self, p):
+        audio.play("final_echo", 0.8)
+
+    def _final_echo_cleared(self, p):
+        audio.play("final_echo_clear", 0.8)
+
+    def _final_p1_cleared(self, p):
+        audio.play("final_phase_clear", 0.85)
+
+    def _final_boss_defeated(self, p):
+        audio.play("final_victory", 0.9)
+
+    def _final_mark_destroyed(self, p):
+        audio.play("final_mark_down", 0.85)
+
+    def _final_boss_stunned(self, p):
+        audio.play("final_stun", 0.9)
+
+    def _final_address_link(self, p):
+        audio.play("final_address", 0.85)
+
+    def _final_skill(self, p):
+        audio.play("final_warn", 0.72)
+
+    def _final_weakened(self, p):
+        audio.play("final_weak", 0.8)
 
     def _discard(self, p):
         # 复用已有 cue：离手、重抽、空牌堆和最后一次淘汰各有反馈。

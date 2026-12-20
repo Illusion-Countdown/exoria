@@ -5,6 +5,7 @@ from . import deepseek_art
 from . import claude_art
 from . import final_boss_art
 from . import final_boss_fx
+from . import final_boss_ui
 from . import application_ui
 from . import refstorm_ui
 from memory_run.ui import theme as T
@@ -46,9 +47,12 @@ class WorldMixin:
             if getattr(e, "split_chain", False):
                 # SPLITTER 子代的真实父代边；由 _draw_split_chains 画可见链。
                 continue
+            if final_boss_ui.handles_edge(b, e):
+                continue
             self.draw_edge(surf, b, e, ox, oy)
         self.draw_alias_bonds(surf, b, ox, oy)
         self._draw_split_chains(surf, b, ox, oy)
+        final_boss_ui.draw_links(surf, b, ox, oy, self.t)
         # 悬垂 / 瞄准线
         self.draw_aim(surf, b, ox, oy, mouse)
         # 节点
@@ -56,6 +60,7 @@ class WorldMixin:
             if not n.alive or n is b.player_node:
                 continue
             self.draw_node(surf, b, n, ox, oy, n is b.hover_node)
+        final_boss_ui.draw_world_overlays(surf, b, ox, oy, self.t)
         # BIND 命中 Boss 时 A 只发通用断链/眩晕；在 Boss 身上补一条明确的抗性提示。
         self.draw_bind_boss_feedback(surf, b, ox, oy)
         # OVERDUE 挂在目标身上：倒计时环和目标狂暴都在节点之上。

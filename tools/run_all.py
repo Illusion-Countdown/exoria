@@ -31,6 +31,7 @@ TESTS = [
     "final_boss_ui_contract_test.py",
     "final_boss_art_test.py",
     "final_boss_feedback_test.py",
+    "final_boss_ui_test.py",
     "final_boss_difficulty_test.py",
     "final_boss_p1_content_test.py",
     "flow_test.py",
