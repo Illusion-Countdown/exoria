@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Claude「未完待续」战斗结算（A #242 / B #243 联调用）。
+"""Claude「未完待续」战斗结算（A #242 / B #243）。
 
 本文件把 D 试玩包里 A 提供的 Claude 顺序/副本逻辑接入现有 Battle，
 让 B 侧的画面、连招提示与副本 UI 能直接读取真实的战斗状态：
@@ -10,7 +10,8 @@
 - ``completed`` / ``played``：完成组数与副本施放次数；
 - ``anim_start`` / ``anim_kind`` / ``anim_flip``：给 B 侧动作表现用的意图。
 
-不改变其他角色。A #242 的最终数值/细节仍以 A 的合并结果为准。
+不改变其他角色。右键 WRITE 命中按一次普攻推进连招；旧裂纹机制已被
+「未完待续」替换。最终右键定值：18 伤害 / 0.55 秒。
 """
 from itertools import product
 from random import Random
@@ -25,8 +26,8 @@ from memory_run.battle.battle import Battle
 class ClaudeBattle(Battle):
     """Claude 子类：连招、副本与其表现时机。"""
 
-    # 试玩版参照值；A #242 可继续调整。
-    WRITE_INTERVAL = 0.45
+    # #242 最终定值：单次稍重，弱标记增伤后仍按 18 基础伤害计算。
+    WRITE_INTERVAL = 0.55
     WRITE_POWER = 18.0
 
     def __init__(self, run, fx, bus):
@@ -35,6 +36,10 @@ class ClaudeBattle(Battle):
         self.reading = False
         self.echo = None
         super().__init__(run, fx, bus)
+        # 旧裂纹/易伤不再属于 Claude；清掉旧房间可能残留的状态。
+        for node in self.graph.nodes:
+            node.data.pop("fracture", None)
+            node.data.pop("vuln_t", None)
         self.ink = Random(run.seed + 5938)
         self.interval = self.WRITE_INTERVAL
         self.power = self.WRITE_POWER
@@ -90,8 +95,24 @@ class ClaudeBattle(Battle):
 
     @property
     def active(self):
-        return self.recorded is not None or any(
-            self.usable(c) for c in self.hand.slots)
+        if self.recorded is not None:
+            return True
+        if not self.word or self.pos >= len(self.word):
+            return False
+        # 普攻不依赖手牌；即使手牌为空，下一步是 P 仍可继续。
+        if self.word[self.pos] == "P":
+            return True
+        if self.pos == self.word.rindex("C"):
+            return any(self.usable(c) for c in self.hand.slots)
+        # 普通出牌位接受任意牌（包括特殊牌）。
+        return any(c is not None for c in self.hand.slots)
+
+    def fracture_hit(self, n):
+        """续写替换旧裂纹：Claude 的 WRITE 不再叠裂纹/易伤。"""
+        return
+
+    def tick_fracture(self, dt):
+        return
 
     def advance(self, card=None):
         if card is None:
@@ -258,7 +279,11 @@ class ClaudeBattle(Battle):
         # 无动作、无音效、无冷却（基类也会做同样的目标门禁）。
         if self.player_is_stunned():
             self.nope("眩晕中：无法攻击")
-            return
+            return False
         if self.write_cd <= 0 and self.write_target() is not None:
             self.gesture("write")
-        super().write_attack()
+        hit = super().write_attack()
+        if hit:
+            # 普攻按“命中”计一次；超距/空挥由基类直接返回 False。
+            self.advance(None)
+        return hit
