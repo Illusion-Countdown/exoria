@@ -1,6 +1,6 @@
 # 《内存远征》当前内容清单
 
-> 版本：2026-12-19（运行层事件与奖励程序世界重写 v3：16 个选择事件、4 个构筑向奖励、插件/升级接口）
+> 版本：2026-12-20（v0.8 应用层 9 种敌人内容接入 #233）
 > 范围：只统计当前代码实际存在的内容。
 > 数据源：`memory_run/content/*`、`memory_run/battle/*`、`memory_run/platform/audio.py`
 > 说明：当前只有自定义关卡，不是最终关卡编成。
@@ -13,10 +13,10 @@
 |---|---:|
 | AI 娘 | 4 名设定，2 名可选（DeepSeek / Claude） |
 | 卡牌 | 16（基础牌 11 + 特殊牌 5；允许重复、允许 0 张） |
-| 普通敌人 | 10 |
-| 精英敌人 | 3 |
+| 普通敌人 | 17 |
+| 精英敌人 | 5 |
 | 小BOSS 实体 | 1（`GC_CORE`，自定义关卡中可击杀） |
-| 自定义关卡 | 1 张示例，可继续添加 |
+| 关卡 | 17 张（8 张自定义战斗关 + 7 张运行时试玩关 + 2 张应用层试玩关） |
 | 运行层偶遇事件 | 16 个选择事件全部进随机池（8 程序概念角色交互 + 8 单人风险决策，共 48 选项） |
 | 插件目录（内容侧） | 10 枚本次实际投放的 v0.2 插件（与 main 插件运行时同 schema） |
 | 运行层奖励池 | 4 个奖励（段 2/1/1：三选一 / 四选二 / 三选一 / 三选二） |
@@ -82,11 +82,11 @@
 
 ## 3. 敌人
 
-共 14 种：10 种普通敌人、3 种精英敌人、1 种小BOSS。默认 HP（暂定）
+共 23 种：17 种普通敌人、5 种精英敌人、1 种小BOSS。默认 HP（暂定）
 来自 `battle/constants.py` 的 `ENEMY_HP`；新增敌人的编辑器字段与
 `GATE` 锁边配置见 [`ENEMIES.md`](ENEMIES.md)。
 
-### 普通敌人（10）
+### 普通敌人（17）
 
 | kind | 中文名 | 默认 HP（暂定） | 说明 |
 |---|---|---:|---|
@@ -100,14 +100,23 @@
 | `BRUTE` | 重装体 | 96 | 高 HP、低机动，蓄力冲撞，撞墙硬直 |
 | `MARKSMAN` | 狙击体 | 48 | 固定不动，瞄准线锁定后发射激光 |
 | `SHORT` | 短路者 | 12 | 快速接近后自爆，命中损坏 1 个内存格；无 STRONG 入边，只能伤害击杀 |
+| `AD_LOADER` | 广告加载器 | 40 | 弹窗广告组刷新器：固定不移动，开场刷新 1 个 `POPUP`，之后每 4 秒刷新 1 个（上限 2）；CUT `ad_feed` 或击杀后停止刷新 |
+| `POPUP` | 弹窗 | 20 | 弹窗广告组干扰单位：遮挡 1 个手牌槽，每个给 `AD_SERVER` +15 护盾；CUT `ad_close` 或伤害击杀即关闭 |
+| `LOGIN` | 登录窗口 | 50 | 登录验证组会话提供者：`LOGIN → CAPTCHA` 的 `session` 边存在时 `CAPTCHA` 不可选中；CUT 会话边或击杀解除 |
+| `CAPTCHA` | 人机验证 | 60 | 登录验证组验证对象：解除会话保护后 CUT `verify` 边或击杀即完成人机验证，令 `AUTH_GATE` 暴露 |
+| `REQUEST` | 请求 | 20 | 通用换皮怪：复用 `RUNNER` 的高速追击、突进前摇与撞击；不带条款 |
+| `ENDPOINT` | 端点 | 80 | 通用换皮怪：复用 `PYLON` 的固定位置炮台行为；不带条款 |
+| `WORKER` | 工作线程 | 24 | 通用换皮怪：复用 `MINION` 的靠近射击行为；不带条款 |
 
-### 精英敌人（3）
+### 精英敌人（5）
 
 | kind | 中文名 | 默认 HP（暂定） | 说明 |
 |---|---|---:|---|
 | `SPLITTER` | 分裂体 | 96 | 1→2→4 分裂，所有阶段不可移动，弹幕攻击 |
 | `GATE` | 双锁门 | 96 | 有两条锁 STRONG 边；2 锁 80% / 1 锁 30% / 0 锁 0% 减伤 |
 | `LOH` | 大对象 | 320 | pinned 大对象；引用链不可 CUT / SWEEP / CLIP，只能伤害击杀 |
+| `AD_SERVER` | 广告服务 | 160 | 弹窗广告组条款源（精英）：发布「6 秒内关闭 1 个弹窗」；每个 `POPUP` 给自身 +15 护盾（上限 2 个）；履约后暴露 4 秒，CUT `clause_anchor` 可破解 |
+| `AUTH_GATE` | 账号网关 | 160 | 登录验证组条款源（精英）：发布「8 秒内完成人机验证」；验证完成前不可选中，`clause_anchor` 仍可 CUT；履约后暴露 4 秒 |
 
 ### 小BOSS（1）
 
@@ -118,6 +127,12 @@
 本轮新增（v0.6）：`RUNNER` / `BRUTE` / `MARKSMAN` / `SHORT` /
 `SPLITTER` / `GATE` / `LOH`。上方 HP、半径等数值均为暂定值，后续按
 实际体验调整。
+
+应用层新增（v0.8，#233）：`AD_SERVER` / `AD_LOADER` / `POPUP` /
+`AUTH_GATE` / `LOGIN` / `CAPTCHA` / `REQUEST` / `ENDPOINT` / `WORKER`。
+其中只有 `AD_SERVER`、`AUTH_GATE` 是精英，其余 7 种为普通；最终 Boss
+`GEMINI`、更新缓存组不在本轮范围。默认半径与 A 的 `APP_ENEMY_RADIUS`
+同源（1920 设计基准），详细机制与暂定数值见 [`ENEMIES.md`](ENEMIES.md)。
 
 已删除的敌人：`SENTINEL`、`BOMB`、`CRAWLER`、`ERASER`、`AUDITOR`、`KERNEL`、`GLITCH`、`TEAR`、`SLASHER`、`LUNGER`、`EXECUTOR`。
 
@@ -180,6 +195,13 @@ memory_run/content/levels/*.json
   `runtime_layer_boss` 走梁文峰（`rt_07`）。未访问战斗节点的 marked 敌人记
   `unvisited`，战斗中伤害击杀的 marked 敌人清场后记 `damage_killed`，两者都会
   进入 `run.final_debt` 并在梁文峰 P1 变成债务回声；CUT/GC 干净回收不记债。
+- v0.8 应用层试玩房间（#233）：`rt_08_app_popup_ad`（弹窗广告组：
+  `AD_SERVER + AD_LOADER + POPUP + REQUEST + WORKER`）与
+  `rt_09_app_login_verify`（登录验证组：
+  `AUTH_GATE + LOGIN + CAPTCHA + ENDPOINT`）。九个新 kind 全部可被编辑器
+  放置、保存、加载；关卡 JSON 只写节点、默认 HP 与普通 `STRONG` root
+  引用，`ad_feed` / `ad_close` / `session` / `verify` / `clause_anchor`
+  由 A 在战斗构建时自动补齐为 `WEAK` 功能边，不手写、不参与 refcount / GC。
 
 编辑器：
 
@@ -192,10 +214,11 @@ python tools/level_editor.py --check
 编辑器支持放置、拖动、删除、Boss 标记、手动 `STRONG` / `WEAK` 连边、
 波次切换/新增/删除、保存/加载。
 
-- 工具版 `tools/level_editor.py`：左列旧 7 种用 `1-7`，右列新增 7 种
-  用 `Shift+1-7`；`L` 进入 GATE 锁边模式，点击 GATE 的 STRONG 入边
-  切换锁。
-- 游戏内编辑器通过背包选择当前全部 14 种敌人；从选关界面进入，也可以
+- 工具版 `tools/level_editor.py`：上方两列保留旧 7 种（`1-7`）与 v0.6
+  新增 7 种（`Shift+1-7`）；下方独立 `APPLICATION v0.8` 区块放 9 种应用层
+  敌人（`Alt+1-9`，`Ctrl+1-9` 同效，也可直接点击）；`L` 进入 GATE 锁边
+  模式，点击 GATE 的 STRONG 入边切换锁。
+- 游戏内编辑器通过背包选择当前全部 23 种敌人（8 列 × 3 行）；从选关界面进入，也可以
   运行 `python run.py --editor`。
 
 ---
@@ -230,7 +253,8 @@ python tools/level_editor.py --check
 - 16 张卡牌的最终定义、与 v0.11 对齐的数值、五区卡池、商店与奖励抽样（`card_expansion_test.py`、`card_content_test.py` 等）；
 - 自定义选卡界面展示全部 16 张并可配置数量（`card_ui_test.py`）；
 - 自定义关卡格式；
-- 新敌人的战斗行为与内容/编辑器接入（`enemy_v06_test.py`、`content_test.py`）；
+- 新敌人的战斗行为与内容/编辑器接入（`enemy_v06_test.py`、
+  `application_enemies_test.py`、`application_ui_test.py`、`content_test.py`）；
 - 标题 → 选关 → 选卡 → 战斗；
 - 房间清空；
 - 运行层事件/奖励内容、结算边界、原子回滚、抽取与 headless 面板流程（`event_content_test.py`、`event_runtime_test.py`、`mapgen_test.py`）；

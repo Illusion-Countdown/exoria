@@ -9,6 +9,7 @@
 操作：
     1-7            选择旧 7 种敌人类型
     Shift+1-7      选择 v0.6 新增 7 种敌人类型（点击右列也可）
+    Alt+1-9        选择 v0.8 应用层 9 种敌人类型（下方区块；Ctrl+1-9 同效）
     L              切换 GATE 锁边模式；点击 GATE 的 STRONG 入边切换锁
     + / -          放置数量
     左键           放置 / 选中 / 拖动
@@ -283,13 +284,23 @@ class LevelEditor:
 
     # ------------------------------------------------------------ 敌人槽位
     def _enemy_rects(self):
-        """返回 ``(kind, rect)``；旧 7 种在左列，v0.6 新增 7 种在右列。"""
+        """返回 ``(kind, rect)``。
+
+        上方两列保留旧 7 种（1-7）与 v0.6 的 7 种（Shift+1-7）；
+        v0.8 应用层 9 种排在下方独立区块（Alt+1-9 / Ctrl+1-9）。
+        """
         rects = []
         width = (280 - 6) // 2
         for i, kind in enumerate(KEEP_ENEMIES):
-            col, row = divmod(i, 7)
-            x = 14 + col * (width + 6)
-            rects.append((kind, pygame.Rect(x, 154 + row * 38, width, 32)))
+            if i < 14:
+                col, row = divmod(i, 7)
+                rect = pygame.Rect(14 + col * (width + 6),
+                                   154 + row * 38, width, 32)
+            else:
+                row, col = divmod(i - 14, 2)
+                rect = pygame.Rect(14 + col * (width + 6),
+                                   440 + row * 30, width, 28)
+            rects.append((kind, rect))
         return rects
 
     def _set_kind(self, kind):
@@ -643,11 +654,15 @@ class LevelEditor:
                 self.count = min(20, self.count + 1)
             elif ev.key in (pygame.K_MINUS, pygame.K_KP_MINUS):
                 self.count = max(1, self.count - 1)
-            elif pygame.K_1 <= ev.key <= pygame.K_7:
-                index = ev.key - pygame.K_1
-                if mods & pygame.KMOD_SHIFT:
-                    index += 7
-                if index < len(KEEP_ENEMIES):
+            elif pygame.K_1 <= ev.key <= pygame.K_9:
+                digit = ev.key - pygame.K_1
+                if mods & (pygame.KMOD_ALT | pygame.KMOD_CTRL):
+                    index = 14 + digit if digit < 9 else None
+                elif mods & pygame.KMOD_SHIFT:
+                    index = 7 + digit if digit < 7 else None
+                else:
+                    index = digit if digit < 7 else None
+                if index is not None and index < len(KEEP_ENEMIES):
                     self._set_kind(KEEP_ENEMIES[index])
             return True
         if ev.type == pygame.MOUSEBUTTONDOWN:
@@ -719,7 +734,7 @@ class LevelEditor:
                 return True
         # 文件行
         for i, path in enumerate(self.files[:6]):
-            r = pygame.Rect(14, 560 + i * 26, 280, 22)
+            r = self._file_rects()[i]
             if r.collidepoint(pos):
                 self.file_idx = i
                 self.load_path(path)
@@ -746,8 +761,8 @@ class LevelEditor:
             self.begin_input("shards")
             return True
         # 波次列表与操作
-        for i in range(min(self.wave_count(), 8)):
-            if pygame.Rect(14, 1012 + i * 26, 280, 22).collidepoint(pos):
+        for i, r in enumerate(self._wave_row_rects()):
+            if r.collidepoint(pos):
                 self.select_wave(i - 1)
                 return True
         for key, r in self._wave_buttons().items():
@@ -757,18 +772,28 @@ class LevelEditor:
                 return True
         return False
 
+    def _file_rects(self):
+        """左列可见的关卡文件行（最多 6 个，F 可继续轮换）。"""
+        return [pygame.Rect(14, 712 + i * 24, 280, 22)
+                for i in range(min(len(self.files), 6))]
+
+    def _wave_row_rects(self):
+        """左列可见的波次行（最多 8 行）。"""
+        return [pygame.Rect(14, 1120 + i * 24, 280, 22)
+                for i in range(min(self.wave_count(), 8))]
+
     def _wave_buttons(self):
         return {
-            "add": pygame.Rect(14, 1250, 84, 26),
-            "dup": pygame.Rect(104, 1250, 84, 26),
-            "del": pygame.Rect(194, 1250, 84, 26),
+            "add": pygame.Rect(14, 1356, 84, 26),
+            "dup": pygame.Rect(104, 1356, 84, 26),
+            "del": pygame.Rect(194, 1356, 84, 26),
         }
 
     def _type_rows(self):
         return {
-            "type": pygame.Rect(14, 812, 280, 26),
-            "pool": pygame.Rect(14, 842, 280, 26),
-            "shards": pygame.Rect(14, 872, 280, 26),
+            "type": pygame.Rect(14, 948, 280, 26),
+            "pool": pygame.Rect(14, 976, 280, 26),
+            "shards": pygame.Rect(14, 1004, 280, 26),
         }
 
     def _buttons(self):
@@ -883,29 +908,39 @@ class LevelEditor:
 
     def _draw_panel(self, s):
         blit_text(s, "LEVEL EDITOR", (20, 70), 11, CYAN, mono=True)
-        blit_text(s, "ENEMIES  1-7 / Shift+1-7", (14, 120), 10, DIM, mono=True)
+        blit_text(s, "ENEMIES  1-7 / S1-7 / A1-9", (14, 120), 10, DIM, mono=True)
+        blit_text(s, "APPLICATION v0.8   Alt+1-9", (14, 424), 10, GOLD,
+                  mono=True)
         for i, (kind, r) in enumerate(self._enemy_rects()):
             on = kind == self.kind
             pygame.draw.rect(s, (18, 28, 38) if on else (10, 14, 20), r, border_radius=4)
             if on:
                 pygame.draw.rect(s, ENEMY_COLORS.get(kind, WHITE), r, 1, border_radius=4)
-            key_label = "%d" % (i + 1) if i < 7 else "S%d" % (i - 6)
-            enemy_art.draw_preview(
-                s, kind, r.x + 15, r.centery, r.h - 6)
+            if i < 7:
+                key_label = "%d" % (i + 1)
+            elif i < 14:
+                key_label = "S%d" % (i - 6)
+            else:
+                key_label = "A%d" % (i - 13)
+            if not enemy_art.draw_preview(
+                    s, kind, r.x + 15, r.centery, r.h - 6):
+                # 新 kind 的美术未接入时用类型色占位环，保证编辑器仍可辨认。
+                tone = ENEMY_COLORS.get(kind, WHITE)
+                pygame.draw.circle(s, tone, (r.x + 15, r.centery), 8, 1)
+                pygame.draw.circle(s, tone, (r.x + 15, r.centery), 2)
             blit_text(s, "%s %s" % (key_label, kind),
                       (r.x + 31, r.y + 10), 9, WHITE, mono=True)
             blit_text(s, str(ENEMY_HP.get(kind, "?")), (r.right - 5,
                                                          r.y + 10),
                       8, DIM2, mono=True, anchor="topright")
-        blit_text(s, "COUNT  %d   [+ / -]" % self.count, (14, 440), 11, DIM, mono=True)
-        blit_text(s, "EDGE  %s   [E]" % self.edge_kind, (14, 464), 11,
+        blit_text(s, "COUNT  %d   [+ / -]" % self.count, (14, 602), 11, DIM, mono=True)
+        blit_text(s, "EDGE  %s   [E]" % self.edge_kind, (14, 624), 11,
                   PURPLE if self.edge_kind == "WEAK" else CYAN, mono=True)
         mode = "LOCK" if self.lock_mode else ("EDGE" if self.edge_mode else "PLACE")
         blit_text(s, "MODE  %s   [Tab / L]" % mode,
-                  (14, 488), 11, GOLD if mode != "PLACE" else DIM, mono=True)
-        blit_text(s, "FILES  [F next / click]", (14, 530), 10, DIM, mono=True)
-        for i, path in enumerate(self.files[:6]):
-            r = pygame.Rect(14, 560 + i * 26, 280, 22)
+                  (14, 646), 11, GOLD if mode != "PLACE" else DIM, mono=True)
+        blit_text(s, "FILES  [F next / click]", (14, 686), 10, DIM, mono=True)
+        for i, (path, r) in enumerate(zip(self.files[:6], self._file_rects())):
             on = i == self.file_idx
             if on:
                 pygame.draw.rect(s, (20, 34, 44), r, border_radius=3)
@@ -918,10 +953,10 @@ class LevelEditor:
             pygame.draw.rect(s, CYAN if key == "edge" and self.edge_mode else DIM2,
                              r, 1, border_radius=4)
             blit_text(s, label, r.center, 10, WHITE, mono=True, anchor="center")
-        blit_text(s, "Ctrl+S save   N new   F next", (14, 740), 9, DIM2, mono=True)
-        blit_text(s, "Tab edge mode   E STRONG/WEAK", (14, 758), 9, DIM2, mono=True)
-        blit_text(s, "B boss   Del remove   RMB delete", (14, 776), 9, DIM2, mono=True)
-        blit_text(s, "L gate lock mode   Shift+1-7 new", (14, 794), 9,
+        blit_text(s, "Ctrl+S save   N new   F next", (14, 870), 9, DIM2, mono=True)
+        blit_text(s, "Tab edge mode   E STRONG/WEAK", (14, 887), 9, DIM2, mono=True)
+        blit_text(s, "B boss   Del remove   RMB delete", (14, 904), 9, DIM2, mono=True)
+        blit_text(s, "L gate lock   Shift+1-7 v0.6   Alt+1-9 app", (14, 921), 9,
                   DIM2, mono=True)
 
         # 类型 / 商店字段
@@ -941,16 +976,15 @@ class LevelEditor:
             blit_text(s, hint, (r.right - 6, r.y + 7), 9, DIM2,
                       mono=True, anchor="topright")
         if self.input_field:
-            blit_text(s, "> %s_" % self.input_text, (14, 940), 13, WHITE,
+            blit_text(s, "> %s_" % self.input_text, (14, 1044), 13, WHITE,
                       mono=True)
-            blit_text(s, "Enter confirm / Esc cancel", (14, 966), 9, DIM2,
+            blit_text(s, "Enter confirm / Esc cancel", (14, 1070), 9, DIM2,
                       mono=True)
 
         # 波次列表
-        blit_text(s, "WAVES   [,] prev   [.] next", (14, 984), 10, DIM,
+        blit_text(s, "WAVES   [,] prev   [.] next", (14, 1096), 10, DIM,
                   mono=True)
-        for i in range(min(self.wave_count(), 8)):
-            r = pygame.Rect(14, 1012 + i * 26, 280, 22)
+        for i, r in enumerate(self._wave_row_rects()):
             on = (i - 1) == self.wave_index
             if on:
                 pygame.draw.rect(s, (20, 34, 44), r, border_radius=3)
@@ -961,8 +995,8 @@ class LevelEditor:
             blit_text(s, "W wait %s   M spawn %s   O entrances" % (
                 self.wave.get("wait", 1.5),
                 self.wave.get("spawn", DEFAULT_WAVE_SPAWN)),
-                (14, 1222), 9, GOLD if self.entrance_mode else DIM, mono=True)
-            blit_text(s, "R rename current wave", (14, 1240), 9, DIM2,
+                (14, 1318), 9, GOLD if self.entrance_mode else DIM, mono=True)
+            blit_text(s, "R rename current wave", (14, 1336), 9, DIM2,
                       mono=True)
         for key, r in self._wave_buttons().items():
             pygame.draw.rect(s, (14, 20, 28), r, border_radius=4)

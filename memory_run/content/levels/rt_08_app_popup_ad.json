@@ -1,0 +1,99 @@
+{
+  "code": "rt_08_app_popup_ad",
+  "title": "APPLICATION 01 · POPUP AD",
+  "cn": "应用层 01 · 弹窗广告组",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "server",
+      "kind": "AD_SERVER",
+      "p": [
+        0.5,
+        0.24
+      ],
+      "name": "AD_SERVER.01",
+      "hp": 160
+    },
+    {
+      "id": "loader",
+      "kind": "AD_LOADER",
+      "p": [
+        0.3,
+        0.42
+      ],
+      "name": "AD_LOADER.01",
+      "hp": 40
+    },
+    {
+      "id": "popup",
+      "kind": "POPUP",
+      "p": [
+        0.62,
+        0.42
+      ],
+      "name": "POPUP.01",
+      "hp": 20
+    },
+    {
+      "id": "request",
+      "kind": "REQUEST",
+      "p": [
+        0.24,
+        0.69
+      ],
+      "name": "REQUEST.01",
+      "hp": 20
+    },
+    {
+      "id": "worker",
+      "kind": "WORKER",
+      "p": [
+        0.76,
+        0.69
+      ],
+      "name": "WORKER.01",
+      "hp": 24
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "server",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "loader",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "popup",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "request",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "worker",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

@@ -471,13 +471,14 @@ class LevelEditorScene:
                            L.sy(74))
 
     def _inventory_rects(self):
+        # 23 种敌人排成 8 列 × 3 行，全部落在 1160×600（1920 设计基准）面板内。
         rects = []
-        cols = 7
+        cols = 8
         for i, kind in enumerate(KEEP_ENEMIES):
             col, row = i % cols, i // cols
             rects.append((kind, pygame.Rect(
-                L.sx(276 + col * 158), L.sy(260 + row * 224),
-                L.sx(148), L.sy(210))))
+                L.sx(276 + col * 141), L.sy(252 + row * 174),
+                L.sx(132), L.sy(166))))
         return rects
 
     def _inventory_click(self, pos):
@@ -611,8 +612,14 @@ class LevelEditorScene:
                 blit_text(s, "空", (r.centerx, r.y + L.sy(28)), L.ss(10), DIM2,
                           anchor="center")
                 continue
-            enemy_art.draw_preview(
-                s, kind, r.centerx, r.y + L.sy(23), L.sx(36))
+            if not enemy_art.draw_preview(
+                    s, kind, r.centerx, r.y + L.sy(23), L.sx(36)):
+                # 新 kind 的美术未到位时显示类型色占位环；美术接入后自动替换。
+                tone = ENEMY_COLORS.get(kind, WHITE)
+                pygame.draw.circle(s, tone, (r.centerx, r.y + L.sy(23)),
+                                   L.sx(9), L.ss(2))
+                pygame.draw.circle(s, tone, (r.centerx, r.y + L.sy(23)),
+                                   L.sx(3))
             blit_text(s, kind, (r.centerx, r.y + L.sy(48)), L.ss(10),
                       ENEMY_COLORS.get(kind, WHITE), mono=True, anchor="center")
             blit_text(s, str(node_hp(kind)),
@@ -638,20 +645,26 @@ class LevelEditorScene:
                 r, 2 if on else 1, border_radius=L.ss(5))
             if on:
                 glow(s, r.centerx, r.centery, r.w * 0.65, CYAN, 0.10)
-            enemy_art.draw_preview(
-                s, kind, r.centerx, r.y + L.sy(58), L.sx(80))
-            blit_text(s, kind, (r.centerx, r.y + L.sy(99)), L.ss(15),
+            if not enemy_art.draw_preview(
+                    s, kind, r.centerx, r.y + L.sy(42), L.sx(64)):
+                # 新 kind 的美术未到位时显示类型色占位环；美术接入后自动替换。
+                tone = ENEMY_COLORS.get(kind, WHITE)
+                pygame.draw.circle(s, tone, (r.centerx, r.y + L.sy(42)),
+                                   L.sx(13), L.ss(2))
+                pygame.draw.circle(s, tone, (r.centerx, r.y + L.sy(42)),
+                                   L.sx(4))
+            blit_text(s, kind, (r.centerx, r.y + L.sy(86)), L.ss(15),
                       ENEMY_COLORS.get(kind, WHITE), mono=True, bold=True,
                       anchor="center")
             group_cn = {"normal": "普通", "elite": "精英",
                         "boss": "小BOSS"}.get(enemy_group(kind), "普通")
             blit_text(s, "%s · %s" % (enemy_name(kind), group_cn),
-                      (r.centerx, r.y + L.sy(121)), L.ss(10), DIM,
+                      (r.centerx, r.y + L.sy(107)), L.ss(10), DIM,
                       anchor="center")
             blit_text(s, "HP %s" % node_hp(kind),
-                      (r.centerx, r.y + L.sy(138)), L.ss(9), DIM2,
+                      (r.centerx, r.y + L.sy(126)), L.ss(9), DIM2,
                       mono=True, anchor="center")
-            blit_text(s, "点击选择", (r.centerx, r.bottom - L.sy(18)),
+            blit_text(s, "点击选择", (r.centerx, r.bottom - L.sy(16)),
                       L.ss(9), DIM2, anchor="center")
 
     def _draw_status(self, s):
