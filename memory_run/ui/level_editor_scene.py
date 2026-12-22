@@ -536,7 +536,10 @@ class LevelEditorScene:
                 r = max(L.ss(14), radius)
                 pts = [(x, y - r), (x + r, y), (x, y + r), (x - r, y)]
                 pygame.draw.polygon(s, dim(col, 0.7), pts, L.ss(2))
-            elif enemy_art.draw_preview(s, kind, x, y, radius * 2):
+            elif enemy_art.draw_preview(
+                    s, kind, x, y, radius * 2,
+                    gate_locks=(len(n.get("gate_locks") or [])
+                                if kind == "GATE" else 2)):
                 pass
             else:
                 pygame.draw.circle(s, dim(col, 0.8), (x, y), L.ss(15),
