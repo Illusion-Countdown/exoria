@@ -22,7 +22,7 @@ from memory_run.const import (
     BLUE, dim, glow, with_alpha, blit_text, bracket, dashed_line, panel,
 )
 from memory_run.content import GIRL_BY_ID, GIRLS, DEFAULT_GIRL_ID
-from memory_run.content.mapgen import generate, load_fallback
+from memory_run.content import map_pool
 from memory_run.content.map_schema import MapError
 from memory_run.ui import layout as L
 from memory_run.ui.render import draw_girl, draw_wrap
@@ -59,14 +59,8 @@ OBJECTIVE_SUB = "阵亡可回滚 3 次（REF）；画质是血，也是伤害。
 
 # ---------------------------------------------------------------- 数据
 def layer_for_seed(seed):
-    """按 seed 生成第一层；失败时回退 P0 占位图，保证入口永远能开。"""
-    try:
-        return generate(seed), False
-    except MapError:
-        try:
-            return load_fallback(), True
-        except MapError:
-            return None, True
+    """按 seed 从四张第一层地图池生成；失败时回退旧 P0 占位图。"""
+    return map_pool.layer_for_attempt(seed)
 
 
 def composition(layer):
@@ -295,7 +289,7 @@ def _draw_composition(screen, rect, layer, placeholder=False):
                         rect.y + L.sy(44) + row * (ch + L.sy(12)), cw, ch)
         _count_chip(screen, r, counts.get(kind, 0), label, NODE_COLOR[kind])
 
-    note = "战斗接 rt_01–05；Boss 接 GC_CORE / 最终 BOSS；事件 / 商店 / 奖励暂未开放"
+    note = "四张地图池 · 每层 9 固定战斗位 · 事件/奖励按 seed 填充"
     if placeholder:
         note = "地图数据回退到 P0 占位图"
     pygame.draw.line(screen, dim(CYAN, 0.16), (rect.x + L.sx(18),
@@ -303,7 +297,7 @@ def _draw_composition(screen, rect, layer, placeholder=False):
                      (rect.right - L.sx(18), rect.bottom - L.sy(52)), 1)
     blit_text(screen, note, (rect.x + L.sx(18), rect.bottom - L.sy(38)),
               L.ss(9), dim(AMBER if placeholder else DIM2, 0.9), mono=True)
-    blit_text(screen, "骨架固定 · 类型按 seed 填 · 同种子同图",
+    blit_text(screen, "每层四图池 · 9 个必战位 · 同种子同图",
               (rect.x + L.sx(18), rect.bottom - L.sy(22)), L.ss(9), DIM2,
               mono=True)
 
