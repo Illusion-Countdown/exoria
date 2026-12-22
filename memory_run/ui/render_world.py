@@ -645,6 +645,10 @@ class WorldMixin:
         elif n.kind in enemy_art.LEGACY_V06_KINDS and enemy_art.draw_v06_legacy(
                 surf, n, x, y):
             pass
+        elif (n.kind == "RUNNER"
+              and enemy_art.draw_v06_common(
+                  surf, n, x, y, angle=self._runner_facing(n, b))):
+            pass
         elif (n.kind in enemy_art.V06_COMMON_KINDS
               and enemy_art.draw_v06_common(surf, n, x, y)):
             pass

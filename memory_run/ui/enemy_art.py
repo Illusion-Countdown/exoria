@@ -200,7 +200,9 @@ def _v06_frame(sheet_name, index, size):
 def _v06_blit(surf, frame, x, y, flash=0.0, angle=None):
     img = frame
     if angle is not None:
-        img = pygame.transform.rotozoom(img, -math.degrees(angle), 1.0)
+        deg = -math.degrees(angle)
+        if abs(deg) > 0.01:
+            img = pygame.transform.rotozoom(img, deg, 1.0)
     if flash > 0:
         img = img.copy()
         v = int(155 * min(1.0, max(0.0, flash)))
@@ -223,8 +225,12 @@ def draw_v06_legacy(surf, n, x, y):
     return True
 
 
-def draw_v06_common(surf, n, x, y):
-    """新普通 4 种：common 正常/预警帧；缺素材时返回 False 交给几何兜底。"""
+def draw_v06_common(surf, n, x, y, angle=None):
+    """新普通 4 种：common 正常/预警帧；缺素材时返回 False 交给几何兜底。
+
+    ``angle`` 为屏幕坐标下的朝向（弧度），仅 RUNNER 等单向主体使用；
+    None 时保持图集原朝向。缩放仍只按图集矩形长边 2r，不重算透明边。
+    """
     clip = v06_common_clip(n)
     if clip is None:
         return False
@@ -234,7 +240,7 @@ def draw_v06_common(surf, n, x, y):
     if frame is None:
         return False
     flash = float(getattr(n, "hit_flash", 0.0) or 0.0)
-    _v06_blit(surf, frame, x, y, flash)
+    _v06_blit(surf, frame, x, y, flash, angle=angle)
     return True
 
 
