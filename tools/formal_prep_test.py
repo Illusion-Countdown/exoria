@@ -57,8 +57,10 @@ def main():
     assert app.state == "map" and app.prep_context == "initial"
     assert state.head == head and app.battle is None
 
-    # 键盘 B 也能打开
+    # 地图上只有「整备」按钮入口，不再绑定 B 键
     key(app, pygame.K_b)
+    assert app.state == "map" and app.prep_context == "initial"
+    click(app, prep_rect.center)
     assert app.state == "deck" and app.prep_context == "map"
 
     # 装入插件：整备右侧插件架应能读到顺序、名称、说明

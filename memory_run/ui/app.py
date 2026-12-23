@@ -1303,7 +1303,7 @@ class App:
         self.ui = dict(self.editor.buttons)
 
     def _map_prep_rect(self):
-        """地图界面的「整备 [B]」按钮（顶部中央留白处）。"""
+        """地图界面的「整备」按钮（顶部中央留白处）。"""
         return pygame.Rect(W // 2 - L.sx(112), L.sy(26),
                            L.sx(224), L.sy(54))
 
@@ -1315,7 +1315,7 @@ class App:
         pygame.draw.rect(screen, fill, rect, border_radius=L.ss(24))
         pygame.draw.rect(screen, dim(line, 0.9 if hover else 0.62), rect,
                          L.ss(2), border_radius=L.ss(24))
-        blit_text(screen, "整备  [B]", rect.center, L.ss(16),
+        blit_text(screen, "整备", rect.center, L.ss(16),
                   WHITE if hover else GOLD, bold=True, anchor="center")
 
     def draw_map(self):
@@ -1340,10 +1340,6 @@ class App:
         if self.map_state is None:
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                 self.state = "title"
-            return
-        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_b:
-            if self.open_map_prep():
-                audio.play("ui")
             return
         if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
                 and self._map_prep_rect().collidepoint(ev.pos)):
