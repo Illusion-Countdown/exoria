@@ -2,6 +2,7 @@
 """敌人 v06 图集：旧敌人占位、新普通 normal/warning、新精英与旧 small 清理。"""
 import os
 import sys
+import math
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -266,7 +267,7 @@ def test_level_select_preview():
 
 
 def test_render_world_mapping():
-    """App 实机：旧敌人占位、新普通、新精英全部走 v06 图集。"""
+    """App 实机：旧敌人占位、新普通、新精英全部走 v06 图集；RUNNER 随朝向。"""
     old = [
         ("minion", "MINION", 0.12, 0.22),
         ("pylon", "PYLON", 0.24, 0.22),
@@ -302,18 +303,33 @@ def test_render_world_mapping():
     battle.intro_t = 0.0
 
     legacy_calls, common_calls, elite_calls, overlay_calls = [], [], [], []
+    runner_angles = []
+    angled_kinds = []
     original_legacy = enemy_art.draw_v06_legacy
     original_common = enemy_art.draw_v06_common
     original_elite = enemy_art.draw_v06_new_elite
     original_overlay = BattleRenderer._draw_v06_overlay
 
+    # 同一图集帧绕中心转向：0 与 π 的输出必须不同，尺寸仍由 2r 决定。
+    right = pygame.Surface((160, 160), pygame.SRCALPHA)
+    left = pygame.Surface((160, 160), pygame.SRCALPHA)
+    runner = _node("RUNNER", r=27)
+    assert enemy_art.draw_v06_common(right, runner, 80, 80, angle=0.0)
+    assert enemy_art.draw_v06_common(left, runner, 80, 80, angle=math.pi)
+    assert (pygame.image.tobytes(right, "RGBA")
+            != pygame.image.tobytes(left, "RGBA")), "RUNNER 未按朝向旋转"
+
     def spy_legacy(surf, n, x, y):
         legacy_calls.append(n.kind)
         return original_legacy(surf, n, x, y)
 
-    def spy_common(surf, n, x, y):
+    def spy_common(surf, n, x, y, angle=None):
         common_calls.append(n.kind)
-        return original_common(surf, n, x, y)
+        if angle is not None:
+            angled_kinds.append(n.kind)
+            if n.kind == "RUNNER":
+                runner_angles.append(angle)
+        return original_common(surf, n, x, y, angle=angle)
 
     def spy_elite(surf, n, x, y, battle=None):
         elite_calls.append(n.kind)
@@ -332,6 +348,9 @@ def test_render_world_mapping():
         app.state = "battle"
         app.run = run
         app.battle = battle
+        runner_node = next(n for n in battle.graph.nodes
+                           if n.kind == "RUNNER")
+        want_angle = app.renderer._runner_facing(runner_node, battle)
         app.draw_battle()
     finally:
         enemy_art.draw_v06_legacy = original_legacy
@@ -357,7 +376,11 @@ def test_render_world_mapping():
     assert not (elite_kinds & set(common_calls)), common_calls
     assert not (old_kinds & set(common_calls)), common_calls
     assert not (old_kinds & set(elite_calls)), elite_calls
-    print("[ok] App 实机：旧敌人/新普通/新精英全部走 v06")
+    assert set(angled_kinds) == {"RUNNER"}, angled_kinds
+    assert runner_angles and all(
+        abs(a - want_angle) < 1e-6 for a in runner_angles), (
+            runner_angles, want_angle)
+    print("[ok] App 实机：旧敌人/新普通/新精英全部走 v06；RUNNER 朝向与瞄准一致")
 
 
 def test_old_small_assets_removed():
