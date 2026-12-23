@@ -253,8 +253,12 @@ def draw_v06_new_elite(surf, n, x, y, battle=None):
     return True
 
 
-def draw_preview(surf, kind, x, y, size, facing=None):
-    """选关页 / 编辑器用：按当前实机映射画一种敌人的静态形象。"""
+def draw_preview(surf, kind, x, y, size, facing=None, gate_locks=2):
+    """选关页 / 编辑器用：按当前实机映射画一种敌人的静态形象。
+
+    ``gate_locks`` 仅 GATE 使用：编辑器可传入该场地节点的初始锁数，
+    让预览与战斗首帧一致；选关缩略图等未知初始状态时沿用双锁。
+    """
     node = SimpleNamespace(
         kind=kind, r=max(1.0, float(size) / 2.0), data={}, timers={},
         hit_flash=0.0,
@@ -263,6 +267,15 @@ def draw_preview(surf, kind, x, y, size, facing=None):
         return True
     if kind in V06_COMMON_KINDS and draw_v06_common(surf, node, x, y):
         return True
-    if kind in V06_ELITE_KINDS and draw_v06_new_elite(surf, node, x, y):
-        return True
+    if kind in V06_ELITE_KINDS:
+        battle = None
+        if kind == "GATE":
+            try:
+                locks = max(0, min(2, int(gate_locks)))
+            except (TypeError, ValueError):
+                locks = 2
+            battle = SimpleNamespace(
+                gate_lock_count=lambda _node, _locks=locks: _locks)
+        if draw_v06_new_elite(surf, node, x, y, battle=battle):
+            return True
     return False

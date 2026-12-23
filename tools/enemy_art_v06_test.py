@@ -369,6 +369,66 @@ def test_old_small_assets_removed():
     print("[ok] 旧 10 张 small 图与 KIND_ART/draw_small_enemy 已移除")
 
 
+def test_editor_gate_preview_locks():
+    """编辑器 GATE 预览使用节点初始锁数，不再固定双锁。"""
+    from memory_run.content.level_schema import new_level
+    from memory_run.ui import level_editor_scene as editor_mod
+
+    previews = []
+    for locks in (2, 1, 0):
+        surf = pygame.Surface((160, 160), pygame.SRCALPHA)
+        assert enemy_art.draw_preview(
+            surf, "GATE", 80, 80, 86, gate_locks=locks)
+        previews.append(pygame.image.tobytes(surf, "RGBA"))
+    assert len(set(previews)) == 3, "GATE 预览没有按 2/1/0 锁切帧"
+
+    level = new_level("unit_gate_preview", "GATE PREVIEW", "GATE PREVIEW")
+    level["nodes"] = [{
+        "id": "gate", "kind": "GATE", "p": [0.5, 0.5],
+        "name": "GATE", "gate_locks": ["lock_a"],
+    }]
+    level["edges"] = []
+    scene = editor_mod.LevelEditorScene(level)
+    seen = []
+    original = enemy_art.draw_preview
+
+    def spy(s, kind, x, y, size, facing=None, gate_locks=2):
+        if kind == "GATE":
+            seen.append(gate_locks)
+        return original(s, kind, x, y, size, facing=facing,
+                        gate_locks=gate_locks)
+
+    enemy_art.draw_preview = spy
+    try:
+        scene._draw_canvas(pygame.Surface((W, H), pygame.SRCALPHA))
+    finally:
+        enemy_art.draw_preview = original
+    assert seen and seen[-1] == 1, seen
+
+    from tools.level_editor import LevelEditor
+    tool = object.__new__(LevelEditor)
+    tool.level = {
+        "type": "battle", "code": "unit_gate_preview",
+        "nodes": [{
+            "id": "gate", "kind": "GATE", "p": [0.5, 0.5],
+            "name": "GATE", "gate_locks": [],
+        }],
+        "edges": [],
+    }
+    tool.wave_index = -1
+    tool.selected = None
+    tool.edge_start = None
+    tool.edge_mode = False
+    seen.clear()
+    enemy_art.draw_preview = spy
+    try:
+        tool._draw_canvas(pygame.Surface((W, H), pygame.SRCALPHA))
+    finally:
+        enemy_art.draw_preview = original
+    assert seen and seen[-1] == 0, seen
+    print("[ok] 编辑器 GATE 预览按节点初始锁数取帧")
+
+
 def main():
     pygame.init()
     pygame.display.set_mode((64, 64))
@@ -382,6 +442,7 @@ def main():
     test_level_select_preview()
     test_render_world_mapping()
     test_old_small_assets_removed()
+    test_editor_gate_preview_locks()
     pygame.quit()
     print("ENEMY ART V06 OK")
 
