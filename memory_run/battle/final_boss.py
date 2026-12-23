@@ -25,24 +25,57 @@ class FinalBossMixin:
         "reference_pull", "reference_aftershock", "boundary_check",
         "radial_barrage", "snapshot_replay", "refill_protocol",
     )
-    # 试玩难度 A 侧调优：放慢出招、给更长的可读前摇，并降低伤害。
-    FINAL_P2_ACTION_REST = 0.9
+    P3_ACTIVE_SKILLS = (
+        "pulse_shot", "footprint_blast", "short_volley", "reserved_zone",
+        "reference_pull", "reference_aftershock", "boundary_check",
+        "radial_barrage", "snapshot_replay",
+    )
+    # 试玩难度与 AI 节拍调优：防止追击锁死/栈震饿死/P3 后排技能轮不到。
+    FINAL_P2_ACTION_REST = 0.75
     FINAL_P2_START_REST = 0.8
-    FINAL_P2_RUSH_COOLDOWN = 14.0
-    FINAL_P3_ACTION_REST = 1.2
-    FINAL_P3_START_REST = 0.7
+    FINAL_P2_QUAKE_WINDUP_S = 1.35
+    FINAL_P2_QUAKE_RECOVER_S = 0.95
+    FINAL_P2_RUSH_COOLDOWN = 12.0
+    FINAL_P2_RUSH_CHASE_SPEED = 360.0
+    FINAL_P2_RUSH_CHASE_ACCEL = 110.0
+    FINAL_P2_RUSH_CHASE_MAX_SPEED = 620.0
+    FINAL_P2_RUSH_MAX_CHASE_S = 5.0
+    FINAL_P2_CHASE_SPEED = 140.0
+    FINAL_P3_PULL_SPEED = 460.0
+    FINAL_P3_PULL_ACCEL = 180.0
+    FINAL_P3_PULL_MAX_SPEED = 780.0
+    FINAL_P3_ACTION_REST = 0.45
+    FINAL_P3_START_REST = 0.55
+    FINAL_P3_FIRST_CD = 0.85
+    FINAL_P3_CAST_CD = 1.15
+    FINAL_P3_WEAK_RATE = 0.45
     FINAL_P3_DAMAGE_SCALE = 0.75
-    FINAL_P3_WINDUP_SCALE = 1.45
+    FINAL_P3_WINDUP_SCALE = 1.25
     FINAL_P3_SUMMON_COUNT = 3
     FINAL_REFILL_HEAL_RATE = 12.0
     FINAL_MARK_COLLISION_TIME = 0.45
     # P1 投影→扫描→召唤标记 的演出时间（A 的状态时钟）。
     FINAL_P1_PROJECTION_S = 1.35
     FINAL_P1_SUMMON_S = 1.20
-    # P3 三种“立即生效”技能现在也有独立前摇，给 B 可读预警。
+    # P3 弹幕与技能参数。
     FINAL_P3_PULSE_WINDUP_S = 0.35
-    FINAL_P3_SHORT_WINDUP_S = 0.90
-    FINAL_P3_RADIAL_WINDUP_S = 0.80
+    FINAL_P3_PULSE_SHOTS = 24
+    FINAL_P3_PULSE_INTERVAL_S = 0.15
+    FINAL_P3_PULSE_SPEED = 660.0
+    FINAL_P3_PULSE_DAMAGE = 3.0
+    FINAL_P3_FOOTPRINT_COUNT = 6
+    FINAL_P3_FOOTPRINT_GAP_S = 0.38
+    FINAL_P3_FOOTPRINT_DELAY_S = 0.85
+    FINAL_P3_AFTERSHOCK_RADII = (140, 250, 370)
+    FINAL_P3_AFTERSHOCK_DELAYS = (0.85, 0.80, 0.85)
+    FINAL_P3_BOUNDARY_THICK = 44
+    FINAL_P3_BOUNDARY_SPEED_X = 380.0
+    FINAL_P3_BOUNDARY_SPEED_Y = 250.0
+    FINAL_P3_SHORT_WINDUP_S = 0.85
+    FINAL_P3_RADIAL_WINDUP_S = 0.75
+    FINAL_P3_RADIAL_WAVES = 3
+    FINAL_P3_RADIAL_WAVE_GAP_S = 0.35
+    FINAL_P3_RADIAL_SPEED = 260.0
     FINAL_CUT_PERIODS = {
         FINAL_PHASE_SWEEP: 12.0,
         FINAL_PHASE_COMPACT: 9.0,
@@ -282,6 +315,8 @@ class FinalBossMixin:
             "final_skill": None,
             "final_skill_t": None,
             "final_p2_rest_t": self.FINAL_P2_START_REST,
+            "final_p2_last_skill": None,
+            "final_p2_combo_streak": 0,
         })
         for mark in self.final_marks.values():
             mark.hostile = False
@@ -323,6 +358,13 @@ class FinalBossMixin:
             "final_weak": False,
             "final_short_t": {},
             "final_p3_rest_t": self.FINAL_P3_START_REST,
+            "final_p3_cd": self.FINAL_P3_FIRST_CD,
+            "final_p3_bag": [],
+            "final_p3_last_skill": None,
+            "final_p3_first_cast": True,
+            "final_p3_cast_count": 0,
+            "final_p3_seen_skills": [],
+            "final_radial_pattern": 0,
         })
         self.final_state.phase = FINAL_PHASE_COMPACT
         self.final_state.p1_state = FINAL_P1_CLEARED
@@ -490,6 +532,9 @@ class FinalBossMixin:
 
     def final_overclock_mult(self):
         return 1.20 if self.final_mark_linked("OVERCLOCK") else 1.0
+
+    def final_overclock_rate_mult(self):
+        return 1.25 if self.final_mark_linked("OVERCLOCK") else 1.0
 
     # ------------------------------------------------------------ 伤害 / 切边 hooks
     def final_damage_pre(self, n, dmg, source=None):
@@ -791,24 +836,107 @@ class FinalBossMixin:
         return (r["x"] <= n.x <= r["x"] + r["w"]
                 and r["y"] <= n.y <= r["y"] + r["h"])
 
+    def _final_boundary_hit(self, h):
+        """判断扫屏激光墙当前是否命中玩家（安全缺口内不受伤）。"""
+        side = h.get("side", "left")
+        gap = float(h.get("gap", 0.22))
+        gc = float(h.get("gap_center", 0.5))
+        thick = float(h.get("thickness", ws(self.FINAL_P3_BOUNDARY_THICK)))
+        pos = float(h.get("pos", 0.0))
+        p = self.player_node
+        if side in ("left", "right"):
+            start = PLAY.x + pos if side == "left" else PLAY.right - pos - thick
+            in_band = (start - p.r) <= p.x <= (start + thick + p.r)
+            center_y = PLAY.y + PLAY.h * gc
+            in_gap = abs(p.y - center_y) <= PLAY.h * gap
+            return in_band and not in_gap
+        start = PLAY.y + pos if side == "top" else PLAY.bottom - pos - thick
+        in_band = (start - p.r) <= p.y <= (start + thick + p.r)
+        center_x = PLAY.x + PLAY.w * gc
+        in_gap = abs(p.x - center_x) <= PLAY.w * gap
+        return in_band and not in_gap
+
     def final_update_hazards(self, dt):
         for h in list(self.final_hazards):
+            # 扫屏激光：处于 sweep 态时以较慢速度横穿战场。
+            if h.get("kind") == "boundary" and h.get("stage") == "sweep":
+                side = h.get("side", "left")
+                thick = float(h.get("thickness", ws(self.FINAL_P3_BOUNDARY_THICK)))
+                speed = float(h.get("speed", wf(
+                    self.FINAL_P3_BOUNDARY_SPEED_X if side in ("left", "right")
+                    else self.FINAL_P3_BOUNDARY_SPEED_Y)))
+                h["pos"] = float(h.get("pos", 0.0)) + speed * dt
+                if not h.get("hit_done") and self._final_boundary_hit(h):
+                    h["hit_done"] = True
+                    if h.get("damage", 0.0) > 0:
+                        self.damage_player(h["damage"], force=True)
+                span = PLAY.w if side in ("left", "right") else PLAY.h
+                if h["pos"] >= span - thick * 0.5:
+                    if h in self.final_hazards:
+                        self.final_hazards.remove(h)
+                continue
+
             h["t"] -= dt
             if h["t"] > 0:
                 continue
             if h.get("kind") == "pulse_shot":
-                for a in h.get("angles", []):
+                # 连续发射高速单个直飞弹幕（不带追踪）。
+                boss = self.final_boss
+                if boss is None or not boss.alive:
+                    self.final_hazards.remove(h)
+                    continue
+                shots_left = int(h.get("shots_left", 1))
+                interval = max(0.04, float(h.get("interval", self.FINAL_P3_PULSE_INTERVAL_S)))
+                fired = 0
+                while h["t"] <= 1e-9 and shots_left > 0:
+                    if h.get("first_shot", True):
+                        ang = float(h.get("facing", 0.0))
+                        h["first_shot"] = False
+                    else:
+                        ang = math.atan2(
+                            self.player_node.y - boss.y,
+                            self.player_node.x - boss.x) + self.run.rng.uniform(-0.03, 0.03)
                     self.projectiles.append(Projectile(
-                        h["x"], h["y"], math.cos(a) * h["speed"],
-                        math.sin(a) * h["speed"], h["projectile_radius"],
-                        h["damage"], h.get("color", CYAN)))
-                self.bus.emit(events.BATTLE_ENEMY_SHOT,
-                              node=self.final_boss)
+                        boss.x, boss.y,
+                        math.cos(ang) * h["speed"],
+                        math.sin(ang) * h["speed"],
+                        h["projectile_radius"], h["damage"],
+                        h.get("color", CYAN)))
+                    shots_left -= 1
+                    fired += 1
+                    h["t"] += interval
+                if fired:
+                    self.bus.emit(events.BATTLE_ENEMY_SHOT, node=boss)
+                h["shots_left"] = shots_left
+                if shots_left <= 0 and h in self.final_hazards:
+                    self.final_hazards.remove(h)
+                continue
+            if h.get("kind") == "footprint_trail":
+                self.final_hazards.append({
+                    "kind": "footprint",
+                    "x": self.player_node.x, "y": self.player_node.y,
+                    "r": h["r"], "t": h["delay"], "total_t": h["delay"],
+                    "damage": h["damage"],
+                })
+                self.final_hazards.remove(h)
+                continue
+            if h.get("kind") == "snapshot_capture":
+                self.final_hazards.append({
+                    "kind": "snapshot",
+                    "x": self.player_node.x, "y": self.player_node.y,
+                    "r": h["r"], "t": h["delay"], "total_t": h["delay"],
+                    "damage": h["damage"],
+                })
                 self.final_hazards.remove(h)
                 continue
             if h.get("kind") == "short_volley":
-                for _ in range(int(h.get("count", self.FINAL_P3_SUMMON_COUNT))):
-                    self.final_spawn_short(pos=(h["x"], h["y"]))
+                positions = h.get("positions")
+                if positions:
+                    for pos in positions:
+                        self.final_spawn_short(pos=pos)
+                else:
+                    for _ in range(int(h.get("count", self.FINAL_P3_SUMMON_COUNT))):
+                        self.final_spawn_short(pos=(h["x"], h["y"]))
                 self.final_hazards.remove(h)
                 continue
             if h.get("kind") == "radial_barrage":
@@ -821,22 +949,30 @@ class FinalBossMixin:
                               node=self.final_boss)
                 self.final_hazards.remove(h)
                 continue
-            hit = False
             if h.get("kind") == "boundary":
+                # 预警结束：进入扫屏移动态，并在起始边界立刻做首帧命中检测。
+                h["stage"] = "sweep"
+                h["pos"] = 0.0
+                h["t"] = 0.0
                 side = h.get("side", "left")
-                gap = h.get("gap", 0.22)
-                p = self.player_node
-                if side in ("left", "right"):
-                    edge_x = PLAY.x if side == "left" else PLAY.right
-                    in_band = abs(p.x - edge_x) <= h.get("thickness", ws(150))
-                    in_gap = abs(p.y - PLAY.centery) <= PLAY.h * gap
-                    hit = in_band and not in_gap
+                thick = float(h.get("thickness", ws(self.FINAL_P3_BOUNDARY_THICK)))
+                hit = self._final_boundary_hit(h)
+                if hit and h.get("damage", 0.0) > 0:
+                    h["hit_done"] = True
+                    self.damage_player(h["damage"], force=True)
+                if side == "top":
+                    fx, fy = PLAY.centerx, PLAY.y + thick * 0.5
+                elif side == "bottom":
+                    fx, fy = PLAY.centerx, PLAY.bottom - thick * 0.5
+                elif side == "left":
+                    fx, fy = PLAY.x + thick * 0.5, PLAY.centery
                 else:
-                    edge_y = PLAY.y if side == "top" else PLAY.bottom
-                    in_band = abs(p.y - edge_y) <= h.get("thickness", ws(150))
-                    in_gap = abs(p.x - PLAY.centerx) <= PLAY.w * gap
-                    hit = in_band and not in_gap
-            elif h.get("rect"):
+                    fx, fy = PLAY.right - thick * 0.5, PLAY.centery
+                self.bus.emit(events.BATTLE_EXPLODE, x=fx, y=fy,
+                              radius=int(thick * 1.4), color=CYAN, dud=not hit)
+                continue
+            hit = False
+            if h.get("rect"):
                 hit = self.final_point_in_rect(self.player_node, h)
             else:
                 hit = vdist(self.player_node.x, self.player_node.y,
@@ -846,26 +982,36 @@ class FinalBossMixin:
                 if h.get("stun", 0.0) > 0:
                     self.player_stun = max(getattr(self, "player_stun", 0.0),
                                            h["stun"])
-                if h.get("kind") == "reference_aftershock":
-                    self.final_hazards = [
-                        x for x in self.final_hazards
-                        if x is h or x.get("group") != h.get("group")]
-            if h.get("kind") != "boundary":
-                if h.get("rect"):
-                    fx = float(h.get("x", 0.0)) + float(h.get("w", 0.0)) * 0.5
-                    fy = float(h.get("y", 0.0)) + float(h.get("h", 0.0)) * 0.5
-                else:
-                    fx, fy = float(h.get("x", 0.0)), float(h.get("y", 0.0))
-                col = {
-                    "stack_quake": RED,
-                    "footprint": AMBER,
-                    "reference_aftershock": MAGENTA,
-                    "snapshot": GOLD,
-                }.get(h.get("kind"), MAGENTA)
-                self.bus.emit(events.BATTLE_EXPLODE, x=fx, y=fy,
-                              radius=int(h.get("r", ws(120))),
-                              color=col, dud=not hit)
-            self.final_hazards.remove(h)
+            if h.get("kind") == "reference_aftershock":
+                # 1 段放完且未眩晕命中玩家时，才生成下一段的预警 UI。
+                next_stages = list(h.get("next_stages") or [])
+                if not hit and next_stages and self.final_boss is not None and self.final_boss.alive:
+                    nr, nt = next_stages.pop(0)
+                    self.final_hazards.append({
+                        "kind": "reference_aftershock",
+                        "group": h.get("group", "aftershock"),
+                        "stage": int(h.get("stage", 1)) + 1,
+                        "x": self.final_boss.x, "y": self.final_boss.y,
+                        "r": nr, "t": nt, "total_t": nt,
+                        "damage": h["damage"], "stun": h.get("stun", 1.5),
+                        "next_stages": next_stages,
+                    })
+            if h.get("rect"):
+                fx = float(h.get("x", 0.0)) + float(h.get("w", 0.0)) * 0.5
+                fy = float(h.get("y", 0.0)) + float(h.get("h", 0.0)) * 0.5
+            else:
+                fx, fy = float(h.get("x", 0.0)), float(h.get("y", 0.0))
+            col = {
+                "stack_quake": RED,
+                "footprint": AMBER,
+                "reference_aftershock": MAGENTA,
+                "snapshot": GOLD,
+            }.get(h.get("kind"), MAGENTA)
+            self.bus.emit(events.BATTLE_EXPLODE, x=fx, y=fy,
+                          radius=int(h.get("r", ws(120))),
+                          color=col, dud=not hit)
+            if h in self.final_hazards:
+                self.final_hazards.remove(h)
 
     # ------------------------------------------------------------ P1 / P2 / P3 敌方更新
     def final_update_cursor(self, n, dt):
@@ -924,8 +1070,13 @@ class FinalBossMixin:
 
     def final_p2_boss_ai(self, boss, dt):
         cd = boss.data.setdefault("final_cd", {})
+        cd_dt = dt * self.final_overclock_rate_mult()
         for k in list(cd):
-            cd[k] = max(0.0, cd[k] - dt)
+            cd[k] = max(0.0, cd[k] - cd_dt)
+        # 持续推进栈震判定计时，避免在 rest/动作间被永久冻结。
+        if boss.data.get("final_roll_t", 0.0) > 0.0:
+            boss.data["final_roll_t"] = max(
+                0.0, boss.data["final_roll_t"] - dt)
         rest = boss.data.get("final_p2_rest_t", 0.0)
         if rest > 0.0:
             boss.data["final_p2_rest_t"] = max(0.0, rest - dt)
@@ -939,34 +1090,51 @@ class FinalBossMixin:
         dx = self.player_node.x - boss.x
         dy = self.player_node.y - boss.y
         d = math.hypot(dx, dy) or 1.0
+        last = boss.data.get("final_p2_last_skill")
+        linked = self.final_linked_mark_count()
+        attach_ready = (linked < 3 and cd.get("mark_attach", 0) <= 0
+                        and self.final_attach_candidate() is not None)
+        # 场上 0 连接时优先尽快挂起第一条标记，避免远程拉扯全程看不到挂载。
+        if linked == 0 and attach_ready and d > ws(175):
+            self.final_p2_start_action(boss, "mark_attach")
+            return
+        # 远距离优先寻址突袭；若上一招已是它或它在 CD，则用跳转突进拉近。
+        if d >= ws(400) and cd.get("address_rush", 0) <= 0 and last != "address_rush":
+            self.final_p2_start_action(boss, "address_rush")
+            return
+        if ws(210) <= d <= ws(650) and cd.get("jmp_dash", 0) <= 0:
+            self.final_p2_start_action(boss, "jmp_dash")
+            return
         if d >= ws(400) and cd.get("address_rush", 0) <= 0:
             self.final_p2_start_action(boss, "address_rush")
             return
-        if ws(250) <= d <= ws(560) and cd.get("jmp_dash", 0) <= 0:
-            self.final_p2_start_action(boss, "jmp_dash")
+        if d <= ws(250) and cd.get("row_scan", 0) <= 0 and last != "row_scan":
+            self.final_p2_start_action(boss, "row_scan")
             return
+        if attach_ready:
+            self.final_p2_start_action(boss, "mark_attach")
+            return
+        # 栈震防饿死：连续普攻后保底触发，其余按 #146 频率（40% / 0.50s）判定。
+        if d <= ws(210) and cd.get("stack_quake", 0) <= 0:
+            streak = int(boss.data.get("final_p2_combo_streak", 0))
+            if streak >= 1:
+                boss.data["final_roll_t"] = 0.50
+                self.final_p2_start_action(boss, "stack_quake")
+                return
+            if boss.data.get("final_roll_t", 0.0) <= 0.0:
+                boss.data["final_roll_t"] = 0.50
+                if self.run.rng.random() < 0.40:
+                    self.final_p2_start_action(boss, "stack_quake")
+                    return
         if d <= ws(250) and cd.get("row_scan", 0) <= 0:
             self.final_p2_start_action(boss, "row_scan")
             return
-        if self.final_linked_mark_count() < 3 and cd.get("mark_attach", 0) <= 0:
-            if self.final_attach_candidate() is not None:
-                self.final_p2_start_action(boss, "mark_attach")
-                return
-        if d <= ws(210) and cd.get("stack_quake", 0) <= 0:
-            roll = boss.data.get("final_roll_t", 0.0) - dt
-            if roll <= 0:
-                roll = 0.80
-                if self.run.rng.random() < 0.25:
-                    boss.data["final_roll_t"] = roll
-                    self.final_p2_start_action(boss, "stack_quake")
-                    return
-            boss.data["final_roll_t"] = roll
         if d <= ws(175) and cd.get("contact_combo", 0) <= 0:
             self.final_p2_start_action(boss, "contact_combo")
             return
-        # 缓慢追击。
+        # 追击：比旧值 95 略快，能逐步压进中近距离，但仍明显慢于玩家（268）。
         if d > ws(105):
-            speed = wf(95)
+            speed = wf(self.FINAL_P2_CHASE_SPEED)
             boss.x += dx / d * speed * dt
             boss.y += dy / d * speed * dt
             boss.x = clamp(boss.x, PLAY.x + ws(30), PLAY.right - ws(30))
@@ -999,6 +1167,12 @@ class FinalBossMixin:
         boss.data["final_skill"] = key
         boss.data["final_skill_t"] = self.time
         boss.data["final_action"] = key
+        boss.data["final_p2_last_skill"] = key
+        if key == "contact_combo":
+            boss.data["final_p2_combo_streak"] = int(
+                boss.data.get("final_p2_combo_streak", 0)) + 1
+        else:
+            boss.data["final_p2_combo_streak"] = 0
         boss.data["final_stage"] = "windup"
         boss.data["final_hit_done"] = 0
         boss.data.pop("final_attach_target", None)
@@ -1006,10 +1180,13 @@ class FinalBossMixin:
         if key == "contact_combo":
             boss.data["final_action_t"] = self.run.rng.uniform(0.85, 0.98)
         elif key == "stack_quake":
-            boss.data["final_action_t"] = 2.40 + 1.50
+            boss.data["final_action_t"] = (
+                self.FINAL_P2_QUAKE_WINDUP_S + self.FINAL_P2_QUAKE_RECOVER_S)
             self.final_hazards.append({
                 "kind": "stack_quake", "x": boss.x, "y": boss.y,
-                "r": ws(180), "t": 2.40, "damage": 12.0 * self.final_overclock_mult(),
+                "r": ws(180), "t": self.FINAL_P2_QUAKE_WINDUP_S,
+                "total_t": self.FINAL_P2_QUAKE_WINDUP_S,
+                "damage": 12.0 * self.final_overclock_mult(),
                 "stun": 1.2,
             })
         elif key == "jmp_dash":
@@ -1124,17 +1301,17 @@ class FinalBossMixin:
                     boss.data[tkey] = 0.55
             elif boss.data["final_stage"] == "recover":
                 if boss.data[tkey] <= 0:
-                    boss.data["final_cd"]["jmp_dash"] = 8.0
+                    boss.data["final_cd"]["jmp_dash"] = 6.5
                     boss.data["final_action"] = None
         elif key == "row_scan":
             if boss.data[tkey] <= 0:
                 self.final_hit_cone(boss, ws(250), 1.10, 8.0)
                 self.final_knockback(ws(55))
-                boss.data["final_cd"]["row_scan"] = 11.0
+                boss.data["final_cd"]["row_scan"] = 8.5
                 boss.data["final_action"] = None
         elif key == "stack_quake":
             if boss.data[tkey] <= 0:
-                boss.data["final_cd"]["stack_quake"] = 8.0
+                boss.data["final_cd"]["stack_quake"] = 6.5
                 boss.data["final_action"] = None
         elif key == "mark_attach":
             if boss.data[tkey] <= 0:
@@ -1146,7 +1323,7 @@ class FinalBossMixin:
                         and mark.data.get("final_lockout", 0.0) <= 0
                         and self.final_linked_mark_count() < 3):
                     self.final_link_mark(mark)
-                    boss.data["final_cd"]["mark_attach"] = 11.0
+                    boss.data["final_cd"]["mark_attach"] = 9.0
                 boss.data["final_action"] = None
         elif key == "address_rush":
             if boss.data["final_stage"] == "windup" and boss.data[tkey] <= 0:
@@ -1158,16 +1335,33 @@ class FinalBossMixin:
                     boss.data["final_action"] = None
                     return
                 boss.data["final_stage"] = "chase"
+                boss.data[tkey] = self.FINAL_P2_RUSH_MAX_CHASE_S
+                boss.data["final_chase_elapsed"] = 0.0
             elif boss.data["final_stage"] == "chase":
                 edge = self.final_player_edge
                 if edge is None or not edge.alive:
                     boss.data["final_action"] = None
                     return
+                if boss.data[tkey] <= 0:
+                    # 追击超时安全退出，防止玩家风筝导致 Boss 永久卡在 chase。
+                    self.graph.remove_edge(edge)
+                    self.final_player_edge = None
+                    boss.data["final_stage"] = "recover"
+                    boss.data[tkey] = 0.45
+                    return
                 dx = self.player_node.x - boss.x
                 dy = self.player_node.y - boss.y
                 d = math.hypot(dx, dy) or 1.0
-                boss.x += dx / d * wf(250) * dt
-                boss.y += dy / d * wf(250) * dt
+                elapsed = float(boss.data.get("final_chase_elapsed", 0.0))
+                chase_spd = min(
+                    self.FINAL_P2_RUSH_CHASE_MAX_SPEED,
+                    self.FINAL_P2_RUSH_CHASE_SPEED
+                    + self.FINAL_P2_RUSH_CHASE_ACCEL * elapsed)
+                boss.data["final_chase_elapsed"] = elapsed + dt
+                boss.x += dx / d * wf(chase_spd) * dt
+                boss.y += dy / d * wf(chase_spd) * dt
+                boss.x = clamp(boss.x, PLAY.x + ws(30), PLAY.right - ws(30))
+                boss.y = clamp(boss.y, PLAY.y + ws(30), PLAY.bottom - ws(30))
                 if d <= boss.r + PLAYER_R + ws(25):
                     self.damage_player(6.0 * self.final_overclock_mult(), force=True)
                     self.player_stun = max(getattr(self, "player_stun", 0.0), 0.25)
@@ -1266,6 +1460,105 @@ class FinalBossMixin:
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=boss)
 
     # ------------------------------------------------------------ P3
+    def final_p3_skill_eligible(self, boss, key):
+        """过滤当前空转/无意义的技能，避免白白浪费一整轮施法窗口。"""
+        if key == "refill_protocol":
+            refill = self.final_mark_by_role("REFILL")
+            return bool(
+                refill is not None and refill.alive
+                and refill.hp <= 100.0
+                and not refill.data.get("final_refill_used")
+                and refill.data.get("final_refill_protocol", 0.0) <= 0.0
+                and self.graph.between(boss, refill, STRONG))
+        if key == "reserved_zone":
+            return (self.final_reserved is None
+                    and any(m.alive for m in self.final_marks.values()))
+        if key == "short_volley":
+            alive_shorts = sum(
+                1 for n in self.graph.nodes
+                if n.alive and n.kind == "SHORT")
+            return alive_shorts < 4
+        if key == "reference_pull":
+            d = vdist(self.player_node.x, self.player_node.y, boss.x, boss.y)
+            return d > boss.r + PLAYER_R + ws(90)
+        return True
+
+    def final_p3_pick_skill(self, boss):
+        """情境加权 + 抽袋保底：前 4 招内必现引用余震与边界检查，全技能高频轮换。"""
+        if self.final_p3_skill_eligible(boss, "refill_protocol"):
+            return "refill_protocol"
+        bag = boss.data.setdefault("final_p3_bag", [])
+        seen = boss.data.setdefault("final_p3_seen_skills", [])
+        cast_no = int(boss.data.get("final_p3_cast_count", 0))
+        boss.data["final_p3_cast_count"] = cast_no + 1
+        if boss.data.get("final_p3_first_cast", False):
+            boss.data["final_p3_first_cast"] = False
+            if not bag:
+                bag[:] = [k for k in self.P3_ACTIVE_SKILLS if k != "pulse_shot"]
+            if "pulse_shot" not in seen:
+                seen.append("pulse_shot")
+            return "pulse_shot"
+        # 前 4 招保底安排「引用余震」「放射弹幕」「边界检查」，确保短时长实战也必见全部招牌技。
+        if cast_no == 1 and "reference_aftershock" not in seen:
+            picked = "reference_aftershock"
+            if picked in bag:
+                bag.remove(picked)
+            seen.append(picked)
+            return picked
+        if cast_no == 2 and "radial_barrage" not in seen:
+            picked = "radial_barrage"
+            if picked in bag:
+                bag.remove(picked)
+            seen.append(picked)
+            return picked
+        if cast_no == 3 and "boundary_check" not in seen:
+            picked = "boundary_check"
+            if picked in bag:
+                bag.remove(picked)
+            seen.append(picked)
+            return picked
+        eligible = [k for k in bag if self.final_p3_skill_eligible(boss, k)]
+        if not eligible:
+            # 弹幕高频压力：新一轮抽袋中脉冲点射与放射弹幕各多放 1 份。
+            bag[:] = list(self.P3_ACTIVE_SKILLS) + ["pulse_shot", "radial_barrage"]
+            eligible = [k for k in bag if self.final_p3_skill_eligible(boss, k)]
+        if not eligible:
+            return "pulse_shot"
+        last = boss.data.get("final_p3_last_skill")
+        pool = [k for k in eligible if k != last] or eligible
+        d = vdist(self.player_node.x, self.player_node.y, boss.x, boss.y)
+        alive_marks = sum(1 for m in self.final_marks.values() if m.alive)
+        weights = []
+        for k in pool:
+            w = 1.0
+            if k in ("reference_aftershock", "boundary_check", "radial_barrage"):
+                w = 2.0
+            if d <= ws(240):
+                if k in ("reference_aftershock", "radial_barrage"):
+                    w = 2.8
+                elif k == "footprint_blast":
+                    w = 1.8
+            elif d >= ws(400):
+                if k in ("reference_pull", "boundary_check", "pulse_shot", "snapshot_replay"):
+                    w = 2.6
+            if alive_marks >= 2 and k == "reserved_zone":
+                w = max(w, 2.2)
+            weights.append(w)
+        total = sum(weights)
+        r = self.run.rng.uniform(0.0, total)
+        picked = pool[-1]
+        acc = 0.0
+        for k, w in zip(pool, weights):
+            acc += w
+            if r <= acc:
+                picked = k
+                break
+        if picked in bag:
+            bag.remove(picked)
+        if picked not in seen:
+            seen.append(picked)
+        return picked
+
     def final_p3_boss_ai(self, boss, dt):
         action = boss.data.get("final_action")
         if action == "reference_pull":
@@ -1277,20 +1570,44 @@ class FinalBossMixin:
             if boss.data["final_action_t"] <= 0:
                 boss.data["final_action"] = None
             return
+        cd = boss.data.setdefault("final_p3_cd", self.FINAL_P3_FIRST_CD)
         if boss.data.get("final_weak"):
-            boss.data["final_weak_t"] = boss.data.get("final_weak_t", 3.0) - dt
-            if boss.data["final_weak_t"] > 0:
-                return
-            boss.data["final_weak_t"] = 3.0
-        cd = boss.data.setdefault("final_p3_cd", 1.5)
-        cd -= dt
+            # 虚弱期平滑降速（约 2.2× 变慢），修复 60 FPS 下门控导致 468s 停手的 bug。
+            rate = self.FINAL_P3_WEAK_RATE
+        else:
+            rate = self.final_overclock_rate_mult()
+        cd -= dt * rate
         if cd > 0:
             boss.data["final_p3_cd"] = cd
             return
-        boss.data["final_p3_cd"] = 2.6
-        idx = int(boss.data.get("final_skill_idx", 0)) % len(self.P3_SKILLS)
-        boss.data["final_skill_idx"] = idx + 1
-        self.final_use_p3_skill(self.P3_SKILLS[idx])
+        boss.data["final_p3_cd"] = self.FINAL_P3_CAST_CD
+        key = self.final_p3_pick_skill(boss)
+        boss.data["final_p3_last_skill"] = key
+        self.final_use_p3_skill(key)
+
+    def _final_radial_pattern(self, boss, facing):
+        """按 #147 演示图轮换 4 种可读放射弹幕形态（首次固定两缺口环）。"""
+        idx = int(boss.data.get("final_radial_pattern", 0)) % 4
+        boss.data["final_radial_pattern"] = idx + 1
+        if idx == 0:
+            angles = [i * math.tau / 16 for i in range(16) if i not in (0, 8)]
+            safe = [0.0, math.pi]
+        elif idx == 1:
+            # 十字四缺口环
+            angles = [i * math.tau / 16 for i in range(16) if i not in (0, 4, 8, 12)]
+            safe = [0.0, math.pi * 0.5, math.pi, math.pi * 1.5]
+        elif idx == 2:
+            # 朝向玩家的宽扇半环（背后留大安全区）
+            angles = [facing + (i - 5) * (math.tau / 22.0) for i in range(11)]
+            safe = [(facing + math.pi) % math.tau]
+        else:
+            # 偏转两缺口环
+            rot = math.tau / 32.0
+            angles = [(i * math.tau / 16 + rot) % math.tau for i in range(16)
+                      if i not in (2, 10)]
+            safe = [(2 * math.tau / 16 + rot) % math.tau,
+                    (10 * math.tau / 16 + rot) % math.tau]
+        return angles, safe
 
     def final_use_p3_skill(self, key):
         if not self.final_state.active or self.final_state.phase != FINAL_PHASE_COMPACT:
@@ -1305,32 +1622,56 @@ class FinalBossMixin:
         boss.data["final_facing"] = facing
         hazard_start = len(self.final_hazards)
         if key == "pulse_shot":
-            angles = [facing + (i - 1) * 0.08 for i in range(3)]
-            boss.data["final_action_t"] = self.FINAL_P3_PULSE_WINDUP_S
+            # 高速单个直飞弹幕连续点射（约 3.6 秒、24 发，不带追踪）。
+            boss.data["final_action_t"] = 1.1
+            dmg = (self.FINAL_P3_PULSE_DAMAGE * self.final_overclock_mult()
+                   * self.FINAL_P3_DAMAGE_SCALE)
             self.final_hazards.append({
                 "kind": "pulse_shot", "x": boss.x, "y": boss.y,
                 "t": self.FINAL_P3_PULSE_WINDUP_S,
-                "angles": angles, "facing": facing, "speed": wf(420),
-                "projectile_radius": ws(6),
-                "damage": 4.0 * self.final_overclock_mult()
-                * self.FINAL_P3_DAMAGE_SCALE, "color": CYAN,
+                "shots_left": self.FINAL_P3_PULSE_SHOTS,
+                "interval": self.FINAL_P3_PULSE_INTERVAL_S,
+                "first_shot": True,
+                "angles": [facing], "facing": facing,
+                "speed": wf(self.FINAL_P3_PULSE_SPEED),
+                "projectile_radius": ws(6), "damage": dmg, "color": CYAN,
             })
         elif key == "footprint_blast":
             px, py = self.player_node.x, self.player_node.y
-            for i, t in enumerate((0.5, 0.9, 1.3)):
+            dmg = 8.0 * self.final_overclock_mult() * self.FINAL_P3_DAMAGE_SCALE
+            delay = self.FINAL_P3_FOOTPRINT_DELAY_S
+            self.final_hazards.append({
+                "kind": "footprint", "x": px, "y": py,
+                "r": ws(140), "t": delay, "total_t": delay,
+                "damage": dmg,
+            })
+            # 共 6 段足迹爆破：每隔 0.38s 在玩家新位置补放 1 圈。
+            for i in range(1, self.FINAL_P3_FOOTPRINT_COUNT):
                 self.final_hazards.append({
-                    "kind": "footprint", "x": px, "y": py,
-                    "r": ws(140), "t": t * self.FINAL_P3_WINDUP_SCALE,
-                    "damage": 8.0 * self.final_overclock_mult()
-                    * self.FINAL_P3_DAMAGE_SCALE,
+                    "kind": "footprint_trail",
+                    "t": i * self.FINAL_P3_FOOTPRINT_GAP_S,
+                    "r": ws(140), "delay": delay, "damage": dmg,
                 })
         elif key == "short_volley":
-            px, py = self.final_short_spawn_pos()
+            count = self.FINAL_P3_SUMMON_COUNT
+            base_ang = math.atan2(self.player_node.y - boss.y,
+                                  self.player_node.x - boss.x)
+            positions = []
+            for i in range(count):
+                ang = base_ang + (i - (count - 1) / 2.0) * 0.65
+                sx = clamp(boss.x + math.cos(ang) * ws(170),
+                           PLAY.x + ws(40), PLAY.right - ws(40))
+                sy = clamp(boss.y + math.sin(ang) * ws(170),
+                           PLAY.y + ws(40), PLAY.bottom - ws(40))
+                positions.append((sx, sy))
+            cx = sum(p[0] for p in positions) / len(positions)
+            cy = sum(p[1] for p in positions) / len(positions)
             boss.data["final_action_t"] = self.FINAL_P3_SHORT_WINDUP_S
             self.final_hazards.append({
-                "kind": "short_volley", "x": px, "y": py,
+                "kind": "short_volley", "x": cx, "y": cy,
+                "positions": positions,
                 "t": self.FINAL_P3_SHORT_WINDUP_S,
-                "count": self.FINAL_P3_SUMMON_COUNT,
+                "count": count,
             })
         elif key == "reserved_zone":
             candidates = [m for m in self.final_marks.values() if m.alive]
@@ -1354,52 +1695,79 @@ class FinalBossMixin:
             boss.data["final_stage"] = "windup"
             boss.data["final_action_t"] = self.FINAL_P3_WINDUP_SCALE
         elif key == "reference_aftershock":
-            for i, (rad, t) in enumerate(((ws(130), 1.0), (ws(190), 1.6),
-                                          (ws(250), 2.2))):
-                self.final_hazards.append({
-                    "kind": "reference_aftershock", "group": "aftershock",
-                    "x": boss.x, "y": boss.y, "r": rad,
-                    "t": t * self.FINAL_P3_WINDUP_SCALE,
-                    "damage": 10.0 * self.final_overclock_mult()
-                    * self.FINAL_P3_DAMAGE_SCALE,
-                    "stun": 1.5,
-                })
+            # 逐段出现 UI：先放 1 段，放完且未眩晕玩家后再出现 2 段、3 段（范围更大）。
+            r0, r1, r2 = [ws(v) for v in self.FINAL_P3_AFTERSHOCK_RADII]
+            t0, t1, t2 = self.FINAL_P3_AFTERSHOCK_DELAYS
+            self.final_hazards.append({
+                "kind": "reference_aftershock", "group": "aftershock",
+                "stage": 1,
+                "x": boss.x, "y": boss.y, "r": r0,
+                "t": t0, "total_t": t0,
+                "damage": 10.0 * self.final_overclock_mult()
+                * self.FINAL_P3_DAMAGE_SCALE,
+                "stun": 1.5,
+                "next_stages": [(r1, t1), (r2, t2)],
+            })
         elif key == "boundary_check":
+            # 连续在四边界生成多道带安全缺口的激光墙，以较慢速度向对边扫过。
+            thick = ws(self.FINAL_P3_BOUNDARY_THICK)
+            dmg = 9.0 * self.final_overclock_mult() * self.FINAL_P3_DAMAGE_SCALE
             for i, side in enumerate(("top", "right", "bottom", "left")):
+                gc = 0.50 if i == 0 else self.run.rng.uniform(0.30, 0.70)
+                spd = wf(self.FINAL_P3_BOUNDARY_SPEED_X if side in ("left", "right")
+                         else self.FINAL_P3_BOUNDARY_SPEED_Y)
                 self.final_hazards.append({
                     "kind": "boundary", "side": side,
-                    "t": (0.8 + i * 0.7) * self.FINAL_P3_WINDUP_SCALE,
-                    "gap": 0.22,
-                    "damage": 9.0 * self.final_overclock_mult()
-                    * self.FINAL_P3_DAMAGE_SCALE,
+                    "stage": "warn", "pos": 0.0,
+                    "speed": spd, "thickness": thick,
+                    "t": 0.60 + i * 0.95,
+                    "gap": 0.22, "gap_center": gc,
+                    "hit_done": False,
+                    "damage": dmg,
                 })
         elif key == "radial_barrage":
-            angles = [i * math.tau / 16 for i in range(16)
-                      if i not in (0, 8)]
-            boss.data["final_action_t"] = self.FINAL_P3_RADIAL_WINDUP_S
-            self.final_hazards.append({
-                "kind": "radial_barrage", "x": boss.x, "y": boss.y,
-                "t": self.FINAL_P3_RADIAL_WINDUP_S,
-                "angles": angles, "safe_angles": [0.0, math.pi],
-                "speed": wf(260), "projectile_radius": ws(6),
-                "damage": 5.0 * self.final_overclock_mult()
-                * self.FINAL_P3_DAMAGE_SCALE, "color": TEAL,
-            })
+            angles, safe_angles = self._final_radial_pattern(boss, facing)
+            boss.data["final_action_t"] = (
+                self.FINAL_P3_RADIAL_WINDUP_S
+                + self.FINAL_P3_RADIAL_WAVE_GAP_S * (self.FINAL_P3_RADIAL_WAVES - 1))
+            dmg = 5.0 * self.final_overclock_mult() * self.FINAL_P3_DAMAGE_SCALE
+            for wave in range(self.FINAL_P3_RADIAL_WAVES):
+                rot = wave * (math.tau / 32.0)
+                w_angles = [(a + rot) % math.tau for a in angles] if wave > 0 else angles
+                w_safe = [(a + rot) % math.tau for a in safe_angles] if wave > 0 else safe_angles
+                self.final_hazards.append({
+                    "kind": "radial_barrage", "x": boss.x, "y": boss.y,
+                    "t": self.FINAL_P3_RADIAL_WINDUP_S + wave * self.FINAL_P3_RADIAL_WAVE_GAP_S,
+                    "angles": w_angles, "safe_angles": w_safe,
+                    "followup": wave > 0,
+                    "speed": wf(self.FINAL_P3_RADIAL_SPEED), "projectile_radius": ws(6),
+                    "damage": dmg, "color": TEAL,
+                })
         elif key == "snapshot_replay":
+            dmg = 12.0 * self.final_overclock_mult() * self.FINAL_P3_DAMAGE_SCALE
+            delay = 1.2 * self.FINAL_P3_WINDUP_SCALE
             self.final_hazards.append({
                 "kind": "snapshot", "x": self.player_node.x,
                 "y": self.player_node.y, "r": ws(120),
-                "t": 1.2 * self.FINAL_P3_WINDUP_SCALE,
-                "damage": 12.0 * self.final_overclock_mult()
-                * self.FINAL_P3_DAMAGE_SCALE,
+                "t": delay, "damage": dmg,
+            })
+            # 0.55s 后补拍第二张位置快照，贴合 #147 多段快照体验。
+            self.final_hazards.append({
+                "kind": "snapshot_capture",
+                "t": 0.55, "r": ws(120), "delay": delay, "damage": dmg,
             })
         elif key == "refill_protocol":
             refill = self.final_mark_by_role("REFILL")
-            if refill is not None and refill.hp <= 100.0 and \
-                    self.graph.between(boss, refill, STRONG):
+            if (refill is not None and refill.hp <= 100.0
+                    and not refill.data.get("final_refill_used")
+                    and self.graph.between(boss, refill, STRONG)):
                 refill.data["final_refill_protocol"] = 1.0
+                boss.data["final_action_t"] = 1.0
         shapes = [self.final_warning_shape_for_hazard(h)
-                  for h in self.final_hazards[hazard_start:]]
+                  for h in self.final_hazards[hazard_start:]
+                  if h.get("kind") not in ("footprint_trail", "snapshot_capture")
+                  and not (h.get("kind") == "pulse_shot" and h.get("aim_live"))
+                  and not (h.get("kind") == "radial_barrage" and h.get("followup"))]
         if key == "reserved_zone" and self.final_reserved:
             r = self.final_reserved
             shapes.append({
@@ -1414,7 +1782,7 @@ class FinalBossMixin:
                 "target_x": self.player_node.x,
                 "target_y": self.player_node.y,
                 "at": self.time + self.FINAL_P3_WINDUP_SCALE,
-                "duration": 2.0, "speed": wf(360),
+                "duration": 2.0, "speed": wf(self.FINAL_P3_PULL_SPEED),
                 "stop_radius": boss.r + PLAYER_R + ws(40),
             })
         elif key == "refill_protocol":
@@ -1450,6 +1818,7 @@ class FinalBossMixin:
             if boss.data["final_action_t"] <= 0:
                 boss.data["final_stage"] = "pull"
                 boss.data["final_action_t"] = 2.0
+                boss.data["final_pull_elapsed"] = 0.0
             return
         dx = boss.x - self.player_node.x
         dy = boss.y - self.player_node.y
@@ -1460,5 +1829,14 @@ class FinalBossMixin:
             self.final_player_edge = None
             boss.data["final_action"] = None
             return
-        self.player_node.x += dx / d * wf(360) * dt
-        self.player_node.y += dy / d * wf(360) * dt
+        elapsed = float(boss.data.get("final_pull_elapsed", 0.0))
+        pull_spd = min(
+            self.FINAL_P3_PULL_MAX_SPEED,
+            self.FINAL_P3_PULL_SPEED + self.FINAL_P3_PULL_ACCEL * elapsed)
+        boss.data["final_pull_elapsed"] = elapsed + dt
+        self.player_node.x = clamp(
+            self.player_node.x + dx / d * wf(pull_spd) * dt,
+            PLAY.x + ws(16), PLAY.right - ws(16))
+        self.player_node.y = clamp(
+            self.player_node.y + dy / d * wf(pull_spd) * dt,
+            PLAY.y + ws(16), PLAY.bottom - ws(16))
