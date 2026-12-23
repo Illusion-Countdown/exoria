@@ -67,6 +67,7 @@ TESTS = [
     "plugin_battle_test.py",
     "plugin_content_test.py",
     "shop_rewind_jump_test.py",
+    "ui_redesign_test.py",
 ]
 
 

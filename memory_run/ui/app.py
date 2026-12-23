@@ -29,9 +29,10 @@ from memory_run.run.mapsave import (
     restore_run, save_session as save_map_file,
 )
 from memory_run.ui.deckui import DeckEditor
+from memory_run.ui.warehouse import WarehouseScene
 from memory_run.ui.entry import draw_entry, format_seed, layer_for_seed
 from memory_run.ui.level_editor_scene import LevelEditorScene
-from memory_run.ui.map_scene import MapScene
+from memory_run.ui.map_redesign import MapSceneRedesign as MapScene
 from memory_run.ui import title_scene
 from memory_run.ui.render import BattleRenderer
 from memory_run.ui.runtime_rooms import draw_runtime_session
@@ -945,6 +946,11 @@ class App:
                 else:
                     self._leave_deck()
                 return
+            if (isinstance(self.editor, WarehouseScene)
+                    and ev.key == pygame.K_s):
+                audio.play("ui")
+                self.enter_shop("deck")
+                return
             self.editor.key(ev.key)
             return
         if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
@@ -1185,7 +1191,10 @@ class App:
         self.prep_context = context
         self.safehouse = context in ("postreward", "reward")
         self.state = "deck"
-        self.editor = DeckEditor(self.run)
+        if context in ("map", "map_initial") and self.map_state is not None:
+            self.editor = WarehouseScene(self.run, self.map_state, self.girl_id)
+        else:
+            self.editor = DeckEditor(self.run)
         self.editor.start_label = ("返回地图"
                                    if context in ("map", "map_initial")
                                    else "开始战斗")
@@ -1492,6 +1501,10 @@ class App:
         self._present()
 
     def draw_deck(self):
+        if isinstance(self.editor, WarehouseScene):
+            self.editor.draw(self.screen, self.t)
+            self.ui = dict(self.editor.buttons)
+            return
         self.editor.draw(self.screen, self.t)
         # 顶部状态条
         blit_text(self.screen, "SAFEHOUSE" if self.safehouse else "PREPARATION",
@@ -1543,27 +1556,34 @@ class App:
                 self.map_state, enter_fn=self.map_enter_node,
                 merge_fn=self.map_merge, revert_fn=self.map_revert,
                 rewind_fn=self.map_rewind, jump_fn=self.map_jump,
-                leave_fn=lambda: setattr(self, "state", "title"))
+                leave_fn=lambda: setattr(self, "state", "title"),
+                run=self.run)
         self.map_scene.draw(screen, self.t, 1 / 60)
-        self._draw_map_prep_button(screen)
-        self.ui = {"map_prep": self._map_prep_rect()}
+        self.ui = {"map_prep": self.map_scene.prep_rect}
 
     def ev_map(self, ev):
         if self.map_state is None:
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                 self.state = "title"
             return
-        if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
-                and self._map_prep_rect().collidepoint(ev.pos)):
-            if self.open_map_prep():
-                audio.play("ui")
-            return
         if self.map_scene is None or self.map_scene.map is not self.map_state:
             self.map_scene = MapScene(
                 self.map_state, enter_fn=self.map_enter_node,
                 merge_fn=self.map_merge, revert_fn=self.map_revert,
                 rewind_fn=self.map_rewind, jump_fn=self.map_jump,
-                leave_fn=lambda: setattr(self, "state", "title"))
+                leave_fn=lambda: setattr(self, "state", "title"),
+                run=self.run)
+        prep_rect = getattr(self.map_scene, "prep_rect", None)
+        if prep_rect is None:
+            try:
+                prep_rect = self.map_scene._calc_prep_rect()
+            except Exception:
+                prep_rect = None
+        if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
+                and prep_rect is not None and prep_rect.collidepoint(ev.pos)):
+            if self.open_map_prep():
+                audio.play("ui")
+            return
         self.map_scene.handle(ev)
 
     # ================================================================ 事件 / 奖励面板

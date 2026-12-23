@@ -1,0 +1,651 @@
+# -*- coding: utf-8 -*-
+"""主界面改版：斜向盘山栈道路线、可收放左右说明、地图左下角整备入口。"""
+import math
+
+import pygame
+
+from memory_run.const import (
+    W, H, WHITE, DIM, DIM2, CYAN, AMBER, GREEN, GOLD, PURPLE,
+    blit_text, dim, mix, text_w, glow, get_font, panel,
+)
+from memory_run.platform import audio
+from memory_run.run.mapstate import REWIND_LIMIT, JUMP_LIMIT
+from memory_run.ui.map_scene import (
+    MapScene as _LegacyMapScene, TYPE_META, STATE_LABEL, node_preview_info,
+)
+from memory_run.ui import redesign as R
+
+
+_CENTERS = {
+    "runtime": [0.82, 0.70, 0.585, 0.47, 0.355, 0.255, 0.235, 0.315,
+                0.425, 0.535, 0.645, 0.72, 0.73, 0.635, 0.50, 0.345],
+    "application": [0.82, 0.79, 0.74, 0.70, 0.64, 0.61, 0.54, 0.50,
+                    0.46, 0.40, 0.36, 0.31, 0.29, 0.25, 0.22, 0.18],
+}
+
+
+def _interp(values, t):
+    t = max(0.0, min(1.0, float(t)))
+    f = t * (len(values) - 1)
+    i = min(len(values) - 2, int(f))
+    k = f - i
+    return values[i] * (1 - k) + values[i + 1] * k
+
+
+class MapSceneRedesign(_LegacyMapScene):
+    def __init__(self, map_state, enter_fn=None, leave_fn=None,
+                 merge_fn=None, revert_fn=None, rewind_fn=None, jump_fn=None,
+                 run=None):
+        self.run = run
+        self.left_open = False
+        self.right_open = False
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.prep_rect = None
+        self._theme = R.theme_for((map_state.data.get("layer") if map_state else "runtime"))
+        self._norm = {}
+        super().__init__(map_state, enter_fn=enter_fn, leave_fn=leave_fn,
+                         merge_fn=merge_fn, revert_fn=revert_fn,
+                         rewind_fn=rewind_fn, jump_fn=jump_fn)
+        self.pan_x = self.pan_y = 0.0
+        self.zoom = 1.0
+        self._rebuild_layout()
+
+    # ------------------------------------------------------------ 几何
+    def _rebuild_layout(self):
+        if not self.map or not self.map.commits:
+            self._norm = {}
+            return
+        layer = str(self.map.data.get("layer") or "runtime")
+        centers = _CENTERS.get(layer, _CENTERS["runtime"])
+        ranks = [int(c.get("rank", 0)) for c in self.map.commits.values()]
+        lo, hi = min(ranks), max(ranks)
+        span = max(1, hi - lo)
+        lanes = list(self.map.lanes) or ["L1"]
+        mid = (len(lanes) - 1) / 2.0
+        norm = {}
+        for cid, c in self.map.commits.items():
+            t = (int(c.get("rank", 0)) - lo) / float(span)
+            cy = _interp(centers, t)
+            lane = c.get("lane", lanes[0])
+            li = lanes.index(lane) if lane in lanes else int(mid)
+            off = (li - mid) * 0.070
+            nx = 0.045 + 0.91 * t + (li - mid) * 0.006
+            norm[cid] = (max(0.02, min(0.98, nx)), max(0.06, min(0.94, cy + off)))
+        self._norm = norm
+
+    def _view_rect(self):
+        left = 550 if self.left_open else 110
+        right = 1910 if self.right_open else W - 110
+        return pygame.Rect(left, 168, max(400, right - left), 1150)
+
+    def _map_view_rect(self):
+        return self._view_rect()
+
+    def _node_world(self, cid):
+        return self._norm.get(cid, (0.5, 0.5))
+
+    def _node_screen(self, cid):
+        r = self._view_rect()
+        nx, ny = self._norm.get(cid, (0.5, 0.5))
+        return (r.centerx + self.pan_x + (nx - 0.5) * r.w * 0.94 * self.zoom,
+                r.centery + self.pan_y + (ny - 0.5) * r.h * 0.86 * self.zoom)
+
+    def _node_radius(self, cid):
+        base = 22.0 * self.zoom
+        if cid == self.hover or cid == self.selected:
+            return base * 1.22
+        return max(12.0, base)
+
+    def _focus_on(self, cid, ahead=0.0):
+        if not hasattr(self, "_norm") or not self._norm:
+            return
+        self.pan_x = self.pan_y = 0.0
+
+    def _sync_head(self):
+        if self.map is None:
+            return
+        if self.map.head != getattr(self, "_last_head", None):
+            self._last_head = self.map.head
+            self.selected = self.map.head
+            self.hover = None
+            self.hover_action = None
+            self.pan_x = self.pan_y = 0.0
+
+    def _node_at(self, pos):
+        if not self._view_rect().collidepoint(pos):
+            return None
+        best, best_d = None, None
+        for cid in self.map.commits:
+            x, y = self._node_screen(cid)
+            d = (pos[0] - x) ** 2 + (pos[1] - y) ** 2
+            rad = self._node_radius(cid) + 14
+            if d <= rad * rad and (best_d is None or d < best_d):
+                best, best_d = cid, d
+        return best
+
+    def _clamp_pan(self):
+        r = self._view_rect()
+        mx, my = r.w * 0.24 * self.zoom, r.h * 0.18 * self.zoom
+        self.pan_x = max(-mx, min(mx, self.pan_x))
+        self.pan_y = max(-my, min(my, self.pan_y))
+
+    def _drag_to(self, pos):
+        if not self.dragging or self._drag_last is None:
+            return
+        dx = pos[0] - self._drag_last[0]
+        dy = pos[1] - self._drag_last[1]
+        if dx or dy:
+            self.pan_x += dx
+            self.pan_y += dy
+            self._clamp_pan()
+        self._drag_last = pos
+
+    def _zoom_at(self, pos, direction):
+        old = self.zoom
+        new = max(0.80, min(1.8, old * (1.12 ** int(direction))))
+        if abs(new - old) < 1e-5:
+            return
+        self.zoom = new
+        self._clamp_pan()
+        self.hover = None
+        self.hover_action = None
+
+    def _move_selection(self, key):
+        visible = list(self.map.visible())
+        if not visible:
+            return
+        cur = self._node_screen(self.selected) if self.selected in self._norm else self._view_rect().center
+        best, best_score = None, None
+        for cid in visible:
+            if cid == self.selected:
+                continue
+            x, y = self._node_screen(cid)
+            dx, dy = x - cur[0], y - cur[1]
+            if key in (pygame.K_RIGHT, pygame.K_d) and dx <= 6:
+                continue
+            if key in (pygame.K_LEFT, pygame.K_a) and dx >= -6:
+                continue
+            if key in (pygame.K_UP, pygame.K_w) and dy >= -6:
+                continue
+            if key in (pygame.K_DOWN, pygame.K_s) and dy <= 6:
+                continue
+            score = abs(dx) + abs(dy)
+            if best_score is None or score < best_score:
+                best, best_score = cid, score
+        if best is not None:
+            self.selected = best
+            audio.play("ui")
+
+    # ------------------------------------------------------------ 按钮热区
+    @staticmethod
+    def _left_tab_rect():
+        return pygame.Rect(26, 618, 54, 150)
+
+    @staticmethod
+    def _right_tab_rect():
+        return pygame.Rect(W - 80, 618, 54, 150)
+
+    @staticmethod
+    def _left_close_rect():
+        return pygame.Rect(458, 174, 44, 44)
+
+    @staticmethod
+    def _right_close_rect():
+        return pygame.Rect(2444, 174, 44, 44)
+
+    def _calc_prep_rect(self):
+        r = self._view_rect()
+        k = max(0.60, min(1.0, r.w / 2340.0))
+        bw, bh = int(round(196 * k)), int(round(64 * k))
+        return pygame.Rect(int(r.x + max(10, 20 * k)),
+                           int(r.bottom - bh - max(10, 18 * k)), bw, bh)
+
+    def _action_at(self, pos):
+        for key, rect in self._action_rects.items():
+            if rect.collidepoint(pos):
+                return key
+        return None
+
+    # ------------------------------------------------------------ 输入
+    def handle(self, ev):
+        self._sync_head()
+        if ev.type == pygame.KEYDOWN:
+            if ev.key == pygame.K_ESCAPE:
+                if self.right_open:
+                    self.right_open = False
+                    return None
+                if self.left_open:
+                    self.left_open = False
+                    return None
+                if self.leave_fn:
+                    self.leave_fn()
+                return "leave"
+            if ev.key == pygame.K_TAB:
+                self.left_open = not self.left_open
+                self.hover = None
+                audio.play("ui")
+                return None
+            if ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                self._try_enter(self.selected)
+                return None
+            if ev.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT,
+                          pygame.K_RIGHT, pygame.K_a, pygame.K_d,
+                          pygame.K_w, pygame.K_s):
+                self._move_selection(ev.key)
+                return None
+        if ev.type == pygame.MOUSEWHEEL:
+            pos = pygame.mouse.get_pos()
+            if self._view_rect().collidepoint(pos):
+                self._zoom_at(pos, ev.y)
+            return None
+        if ev.type == pygame.MOUSEMOTION:
+            if self.dragging:
+                self._drag_to(ev.pos)
+                return None
+            self.hover_action = (self._action_at(ev.pos) if self.right_open else None)
+            self.hover = None if self.hover_action else self._node_at(ev.pos)
+            return None
+        if ev.type == pygame.MOUSEBUTTONDOWN:
+            if ev.button in (4, 5):
+                if self._view_rect().collidepoint(ev.pos):
+                    self._zoom_at(ev.pos, 1 if ev.button == 4 else -1)
+                return None
+            if ev.button != 1:
+                return None
+            if self.left_open and self._left_close_rect().collidepoint(ev.pos):
+                self.left_open = False
+                audio.play("ui")
+                return None
+            if not self.left_open and self._left_tab_rect().collidepoint(ev.pos):
+                self.left_open = True
+                audio.play("ui")
+                return None
+            if self.right_open and self._right_close_rect().collidepoint(ev.pos):
+                self.right_open = False
+                audio.play("ui")
+                return None
+            if not self.right_open and self._right_tab_rect().collidepoint(ev.pos):
+                self.right_open = True
+                audio.play("ui")
+                return None
+            if self.right_open:
+                action = self._action_at(ev.pos)
+                if action is not None:
+                    self._do_action(action)
+                    return None
+            cid = self._node_at(ev.pos)
+            if cid is not None:
+                self.selected = cid
+                self.hover = cid
+                self.hover_action = None
+                self.right_open = True
+                audio.play("select")
+                return None
+            if self._view_rect().collidepoint(ev.pos):
+                self.dragging = True
+                self._drag_last = ev.pos
+                self.hover = None
+                self.hover_action = None
+            return None
+        if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+            if self.dragging:
+                self._drag_to(ev.pos)
+                self.dragging = False
+                self._drag_last = None
+            return None
+        return None
+
+    # ------------------------------------------------------------ 绘制
+    def _curve(self, a, b, idx):
+        p0, p1 = self._node_screen(a), self._node_screen(b)
+        dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+        dist = max(1.0, math.hypot(dx, dy))
+        nx, ny = -dy / dist, dx / dist
+        sign = 1 if idx % 2 == 0 else -1
+        amp = min(44.0, max(10.0, dist * .16)) * sign * self.zoom
+        c1 = (p0[0] + dx * .28 + nx * amp, p0[1] + dy * .28 + ny * amp)
+        c2 = (p0[0] + dx * .72 - nx * amp * .72, p0[1] + dy * .72 - ny * amp * .72)
+        pts = []
+        for i in range(29):
+            t = i / 28.0
+            mt = 1 - t
+            x = (mt ** 3) * p0[0] + 3 * (mt ** 2) * t * c1[0] + 3 * mt * t * t * c2[0] + t ** 3 * p1[0]
+            y = (mt ** 3) * p0[1] + 3 * (mt ** 2) * t * c1[1] + 3 * mt * t * t * c2[1] + t ** 3 * p1[1]
+            pts.append((x, y))
+        return pts
+
+    def _draw_map(self, screen):
+        th = self._theme
+        primary, second = th["primary"], th["secondary"]
+        links = list(self.map._links())
+        # 底层 glow 边
+        for idx, link in enumerate(links):
+            a, b = link.get("from"), link.get("to")
+            if a not in self._norm or b not in self._norm:
+                continue
+            active = (a in self.map.cleared and b in self.map.cleared)
+            pts = self._curve(a, b, idx)
+            if active:
+                pygame.draw.lines(screen, dim(second, .34), False, pts, max(4, int(8 * self.zoom)))
+        for idx, link in enumerate(links):
+            a, b = link.get("from"), link.get("to")
+            if a not in self._norm or b not in self._norm:
+                continue
+            active = (a in self.map.cleared and b in self.map.cleared)
+            pts = self._curve(a, b, idx)
+            kind = link.get("kind")
+            if active:
+                pygame.draw.aalines(screen, second, False, pts)
+                pygame.draw.lines(screen, second, False, pts, max(2, int(round(3 * self.zoom))))
+            else:
+                col = dim(primary, .28 if kind == "path" else .20)
+                pygame.draw.lines(screen, col, False, pts, max(1, int(round(1.5 * self.zoom))))
+        # 节点
+        commit_order = list(self.map.commits)
+        for cid in commit_order:
+            c = self.map.commits[cid]
+            kind = c.get("type", "battle")
+            col = R.TYPE_COLOR.get(kind, (170, 190, 205))
+            x, y = self._node_screen(cid)
+            if not self._view_rect().inflate(80, 80).collidepoint((x, y)):
+                continue
+            state = self._state_of(cid)
+            active = state in ("head", "cleared", "reachable")
+            rr = self._node_radius(cid)
+            if active:
+                glow(screen, int(x), int(y), int(rr * 2.4), col, .46 if state != "head" else .58)
+            fill = mix((7, 14, 24), col, .30 if active else .18)
+            pygame.draw.circle(screen, fill, (int(x), int(y)), int(rr))
+            pygame.draw.circle(screen, dim(col, .86 if active else .52),
+                               (int(x), int(y)), int(rr), max(2, int(round(2.4 * self.zoom))))
+            if state == "head":
+                pygame.draw.circle(screen, col, (int(x), int(y)), int(rr * 1.45),
+                                   max(2, int(round(2 * self.zoom))))
+                pygame.draw.arc(screen, th["amber"],
+                                pygame.Rect(int(x - rr * 1.70), int(y - rr * 1.70),
+                                            int(rr * 3.4), int(rr * 3.4)),
+                                -0.95, 3.35, max(2, int(round(2.4 * self.zoom))))
+            R.draw_type_icon(screen, kind, x, y, rr * .56,
+                             dim(col, .98 if active else .62), max(2, int(round(2 * self.zoom))))
+            if state == "cleared":
+                bx, by = x + rr * .72, y + rr * .72
+                br = max(6, int(8 * self.zoom))
+                pygame.draw.circle(screen, (15, 50, 36), (int(bx), int(by)), br)
+                pygame.draw.circle(screen, second, (int(bx), int(by)), br, 2)
+                pygame.draw.lines(screen, (223, 255, 241), False,
+                                  [(bx - br * .42, by), (bx - br * .1, by + br * .34),
+                                   (bx + br * .48, by - br * .35)], 2)
+            # 标签：关键节点 / 当前分支 / hover
+            info = node_preview_info(c)
+            show = (state in ("head", "reachable") or cid == self.hover or cid == self.selected
+                    or kind in ("shop", "boss", "guardian"))
+            if not show:
+                continue
+            title = info.get("title") or str(cid)
+            is_head = state == "head"
+            size = 24 if is_head else (19 if kind in ("shop", "boss", "guardian") else 17)
+            size = max(13, int(round(size * min(1.0, max(.62, self.zoom)))))
+            col_txt = (245, 250, 255) if is_head else (dim(col, .98) if state in ("reachable", "cleared") else (190, 205, 218))
+            ly = y + rr + 9 * self.zoom
+            tw = text_w(title, size, bold=is_head)
+            if is_head:
+                pr = pygame.Rect(int(x - tw / 2 - 11), int(ly - 4), int(tw + 22), size + 12)
+                panel(screen, pr, fill=(9, 20, 31), line=dim(col, .62), radius=10, width=1, alpha=228)
+            else:
+                # 薄暗条保证可读性
+                pr = pygame.Rect(int(x - tw / 2 - 7), int(ly - 3), int(tw + 14), size + 9)
+                panel(screen, pr, fill=(4, 10, 18), line=None, radius=7, width=0, alpha=135)
+            blit_text(screen, title, (x, ly), size, col_txt, bold=is_head, anchor="midtop", shadow=1)
+            if is_head:
+                badge = "当前 HEAD"
+                bw = text_w(badge, 13, mono=False)
+                by = y - rr * 1.72 - 26
+                pr = pygame.Rect(int(x - bw / 2 - 10), int(by), int(bw + 20), 22)
+                panel(screen, pr, fill=(8, 22, 31), line=dim(col, .62), radius=11, width=1, alpha=235)
+                blit_text(screen, badge, (x, by + 11), 13, col, anchor="center")
+        if self.hover is not None and self.hover in self.map.commits:
+            self._tooltip(screen, self.hover)
+
+    def _font_wrap(self, text, size, maxw, max_lines):
+        return R.wrap_lines(text, get_font(size), maxw, max_lines)
+
+    def _draw_left_panel(self, screen):
+        th = self._theme
+        primary = th["primary"]
+        x, y, w, h = 52, 152, 470, 1130
+        R.draw_panel(screen, pygame.Rect(x, y, w, h), primary, alpha=226, radius=30)
+        blit_text(screen, "LEGEND  //  路线图例", (x + 34, y + 33), 13, primary,
+                  bold=True, anchor="midleft")
+        blit_text(screen, "图例与操作", (x + 34, y + 78), 33, (244, 249, 255),
+                  bold=True, anchor="midleft")
+        # 收起箭头
+        cr = self._left_close_rect()
+        panel(screen, cr, fill=(10, 20, 32), line=dim(primary, .5), radius=14, width=2, alpha=235)
+        pygame.draw.lines(screen, primary, False,
+                          [(cr.centerx + 7, cr.centery - 9), (cr.centerx - 7, cr.centery),
+                           (cr.centerx + 7, cr.centery + 9)], 3)
+        pygame.draw.line(screen, (42, 64, 82), (x + 32, y + 116), (x + w - 32, y + 116), 1)
+        yy = y + 150
+        descs = {"start": "本层路的出发点", "battle": "常规战斗，清场后写入提交",
+                 "boss": "区段闸门，带增益与危险", "guardian": "本层终点，不可回溯",
+                 "event": "剧情选择，可能带来代价", "shop": "手牌 / 插件 / 回溯 / 跳跃",
+                 "reward": "纯收益补给，三选一"}
+        for kind in ("start", "battle", "boss", "guardian", "event", "shop", "reward"):
+            col = R.TYPE_COLOR[kind]
+            pr = pygame.Rect(x + 28, yy, 60, 36)
+            panel(screen, pr, fill=mix((10, 22, 35), col, .20), line=mix((24, 40, 55), col, .56),
+                  radius=18, width=1, alpha=255)
+            R.draw_type_icon(screen, kind, x + 58, yy + 16, 11, col, 2)
+            blit_text(screen, R.TYPE_CN[kind], (x + 108, yy + 16), 23, (232, 241, 249),
+                      bold=True, anchor="midleft")
+            blit_text(screen, descs[kind], (x + 213, yy + 17), 16, (152, 174, 194), anchor="midleft")
+            yy += 62
+        yy += 16
+        pygame.draw.line(screen, (42, 64, 82), (x + 32, yy), (x + w - 32, yy), 1)
+        yy += 30
+        blit_text(screen, "节点状态", (x + 34, yy), 15, primary, bold=True, anchor="midleft")
+        yy += 34
+        sx = x + 34
+        states = [("HEAD", th["primary"], False), ("已通关", th["green"], False),
+                  ("可达", th["amber"], False), ("视野内", (188, 205, 222), False),
+                  ("未探索", (104, 120, 137), True)]
+        for name, col, hollow in states:
+            if hollow:
+                pygame.draw.circle(screen, col, (sx + 6, yy), 6, 2)
+            else:
+                pygame.draw.circle(screen, col, (sx + 6, yy), 6)
+            blit_text(screen, name, (sx + 21, yy), 17, (190, 203, 218), anchor="midleft")
+            sx += 21 + int(text_w(name, 18)) + 24
+        yy += 52
+        pygame.draw.line(screen, (42, 64, 82), (x + 32, yy), (x + w - 32, yy), 1)
+        yy += 30
+        blit_text(screen, "操作", (x + 34, yy), 15, primary, bold=True, anchor="midleft")
+        yy += 34
+        tips = [("拖动", "平移地图，查看其余节点"), ("滚轮", "等比缩放，节点不丢失"),
+                ("点击节点", "展开右侧事件详情"), ("Tab", "展开图例详情 · Esc 返回")]
+        for key, text in tips:
+            kw = max(64, int(text_w(key, 14)) + 22)
+            pr = pygame.Rect(x + 34, yy - 13, kw, 27)
+            panel(screen, pr, fill=(18, 31, 47), line=(103, 157, 189), radius=9, width=1, alpha=220)
+            blit_text(screen, key, pr.center, 14, (218, 236, 247), anchor="center")
+            blit_text(screen, text, (x + 34 + kw + 14, yy), 16, (158, 178, 198), anchor="midleft")
+            yy += 42
+        layer_tag = "RUNTIME LAYER" if str(self.map.data.get("layer", "runtime")) == "runtime" else "APPLICATION LAYER"
+        blit_text(screen, layer_tag + "  ·  MAP ROUTE", (x + w / 2, y + h - 32), 11,
+                  dim(primary, .62), mono=True, anchor="center")
+
+    def _draw_right_panel(self, screen):
+        th = self._theme
+        primary, accent = th["primary"], th["secondary"]
+        x, y, w, h = 1938, 152, 570, 1130
+        cid = self.selected if self.selected in self.map.commits else self.map.head
+        commit = self.map.commits.get(cid, {})
+        info = node_preview_info(commit)
+        kind = commit.get("type", "event")
+        col = R.TYPE_COLOR.get(kind, primary)
+        R.draw_panel(screen, pygame.Rect(x, y, w, h), primary, alpha=228, radius=30)
+        blit_text(screen, "NODE PREVIEW  //  " + str(kind).upper(), (x + 36, y + 33), 13,
+                  primary, bold=True, anchor="midleft")
+        # 收起箭头
+        cr = self._right_close_rect()
+        panel(screen, cr, fill=(10, 20, 32), line=dim(primary, .5), radius=14, width=2, alpha=235)
+        pygame.draw.lines(screen, primary, False,
+                          [(cr.centerx - 7, cr.centery - 9), (cr.centerx + 7, cr.centery),
+                           (cr.centerx - 7, cr.centery + 9)], 3)
+        cx, cy, rr = x + 84, y + 122, 36
+        glow(screen, cx, cy, 90, col, .38)
+        pygame.draw.circle(screen, (9, 20, 32), (cx, cy), rr)
+        pygame.draw.circle(screen, dim(col, .86), (cx, cy), rr, 2)
+        R.draw_type_icon(screen, kind, cx, cy, rr * .60, col, 2)
+        title = info.get("title") or cid
+        blit_text(screen, title, (x + 144, y + 92), 36 if len(title) <= 11 else 31,
+                  (247, 251, 255), bold=True, anchor="midleft")
+        blit_text(screen, (info.get("summary") or "")[:55], (x + 145, y + 138), 12,
+                  dim(col, .84), anchor="midleft", mono=False)
+        # badges
+        bx = x + 38
+        badges = [(R.TYPE_CN.get(kind, "事件"), col),
+                  (STATE_LABEL.get(self._state_of(cid), ""), th["amber"]),
+                  ("3 个可选方向", th["amber"])]
+        for text, bc in badges:
+            tw = text_w(text, 15)
+            pr = pygame.Rect(bx, y + 182, int(tw + 25), 29)
+            panel(screen, pr, fill=mix((10, 24, 38), bc, .22), line=mix((24, 44, 60), bc, .60),
+                  radius=14, width=1, alpha=255)
+            blit_text(screen, text, (bx + 12, y + 196), 15, bc, bold=True, anchor="midleft")
+            bx += pr.w + 10
+        pygame.draw.line(screen, (46, 70, 90), (x + 36, y + 242), (x + w - 36, y + 242), 1)
+        yy = y + 278
+        blit_text(screen, "概况  /  OVERVIEW", (x + 38, yy), 14, primary, bold=True, anchor="midleft")
+        yy += 38
+        body = info.get("summary") or info.get("desc") or "这里显示该节点的概况。"
+        for line in self._font_wrap(body, 21, w - 78, 5):
+            blit_text(screen, line, (x + 38, yy), 21, (215, 227, 239), anchor="midleft")
+            yy += 36
+        # facts from node_preview_info
+        yy += 18
+        pygame.draw.line(screen, (46, 70, 90), (x + 36, yy), (x + w - 36, yy), 1)
+        yy += 30
+        blit_text(screen, "可读情报", (x + 38, yy), 15, primary, bold=True, anchor="midleft")
+        yy += 32
+        facts = info.get("facts") or []
+        tile_w = (w - 76 - 16) / 2.0
+        for i, (lab, val) in enumerate(facts[:2]):
+            tx = x + 38 + int(i * (tile_w + 16))
+            pr = pygame.Rect(tx, yy, int(tile_w), 82)
+            panel(screen, pr, fill=mix((10, 24, 38), col, .10), line=mix((24, 44, 60), col, .48),
+                  radius=16, width=1, alpha=255)
+            blit_text(screen, lab, (tx + 18, yy + 24), 14, (145, 170, 191), anchor="midleft")
+            blit_text(screen, str(val), (tx + 18, yy + 54), 20, (231, 242, 251), bold=True, anchor="midleft")
+        yy += 112 if facts else 0
+        # 下一步
+        children = []
+        for link in self.map._links():
+            if link.get("from") != cid:
+                continue
+            target = link.get("to")
+            if target in self.map.commits:
+                tinfo = node_preview_info(self.map.commits[target])
+                if tinfo.get("title") not in children:
+                    children.append(tinfo.get("title"))
+        if children:
+            pygame.draw.line(screen, (46, 70, 90), (x + 36, yy), (x + w - 36, yy), 1)
+            yy += 28
+            blit_text(screen, "下一步  /  NEXT", (x + 38, yy), 14, primary, bold=True, anchor="midleft")
+            yy += 30
+            nx = x + 38
+            for name in children[:2]:
+                ctext = str(name)[:8]
+                tw = text_w(ctext, 18)
+                if nx + tw + 58 > x + w - 30:
+                    break
+                pr = pygame.Rect(nx, yy, int(tw + 58), 44)
+                panel(screen, pr, fill=mix((10, 23, 36), accent, .22), line=mix((24, 44, 60), accent, .62),
+                      radius=14, width=1, alpha=255)
+                R.draw_type_icon(screen, "event", nx + 23, yy + 22, 10, accent, 2)
+                blit_text(screen, ctext, (nx + 42, yy + 22), 18, (230, 240, 248), anchor="midleft")
+                nx += pr.w + 12
+        # 动作按钮
+        all_actions = self._preview_actions(cid)
+        actions = [a for a in all_actions if a[0] != "enter"]
+        bottom_reserved = 126
+        cell_h, gap = 54, 12
+        if actions:
+            total_h = len(actions) * cell_h + (len(actions) - 1) * gap
+            yy_btn = y + h - bottom_reserved - total_h + 20
+            for i, (key, text, btn_col) in enumerate(actions):
+                r = pygame.Rect(x + 40, yy_btn + i * (cell_h + gap), w - 80, cell_h)
+                self._action_rects[key] = r
+                hover = self.hover_action == key
+                panel(screen, r, fill=mix((10, 22, 34), btn_col, .26 if hover else .14),
+                      line=dim(btn_col, .95), radius=15, width=2, alpha=240)
+                blit_text(screen, text, r.center, 18, WHITE if hover else btn_col, anchor="center")
+        # 主按钮：确认进入（若可达）
+        cta = None
+        for key, text, btn_col in all_actions:
+            if key == "enter":
+                cta = (text, btn_col)
+                break
+        cy_btn = y + h - 126
+        pr = pygame.Rect(x + 38, cy_btn, w - 76, 68)
+        if cta is not None:
+            panel(screen, pr, fill=mix((10, 32, 43), primary, .34), line=dim(primary, .7),
+                  radius=20, width=2, alpha=248)
+            blit_text(screen, cta[0] + "  →", pr.center, 25, (245, 252, 255), bold=True, anchor="center")
+            self._action_rects["enter"] = pr
+        else:
+            panel(screen, pr, fill=(10, 24, 38), line=dim(col, .42), radius=20, width=1, alpha=220)
+            blit_text(screen, "当前 HEAD" if cid == self.map.head else "已通关节点", pr.center,
+                      21, dim(col, .88), anchor="center")
+        blit_text(screen, "点击节点查看  ·  Esc 收起右侧", (x + w / 2, y + h - 34), 13,
+                  (125, 150, 171), anchor="center")
+
+    def _draw_tabs(self, screen):
+        th = self._theme
+        primary = th["primary"]
+        if not self.left_open:
+            r = self._left_tab_rect()
+            R.draw_panel(screen, r, primary, fill=(9, 18, 30), alpha=210, radius=27, width=2)
+            pygame.draw.circle(screen, primary, (r.x + 26, r.y + 24), 8)
+            pygame.draw.lines(screen, primary, False,
+                              [(r.centerx - 7, r.centery - 2), (r.centerx + 8, r.centery + 16),
+                               (r.centerx - 7, r.centery + 34)], 4)
+        if not self.right_open:
+            r = self._right_tab_rect()
+            R.draw_panel(screen, r, primary, fill=(9, 18, 30), alpha=210, radius=27, width=2)
+            pygame.draw.circle(screen, primary, (r.right - 26, r.y + 24), 8)
+            pygame.draw.lines(screen, primary, False,
+                              [(r.centerx + 7, r.centery - 2), (r.centerx - 8, r.centery + 16),
+                               (r.centerx + 7, r.centery + 34)], 4)
+
+    def draw(self, screen, t, dt=0.0):
+        self._sync_head()
+        self.t = t
+        if self.notice_t > 0:
+            self.notice_t = max(0.0, self.notice_t - dt)
+        self._action_rects = {}
+        layer = str(self.map.data.get("layer") or "runtime")
+        screen.blit(R.background(layer), (0, 0))
+        self._draw_map(screen)
+        R.draw_hud(screen, self.run, self.map, layer)
+        if self.left_open:
+            self._draw_left_panel(screen)
+        if self.right_open:
+            self._draw_right_panel(screen)
+        self._draw_tabs(screen)
+        self.prep_rect = self._calc_prep_rect()
+        R.draw_prep_button(screen, self.prep_rect, self._theme)
+        # 底部操作提示
+        hint = "拖动空白处平移  ·  滚轮缩放  ·  点击节点展开详情"
+        tw = text_w(hint, 16)
+        pr = pygame.Rect(W // 2 - tw // 2 - 22, H - 57, tw + 44, 38)
+        panel(screen, pr, fill=(6, 14, 25), line=dim(self._theme["primary"], .22), radius=19,
+              width=1, alpha=195)
+        blit_text(screen, hint, (W // 2, H - 38), 16, (173, 196, 214), anchor="center")
+        if self.notice_t > 0 and self.notice:
+            blit_text(screen, self.notice, (W // 2, H - 84), 16, self._theme["amber"], anchor="center")
+
+    def __getattr__(self, name):
+        # 兼容旧测试/调用对 legacy 私有方法的访问（在 super().__init__ 之前不会触发）
+        return super().__getattribute__(name)
