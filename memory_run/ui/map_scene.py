@@ -13,9 +13,7 @@ from memory_run.const import (
     blit_text, dim, get_font, text_w,
 )
 from memory_run.platform import audio
-from memory_run.run.mapstate import (
-    JUMP_LIMIT, MERGE_COST, REVERT_COST, REWIND_LIMIT,
-)
+from memory_run.run.mapstate import MERGE_COST, REVERT_COST
 
 
 # ------------------------------------------------------------------ 主题
@@ -158,17 +156,12 @@ class MapScene:
     """Git 路线图渲染与交互。"""
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
-                 merge_fn=None, revert_fn=None, rewind_fn=None, jump_fn=None):
+                 merge_fn=None, revert_fn=None):
         self.map = map_state
         self.enter_fn = enter_fn
         self.leave_fn = leave_fn
         self.merge_fn = merge_fn
         self.revert_fn = revert_fn
-        self.rewind_fn = rewind_fn
-        self.jump_fn = jump_fn
-        # pool_version>=2 的两层新地图：实线路径 + 有限回溯/跳跃。
-        self.modern = bool(map_state
-                           and map_state.data.get("pool_version", 0) >= 2)
         self.hover = None
         self.hover_action = None
         self.selected = map_state.head if map_state else None
@@ -466,42 +459,6 @@ class MapScene:
             self.notice = self.map.last_error or "revert 失败"
             self.notice_t = 1.6
 
-    def _try_rewind(self):
-        ok, reason = self.map.can_rewind()
-        if not ok:
-            audio.play("deny")
-            self.notice = reason or "当前不能回溯"
-            self.notice_t = 1.6
-            return
-        done = bool(self.rewind_fn()) if self.rewind_fn is not None else False
-        if done:
-            audio.play("select")
-            self.notice = "已回溯：退回上一房间并撤销结算"
-            self.notice_t = 1.8
-            self._sync_head()
-        else:
-            audio.play("deny")
-            self.notice = self.map.last_error or "回溯失败"
-            self.notice_t = 1.6
-
-    def _try_jump(self, cid):
-        ok, reason = self.map.can_jump(cid)
-        if not ok:
-            audio.play("deny")
-            self.notice = reason or "当前不能跳跃"
-            self.notice_t = 1.6
-            return
-        done = bool(self.jump_fn(cid)) if self.jump_fn is not None else False
-        if done:
-            audio.play("select")
-            self.notice = "已跳到 %s" % cid
-            self.notice_t = 1.8
-            self._sync_head()
-        else:
-            audio.play("deny")
-            self.notice = self.map.last_error or "跳跃失败"
-            self.notice_t = 1.6
-
     def _do_action(self, action):
         if action == "enter":
             self._try_enter(self.selected)
@@ -509,10 +466,6 @@ class MapScene:
             self._try_merge(self.selected)
         elif action == "revert":
             self._try_revert(self.selected)
-        elif action == "rewind":
-            self._try_rewind()
-        elif action == "jump":
-            self._try_jump(self.selected)
 
     def _move_selection(self, key):
         visible = [cid for cid in self.map.visible()]
@@ -606,25 +559,14 @@ class MapScene:
         right = pygame.Rect(W - 660, 36, 540, 104)
         _round_rect(screen, right, PILL_BG, 26)
         pygame.draw.rect(screen, PANEL_LINE, right, 1, border_radius=26)
-        if self.modern:
-            # 有限地图行动：回溯（绿） / 跳跃（金）
-            rw_col = GREEN if self.map.rewind_left > 0 else DIM2
-            jp_col = GOLD if self.map.jump_left > 0 else DIM2
-            blit_text(screen, "回溯 %d/%d" % (self.map.rewind_left, REWIND_LIMIT),
-                      (right.x + 34, right.centery), 24, rw_col, bold=True,
-                      anchor="midleft")
-            blit_text(screen, "跳跃 %d/%d" % (self.map.jump_left, JUMP_LIMIT),
-                      (right.x + 254, right.centery), 24, jp_col, bold=True,
-                      anchor="midleft")
-        else:
-            pygame.draw.circle(screen, GOLD, (right.x + 52, right.centery), 22)
-            pygame.draw.circle(screen, (90, 64, 20), (right.x + 52, right.centery),
-                               22, 3)
-            blit_text(screen, str(self.map.gop), (right.x + 96, right.centery), 30,
-                      WHITE, bold=True, anchor="midleft")
-            blit_text(screen, self.map.data.get("title", ""),
-                      (right.right - 34, right.centery), 16, TEXT_DIM,
-                      anchor="midright")
+        pygame.draw.circle(screen, GOLD, (right.x + 52, right.centery), 22)
+        pygame.draw.circle(screen, (90, 64, 20), (right.x + 52, right.centery),
+                           22, 3)
+        blit_text(screen, str(self.map.gop), (right.x + 96, right.centery), 30,
+                  WHITE, bold=True, anchor="midleft")
+        blit_text(screen, self.map.data.get("title", ""),
+                  (right.right - 34, right.centery), 16, TEXT_DIM,
+                  anchor="midright")
 
     # ------------------------------------------------------------ 图例
     def _legend(self, screen):
@@ -661,21 +603,12 @@ class MapScene:
         y += 22
         blit_text(screen, "操作", (rect.x + 30, y), 14, TEXT_DIM, mono=True)
         y += 28
-        if self.modern:
-            ops = ("点击节点查看右侧预览",
-                   "进入 / 回溯 / 跳跃都在右侧按钮",
-                   "回溯：退回上一间并撤销结算",
-                   "跳跃：事件房结算后跳到另一支线",
-                   "拖动平移 · 滚轮缩放",
-                   "Enter 进入 · Tab 图例 · Esc 返回")
-        else:
-            ops = ("点击节点查看右侧预览",
-                   "右侧按钮：进入 / Merge / Revert",
-                   "拖动平移 · 滚轮缩放",
-                   "方向键 / WASD 选择",
-                   "Enter 确认进入 · Tab 图例",
-                   "Esc 返回标题")
-        for text in ops:
+        for text in ("点击节点查看右侧预览",
+                     "右侧按钮：进入 / Merge / Revert",
+                     "拖动平移 · 滚轮缩放",
+                     "方向键 / WASD 选择",
+                     "Enter 确认进入 · Tab 图例",
+                     "Esc 返回标题"):
             blit_text(screen, text, (rect.x + 30, y), 13, DIM2)
             y += 26
 
@@ -752,15 +685,8 @@ class MapScene:
             else:
                 done = (a in self.map.cleared) and (b in self.map.cleared)
                 col = (58, 74, 88) if done else (38, 46, 56)
-                if self.modern:
-                    # 新两层地图只有实线前进路线，不再画虚线横移边。
-                    solid = (74, 112, 146) if done else (54, 78, 102)
-                    pygame.draw.lines(screen, solid, False,
-                                      [(int(x), int(y)) for x, y in pts],
-                                      self._line_width(3))
-                else:
-                    _dashed_polyline(screen, col, pts, 10, 8,
-                                     self._line_width(2))
+                _dashed_polyline(screen, col, pts, 10, 8,
+                                 self._line_width(2))
 
     def _line_width(self, base):
         return max(1, int(round(base * min(1.3, max(0.75, self.zoom)))))
@@ -800,11 +726,6 @@ class MapScene:
 
         if state == "reachable":
             pygame.draw.circle(screen, AMBER, (x, y), int(r + 11), 2)
-        if self.modern and self.jump_fn and self.map.can_jump(cid)[0]:
-            # 事件房结算后，同 rank 另一支线的可选落点用金色外环标出。
-            pygame.draw.circle(screen, GOLD, (x, y), int(r + 19), 2)
-            blit_text(screen, "可跳", (x, y - r - 26), 13, GOLD,
-                      bold=True, anchor="midbottom")
         if selected:
             pygame.draw.circle(screen, WHITE, (x, y), int(r + 15), 2)
         if state == "cleared":
@@ -902,16 +823,6 @@ class MapScene:
         if cid is None:
             return []
         actions = []
-        if self.modern:
-            if self.rewind_fn and self.map.can_rewind()[0]:
-                actions.append(("rewind", "回溯 · 退回上一间（剩 %d 次）"
-                                % self.map.rewind_left, GREEN))
-            if self.enter_fn and cid in self.map.reachable():
-                actions.append(("enter", "确认进入", CYAN))
-            if self.jump_fn and self.map.can_jump(cid)[0]:
-                actions.append(("jump", "跳跃到此 · 剩 %d 次"
-                                % self.map.jump_left, GOLD))
-            return actions
         if self.enter_fn and cid in self.map.reachable():
             actions.append(("enter", "确认进入", CYAN))
         if self.merge_fn and self.map.can_merge(cid)[0]:
@@ -1062,16 +973,7 @@ class MapScene:
                           WHITE if hover else btn_col, anchor="center")
         else:
             if cid == self.map.head:
-                if self.modern:
-                    spec = self.map.commits.get(cid, {})
-                    if cid in self.map.cleared and spec.get("type") == "event":
-                        hint = ("事件房已结算：可回溯，或选择同 rank 金色“可跳”目标")
-                    elif cid in self.map.cleared:
-                        hint = "当前已结算：可回溯退回上一间"
-                    else:
-                        hint = "当前 HEAD：尚未结算，请进入房间"
-                else:
-                    hint = "当前 HEAD"
+                hint = "当前 HEAD"
             elif state == "cleared":
                 hint = "已通关节点"
             elif state == "visible":
@@ -1082,12 +984,8 @@ class MapScene:
                 hint = "当前不可进入"
             blit_text(screen, hint, (rect.centerx, rect.bottom - 70), 15,
                       TEXT_DIM, anchor="center")
-        if self.modern:
-            tip = "回溯每层 3 次 · 跳跃每层 2 次且只有事件房结算后可起跳"
-        else:
-            tip = "点击按钮确认；Merge / Revert 会改变 Git 历史"
-        blit_text(screen, tip, (rect.centerx, rect.bottom - 28), 12, DIM2,
-                  anchor="center")
+        blit_text(screen, "点击按钮确认；Merge / Revert 会改变 Git 历史",
+                  (rect.centerx, rect.bottom - 28), 12, DIM2, anchor="center")
 
     # ------------------------------------------------------------ 图标
     def _icon(self, screen, kind, box, col, alpha_scale=1.0):
@@ -1154,21 +1052,12 @@ class MapScene:
         pygame.draw.line(screen, PANEL_LINE, (rect.x + 50, y),
                          (rect.right - 50, y), 1)
         y += 30
-        if self.modern:
-            tips = [
-                ("状态", "HEAD 当前提交 / 已通关 / 可达 / 视野内 / 未探索"),
-                ("预览", "点击节点看右侧：进入 / 回溯 / 跳到金色可跳节点"),
-                ("回溯", "每层 3 次：撤销刚结算房间并退回上一个位置"),
-                ("跳跃", "每层 2 次：仅事件房结算后，跳到同 rank 另一支线未通关节点"),
-                ("移动", "拖动平移地图，滚轮缩放；Tab/Esc 关闭图例详情"),
-            ]
-        else:
-            tips = [
-                ("状态", "HEAD 当前提交 / 已通关 / 可达 / 视野内 / 未探索"),
-                ("预览", "点击节点在右侧查看；确认进入，Merge/Revert 也在右侧"),
-                ("移动", "拖动平移地图，滚轮缩放"),
-                ("键盘", "方向键或 WASD 选择，Enter 确认，Tab 开关图例，Esc 返回"),
-            ]
+        tips = [
+            ("状态", "HEAD 当前提交 / 已通关 / 可达 / 视野内 / 未探索"),
+            ("预览", "点击节点在右侧查看；确认进入，Merge/Revert 也在右侧"),
+            ("移动", "拖动平移地图，滚轮缩放"),
+            ("键盘", "方向键或 WASD 选择，Enter 确认，Tab 开关图例，Esc 返回"),
+        ]
         for key, text in tips:
             blit_text(screen, key, (rect.x + 50, y), 18, AMBER, mono=True)
             blit_text(screen, text, (rect.x + 160, y), 18, TEXT_MID)

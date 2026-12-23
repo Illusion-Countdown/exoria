@@ -1,21 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Git 地图运行时状态：HEAD、视野、快照、存档与两层地图机制。
+"""Git 地图运行时状态：HEAD、视野、merge、revert、快照与存档。
 
 1.20 第一层为 25 commit / 3 lane / 3–2–2 三段；地图数据由
 ``memory_run.content.map_schema`` 校验，本模块只读地图数据，不写回。
 
 快照中的 RunState 部分由调用方通过 ``payload_provider`` 提供，
-回溯/revert 时通过 ``payload_restorer`` 还原。这样地图层不需要 import
+revert 时通过 ``payload_restorer`` 还原。这样地图层不需要 import
 ui 或 battle，也不直接依赖 RunState 的具体字段。
-
-新两层地图使用每层有限的两种地图行动：
-- 回溯（REWIND_LIMIT=3）：房间结算后撤销刚完成的房间，退回上一个位置；
-  奖励和惩罚随 RunState 快照一起恢复，次数本身不随快照返还。
-- 跳跃（JUMP_LIMIT=2）：只有刚完成结算的事件房可以起跳，跳到同一 rank
-  的另一条 lane 上的未通关普通节点；当前房奖励保留。
-
-旧的 merge/revert/GOP API 保留给旧地图回归与兼容测试，新正式地图的 UI
-不再把它们当主操作。
 """
 import copy
 
@@ -26,8 +17,6 @@ GOP_MAX = 9
 MERGE_COST = 1
 REVERT_COST = 2
 VISION_AHEAD = 3
-REWIND_LIMIT = 3
-JUMP_LIMIT = 2
 
 
 class MapStateError(ValueError):
@@ -52,11 +41,6 @@ class MapState:
         self.gop = _clamp_gop(gop)
         self.created_links = []
         self.snapshots = {}
-        # 新两层机制。数量是每层独立的，不放进 RunState 的 payload 快照。
-        self.rewind_left = REWIND_LIMIT
-        self.jump_left = JUMP_LIMIT
-        # 已结算房间的线性路径；arrive 尚未 complete 的节点不进入 history。
-        self.history = [self.start]
 
         self._payload_provider = payload_provider
         self._payload_restorer = payload_restorer
@@ -179,14 +163,6 @@ class MapState:
         if cid in self.cleared:
             return self._fail("该 commit 已通关: %s" % cid)
         self.cleared.add(cid)
-        if not self.history:
-            self.history = [self.start]
-        if self.history[-1] != cid:
-            # 正常前进或跳跃后只会在队尾追加一次。
-            if cid in self.history:
-                self.history = self.history[:self.history.index(cid) + 1]
-            else:
-                self.history.append(cid)
         self.snapshots[cid] = self._snapshot()
         self.last_error = ""
         return True
@@ -269,87 +245,6 @@ class MapState:
         self.last_error = ""
         return True
 
-    # ------------------------------------------------------------ 回溯 / 跳跃
-    def can_rewind(self):
-        """当前是否可用一次回溯；返回 ``(ok, reason)``。"""
-        if int(self.rewind_left) <= 0:
-            return False, "本层回溯次数已用完"
-        if self.head == self.start or len(self.history) < 2:
-            return False, "没有可回溯的房间"
-        if self.head not in self.cleared:
-            return False, "当前房间尚未结算，不能回溯"
-        if self.head != self.history[-1]:
-            return False, "当前房间不在已结算路径上"
-        spec = self.commits.get(self.head) or {}
-        if spec.get("type") == "guardian":
-            return False, "守卫 Boss 不可回溯"
-        prev = self.history[-2]
-        if prev not in self.commits or prev not in self.cleared:
-            return False, "缺少上一个位置"
-        if prev not in self.snapshots:
-            return False, "缺少回溯快照"
-        return True, ""
-
-    def rewind(self):
-        """撤销刚完成的一个房间：退回上一位置并恢复进房前的完整快照。
-
-        恢复内容包括位置、visited/cleared、奖励/惩罚、生命、碎片、牌组、
-        插件等 RunState payload。次数是层资源，单独减 1，不随快照返还。
-        """
-        ok, reason = self.can_rewind()
-        if not ok:
-            return self._fail(reason)
-        prev = self.history[-2]
-        snap = copy.deepcopy(self.snapshots[prev])
-        self.head = prev
-        self.visited = set(snap["visited"])
-        self.cleared = set(snap["cleared"])
-        self.gop = int(snap["gop"])
-        self.created_links = copy.deepcopy(snap["created_links"])
-        self.history = list(self.history[:-1])
-        self.snapshots = {cid: value for cid, value in self.snapshots.items()
-                          if cid in self.cleared}
-        self.rewind_left = max(0, int(self.rewind_left) - 1)
-        if self._payload_restorer is not None and snap.get("payload") is not None:
-            self._payload_restorer(copy.deepcopy(snap["payload"]))
-        self.last_error = ""
-        return True
-
-    def can_jump(self, target):
-        """当前事件房是否可以跳到另一条 lane 的同 rank 节点。"""
-        if int(self.jump_left) <= 0:
-            return False, "本层跳跃次数已用完"
-        if target not in self.commits:
-            return False, "未知节点: %s" % target
-        head_spec = self.commits.get(self.head) or {}
-        if self.head not in self.cleared or head_spec.get("type") != "event":
-            return False, "只有完成结算的事件房可以起跳"
-        if target == self.head:
-            return False, "不能跳到当前节点"
-        if target in self.cleared or target in self.visited:
-            return False, "只能跳到未探索的节点"
-        spec = self.commits[target]
-        if spec.get("type") in ("start", "guardian", "boss"):
-            return False, "不能跳到起点 / Boss / 守卫"
-        if spec.get("type") == "battle":
-            return False, "固定战斗位不能作为跳跃落点"
-        if int(spec.get("rank", -1)) != int(head_spec.get("rank", -2)):
-            return False, "只能跳到同一 rank 的支线节点"
-        if spec.get("lane") == head_spec.get("lane"):
-            return False, "跳跃目标必须在另一条支线"
-        return True, ""
-
-    def jump(self, target):
-        """消耗 1 次跳跃，把 HEAD 移到另一条支线的未探索节点。"""
-        ok, reason = self.can_jump(target)
-        if not ok:
-            return self._fail(reason)
-        self.jump_left = max(0, int(self.jump_left) - 1)
-        self.head = target
-        self.visited.add(target)
-        self.last_error = ""
-        return True
-
     # ------------------------------------------------------------ 快照
     def _snapshot(self):
         payload = None
@@ -373,9 +268,6 @@ class MapState:
             "cleared": sorted(self.cleared),
             "gop": int(self.gop),
             "created_links": copy.deepcopy(self.created_links),
-            "rewind_left": int(self.rewind_left),
-            "jump_left": int(self.jump_left),
-            "history": list(self.history),
             "snapshots": copy.deepcopy(self.snapshots),
         }
 
@@ -392,23 +284,6 @@ class MapState:
         state.cleared = set(data.get("cleared", [state.start]))
         state.gop = _clamp_gop(data.get("gop", GOP_START))
         state.created_links = copy.deepcopy(data.get("created_links", []))
-        try:
-            state.rewind_left = max(0, int(data.get("rewind_left", REWIND_LIMIT)))
-        except (TypeError, ValueError):
-            state.rewind_left = REWIND_LIMIT
-        try:
-            state.jump_left = max(0, int(data.get("jump_left", JUMP_LIMIT)))
-        except (TypeError, ValueError):
-            state.jump_left = JUMP_LIMIT
-        history = data.get("history")
-        if isinstance(history, list) and history:
-            state.history = [str(cid) for cid in history if cid in state.commits]
-            if not state.history or state.history[0] != state.start:
-                state.history = [state.start]
-        else:
-            state.history = [state.start]
-            if state.head in state.cleared and state.head != state.start:
-                state.history.append(state.head)
         state.snapshots = copy.deepcopy(data.get("snapshots", {}))
         if state.start not in state.cleared:
             state.cleared.add(state.start)

@@ -17,7 +17,6 @@ from memory_run.content import (DEFAULT_GIRL_ID, GIRL_BY_ID, TUTORIAL_COUNT,
 from memory_run.content.level_schema import load_levels, enemy_group
 from memory_run.core.final_contract import marked_enemy_debt_id
 from memory_run.content.content_pools import get_event, get_reward
-from memory_run.content import map_pool
 from memory_run.ui import layout as L
 from memory_run.ui.battle_factory import create_battle
 from memory_run.run.runstate import DEFAULT_DECK, RunState
@@ -49,11 +48,6 @@ BOSS_LEVEL_CODES = {
     "gc_core": "custom_01",
     "refstorm": "rt_08_refstorm",
     "runtime_layer_boss": "rt_07",
-    # 第二层混合层的两个中途关闸先使用应用层两张试玩关；
-    # 最终层守卫梁文峰沿用已有三阶段最终 Boss 关。
-    "app_popup_ad": "rt_08_app_popup_ad",
-    "app_login_verify": "rt_09_app_login_verify",
-    "liang_wenfeng": "rt_07",
 }
 BOSS_FALLBACK_LEVEL = "custom_01"
 
@@ -199,11 +193,7 @@ class App:
                     self.notice = self.map_state.last_error or "地图提交失败"
                     self.notice_t = 2.0
                 if node and node.get("type") == "guardian":
-                    if (self.map_state.data.get("pool_version", 0) >= 2
-                            and self.map_layer_index + 1 < len(map_pool.LAYER_ORDER)):
-                        self._start_next_formal_layer()
-                    else:
-                        self.end_run(True)
+                    self.end_run(True)
                 else:
                     self.state = "map"
                 return
@@ -253,10 +243,6 @@ class App:
             return False
         ctype = commit.get("type")
         if commit.get("status") == "placeholder":
-            if ctype == "shop" and self.map_state.data.get("pool_version", 0) >= 2:
-                # 新两层地图的随机商店节点接现有手牌商店；离开即算完成本房。
-                self.enter_shop(from_state="map_shop")
-                return True
             if ctype in ("event", "shop", "reward", "punishment"):
                 self.notice = "该房间暂未开放"
                 self.notice_t = 2.0
@@ -394,52 +380,6 @@ class App:
         if not self.map_state or not self.map_state.revert(target):
             return False
         self.save_map_session()
-        return True
-
-    def map_rewind(self):
-        """新地图回溯：撤销刚结算房间并退回上一位置（每层限 3 次）。"""
-        if not self.map_state or not self.map_state.rewind():
-            self.notice = ((self.map_state.last_error if self.map_state else "")
-                           or "当前不能回溯")
-            self.notice_t = 2.0
-            return False
-        self.runtime_session = None
-        self.save_map_session()
-        self.notice = "已回溯并撤销上一房间结算"
-        self.notice_t = 2.0
-        return True
-
-    def map_jump(self, target):
-        """新地图跳跃：从已结算事件房跳到同 rank 另一条支线（每层限 2 次）。"""
-        if not self.map_state or not self.map_state.jump(target):
-            self.notice = ((self.map_state.last_error if self.map_state else "")
-                           or "当前不能跳跃")
-            self.notice_t = 2.0
-            return False
-        self.runtime_session = None
-        self.save_map_session()
-        self.notice = "已跳跃到 %s，剩余 %d 次" % (target, self.map_state.jump_left)
-        self.notice_t = 2.0
-        return True
-
-    def _start_next_formal_layer(self):
-        """第一层守卫通关后进入第二层；RunState 保留，地图/次数重新生成。"""
-        next_index = self.map_layer_index + 1
-        layer = map_pool.LAYER_ORDER[next_index]
-        try:
-            data = map_pool.generate_layer(layer, self.run.seed)
-        except Exception as exc:
-            self.notice = "第二层地图生成失败: %s" % exc
-            self.notice_t = 3.0
-            self.end_run(False)
-            return False
-        self.map_layer_index = next_index
-        self.start_map(data)
-        self.save_map_session()
-        self.notice = "进入%s｜回溯 %d 次 · 跳跃 %d 次" % (
-            map_pool.LAYER_TITLES[layer], self.map_state.rewind_left,
-            self.map_state.jump_left)
-        self.notice_t = 3.0
         return True
 
     def save_map_session(self):
@@ -617,7 +557,6 @@ class App:
         self.run = RunState(level=self.levels[0] if self.levels else None,
                             deck_keys=list(DEFAULT_DECK), girl_id=self.girl_id,
                             seed=self.entry_seed)
-        self.map_layer_index = 0
         if not self.start_map(self.entry_layer):
             self.notice = "无法进入地图"
             self.notice_t = 2.0
@@ -1038,19 +977,13 @@ class App:
     def ev_shop(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             audio.play("ui")
-            if self.shop_from == "map_shop":
-                self._finish_map_shop()
-            else:
-                self.state = self.shop_from
+            self.state = self.shop_from
             return
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             k = self._hit(ev.pos)
             if k == "back":
                 audio.play("ui")
-                if self.shop_from == "map_shop":
-                    self._finish_map_shop()
-                else:
-                    self.state = self.shop_from
+                self.state = self.shop_from
                 return
             if isinstance(k, int) and 0 <= k < len(self.shop_items):
                 ok, msg = self.run.buy_shop_item(self.shop_items[k])
@@ -1060,14 +993,6 @@ class App:
                     audio.play("place")
                 else:
                     audio.play("deny")
-
-    def _finish_map_shop(self):
-        """离开地图商店房：提交当前节点并回到地图。"""
-        if self.map_state is not None and self.map_state.head not in self.map_state.cleared:
-            if not self.map_complete():
-                self.notice = self.map_state.last_error or "地图提交失败"
-                self.notice_t = 2.0
-        self.state = "map"
 
     def open_prep(self, context, msg=""):
         self.prep_context = context
@@ -1358,7 +1283,6 @@ class App:
             self.map_scene = MapScene(
                 self.map_state, enter_fn=self.map_enter_node,
                 merge_fn=self.map_merge, revert_fn=self.map_revert,
-                rewind_fn=self.map_rewind, jump_fn=self.map_jump,
                 leave_fn=lambda: setattr(self, "state", "title"))
         self.map_scene.draw(screen, self.t, 1 / 60)
         self.ui = {}
@@ -1372,7 +1296,6 @@ class App:
             self.map_scene = MapScene(
                 self.map_state, enter_fn=self.map_enter_node,
                 merge_fn=self.map_merge, revert_fn=self.map_revert,
-                rewind_fn=self.map_rewind, jump_fn=self.map_jump,
                 leave_fn=lambda: setattr(self, "state", "title"))
         self.map_scene.handle(ev)
 
