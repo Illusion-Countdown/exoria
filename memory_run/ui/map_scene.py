@@ -14,7 +14,9 @@ from memory_run.const import (
     blit_text, dim, get_font, text_w,
 )
 from memory_run.platform import audio
-from memory_run.run.mapstate import MERGE_COST, REVERT_COST
+from memory_run.run.mapstate import (
+    MERGE_COST, REVERT_COST, REWIND_LIMIT, JUMP_LIMIT,
+)
 
 
 # ------------------------------------------------------------------ 主题
@@ -270,12 +272,14 @@ class MapScene:
     """Git 路线图渲染与交互。"""
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
-                 merge_fn=None, revert_fn=None):
+                 merge_fn=None, revert_fn=None, rewind_fn=None, jump_fn=None):
         self.map = map_state
         self.enter_fn = enter_fn
         self.leave_fn = leave_fn
         self.merge_fn = merge_fn
         self.revert_fn = revert_fn
+        self.rewind_fn = rewind_fn
+        self.jump_fn = jump_fn
         self.hover = None
         self.hover_action = None
         self.selected = map_state.head if map_state else None
@@ -573,6 +577,42 @@ class MapScene:
             self.notice = self.map.last_error or "revert 失败"
             self.notice_t = 1.6
 
+    def _try_rewind(self):
+        ok, reason = self.map.can_rewind()
+        if not ok:
+            audio.play("deny")
+            self.notice = reason or "当前不能回溯"
+            self.notice_t = 1.6
+            return
+        done = bool(self.rewind_fn()) if self.rewind_fn is not None else False
+        if done:
+            audio.play("select")
+            self.notice = "已回溯：退回上一房间并撤销结算"
+            self.notice_t = 1.8
+            self._sync_head()
+        else:
+            audio.play("deny")
+            self.notice = self.map.last_error or "回溯失败"
+            self.notice_t = 1.6
+
+    def _try_jump(self, cid):
+        ok, reason = self.map.can_jump(cid)
+        if not ok:
+            audio.play("deny")
+            self.notice = reason or "当前不能跳跃"
+            self.notice_t = 1.6
+            return
+        done = bool(self.jump_fn(cid)) if self.jump_fn is not None else False
+        if done:
+            audio.play("select")
+            self.notice = "已跳到 %s" % cid
+            self.notice_t = 1.8
+            self._sync_head()
+        else:
+            audio.play("deny")
+            self.notice = self.map.last_error or "跳跃失败"
+            self.notice_t = 1.6
+
     def _do_action(self, action):
         if action == "enter":
             self._try_enter(self.selected)
@@ -580,6 +620,10 @@ class MapScene:
             self._try_merge(self.selected)
         elif action == "revert":
             self._try_revert(self.selected)
+        elif action == "rewind":
+            self._try_rewind()
+        elif action == "jump":
+            self._try_jump(self.selected)
 
     def _move_selection(self, key):
         visible = [cid for cid in self.map.visible()]
@@ -679,8 +723,13 @@ class MapScene:
         blit_text(screen, str(self.map.gop), (right.x + 96, right.centery), 30,
                   WHITE, bold=True, anchor="midleft")
         blit_text(screen, self.map.data.get("title", ""),
-                  (right.right - 34, right.centery), 16, TEXT_DIM,
+                  (right.right - 34, right.centery - 15), 16, TEXT_DIM,
                   anchor="midright")
+        stock = "回溯 %d/%d  ·  跳跃 %d/%d" % (
+            getattr(self.map, "rewind_left", 0), REWIND_LIMIT,
+            getattr(self.map, "jump_left", 0), JUMP_LIMIT)
+        blit_text(screen, stock, (right.right - 34, right.centery + 17), 14,
+                  TEXT_MID, anchor="midright")
 
     # ------------------------------------------------------------ 图例
     def _legend(self, screen):
@@ -718,7 +767,8 @@ class MapScene:
         blit_text(screen, "操作", (rect.x + 30, y), 14, TEXT_DIM, mono=True)
         y += 28
         for text in ("点击节点查看右侧预览",
-                     "右侧按钮：进入 / Merge / Revert",
+                     "右侧按钮：进入 / 回溯 / 跳跃",
+                     "Merge / Revert 仍可改变 Git 历史",
                      "拖动平移 · 滚轮缩放",
                      "方向键 / WASD 选择",
                      "Enter 确认进入 · Tab 图例",
@@ -957,6 +1007,13 @@ class MapScene:
                 and self.map.can_revert(cid)[0]):
             actions.append(("revert", "Revert 到此 · %d GOP" % REVERT_COST,
                             PURPLE))
+        if (self.rewind_fn and cid == self.map.head
+                and self.map.can_rewind()[0]):
+            actions.append(("rewind", "回溯 · 退回上一间（剩 %d 次）"
+                            % self.map.rewind_left, GREEN))
+        if self.jump_fn and self.map.can_jump(cid)[0]:
+            actions.append(("jump", "跳跃到此 · 剩 %d 次" % self.map.jump_left,
+                            GOLD))
         return actions
 
     def _wrap_text(self, text, size, max_width, bold=False, max_lines=2):
@@ -1100,7 +1157,7 @@ class MapScene:
                 hint = "当前不可进入"
             blit_text(screen, hint, (rect.centerx, rect.bottom - 70), 15,
                       TEXT_DIM, anchor="center")
-        blit_text(screen, "点击按钮确认；Merge / Revert 会改变 Git 历史",
+        blit_text(screen, "点击按钮确认 · 回溯/跳跃消耗库存 · Merge/Revert 改变 Git 历史",
                   (rect.centerx, rect.bottom - 28), 12, DIM2, anchor="center")
 
     # ------------------------------------------------------------ 图标
