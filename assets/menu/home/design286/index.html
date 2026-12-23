@@ -1,0 +1,61 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>EXORIA · 启动与菜单交互稿 #286</title>
+<style>
+*{box-sizing:border-box}body{background:#03070d;color:#edf6ff;margin:0;font:28px "Microsoft YaHei",sans-serif;overflow:hidden}main{position:absolute;left:50%;top:50%;width:2560px;height:1440px;overflow:hidden;background:#071222;transform-origin:center}#scene,.veil{position:absolute;inset:0;width:100%;height:100%}.veil{background:#020a15ba;display:grid;place-items:center}.panel{position:relative;background:linear-gradient(125deg,#12283bfa,#081422 65%);border:2px solid #42617a;border-top:4px solid #71e6f8;padding:60px;width:870px;box-shadow:0 36px 90px #0009}
+button{color:inherit;font:inherit;cursor:pointer;background:none;border:none}button:hover,button:focus-visible{color:#91f6ff;outline:2px solid #87efff;background:#53d8ff12}small,.mono{font:22px Consolas,monospace;letter-spacing:3px;color:#7ce7fa}h1{font-size:58px;margin:22px 0 38px}p{color:#b6cede;line-height:1.65} .row{width:100%;padding:19px 26px;text-align:left;display:flex;align-items:center;justify-content:space-between;margin-top:16px;background:#152d41;border:1px solid #355369;min-height:80px}.primary{color:#a4f7ff;background:#144458;border-color:#4cbace}.row span{font-size:23px;color:#b0c7d2}.abs{position:absolute}.hot:hover{outline:2px solid #83daee77}.tab{padding:14px 26px;font-size:24px;border:1px solid #536579;margin:6px}.on{color:#99f7ff;border-color:#86edff;background:#195065}.danger{color:#ff9c8f}
+.boot{background:radial-gradient(ellipse at 50% 49%,#10354d 0,#08192c 32%,#040c17 69%);text-align:center;position:absolute;inset:0}.grid{position:absolute;inset:0;background:linear-gradient(#69c8ef0a 1px,transparent 1px),linear-gradient(90deg,#69c8ef0a 1px,transparent 1px);background-size:80px 80px;mask-image:radial-gradient(ellipse,black,transparent 80%)}.boot img{width:875px;position:absolute;top:550px;left:842px}.boot p{position:absolute;width:100%;top:788px;letter-spacing:10px;font-size:26px}.boot svg{position:absolute;left:0;top:370px}.boot small{position:absolute;left:0;top:445px;width:100%}
+#drawer{width:1050px;position:absolute;right:64px;top:115px;bottom:70px;padding:66px}.frame{display:grid;place-items:center;height:410px;border:1px solid #254961;background:radial-gradient(ellipse,#143752,#091729 70%);margin:36px 0;position:relative}.frame:before,.frame:after{content:"";position:absolute;inset:24px;border:2px solid #6096af;clip-path:polygon(0 0,40px 0,40px 40px,0 40px)}.frame:after{transform:rotate(180deg)}.frame svg{width:225px}#demo{position:fixed;bottom:6px;left:50%;transform:translateX(-50%);display:flex;background:#061120fa;border:1px solid #536d84;padding:3px;white-space:nowrap;font-size:13px;z-index:9;max-width:100%;overflow:auto}#demo button{padding:6px 10px}#demo b{padding:6px 10px;color:#76d9ed}#demo[hidden]{display:none}
+</style>
+<main></main><nav id="demo"><b>交互稿</b></nav>
+<script>
+const root=document.querySelector('main'),demo=document.querySelector('nav'),src='../../../../docs/previews/title_home_219/';
+let page='',girl='DeepSeek',saved=false,seen=false,from='title',timer,selected=0,back='title';
+const names=['疾行体','重装体','狙击体'],ids=['RUNNER','BRUTE','MARKSMAN'],rect=['73 106 353 278','494 94 404 314','971 64 347 356'];
+const notes=['箭头指向冲刺方向。看到预警后，向侧面避开。','冲撞前会亮出冲锋路线。避开正面，留意撞墙后的眩晕。','瞄准线出现后，及时离开射线覆盖的区域。'];
+const row=(text,a,h='',c='')=>'<button class="row '+c+'" data-a="'+a+'">'+text+'<span>'+h+'</span></button>';
+const hot=(label,a,x,y,w,h,txt='')=>'<button class="abs hot" aria-label="'+label+'" data-a="'+a+'" style="left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px">'+txt+'</button>';
+const art=i=>'<svg viewBox="'+rect[i]+'"><image href="../../../enemies/v06/common.png" width="1774" height="887"/></svg>';
+function fit(){root.style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/2560,innerHeight/1440)+')'}onresize=fit;fit();
+function show(s){
+clearTimeout(timer);page=s;let out='';
+if(s==='boot'){
+out='<div class="boot"><div class="grid"></div><small>R U N T I M E　 /　 0 1</small><img src="../logo_wordmark.png" alt="EXORIA"><i style="position:absolute;left:1258px;top:550px;width:44px;height:165px;background:#81edff;clip-path:polygon(50% 0,58% 41%,100% 47%,58% 53%,50% 100%,42% 53%,0 47%,42% 41%)"></i><svg viewBox="0 0 2560 500" width="2560" height="500"><g fill="none" stroke="#438ca7" stroke-width="2"><path d="M0 160H380L530 310H750M2560 460H2180L2030 310H1810M0 180H370L520 330H650M2560 440H2190L2040 290H1910"/><circle cx="750" cy="310" r="11"/><circle cx="1810" cy="310" r="11"/></g></svg><p>内 存 远 征</p>'+hot('跳过','title',2190,1300,300,76,'Enter　跳过 ›')+'</div>';
+if(!location.search.includes('still'))timer=setTimeout(()=>show('title'),1800)
+}else{
+let pic=s==='clean'?'06_clean_ui_2k':s==='hints'?'03_hints_2k':girl==='Claude'?'02_selected_claude_2k':'01_idle_deepseek_2k';
+if(s==='pause'||(s==='book'&&from==='pause'))pic='../final_boss_ui_148_151_155/01_p1_projection_no_debt';out='<img id="scene" alt="游戏场景" src="'+src+pic+'.jpg">';
+if(s==='clean')out+=hot('显示界面','title',0,0,2560,1440);
+else if(s==='title'||s==='hints')out+=hot('敌人图鉴','book',1410,24,258,70,'▤　敌人图鉴')+hot('互动提示','hints',2050,28,238,62)+hot('退出','quit',2300,28,202,62)+hot('Claude','Claude',211,496,490,704)+hot('DeepSeek','DeepSeek',707,496,504,704)+hot('开始远征','entry',1656,854,539,134)+hot('远门','entry',1910,381,288,347)+hot('操作与规则','help',1640,1046,312,322)+hot('自定义关卡','custom',1971,1046,317,322);
+else{
+let body='';
+if(s==='book'){
+body='<article id="drawer" class="panel"><small>EXORIA　 /　 ARCHIVE</small><h1>敌人图鉴</h1>'+hot('返回','return',730,60,245,78,'Esc　返回')+
+(seen?names.map((n,i)=>'<button class="tab '+(selected===i?'on':'')+'" data-a="'+i+'">'+n+'</button>').join('')+'<div class="frame">'+art(selected)+'</div><small>'+ids[selected]+'</small><h1>'+names[selected]+'</h1><p>'+notes[selected]+'</p>':'<div class="frame"><small>—　暂无记录　—</small></div><h1>还没有遇见敌人</h1><p>在教学或正式远征中首次遇到敌人，<br>读完介绍后，就能在这里回看。</p>')+'</article>';
+}else{
+if(s==='entry')body='<small>EXPEDITION　 /　 '+girl+'</small><h1>远征准备</h1><p>本局种子　<span id="seed">C07A</span>　<button data-a="roll">R　重掷</button></p>'+row('开始新远征','start','Enter','primary')+(saved?row('继续上次远征','continue','C · Claude · HEAD c03 · GOP 2'):'')+row('返回标题','title','Esc');
+else if(s==='pause')body='<small>SYSTEM　 /　 PAUSED</small><h1>暂停</h1>'+row('继续','resume','Esc','primary')+row('操作与规则','help')+row('敌人图鉴','book')+row('放弃本局','abandon','','danger');
+else body='<small>预览终点</small><h1>'+({start:'新局 · 衔接教学流程',continue:'恢复存档 · Claude',help:'操作与规则',custom:'自定义关卡',resume:'恢复战斗',abandon:'放弃本局',quit:'退出游戏'})[s]+'</h1><p>此处交给游戏原流程。交互稿不修改存档。</p>'+row('返回预览','back','Esc');
+body='<section class="panel">'+body+'</section>'}
+out+='<div class="veil">'+body+'</div>'}}
+root.innerHTML=out
+}
+function act(a){
+if(a==='book')from=page;
+if(a==='return')return show(from);
+if(a==='back')return show(back);
+if(a==='Claude'||a==='DeepSeek'){girl=a;return show('title')}
+if(a==='roll'){document.querySelector('#seed').textContent=Math.random().toString(16).slice(2,6).toUpperCase();return}
+if(['0','1','2'].includes(a)){selected=+a;return show('book')}
+if(['start','continue','help','custom','quit','resume','abandon'].includes(a))back=page;
+show(a==='hints'&&page==='hints'?'title':a)}
+root.onclick=e=>{let a=e.target.closest('button')?.dataset.a;if(page==='boot')show('title');else if(a)act(a)};
+onkeydown=e=>{
+if(e.repeat)return;let k=e.key.toLowerCase();
+if(k==='f2'){demo.hidden=!demo.hidden;return}
+if(k==='enter'&&document.activeElement.matches('button'))return;
+let t={escape:'quit',enter:'entry',arrowleft:'Claude',a:'Claude',arrowright:'DeepSeek',d:'DeepSeek',p:'clean',h:'hints',tab:'hints'};
+let a=(page==='boot'?{enter:'title',escape:'title',' ':'title'}:page==='book'?{escape:'return'}:page==='clean'?{p:'title',escape:'title'}:page==='pause'?{escape:'resume'}:page==='entry'?{r:'roll',escape:'title',enter:'start',' ':'start',c:saved?'continue':null}:['title','hints'].includes(page)?t:{escape:'back'})[k];if(a){e.preventDefault();act(a)}};
+const presets={boot:'启动',title:'标题',first:'首次准备',save:'有存档',empty:'空图鉴',seen:'已收录',pause:'暂停'};
+function preset(k){saved=k==='save';seen=['seen','pause'].includes(k);from='title';selected=0;show(saved||k==='first'?'entry':['empty','seen'].includes(k)?'book':k)}
+for(const [k,v] of Object.entries(presets)){let b=document.createElement('button');b.textContent=v;b.onclick=()=>{b.blur();preset(k)};demo.append(b)}
+demo.insertAdjacentHTML('beforeend','<button onclick="demo.hidden=true">隐藏 F2</button>');demo.hidden=location.search.includes('still');preset(location.hash.slice(1)||'boot');
+</script></html>
