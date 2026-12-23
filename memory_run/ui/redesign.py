@@ -134,9 +134,9 @@ def draw_hud(screen, run=None, map_state=None, layer="runtime"):
     violet = (178, 150, 255)
     gold = (255, 209, 102)
     jade = (137, 181, 163)
-    items = [("碎片", str(shards), "shards", jade, 182),
-             ("回溯", "%d / 3" % rewind, "rewind", violet, 196),
-             ("跳跃", "%d / 2" % jump, "jump", gold, 196)]
+    items = [("碎片", str(shards), "shards", jade, 214),
+             ("回溯", "%d / 3" % rewind, "rewind", violet, 238),
+             ("跳跃", "%d / 2" % jump, "jump", gold, 226)]
     x = 58
     for label, value, kind, col, w in items:
         rect = pygame.Rect(x, 42, w, 82)
