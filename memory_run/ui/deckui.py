@@ -19,6 +19,7 @@ from memory_run.run import plugin_runtime as pr
 from memory_run.ui import layout as L
 from memory_run.ui import theme as T
 from memory_run.ui.render import draw_wrap
+from memory_run.ui.render_common import wrap
 
 # ---------------------------------------------------------------- 版式常量
 # 括号里是 1920×1080 设计基准的数字，统一经 L.sx / L.sy 换算到 2K 逻辑坐标。
@@ -46,6 +47,8 @@ class DeckEditor:
         self.start_label = "开始战斗"
         self.context_text = ""
         self._plugin_catalog = None
+        self.plugin_rects = []
+        self.backpack_rects = []
         self.held = None
         self.held_was_placed = False
         self.origin = None
@@ -111,6 +114,17 @@ class DeckEditor:
             return pr.resolved_plugins(self.run, catalog)
         except Exception:
             # 插件目录异常不能把整备界面打崩；底部仍显示实际槽位数量。
+            return []
+
+    def plugin_backpack_entries(self):
+        """按插件背包顺序返回显示条目；背包内插件不生效。"""
+        try:
+            catalog = getattr(self.run, "plugin_catalog", None) or self._plugin_catalog
+            if catalog is None:
+                catalog = pr.load_plugin_catalog()
+                self._plugin_catalog = catalog
+            return pr.resolved_backpack_plugins(self.run, catalog)
+        except Exception:
             return []
 
     def _layout(self):
@@ -240,6 +254,31 @@ class DeckEditor:
             return
         if self.held is not None:
             return
+        for rect, pid, name in self.plugin_rects:
+            if rect.collidepoint(pos):
+                res = pr.store_plugin_in_backpack(run, pid)
+                if res.get("ok"):
+                    self.say("已存入背包：%s（%d/%d）" % (
+                        name, len(run.plugin_backpack),
+                        pr.PLUGIN_BACKPACK_CAPACITY))
+                else:
+                    self.say(res.get("reason") or "无法存入背包")
+                return
+        for rect, pid, name in self.backpack_rects:
+            if rect.collidepoint(pos):
+                try:
+                    res = pr.restore_plugin_from_backpack(
+                        run, pid, catalog=self._plugin_catalog)
+                except Exception:
+                    res = {"ok": False, "reason": "插件目录不可用"}
+                if res.get("ok"):
+                    msg = "已装回插件架：%s" % name
+                    if res.get("synthesized"):
+                        msg += "，触发套装合成"
+                    self.say(msg)
+                else:
+                    self.say(res.get("reason") or "无法装回插件架")
+                return
         for rect, card in self.tray_rects:
             if rect.collidepoint(pos) and card is not None:
                 self._pick(card)
@@ -406,6 +445,8 @@ class DeckEditor:
         self._layout()
         self._layout_right()
         self.tray_rects = []
+        self.plugin_rects = []
+        self.backpack_rects = []
         self.buttons = {}
         self.reg_rects = {}
         self.rd_rects = []
@@ -880,14 +921,25 @@ class DeckEditor:
 
     # ---------------------------------------------------------------- 插件架
     def _draw_plugins(self, screen):
-        """右侧留白列：显示插件容量、已装插件（名称/描述）与空插件位。"""
+        """右侧留白列：插件架 + 2 格插件背包。"""
         p = self._p(2)
         entries = self.plugin_entries()
+        bag_entries = self.plugin_backpack_entries()
         capacity = max(1, int(getattr(self.run, "plugin_capacity", 4) or 4))
         used = len(self.run.plugins)
         x, w = PLUGIN_X, PLUGIN_W
         top = POOL_TOP
         bottom = MSG_Y - L.sy(24)
+
+        # 背包区固定在列底，插件架按剩余高度自适应；6 格时卡片会相应缩矮。
+        bag_cap = pr.PLUGIN_BACKPACK_CAPACITY
+        bag_ids = list(getattr(self.run, "plugin_backpack", []) or [])
+        bag_used = len(bag_ids)
+        bag_card_h = L.sy(126)
+        bag_cards_top = bottom - bag_card_h
+        bag_divider_y = bag_cards_top - L.sy(10)
+        bag_title_y = bag_divider_y - L.sy(16)
+        rack_bottom = bag_title_y - L.sy(16)
 
         self._badge(screen, "6", x - L.sx(26), L.sy(86), p)
         self._txt(screen, p, "插件架", (x, L.sy(88)), L.ss(16), AMBER, bold=True)
@@ -898,7 +950,7 @@ class DeckEditor:
 
         rows = max(capacity, used, 1)
         gap = L.sy(10)
-        avail = bottom - top
+        avail = rack_bottom - top
         row_h = int(min(L.sy(134), (avail - gap * (rows - 1)) / float(rows)))
         y = top
         for i in range(rows):
@@ -906,14 +958,45 @@ class DeckEditor:
             if i < used:
                 item = entries[i] if i < len(entries) else None
                 self._draw_plugin_card(screen, rect, i, item, p)
+                pid = str((item or {}).get("id") or self.run.plugins[i])
+                name = str((item or {}).get("name") or pid)
+                self.plugin_rects.append((rect, pid, name))
             else:
                 self._draw_plugin_empty(screen, rect, i, p)
             y += row_h + gap
-        if y + L.sy(18) <= MSG_Y - L.sy(8):
-            tip = ("尚未安装插件 · 可在商店或事件中获得"
-                   if used == 0 else "按插件架顺序生效 · 商店/事件可获得更多")
+        if y + L.sy(18) <= bag_title_y - L.sy(8):
+            if used == 0:
+                tip = "尚未安装插件 · 可在商店或事件中获得"
+            elif used >= capacity:
+                tip = "插件架已满 · 点击插件卡可存入背包"
+            else:
+                tip = "点击插件卡可存入背包 · 背包内不生效"
             self._txt(screen, p, tip, (x, y + L.sy(2)), L.ss(10),
                       (140, 126, 102))
+
+        # 插件背包（固定 2 格，和插件架同列，位于整备页右下）
+        self._badge(screen, "7", x - L.sx(26), bag_title_y - L.sy(2), p)
+        self._txt(screen, p, "插件背包", (x, bag_title_y), L.ss(16),
+                  AMBER, bold=True)
+        bag_col = GOLD if bag_used >= bag_cap else (AMBER if bag_used else DIM)
+        self._txt(screen, p, f"{bag_used}/{bag_cap}", (x + w, bag_title_y),
+                  L.ss(15), bag_col, bold=True, mono=True, anchor="topright")
+        self._divider(screen, x, bag_divider_y, x + w, p)
+
+        bag_gap = L.sx(10)
+        bag_w = (w - bag_gap) // 2
+        for i in range(bag_cap):
+            rect = pygame.Rect(x + i * (bag_w + bag_gap), bag_cards_top,
+                               bag_w, bag_card_h)
+            if i < bag_used:
+                item = bag_entries[i] if i < len(bag_entries) else None
+                pid = str((item or {}).get("id") or bag_ids[i])
+                name = str((item or {}).get("name") or pid)
+                self._draw_plugin_backpack_card(screen, rect, i, item, p)
+                self.backpack_rects.append((rect, pid, name))
+            else:
+                self._draw_plugin_backpack_empty(screen, rect, i, p,
+                                                 can_store=used > 0)
 
     @staticmethod
     def _plugin_color(item):
@@ -929,6 +1012,67 @@ class DeckEditor:
                   (rect.centerx, rect.centery), L.ss(12),
                   (122, 104, 78), anchor="center")
 
+    def _draw_plugin_backpack_empty(self, screen, rect, idx, p,
+                                    can_store=True):
+        pygame.draw.rect(screen, self._c((10, 9, 7), p), rect)
+        T.dashed_rect(screen, rect, self._c(GRID_LINE, p),
+                      L.sx(7), L.sx(3))
+        self._txt(screen, p, f"空背包位 {idx + 1:02d}",
+                  (rect.centerx, rect.centery - L.sy(10)), L.ss(11),
+                  (122, 104, 78), anchor="center")
+        hint = "点击插件卡存入" if can_store else "暂无插件可存入"
+        self._txt(screen, p, hint,
+                  (rect.centerx, rect.bottom - L.sy(22)), L.ss(9),
+                  (100, 86, 66), anchor="midbottom")
+
+    def _draw_plugin_backpack_card(self, screen, rect, idx, item, p):
+        item = item or {}
+        pdef = item.get("def") or {}
+        col = self._plugin_color(item) if not item.get("missing") else RED
+        name = str(item.get("name") or pdef.get("name") or item.get("id")
+                   or "未知插件")
+        desc = str(item.get("desc") or pdef.get("desc") or "")
+        if item.get("missing"):
+            desc = "插件目录中找不到该条目（%s）" % (item.get("id") or "?")
+        elif item.get("copy") and not item.get("copy_active"):
+            desc = (desc + "（背包中不生效）").strip()
+
+        hover = rect.collidepoint(pygame.mouse.get_pos())
+        pygame.draw.rect(screen, self._c(dim(col, 0.12), p), rect)
+        pygame.draw.rect(screen,
+                         self._c(dim(col, 1.0 if hover else 0.82), p),
+                         rect, 1)
+        pygame.draw.rect(screen, self._c(col, p),
+                         (rect.x + 1, rect.y + 1, rect.w - 2, L.sy(3)))
+        T.corners(screen, rect.inflate(-L.ss(6), -L.ss(6)),
+                  self._c(dim(col, 0.9), p), L.ss(9), 2)
+        self._px(screen, p, f"{idx + 1:02d}",
+                 (rect.x + L.sx(10), rect.y + L.sy(9)), L.ss(8),
+                 T.UI_AMBER_M)
+        self._txt(screen, p, name, (rect.x + L.sx(30), rect.y + L.sy(5)),
+                  L.ss(13), GOLD if col == GOLD else WHITE, bold=True)
+        if desc:
+            size = L.ss(10)
+            line_h = L.sy(15)
+            top = rect.y + L.sy(30)
+            max_lines = max(1, int((rect.bottom - L.sy(28) - top)
+                                   / float(line_h)) + 1)
+            max_lines = min(4, max_lines)
+            lines = wrap(desc, size, rect.w - L.sx(20))
+            if len(lines) > max_lines:
+                lines = lines[:max_lines]
+                lines[-1] = lines[-1] + "…"
+            for n, line in enumerate(lines):
+                self._txt(screen, p, line,
+                          (rect.x + L.sx(10), top + n * line_h),
+                          size, (228, 222, 210))
+        T.dotted(screen, (rect.x + L.sx(10), rect.bottom - L.sy(26)),
+                 (rect.right - L.sx(10), rect.bottom - L.sy(26)),
+                 self._c((68, 52, 28), p), L.sx(7), L.sx(3), 1)
+        self._txt(screen, p, "点击装回插件架",
+                  (rect.x + L.sx(10), rect.bottom - L.sy(20)), L.ss(9),
+                  (156, 128, 86))
+
     def _draw_plugin_card(self, screen, rect, idx, item, p):
         item = item or {}
         pdef = item.get("def") or {}
@@ -943,8 +1087,10 @@ class DeckEditor:
             if src:
                 desc = (desc + " 当前复制自：" + str(src)).strip()
 
+        hover = rect.collidepoint(pygame.mouse.get_pos())
         pygame.draw.rect(screen, self._c(dim(col, 0.10), p), rect)
-        pygame.draw.rect(screen, self._c(dim(col, 0.82), p), rect, 1)
+        pygame.draw.rect(screen, self._c(dim(col, 1.0 if hover else 0.82), p),
+                         rect, 1)
         pygame.draw.rect(screen, self._c(col, p),
                          (rect.x + 1, rect.y + 1, rect.w - 2, L.sy(3)))
         T.corners(screen, rect.inflate(-L.ss(6), -L.ss(6)),
@@ -958,11 +1104,20 @@ class DeckEditor:
             self._px(screen, p, en, (rect.right - L.sx(10), rect.y + L.sy(14)),
                      L.ss(8), dim(col, 0.9), anchor="topright")
         if desc:
-            draw_wrap(screen, desc,
-                      (rect.x + L.sx(12), rect.y + L.sy(38)),
-                      L.ss(11), self._c((228, 222, 210), p),
-                      rect.w - L.sx(24), L.sy(16),
-                      alpha=int(255 * max(0.0, min(1.0, p))))
+            size = L.ss(11)
+            line_h = L.sy(15)
+            top = rect.y + L.sy(32)
+            max_lines = max(1, int((rect.bottom - L.sy(8) - top - size)
+                                   / float(line_h)) + 1)
+            max_lines = min(5, max_lines)
+            lines = wrap(desc, size, rect.w - L.sx(24))
+            if len(lines) > max_lines:
+                lines = lines[:max_lines]
+                lines[-1] = lines[-1] + "…"
+            for n, line in enumerate(lines):
+                self._txt(screen, p, line,
+                          (rect.x + L.sx(12), top + n * line_h),
+                          size, (228, 222, 210))
 
     # ---------------------------------------------------------------- 字幕条
     def _draw_msg(self, screen):
@@ -973,7 +1128,7 @@ class DeckEditor:
                       L.ss(13), WHITE)
         else:
             self._txt(screen, 1.0,
-                      "拖卡进网格 · 拖到 SELL 卖 · R 旋转 · ESC 返回",
+                      "拖卡进网格 · 拖到 SELL 卖 · R 旋转 · 点击插件存包/装回 · ESC 返回",
                       (LX + L.sx(20), MSG_Y - L.sy(1)), L.ss(12),
                       (128, 142, 160))
 

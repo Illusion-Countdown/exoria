@@ -7,8 +7,8 @@
 ## 1. 结算规则
 
 - 事件选项用 `cost` / `gain` 数组；**代价必须非空**，收益可为空（当前 18 个事件 54 选项中有 14 项为「无」）。奖励是纯收益，`cost` 必须为空。
-- **原子事务**：数据非法、碎片不足、缺少指定牌、插件位满/重复插件、收益异常都整体回滚，零残留。快照包含牌组、数值、**插件列表/容量/plugin_state（含套装完成标记）**与本局 RNG 状态。
-- 先执行全部代价，再执行全部收益。`hp`/`max_hp` 最低 1、回血不超上限；`speed` 最低 40；`shards` 不可为负；`plugin_capacity` 初始 4、上限 6；同一插件 ID 一局一枚。
+- **原子事务**：数据非法、碎片不足、缺少指定牌、插件位满/重复插件、收益异常都整体回滚，零残留。快照包含牌组、数值、**插件列表/容量/插件背包/plugin_state（含套装完成标记）**与本局 RNG 状态。
+- 先执行全部代价，再执行全部收益。`hp`/`max_hp` 最低 1、回血不超上限；`speed` 最低 40；`shards` 不可为负；`plugin_capacity` 初始 4、上限 6；同一插件 ID 一局一枚；插件背包（最多 2 格）内已有 ID 会从随机候选排除，固定授予重复即失败。
 - 事件/奖励直接可写的允许改动共 **14 种**：`hp / max_hp / speed / shards / card / card_random / upgrade_card / remove_card / lose_card / repair_dead / necro / grant_plugin / lose_plugin / plugin_capacity`。当前 18 事件 + 4 奖励均有覆盖（`event_content_test.py`）。
 - 插件效果不新增 EventBus 规则事件；随机全部走 `run.rng`，同种子同结果。
 

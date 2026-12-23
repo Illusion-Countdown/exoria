@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """插件系统运行时（Issue #260）。
 
-设计见 ``docs/PLUGIN_SYSTEM.md`` v0.2。本模块负责：
+设计见 ``docs/PLUGIN_SYSTEM.md`` v0.3。本模块负责：
 
 - 插件架（``RunState.plugins``）、可变容量（``RunState.plugin_capacity``）；
-- 安装 / 卸载 / 替换 / 战斗外换位事务；
+- 插件背包（``RunState.plugin_backpack``，固定 2 格，背包内插件不生效）；
+- 安装 / 卸载 / 替换 / 存包 / 装回 / 战斗外换位事务；
 - 复制插件（``copy: previous``）的完整有效规则解析；
 - 套装三件组件 → 结果插件的自动合成与候选池移除；
 - 触发调度（passive / active / battle / out_of_battle / event / time / condition）；
@@ -23,6 +24,7 @@ from collections import deque
 from pathlib import Path
 
 PLUGIN_CAPACITY_START = 4
+PLUGIN_BACKPACK_CAPACITY = 2
 
 TRIGGER_TYPES = (
     "passive", "active", "battle", "out_of_battle", "event", "time", "condition",
@@ -399,6 +401,19 @@ def _ensure_run(run):
         run.plugins = []
     if not isinstance(getattr(run, "plugin_capacity", None), int):
         run.plugin_capacity = PLUGIN_CAPACITY_START
+    backpack = getattr(run, "plugin_backpack", None)
+    if not isinstance(backpack, list):
+        backpack = []
+    clean = []
+    seen = set()
+    for pid in backpack:
+        if not isinstance(pid, str) or not pid or pid in seen:
+            continue
+        clean.append(pid)
+        seen.add(pid)
+        if len(clean) >= PLUGIN_BACKPACK_CAPACITY:
+            break
+    run.plugin_backpack = clean
     state = getattr(run, "plugin_state", None)
     if not isinstance(state, dict):
         state = {}
@@ -479,6 +494,32 @@ def resolved_plugins(run, catalog=None):
     return out
 
 
+def resolved_backpack_plugins(run, catalog=None):
+    """按背包顺序返回存包插件；背包内不参与触发，复制插件不解析前一张。"""
+    _ensure_run(run)
+    cat = _as_catalog(catalog)
+    out = []
+    for pid in list(run.plugin_backpack):
+        pdef = cat.plugins.get(pid)
+        if pdef is None:
+            out.append({
+                "id": pid, "def": None, "name": pid, "desc": "",
+                "triggers": [], "copy": False, "copy_active": False,
+                "copy_source": None, "source_id": pid, "missing": True,
+                "stored": True,
+            })
+            continue
+        is_copy = bool(pdef.get("copy") == "previous")
+        out.append({
+            "id": pid, "def": pdef, "name": pdef.get("name", pid),
+            "desc": pdef.get("desc", ""),
+            "triggers": [],
+            "copy": is_copy, "copy_active": False, "copy_source": None,
+            "source_id": pid, "missing": False, "stored": True,
+        })
+    return out
+
+
 def _removed_candidates(run):
     _ensure_run(run)
     state = run.plugin_state
@@ -497,10 +538,11 @@ def _completed_component_ids(run, cat):
 
 
 def available_plugin_ids(run, catalog=None, pool=None):
-    """候选池：排除已装、合成专用、已完成套装的组件/结果。"""
+    """候选池：排除已装/背包内、合成专用、已完成套装的组件/结果。"""
     _ensure_run(run)
     cat = _as_catalog(catalog)
-    excluded = set(run.plugins) | _completed_component_ids(run, cat)
+    excluded = (set(run.plugins) | set(run.plugin_backpack)
+                | _completed_component_ids(run, cat))
     if isinstance(pool, str):
         raw = cat.pools.get(pool)
         if isinstance(raw, list):
@@ -558,6 +600,8 @@ def install_plugin(run, plugin_id, catalog=None, replace_id=None):
     pdef = cat.plugins[plugin_id]
     if plugin_id in run.plugins:
         return _result(False, "同一插件 ID 只能装一个: %s" % plugin_id)
+    if plugin_id in run.plugin_backpack:
+        return _result(False, "该插件已在背包中，请先装回插件架: %s" % plugin_id)
     if pdef.get("synthesis_only"):
         return _result(False, "合成结果插件不能直接获得: %s" % plugin_id)
 
@@ -595,6 +639,63 @@ def uninstall_plugin(run, plugin_id, catalog=None):
         return _result(False, "插件未安装: %s" % plugin_id)
     run.plugins.remove(plugin_id)
     return _result(True, removed=plugin_id)
+
+
+def store_plugin_in_backpack(run, plugin_id):
+    """把已装插件移入 2 格插件背包；背包内不生效，可之后再装回。"""
+    _ensure_run(run)
+    if getattr(run, "plugin_battle_active", False):
+        return _result(False, "战斗内不能把插件放入背包")
+    if plugin_id not in run.plugins:
+        return _result(False, "插件未安装: %s" % plugin_id)
+    if plugin_id in run.plugin_backpack:
+        return _result(False, "同一插件 ID 已在背包中: %s" % plugin_id)
+    if len(run.plugin_backpack) >= PLUGIN_BACKPACK_CAPACITY:
+        return _result(False, "插件背包已满（%d/%d）"
+                       % (len(run.plugin_backpack), PLUGIN_BACKPACK_CAPACITY))
+    idx = run.plugins.index(plugin_id)
+    run.plugins.pop(idx)
+    run.plugin_backpack.append(plugin_id)
+    return _result(True, stored=plugin_id, index=idx,
+                   backpack_index=len(run.plugin_backpack) - 1)
+
+
+def restore_plugin_from_backpack(run, plugin_id, catalog=None):
+    """把背包中的插件装回插件架；保留套装合成和容量限制。"""
+    _ensure_run(run)
+    if getattr(run, "plugin_battle_active", False):
+        return _result(False, "战斗内不能把插件装回插件架")
+    if plugin_id not in run.plugin_backpack:
+        return _result(False, "插件不在背包中: %s" % plugin_id)
+    if plugin_id in run.plugins:
+        return _result(False, "同一插件 ID 只能装一个: %s" % plugin_id)
+    cat = _as_catalog(catalog)
+    if catalog is not None:
+        run.plugin_catalog = cat
+    pdef = cat.plugins.get(plugin_id)
+    if pdef is None:
+        return _result(False, "未知插件: %s" % plugin_id)
+
+    set_def = None
+    if not pdef.get("synthesis_only"):
+        set_def = cat.set_for_component(plugin_id)
+    if set_def is not None and _other_components_installed(
+            run, set_def, plugin_id):
+        run.plugin_backpack.remove(plugin_id)
+        result = _synthesize(run, set_def, plugin_id)
+        result["restored"] = plugin_id
+        result["backpack_count"] = len(run.plugin_backpack)
+        return result
+
+    if len(run.plugins) >= int(run.plugin_capacity):
+        return _result(False, "插件名额已满（%d/%d）"
+                       % (len(run.plugins), int(run.plugin_capacity)))
+    idx = len(run.plugins)
+    run.plugin_backpack.remove(plugin_id)
+    run.plugins.append(plugin_id)
+    return _result(True, installed=plugin_id, restored=plugin_id,
+                   replaced=None, synthesized=None, removed=[], index=idx,
+                   backpack_count=len(run.plugin_backpack))
 
 
 def replace_plugin(run, old_id, new_id, catalog=None):
@@ -1226,13 +1327,17 @@ def set_layer_token(run, token):
 
 
 __all__ = [
-    "PLUGIN_CAPACITY_START", "TRIGGER_TYPES", "EFFECT_TYPES", "STAT_KEYS",
+    "PLUGIN_CAPACITY_START", "PLUGIN_BACKPACK_CAPACITY",
+    "TRIGGER_TYPES", "EFFECT_TYPES", "STAT_KEYS",
     "CONDITION_KEYS", "BATTLE_HOOKS", "RUN_HOOKS", "EVENT_HOOKS",
     "ALL_HOOKS", "PluginError", "PluginCatalog", "load_plugin_catalog",
-    "validate_catalog", "resolved_plugins", "available_plugin_ids",
+    "validate_catalog", "resolved_plugins", "resolved_backpack_plugins",
+    "available_plugin_ids",
     "install_plugin", "uninstall_plugin", "replace_plugin", "swap_plugins",
     "move_plugin", "set_plugin_capacity", "expand_plugin_capacity",
-    "grant_plugin", "aggregate_modifiers", "stat_total", "check_when",
+    "grant_plugin", "store_plugin_in_backpack",
+    "restore_plugin_from_backpack",
+    "aggregate_modifiers", "stat_total", "check_when",
     "PluginSession", "begin_battle", "end_battle", "dispatch_hook",
     "tick_time", "check_conditions", "activate_plugin", "reset_frame",
     "set_layer_token",

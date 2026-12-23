@@ -14,6 +14,7 @@ from pathlib import Path
 from memory_run.content import GIRL_BY_ID, GIRLS, DEFAULT_GIRL_ID
 from memory_run.core.cards import Card, Deck
 from memory_run.core.final_contract import FinalDebt
+from memory_run.run.plugin_runtime import PLUGIN_BACKPACK_CAPACITY
 
 SAVE_VERSION = 1
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +40,8 @@ def capture_run(run):
     return {
         "plugins": copy.deepcopy(getattr(run, "plugins", [])),
         "plugin_capacity": int(getattr(run, "plugin_capacity", 4)),
+        "plugin_backpack": copy.deepcopy(
+            getattr(run, "plugin_backpack", [])),
         "plugin_base_grid": list(getattr(
             run, "plugin_base_grid", (run.deck.grid.w, run.deck.grid.h))),
         "plugin_state": copy.deepcopy(getattr(
@@ -82,6 +85,12 @@ def restore_run(run, data):
                                   int(data.get("plugin_capacity", 4)))
     except (TypeError, ValueError):
         run.plugin_capacity = max(len(run.plugins), 4)
+    bag = data.get("plugin_backpack", [])
+    if not isinstance(bag, list):
+        bag = []
+    run.plugin_backpack = [str(pid) for pid in bag
+                           if isinstance(pid, str) and pid]
+    run.plugin_backpack = run.plugin_backpack[:PLUGIN_BACKPACK_CAPACITY]
     state = data.get("plugin_state")
     if not isinstance(state, dict):
         state = {}

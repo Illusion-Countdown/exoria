@@ -46,6 +46,8 @@ class RunState:
         # 战斗内临时状态放在 run.plugin_session，不进存档。
         self.plugins = []
         self.plugin_capacity = 4
+        # 插件背包：最多 2 格；背包内插件不生效，不与插件架重复拥有同一 ID。
+        self.plugin_backpack = []
         self.plugin_state = {
             "uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": [],
         }
@@ -339,7 +341,7 @@ class RunState:
         """生成本商店的插件商品（默认 1 位，可配置 0–2 位，默认商店配置）。
 
         - 候选由 ``plugin_runtime.available_plugin_ids`` 给出：排除已装、
-          合成专用结果、已完成套装的组件/结果；
+          插件背包内、合成专用结果、已完成套装的组件/结果；
         - 按层稀有度权重用本局 ``run.rng`` 不放回抽取，同种子同结果；
         - 自定义关卡 ``plugin_config.pool`` 可限定本关商店池，
           ``plugin_config.shop_slots`` 可覆盖本关插件位数；

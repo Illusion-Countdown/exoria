@@ -356,6 +356,8 @@ def check_option(run, option, replacements=None):
                     errors.append("未知或不可直接获得的插件: %s" % eff.get("id"))
                 elif eff.get("id") in installed and loses == 0:
                     errors.append("已安装同名插件: %s" % eff.get("id"))
+                elif eff.get("id") in (getattr(run, "plugin_backpack", None) or []):
+                    errors.append("插件背包中已有同名插件: %s" % eff.get("id"))
             else:
                 pool = eff.get("pool")
                 if plugin_pool.pool_ids(pool) is None:
@@ -384,8 +386,8 @@ def check_option(run, option, replacements=None):
 def _snapshot(run):
     snap = {"deck": copy.deepcopy(run.deck), "stats": copy.deepcopy(getattr(run, "stats", None)),
             "last_room": copy.deepcopy(getattr(run, "last_room", None))}
-    for name in ("hp", "max_hp", "speed", "shards", "plugins", "plugin_capacity",
-                 "plugin_state"):
+    for name in ("hp", "max_hp", "speed", "shards", "plugins",
+                 "plugin_capacity", "plugin_backpack", "plugin_state"):
         if hasattr(run, name):
             snap[name] = copy.deepcopy(getattr(run, name))
     rng = getattr(run, "rng", None)
@@ -396,7 +398,8 @@ def _snapshot(run):
 
 def _restore(run, snap):
     for name in ("deck", "stats", "last_room", "hp", "max_hp", "speed", "shards",
-                 "plugins", "plugin_capacity", "plugin_state"):
+                 "plugins", "plugin_capacity", "plugin_backpack",
+                 "plugin_state"):
         if name in snap:
             setattr(run, name, snap[name])
     rng = getattr(run, "rng", None)

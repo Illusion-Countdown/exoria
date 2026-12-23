@@ -21,6 +21,7 @@ def snapshot(run):
     return (float(run.hp), float(run.max_hp), float(run.speed), int(run.shards),
             [(c.key, bool(c.up), getattr(c, "anchor", None)) for c in run.deck.cards],
             sorted(run.deck.grid.dead), list(run.plugins), int(run.plugin_capacity),
+            copy.deepcopy(getattr(run, "plugin_backpack", [])),
             copy.deepcopy(getattr(run, "plugin_state", None)),
             copy.deepcopy(run.stats), run.rng.getstate())
 
