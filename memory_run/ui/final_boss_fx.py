@@ -40,9 +40,12 @@ _SKILL_EFFECT = {
     "radial_barrage": 18, "snapshot_replay": 19,
     "refill_protocol": 20,
 }
-# 这三种技能会自己生成 projectile/summon，hazard 只是计时器；
-# 它们的几何由 warning.shapes 画，避免重复叠一个假圆圈。
-_IMMEDIATE_HAZARDS = {"pulse_shot", "short_volley", "radial_barrage"}
+# 这些 hazard 是内部延迟触发器（生成弹幕/召唤/足迹/快照），
+# 不在这里画假圆圈。
+_IMMEDIATE_HAZARDS = {
+    "pulse_shot", "short_volley", "radial_barrage",
+    "footprint_trail", "snapshot_capture",
+}
 
 
 def _circle_warning(surf, h, ox, oy, t):
@@ -52,21 +55,33 @@ def _circle_warning(surf, h, ox, oy, t):
     r = max(6, int(round(h.get("r", ws(120)))))
     col = _HAZARD_COLORS.get(kind, (255, 104, 96))
     pulse = 0.5 + 0.5 * math.sin(t * 10.0 + r * 0.02)
-    pygame.draw.circle(surf, with_alpha(col, int(18 + 20 * pulse)),
-                       (int(x), int(y)), r)
-    pygame.draw.circle(surf, with_alpha(col, 190), (int(x), int(y)), r, 3)
-    dashed_circle(surf, col, x, y, max(8, int(r * (0.42 + 0.22 * pulse))),
-                  8, 6, 2, alpha=170)
     rem = max(0.0, float(h.get("t", 0.0)))
+    total_t = float(h.get("total_t", 0.0) or 0.0)
+    prog = clamp(1.0 - rem / total_t, 0.0, 1.0) if total_t > 1e-4 else (0.48 + 0.24 * pulse)
+    # 通过独立 SRCALPHA 层叠半透明填充，避免 pygame.draw.circle 直接覆盖 world alpha 变黑。
+    fill_layer = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
+    pygame.draw.circle(fill_layer, with_alpha(col, int(34 + 34 * prog)),
+                       (r + 2, r + 2), r)
+    # 由内向外扩散的进度环（栈震/余震/足迹爆破均清晰可见触发时机）。
+    inner_r = max(6, int(r * (0.15 + 0.85 * prog)))
+    pygame.draw.circle(fill_layer, with_alpha(col, int(55 + 55 * prog)),
+                       (r + 2, r + 2), inner_r)
+    surf.blit(fill_layer, (int(x - r - 2), int(y - r - 2)))
+    pygame.draw.circle(surf, with_alpha(col, 235), (int(x), int(y)), r, 4)
+    pygame.draw.circle(surf, with_alpha((255, 240, 240), 210),
+                       (int(x), int(y)), inner_r, 2)
+    stage = h.get("stage")
+    base_label = _HAZARD_LABELS.get(kind, kind.replace("_", " ").upper())
+    label = f"{base_label} #{stage}" if stage else base_label
     try:
-        blit_text(surf, _HAZARD_LABELS.get(kind, kind.replace("_", " ").upper()),
-                  (x, y - r - 12), 12, col, anchor="midbottom", mono=True,
-                  shadow=2)
-        blit_text(surf, f"{rem:0.1f}s", (x, y), 14, col,
+        blit_text(surf, label,
+                  (x, y - r - 12), 14, col, anchor="midbottom", mono=True,
+                  bold=True, shadow=2)
+        blit_text(surf, f"{rem:0.1f}s", (x, y), 16, col,
                   anchor="center", mono=True, bold=True, shadow=2)
         if float(h.get("stun", 0.0) or 0.0) > 0.0:
-            blit_text(surf, "STUN", (x, y + r + 14), 11, col,
-                      anchor="midtop", mono=True, shadow=1)
+            blit_text(surf, "STUN", (x, y + r + 14), 12, col,
+                      anchor="midtop", mono=True, bold=True, shadow=1)
     except Exception:
         pass
 
@@ -74,35 +89,71 @@ def _circle_warning(surf, h, ox, oy, t):
 def _boundary_warning(surf, h, ox, oy, t):
     col = _HAZARD_COLORS["boundary"]
     side = h.get("side", "left")
-    thick = float(h.get("thickness", ws(150)))
+    stage = h.get("stage", "warn")
+    pos = float(h.get("pos", 0.0))
+    thick = float(h.get("thickness", ws(44)))
     gap = float(h.get("gap", 0.22))
+    gc = float(h.get("gap_center", 0.5))
+    rem = max(0.0, float(h.get("t", 0.0)))
     band = []
+    gap_center = (PLAY.centerx + ox, PLAY.centery + oy)
     if side in ("left", "right"):
-        x = PLAY.x if side == "left" else PLAY.right - thick
-        cy = PLAY.centery
+        x = PLAY.x + pos if side == "left" else PLAY.right - pos - thick
+        cy = PLAY.y + PLAY.h * gc
         half = PLAY.h * gap
         band = [
             pygame.Rect(int(x + ox), int(PLAY.y + oy), int(thick),
-                        int(cy - half - PLAY.y)),
+                        max(0, int(cy - half - PLAY.y))),
             pygame.Rect(int(x + ox), int(cy + half + oy), int(thick),
-                        int(PLAY.bottom - cy - half)),
+                        max(0, int(PLAY.bottom - (cy + half)))),
         ]
+        gap_center = (x + thick * 0.5 + ox, cy + oy)
     else:
-        y = PLAY.y if side == "top" else PLAY.bottom - thick
-        cx = PLAY.centerx
+        y = PLAY.y + pos if side == "top" else PLAY.bottom - pos - thick
+        cx = PLAY.x + PLAY.w * gc
         half = PLAY.w * gap
         band = [
-            pygame.Rect(int(PLAY.x + ox), int(y + oy),
-                        int(cx - half - PLAY.x), int(thick)),
+            pygame.Rect(int(PLAY.x + oy * 0 + ox), int(y + oy),
+                        max(0, int(cx - half - PLAY.x)), int(thick)),
             pygame.Rect(int(cx + half + ox), int(y + oy),
-                        int(PLAY.right - cx - half), int(thick)),
+                        max(0, int(PLAY.right - (cx + half))), int(thick)),
         ]
-    pulse = 0.5 + 0.5 * math.sin(t * 9.0)
+        gap_center = (cx + ox, y + thick * 0.5 + oy)
+    pulse = 0.5 + 0.5 * math.sin(t * 14.0)
+    sweeping = (stage == "sweep")
+    fill_alpha = int(135 + 45 * pulse) if sweeping else int(48 + 32 * pulse)
     for rect in band:
-        pygame.draw.rect(surf, with_alpha(col, int(20 + 16 * pulse)),
-                         rect, border_radius=2)
-        pygame.draw.rect(surf, with_alpha(col, 215), rect, 3,
-                         border_radius=2)
+        if rect.w <= 0 or rect.h <= 0:
+            continue
+        layer = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+        layer.fill(with_alpha(col, fill_alpha))
+        if sweeping:
+            # 高亮激光核心白线
+            if side in ("left", "right"):
+                cx_l = rect.w // 2
+                pygame.draw.line(layer, (240, 252, 255, 245),
+                                 (cx_l, 0), (cx_l, rect.h), max(4, rect.w // 4))
+            else:
+                cy_l = rect.h // 2
+                pygame.draw.line(layer, (240, 252, 255, 245),
+                                 (0, cy_l), (rect.w, cy_l), max(4, rect.h // 4))
+        else:
+            for dx in range(-rect.h, rect.w, 34):
+                pygame.draw.line(layer, with_alpha(col, 105), (dx, rect.h),
+                                 (dx + rect.h, 0), 3)
+        surf.blit(layer, rect.topleft)
+        pygame.draw.rect(surf, with_alpha(col, 250 if sweeping else 220),
+                         rect, 3 if sweeping else 2, border_radius=2)
+    try:
+        if sweeping:
+            blit_text(surf, "GAP", gap_center, 13, (108, 255, 176),
+                      anchor="center", mono=True, bold=True, shadow=2)
+        else:
+            blit_text(surf, "BOUNDARY  %.1fs" % rem, gap_center, 14,
+                      (225, 248, 255), anchor="center", mono=True, bold=True,
+                      shadow=2)
+    except Exception:
+        pass
 
 
 def _rect_warning(surf, r, ox, oy, t, reserved=False):
@@ -146,8 +197,9 @@ def _cone_points(cx, cy, radius, facing, half_angle, steps=26):
     return pts
 
 
-def _draw_cone_warning(surf, s, ox, oy, now, started):
+def _draw_cone_warning(surf, s, ox, oy, now, started, skill=""):
     kind = s.get("kind")
+    is_row_scan = (kind == "row_scan" or skill == "row_scan")
     cx = float(s.get("x", 0.0)) + ox
     cy = float(s.get("y", 0.0)) + oy
     radius = max(12.0, float(s.get("radius", ws(120))))
@@ -157,7 +209,7 @@ def _draw_cone_warning(surf, s, ox, oy, now, started):
     rem = max(0.0, at - now)
     total = max(0.01, at - float(started or now))
     k = clamp(1.0 - rem / total, 0.0, 1.0)
-    if kind == "row_scan":
+    if is_row_scan:
         col = (255, 178, 102)
     else:
         col = (255, 119, 108)
@@ -178,7 +230,7 @@ def _draw_cone_warning(surf, s, ox, oy, now, started):
     # 两段 short arc 的倒计时分别写在外弧附近，便于区分 combo 两拍。
     lx = cx + math.cos(face) * radius * 0.70
     ly = cy + math.sin(face) * radius * 0.70
-    if kind == "row_scan":
+    if is_row_scan:
         for j in range(3):
             rr = radius * (0.44 + j * 0.19)
             ay = cy - math.sin(face) * 0.0
@@ -368,7 +420,7 @@ def _warning_shapes(surf, b, state, ox, oy, t, now):
             continue
         kind = s.get("kind")
         if kind == "cone":
-            _draw_cone_warning(surf, s, ox, oy, now, started)
+            _draw_cone_warning(surf, s, ox, oy, now, started, skill=skill)
         elif kind == "line":
             _draw_line_warning(surf, s, ox, oy, now)
         elif kind == "fan":

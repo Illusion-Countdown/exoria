@@ -677,8 +677,7 @@ def test_runtime_boss_rules(data):
     assert boss.hp < before, "REFILL 回收后 30% 锁解除"
     assert not battle.final_refill_alive()
 
-    # ---- 四标记全清 → 虚弱：3s 门控，门控等待期间不扣技能冷却；
-    #      当前实机在常规帧步长下因此几乎停止施放，仅保留再次施放分支。
+    # ---- 四标记全清 → 虚弱：60 FPS 下平滑降速（约 0.45× 冷却流速），仍规律施放不哑火。
     battle = make_p3_battle()
     boss = battle.final_boss
     for mark_cfg in data["marks"]:
@@ -686,17 +685,11 @@ def test_runtime_boss_rules(data):
         battle.apply_damage(mark, 99999, source="test")
     assert not any(mark.alive for mark in battle.final_marks.values())
     assert boss.data.get("final_weak") is True
-    weak = data["ai"]["weakened"]
-    step = 0.5
-    gate_calls = int(round(weak["gate_delay_s"] / step))
-    cooldown_calls = int(math.ceil(data["ai"]["first_cast_delay_s"] / step))
-    expected_calls = gate_calls * cooldown_calls
-    for _ in range(expected_calls - 1):
-        battle.final_p3_boss_ai(boss, step)
-        assert boss.data.get("final_action") is None
-    # 门控使首次冷却每个 3s 周期只扣一帧 step；第 3 个周期到点才允许再次施放。
-    battle.final_p3_boss_ai(boss, step)
-    assert boss.data.get("final_action") == P3_SKILL_ORDER[0], "虚弱期仍保留再次施放分支"
+    weak_cd = battle.FINAL_P3_FIRST_CD / battle.FINAL_P3_WEAK_RATE
+    battle.final_p3_boss_ai(boss, weak_cd - 0.05)
+    assert boss.data.get("final_action") is None
+    battle.final_p3_boss_ai(boss, 0.10)
+    assert boss.data.get("final_action") == P3_SKILL_ORDER[0], "虚弱期降速后仍规律施放"
 
 
 def test_runtime_ai_timing(data):
@@ -705,19 +698,23 @@ def test_runtime_ai_timing(data):
     ai = data["ai"]
     start = (boss.x, boss.y)
     assert tuple(battle.P3_SKILLS) == tuple(ai["skill_order"]) == tuple(data["skills"])
-    battle.final_p3_boss_ai(boss, ai["first_cast_delay_s"] - 0.01)
+    rate = battle.final_overclock_rate_mult()
+    first_delay = battle.FINAL_P3_FIRST_CD / rate
+    battle.final_p3_boss_ai(boss, first_delay - 0.02)
     assert boss.data.get("final_action") is None
-    battle.final_p3_boss_ai(boss, 0.02)
+    battle.final_p3_boss_ai(boss, 0.05)
     assert boss.data.get("final_action") == P3_SKILL_ORDER[0]
-    assert close(boss.data.get("final_action_t"), ai["action_lock_s"])
-    assert close(boss.data.get("final_p3_cd"), ai["cooldown_after_cast_s"])
+    assert close(boss.data.get("final_p3_cd"), battle.FINAL_P3_CAST_CD)
     assert (boss.x, boss.y) == start, "P3 Boss 站桩不移动"
-    battle.final_p3_boss_ai(boss, ai["action_lock_s"])
+    lock_t = boss.data.get("final_action_t")
+    battle.final_p3_boss_ai(boss, lock_t + 0.01)
     assert boss.data.get("final_action") is None
-    battle.final_p3_boss_ai(boss, ai["cooldown_after_cast_s"] - 0.01)
+    cast_delay = battle.FINAL_P3_CAST_CD / rate
+    battle.final_p3_boss_ai(boss, cast_delay - 0.02)
     assert boss.data.get("final_action") is None
-    battle.final_p3_boss_ai(boss, 0.02)
-    assert boss.data.get("final_action") == P3_SKILL_ORDER[1]
+    battle.final_p3_boss_ai(boss, 0.05)
+    assert boss.data.get("final_action") in battle.P3_ACTIVE_SKILLS
+    assert boss.data.get("final_action") != P3_SKILL_ORDER[0], "抽袋不连续重复同一技能"
     assert (boss.x, boss.y) == start
 
 
@@ -727,7 +724,7 @@ def test_runtime_skills(data):
     windup_scale = FinalBossMixin.FINAL_P3_WINDUP_SCALE
     overclock = data["buffs"]["OVERCLOCK"]["damage_multiplier"] * damage_scale
 
-    # ---- 脉冲点射：对玩家方向 3 发窄扇，4.0 基础伤害 × 超频。
+    # ---- 脉冲点射：持续 3.6s 连续发射高速单个直飞弹幕（24 发，间隔 0.15s，不带追踪）。
     battle = make_p3_battle()
     boss = battle.final_boss
     battle.player_node.x, battle.player_node.y = boss.x + 300.0, boss.y
@@ -743,17 +740,18 @@ def test_runtime_skills(data):
     assert battle.final_state.warning["skill"] == "pulse_shot"
     assert battle.final_state.warning["shapes"][0]["kind"] == "fan"
     battle.final_update_hazards(FinalBossMixin.FINAL_P3_PULSE_WINDUP_S)
-    projectiles = list(battle.projectiles)
-    assert len(projectiles) == cfg["projectile_count"] == 3
-    speed = wf(cfg["speed_design"])
-    for projectile, offset in zip(projectiles, cfg["fan_angle_offsets_rad"]):
-        assert close(projectile.vx, math.cos(offset) * speed)
-        assert close(projectile.vy, math.sin(offset) * speed)
-        assert projectile.r == ws(cfg["radius_design"])
-        assert projectile.life == cfg["life_s"]
-        assert close(projectile.dmg, cfg["damage"] * overclock)
+    assert len(battle.projectiles) == 1
+    p0 = battle.projectiles[0]
+    speed = wf(FinalBossMixin.FINAL_P3_PULSE_SPEED)
+    assert close(p0.vx, speed) and close(p0.vy, 0.0)
+    assert p0.r == ws(cfg["radius_design"])
+    assert p0.life == cfg["life_s"]
+    assert close(p0.dmg, FinalBossMixin.FINAL_P3_PULSE_DAMAGE * overclock)
+    battle.final_update_hazards(
+        FinalBossMixin.FINAL_P3_PULSE_INTERVAL_S * (FinalBossMixin.FINAL_P3_PULSE_SHOTS - 1) + 0.01)
+    assert len(battle.projectiles) == FinalBossMixin.FINAL_P3_PULSE_SHOTS
 
-    # ---- 足迹爆破：施放时锁定玩家位置，同点 3 圈按 0.5/0.9/1.3s 结算。
+    # ---- 足迹爆破：共 6 段，首圈锁定起手位置，后续 5 圈按玩家移动足迹依次落地。
     battle = make_p3_battle()
     cfg = skills["footprint_blast"]
     player = battle.player_node
@@ -762,17 +760,19 @@ def test_runtime_skills(data):
     battle.final_hazards.clear()
     assert battle.final_use_p3_skill("footprint_blast") is True
     hazards = [h for h in battle.final_hazards if h.get("kind") == "footprint"]
-    assert len(hazards) == cfg["circle_count"] == 3
-    assert [h["t"] for h in hazards] == [
-        t * windup_scale for t in cfg["trigger_delays_s"]]
-    for hazard in hazards:
-        assert (hazard["x"], hazard["y"]) == anchor and cfg["same_anchor"] is True
-        assert hazard["r"] == ws(cfg["radius_design"])
-        assert close(hazard["damage"], cfg["damage"] * overclock)
+    trails = [h for h in battle.final_hazards if h.get("kind") == "footprint_trail"]
+    assert len(hazards) == 1 and len(trails) == FinalBossMixin.FINAL_P3_FOOTPRINT_COUNT - 1
+    assert (hazards[0]["x"], hazards[0]["y"]) == anchor
+    assert hazards[0]["r"] == ws(cfg["radius_design"])
+    assert close(hazards[0]["damage"], cfg["damage"] * overclock)
     player.x += 200.0
-    assert all((h["x"], h["y"]) == anchor for h in hazards), "足迹圈不追着玩家移动"
+    assert (hazards[0]["x"], hazards[0]["y"]) == anchor, "已落地足迹圈固定不动"
+    battle.final_update_hazards(FinalBossMixin.FINAL_P3_FOOTPRINT_GAP_S + 0.01)
+    new_fp = [h for h in battle.final_hazards if h.get("kind") == "footprint"]
+    assert any(close(h["x"], player.x) and close(h["y"], player.y) for h in new_fp), \
+        "后续足迹圈应在玩家新位置落地"
 
-    # ---- 短路齐射：一次 5 只 SHORT，12 HP / 18 半径，当前同点生成。
+    # ---- 短路齐射：一次召 3 只 SHORT，分散在不同角度避免完全重叠。
     battle = make_p3_battle()
     boss = battle.final_boss
     cfg = skills["short_volley"]
@@ -786,20 +786,14 @@ def test_runtime_skills(data):
     battle.final_update_hazards(FinalBossMixin.FINAL_P3_SHORT_WINDUP_S)
     new_nodes = [node for node in battle.graph.nodes if node.uid not in before]
     assert len(new_nodes) == battle.FINAL_P3_SUMMON_COUNT == 3
-    margin = ws(cfg["spawn_margin_design"])
-    expected_x = min(max(boss.x + math.cos(cfg["spawn_angle_rad"]) * ws(cfg["spawn_distance_design"]),
-                         PLAY.x + margin), PLAY.right - margin)
-    expected_y = min(max(boss.y + math.sin(cfg["spawn_angle_rad"]) * ws(cfg["spawn_distance_design"]),
-                         PLAY.y + margin), PLAY.bottom - margin)
     for node in new_nodes:
         assert node.kind == "SHORT" and node.name == "FINAL.SHORT"
         assert node.hp == float(cfg["summon_hp"]) == 12.0
         assert node.r == ws(cfg["summon_radius_design"])
         assert node.hostile and node.targetable and node.immortal
         assert node.data.get("final_source_mark") is None
-        assert close(node.x, expected_x) and close(node.y, expected_y)
-    assert cfg["spawn_pattern"] == "same_point"
-    assert len({(round(node.x, 6), round(node.y, 6)) for node in new_nodes}) == 1
+    assert len({(round(node.x, 2), round(node.y, 2)) for node in new_nodes}) == 3, \
+        "短路齐射的 SHORT 应分散生成"
 
     # ---- 保留区：随机保护 1–2 个存活标记，区间内玩家持续掉血；被保护标记免伤但可 CUT。
     battle = make_p3_battle()
@@ -859,7 +853,12 @@ def test_runtime_skills(data):
     before = math.hypot(player.x - boss.x, player.y - boss.y)
     battle.final_p3_advance_pull(boss, 0.1)
     after = math.hypot(player.x - boss.x, player.y - boss.y)
-    assert close(before - after, wf(cfg["pull_speed_design"]) * 0.1)
+    step1 = before - after
+    assert close(step1, wf(FinalBossMixin.FINAL_P3_PULL_SPEED) * 0.1)
+    battle.final_p3_advance_pull(boss, 0.1)
+    after2 = math.hypot(player.x - boss.x, player.y - boss.y)
+    step2 = after - after2
+    assert step2 > step1, "P3 引用牵引应随时间加速拉近"
     assert battle.hp == player_hp and battle.player_stun == 0.0
     # CUT 可解：新开一场，建立连接后直接剪断。
     battle = make_p3_battle()
@@ -870,65 +869,68 @@ def test_runtime_skills(data):
     assert battle.final_pull_edge is None and battle.final_player_edge is None
     assert boss.data.get("final_action") is None
 
-    # ---- 引用余震：三段扩大半径 130/190/250，1.0/1.6/2.2s，10×超频伤害 + 1.5s 眩晕；
-    #      任一段命中后取消同组后续段。
+    # ---- 引用余震：逐段出现 UI（140 -> 250 -> 370），命中眩晕则不生成下一段，未命中才出下一段。
     battle = make_p3_battle()
     boss = battle.final_boss
     cfg = skills["reference_aftershock"]
+    r0, r1, r2 = [ws(v) for v in FinalBossMixin.FINAL_P3_AFTERSHOCK_RADII]
+    t0, t1, t2 = FinalBossMixin.FINAL_P3_AFTERSHOCK_DELAYS
     battle.final_hazards.clear()
     assert battle.final_use_p3_skill("reference_aftershock") is True
     hazards = [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"]
-    assert len(hazards) == cfg["stage_count"] == 3
-    assert [h["r"] for h in hazards] == [ws(v) for v in cfg["radius_designs"]]
-    shock_delays = [t * windup_scale for t in cfg["trigger_delays_s"]]
-    assert [h["t"] for h in hazards] == shock_delays
-    assert len({h["group"] for h in hazards}) == 1
-    for hazard in hazards:
-        assert close(hazard["damage"], cfg["damage"] * overclock)
-        assert hazard["stun"] == cfg["stun_s"]
+    assert len(hazards) == 1 and hazards[0]["r"] == r0 and close(hazards[0]["t"], t0)
+    assert close(hazards[0]["damage"], cfg["damage"] * overclock)
+    assert hazards[0]["stun"] == cfg["stun_s"]
     battle.player_node.x, battle.player_node.y = boss.x, boss.y
     battle.player_stun = 0.0
     hp = battle.hp
-    battle.final_update_hazards(shock_delays[0])
+    battle.final_update_hazards(t0)
     assert close(hp - battle.hp, cfg["damage"] * overclock)
     assert close(battle.player_stun, cfg["stun_s"])
-    assert [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"] == []
-    # 未命中则保留后续段：玩家远离全部半径。
+    assert [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"] == [], \
+        "成功眩晕玩家后不再生成第 2 段"
+    # 未命中则依次出现第 2 段、第 3 段 UI：玩家远离全部半径。
     battle = make_p3_battle()
     boss = battle.final_boss
     battle.player_node.x, battle.player_node.y = PLAY.x + 8.0, PLAY.y + 8.0
     battle.final_hazards.clear()
     battle.final_use_p3_skill("reference_aftershock")
-    battle.final_update_hazards(shock_delays[0])
-    assert len([h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"]) == 2
+    battle.final_update_hazards(t0)
+    stage2 = [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"]
+    assert len(stage2) == 1 and stage2[0]["r"] == r1 and stage2[0]["stage"] == 2
+    battle.final_update_hazards(t1)
+    stage3 = [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"]
+    assert len(stage3) == 1 and stage3[0]["r"] == r2 and stage3[0]["stage"] == 3
+    battle.final_update_hazards(t2)
+    assert [h for h in battle.final_hazards if h.get("kind") == "reference_aftershock"] == []
 
-    # ---- 边界检查：上/右/下/左四连，0.8s 起每 0.7s，150 厚，中央 22% 半宽为安全缺口。
+    # ---- 边界检查：四边界带缺口扫屏激光墙，预警后较慢速度向对边移动，缺口内安全。
     cfg = skills["boundary_check"]
+    thick = ws(FinalBossMixin.FINAL_P3_BOUNDARY_THICK)
     for label, px, py, hit in (
-        ("gap", PLAY.centerx, PLAY.y, False),
-        ("edge", PLAY.centerx + PLAY.w * 0.30, PLAY.y, True),
-        ("outside-band", PLAY.centerx + PLAY.w * 0.30, PLAY.y + ws(cfg["thickness_design"]) + 1.0, False),
+        ("gap", PLAY.centerx, PLAY.y + 10.0, False),
+        ("edge", PLAY.centerx + PLAY.w * 0.35, PLAY.y + 10.0, True),
+        ("outside-band", PLAY.centerx + PLAY.w * 0.35, PLAY.y + thick + 40.0, False),
     ):
         battle = make_p3_battle()
         assert battle.final_use_p3_skill("boundary_check") is True
         hazards = [h for h in battle.final_hazards if h.get("kind") == "boundary"]
-        assert [h["side"] for h in hazards] == cfg["sides"] == ["top", "right", "bottom", "left"]
-        assert cfg["trigger_delays_s"] == [0.8, 1.5, 2.2, 2.9]
-        assert len(hazards) == len(cfg["trigger_delays_s"])
-        boundary_delays = [t * windup_scale for t in cfg["trigger_delays_s"]]
-        assert all(close(h["t"], t) for h, t in zip(hazards, boundary_delays))
-        assert all(h["gap"] == cfg["gap_half_extent_ratio"] for h in hazards)
+        assert [h["side"] for h in hazards] == ["top", "right", "bottom", "left"]
+        assert all(h["stage"] == "warn" for h in hazards)
         battle.player_node.x, battle.player_node.y = px, py
         battle.player_stun = 0.0
         hp = battle.hp
-        battle.final_update_hazards(boundary_delays[0])
+        battle.final_update_hazards(hazards[0]["t"])
         if hit:
             assert close(hp - battle.hp, cfg["damage"] * overclock), label
         else:
             assert battle.hp == hp, label
         assert battle.player_stun == 0.0, label
-        assert len([h for h in battle.final_hazards if h.get("kind") == "boundary"]) == 3
-        assert all(h["side"] != "top" for h in battle.final_hazards)
+        # 首道激光进入 sweep 态并开始向对边移动。
+        top_h = next(h for h in battle.final_hazards if h.get("side") == "top")
+        assert top_h["stage"] == "sweep"
+        battle.final_update_hazards(0.5)
+        assert top_h["pos"] > 0.0, "扫屏激光应向对边移动"
 
     # ---- 放射弹幕：16 槽跳过 0/8，共 14 发两缺口环；速度 260、5×超频伤害。
     battle = make_p3_battle()

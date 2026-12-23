@@ -154,7 +154,9 @@ def test_p3_immediate_skills_have_warning_windup():
     assert hazard["t"] == b.FINAL_P3_PULSE_WINDUP_S
     assert b.final_state.warning["shapes"][0]["kind"] == "fan"
     b.final_update_hazards(b.FINAL_P3_PULSE_WINDUP_S)
-    assert len(b.projectiles) == 3
+    assert len(b.projectiles) == 1
+    b.final_update_hazards(b.FINAL_P3_PULSE_INTERVAL_S * 4)
+    assert len(b.projectiles) == 5
 
     b.final_hazards.clear()
     before = {n.uid for n in b.graph.nodes}

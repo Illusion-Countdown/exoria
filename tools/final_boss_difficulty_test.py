@@ -94,9 +94,13 @@ def test_p3_damage_and_windups_are_tuned():
     assert len(pulse) == 1 and not b.projectiles
     assert b.final_state.warning["skill"] == "pulse_shot"
     b.final_update_hazards(b.FINAL_P3_PULSE_WINDUP_S)
-    assert b.projectiles
+    assert len(b.projectiles) == 1
     assert abs(b.projectiles[0].dmg - (
-        4.0 * b.final_overclock_mult() * b.FINAL_P3_DAMAGE_SCALE)) < 0.01
+        b.FINAL_P3_PULSE_DAMAGE * b.final_overclock_mult()
+        * b.FINAL_P3_DAMAGE_SCALE)) < 0.01
+    b.final_update_hazards(
+        b.FINAL_P3_PULSE_INTERVAL_S * (b.FINAL_P3_PULSE_SHOTS - 1) + 0.01)
+    assert len(b.projectiles) == b.FINAL_P3_PULSE_SHOTS
     b.final_hazards.clear()
     b.final_use_p3_skill("snapshot_replay")
     h = [x for x in b.final_hazards if x.get("kind") == "snapshot"][0]
@@ -144,17 +148,79 @@ def test_p3_expected_skills_are_wired_in_battle_loop():
     b.final_enter_p2()
     b.final_enter_p3()
     boss = b.final_boss
-    expected = {"pulse_shot", "footprint_blast", "short_volley",
-                "reference_aftershock", "boundary_check"}
+    # 验证前 12 秒内必见引用余震、放射弹幕与边界检查，且 30 秒内覆盖全部 9 个主动技。
+    early_seen = set()
     seen = set()
-    for _ in range(3600):
+    expected = set(b.P3_ACTIVE_SKILLS)
+    for step in range(1800):
+        # 周期改变玩家距离，同时清理多余 SHORT，模拟真实走位清场。
+        angle = step * 0.02
+        dist = 180.0 if (step // 240) % 2 == 0 else 460.0
+        b.player_node.x = boss.x + dist * (1.0 if (step // 120) % 2 == 0 else -1.0)
+        b.player_node.y = boss.y + (40.0 if angle % 2 < 1 else -40.0)
+        b.final_update(1.0 / 60.0)
         b.final_update_boss(boss, 1.0 / 60.0)
+        for n in list(b.graph.nodes):
+            if n.alive and n.kind == "SHORT":
+                b.graph.remove_node(n)
         skill = boss.data.get("final_skill")
         if skill:
             seen.add(skill)
-        if expected <= seen:
+            if step < 720:
+                early_seen.add(skill)
+    assert {"pulse_shot", "reference_aftershock", "radial_barrage", "boundary_check"} <= early_seen, early_seen
+    assert expected <= seen, sorted(expected - seen)
+
+
+def test_p2_and_p3_ai_anti_softlock_and_weak_rate():
+    # P2 address_rush 追击超过上限后必须安全退出，不能卡死其他技能。
+    b = make_battle()
+    b.final_enter_p2()
+    boss = b.final_boss
+    boss.data["final_p2_rest_t"] = 0.0
+    b.player_node.x, b.player_node.y = boss.x + 700.0, boss.y
+    b.final_p2_start_action(boss, "address_rush")
+    for _ in range(600):
+        # 玩家持续拉开距离风筝，不剪线。
+        b.player_node.x = min(W - 40.0, boss.x + 600.0)
+        b.final_p2_boss_ai(boss, 1.0 / 60.0)
+        if boss.data.get("final_action") is None:
             break
-    assert expected <= seen, sorted(seen)
+    assert boss.data.get("final_action") is None, "address_rush 追击超时后必须安全收招"
+    assert b.final_player_edge is None
+
+    # P2 近身连战中 stack_quake 必须能稳定触发，不被 contact_combo 饿死。
+    b2 = make_battle()
+    b2.final_enter_p2()
+    boss2 = b2.final_boss
+    b2.player_node.x, b2.player_node.y = boss2.x + 120.0, boss2.y
+    seen_p2 = set()
+    for _ in range(900):
+        b2.player_node.x, b2.player_node.y = boss2.x + 120.0, boss2.y
+        b2.final_update(1.0 / 60.0)
+        b2.final_p2_boss_ai(boss2, 1.0 / 60.0)
+        if boss2.data.get("final_skill"):
+            seen_p2.add(boss2.data["final_skill"])
+    assert "stack_quake" in seen_p2 and "row_scan" in seen_p2 and "contact_combo" in seen_p2, seen_p2
+
+    # P3 虚弱态在 60 FPS 下仍应规律施放（只是变慢），不能出现 468 秒哑火。
+    b3 = make_battle()
+    b3.final_enter_p2()
+    b3.final_enter_p3()
+    boss3 = b3.final_boss
+    for mark in b3.final_marks.values():
+        b3.apply_damage(mark, 99999, source="test")
+    assert boss3.data.get("final_weak") is True
+    casts = 0
+    prev_t = None
+    for _ in range(600):  # 10 秒 @ 60 FPS
+        b3.final_update(1.0 / 60.0)
+        b3.final_update_boss(boss3, 1.0 / 60.0)
+        st = boss3.data.get("final_skill_t")
+        if st is not None and st != prev_t:
+            casts += 1
+            prev_t = st
+    assert casts >= 1, "P3 虚弱态在 60 FPS 下 10 秒内仍应能施放技能"
 
 
 def main():
@@ -163,6 +229,7 @@ def main():
     test_p3_damage_and_windups_are_tuned()
     test_periodic_cut_token_grants()
     test_p3_expected_skills_are_wired_in_battle_loop()
+    test_p2_and_p3_ai_anti_softlock_and_weak_rate()
     print("FINAL BOSS DIFFICULTY OK")
 
 
