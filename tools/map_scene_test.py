@@ -128,13 +128,17 @@ def test_hover_bar_and_curves_and_labels():
     scene = ms.MapScene(state)
     surf = pygame.Surface((W, H))
     x, y = scene._node_screen("b1")
-    rect, title, suffix, _col = scene._tooltip_metrics(
+    rect, title, suffix, _col, summary_lines = scene._tooltip_metrics(
         "b1", x, y, scene._node_radius("b1"))
-    assert title == "feat（b1）", title
+    assert title == "自定义关卡 04 · 三角引用", title
     assert "战斗" in suffix, suffix
-    assert rect.height == 42 and rect.width > 42 * 3
+    assert rect.height > 42 and rect.width > 42 * 3
+    summary = "".join(summary_lines)
+    assert "三条边转一圈" in summary, summary
     scene.hover = "b1"
     seen = capture_draw(scene, surf)
+    assert title in seen, seen
+    assert any("三条边转一圈" in text for text in seen), seen
     assert "feat（b1）" in seen, seen
     assert "init（c00）" in seen, seen
     assert "merge（d4）" in seen, seen
@@ -146,6 +150,40 @@ def test_hover_bar_and_curves_and_labels():
     cross = abs((bx - ax) * (py - ay) - (by - ay) * (px - ax))
     assert cross > 1, cross
     assert ms.NODE_R <= 28
+
+
+def test_preview_content_names_and_summaries():
+    state = make_state()
+    event = ms.node_preview_info(state.commits["b2"])
+    assert event["title"] == "只读页的背面", event
+    assert "只读内存" in event["summary"], event
+    assert any("选项" in name for name, _value in event["facts"]), event
+    assert any("代价" in name for name, _value in event["facts"]), event
+
+    reward = ms.node_preview_info(state.commits["a2"])
+    assert reward["title"] == "备份", reward
+    assert "纯收益" in reward["summary"] and "生命上限 +8" in reward["summary"]
+
+    battle = ms.node_preview_info(state.commits["b1"])
+    assert battle["title"] == "自定义关卡 04 · 三角引用", battle
+    assert "三条边转一圈" in battle["summary"], battle
+    assert ("关卡", "custom_04") in battle["facts"]
+
+    boss = ms.node_preview_info(state.commits["d4"])
+    assert boss["title"] == "自定义关卡 01 · 回收核心三塔", boss
+    guardian = ms.node_preview_info(state.commits["g00"])
+    assert guardian["title"] == "最终 BOSS · 梁文峰", guardian
+    assert ms.node_preview_info(state.commits["c00"])["title"] == "起点"
+    placeholder = ms.node_preview_info(state.commits["a3"])
+    assert "占位" in placeholder["title"] and "暂未开放" in placeholder["summary"]
+
+    scene = ms.MapScene(state)
+    scene.selected = "b2"
+    surf = pygame.Surface((W, H))
+    seen = capture_draw(scene, surf)
+    assert "只读页的背面" in seen, seen
+    assert any("只读内存" in text for text in seen), seen
+    assert "EV_READONLY_BACKSIDE" not in seen, "右侧预览不应再只显示原始事件 id"
 
 
 def test_merge_verify_and_revert_from_preview():
@@ -190,6 +228,7 @@ def main():
     test_scroll_zoom_and_drag()
     test_click_previews_then_confirm_enters()
     test_hover_bar_and_curves_and_labels()
+    test_preview_content_names_and_summaries()
     test_merge_verify_and_revert_from_preview()
     print("MAP SCENE OK")
 
