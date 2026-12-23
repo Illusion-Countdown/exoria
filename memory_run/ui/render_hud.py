@@ -13,6 +13,7 @@ from memory_run.ui import card_art
 from memory_run.ui import application_ui
 from memory_run.ui import refstorm_ui
 from memory_run.ui import final_boss_ui
+from memory_run.ui import twin_cat_art
 
 
 def used_work_cells(work_used, cells):
@@ -148,20 +149,23 @@ class HudMixin:
         if boss:
             bw = 896
             bx = W // 2 - bw // 2
-            T.txt(screen, boss.name, (bx, 165), 13, T.UI_AMBER_M, mono=True)
-            T.seg_bar(screen, bx, 189, bw,
-                      clamp(boss.hp / max(1, boss.max_hp), 0, 1),
-                      MAGENTA, segs=24, h=9)
-            if boss.data.get("boss") == "gc" and boss.data.get("invuln"):
-                label = "IMMUNE · 拆掉三根塔架"
+            if boss.data.get("boss") == "twin_cat":
+                twin_cat_art.draw_hud(screen, b, bx, bw)
             else:
-                label = f"{int(boss.hp)}/{int(boss.max_hp)}"
-            T.txt(screen, label, (bx + bw, 165), 13, T.UI_WHITE, mono=True,
-                  anchor="topright")
-            if final_boss_ui.is_final_boss(b, boss):
-                final_boss_ui.draw_boss_bar(screen, b, boss, bx, bw)
-            else:
-                refstorm_ui.draw_hud(screen, b, bx, bw, boss=boss)
+                T.txt(screen, boss.name, (bx, 165), 13, T.UI_AMBER_M, mono=True)
+                T.seg_bar(screen, bx, 189, bw,
+                          clamp(boss.hp / max(1, boss.max_hp), 0, 1),
+                          MAGENTA, segs=24, h=9)
+                if boss.data.get("boss") == "gc" and boss.data.get("invuln"):
+                    label = "IMMUNE · 拆掉三根塔架"
+                else:
+                    label = f"{int(boss.hp)}/{int(boss.max_hp)}"
+                T.txt(screen, label, (bx + bw, 165), 13, T.UI_WHITE, mono=True,
+                      anchor="topright")
+                if final_boss_ui.is_final_boss(b, boss):
+                    final_boss_ui.draw_boss_bar(screen, b, boss, bx, bw)
+                else:
+                    refstorm_ui.draw_hud(screen, b, bx, bw, boss=boss)
         application_ui.draw_contract_hud(screen, b)
 
     # ------------------------------------------------------------ 左侧内存块

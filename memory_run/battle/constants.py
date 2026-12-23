@@ -43,6 +43,8 @@ DEFAULT_HP = {
     # v0.6 运行时层普通/精英
     "RUNNER": 20, "BRUTE": 96, "MARKSMAN": 48, "SHORT": 12,
     "SPLITTER": 96, "GATE": 96, "LOH": 320, "REFSTORM": 420,
+    # #283 第一层双子守卫内部节点（仅 twin_cat_demo / 正式关卡使用）。
+    "TWIN_A": 280, "TWIN_B": 280,
     # v0.8 应用层普通/精英（最终 Boss GEMINI 未实现）
     "AD_SERVER": 160, "AD_LOADER": 40, "POPUP": 20,
     "AUTH_GATE": 160, "LOGIN": 50, "CAPTCHA": 60,
@@ -56,6 +58,7 @@ NODE_COLOR = {
     "RUNNER": AMBER, "BRUTE": RED, "MARKSMAN": BLUE,
     "SHORT": GOLD, "SPLITTER": PURPLE, "GATE": CYAN,
     "LOH": TEAL, "REFSTORM": AMBER,
+    "TWIN_A": CYAN, "TWIN_B": PURPLE, "TWIN_SYNC": GOLD,
     # v0.8 应用层；外观由 B/D 再统一
     "AD_SERVER": AMBER, "AD_LOADER": GOLD, "POPUP": CYAN,
     "AUTH_GATE": BLUE, "LOGIN": GREEN, "CAPTCHA": PURPLE,

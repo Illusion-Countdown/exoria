@@ -340,6 +340,9 @@ class ActionsMixin:
         if getattr(self, "final_state", None) is not None and \
                 self.final_state.active:
             self.final_on_edge_cut(e)
+        if getattr(self, "twin_state", None) is not None \
+                and self.twin_state.active:
+            self.twin_on_edge_cut(e)
         if hasattr(self, "refstorm_on_edge_cut"):
             self.refstorm_on_edge_cut(e)
         self.gc_dirty = True
@@ -539,6 +542,9 @@ class ActionsMixin:
             n = target[0] if target else None
         if n is None or n is self.player_node or n.kind == "ROOT" or not n.alive:
             return False
+        if getattr(self, "twin_state", None) is not None \
+                and self.twin_state.active and self.twin_handle_bind(n):
+            return True
         if n.data.get("boss"):
             edges = [e for e in self.graph.outgoing(n) if e.alive][:2]
             for e in edges:

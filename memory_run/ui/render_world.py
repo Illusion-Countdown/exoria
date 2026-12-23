@@ -8,6 +8,7 @@ from . import final_boss_fx
 from . import final_boss_ui
 from . import application_ui
 from . import refstorm_ui
+from . import twin_cat_art
 from memory_run.ui import theme as T
 from memory_run.content.card_defs import (
     SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS, world_px,
@@ -38,6 +39,7 @@ class WorldMixin:
         self.draw_zones(surf, b, ox, oy, self.t)
         # 梁文峰技能预警 / 技能特效也压在引用边和节点之下
         final_boss_fx.draw_world(surf, b, ox, oy, self.t)
+        twin_cat_art.draw_world(surf, b, ox, oy, self.t)
         # 引用边：弱引用先画，强引用压在上面
         edges = sorted([e for e in b.graph.edges if e.alive],
                        key=lambda e: 0 if e.kind != STRONG else 1)
@@ -613,6 +615,9 @@ class WorldMixin:
         x, y = n.x + ox, n.y + oy
         if n.kind == "REF_ANCHOR":
             refstorm_ui.draw_anchor(surf, b, n, x, y, hover, self.t)
+            return
+        if twin_cat_art.draw_node(surf, b, n, x, y, hover, self.t):
+            self._draw_special_node_overlays(surf, b, n, x, y)
             return
         if final_boss_art.draw_node(surf, b, n, x, y, hover, self.t):
             self._draw_special_node_overlays(surf, b, n, x, y)

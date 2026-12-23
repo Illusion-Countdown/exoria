@@ -154,4 +154,13 @@ FINAL_CUT_TOKEN_DEF = {
     "desc": "梁文峰战临时单剪：剪断一条引用边；不占网格、不消耗工作内存，仅可使用一次。",
 }
 
+# 双子守卫「！？极其猫？！」的剪牌兜底。只挂在手牌里，0 工作内存、
+# 不占网格、一次使用；可被普通 CUT 的目标与操作复用。
+TWIN_RESET_CUT_DEF = {
+    "cn": "断开对话", "en": "RESET CUT", "category": "token",
+    "shape": (1, 2), "color": CYAN, "target": "edge", "rarity": 0,
+    "work": 0, "uses": 1,
+    "desc": "双子守卫战临时剪牌：剪断一条引用边；不占网格、不消耗工作内存，仅可使用一次。",
+}
+
 RARITY_CN = ["基础", "进阶", "稀有"]
