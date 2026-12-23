@@ -36,6 +36,7 @@ TESTS = [
     "final_boss_p1_content_test.py",
     "flow_test.py",
     "entry_test.py",
+    "formal_prep_test.py",
     "title_scene_test.py",
     "level_editor_2k_test.py",
     "custom_level_test.py",

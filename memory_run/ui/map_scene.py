@@ -5,6 +5,7 @@
 地图只读 MapState；进入 / merge / revert 都交回 App 的回调。
 """
 import math
+from functools import lru_cache
 
 import pygame
 
@@ -91,6 +92,119 @@ def commit_display_name(commit):
     if raw.startswith(prefix + "（") or raw.startswith(prefix + "("):
         return raw
     return "%s（%s）" % (prefix, raw)
+
+
+# 与 app.BOSS_LEVEL_CODES 保持一致：地图里的 boss 节点没有 level 字段，靠这个映射取关卡名/简介。
+_BOSS_LEVEL_CODES = {
+    "gc_core": "custom_01",
+    "refstorm": "rt_08_refstorm",
+    "runtime_layer_boss": "rt_07",
+}
+_BOSS_FALLBACK_LEVEL = "custom_01"
+
+
+def _clean_preview_text(value):
+    """去掉剧情文本里的 Markdown 记号，压成单行/短摘要。"""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else ""
+    text = str(value or "").replace("`", "").replace("**", "")
+    return " ".join(text.split()).strip()
+
+
+@lru_cache(maxsize=1)
+def _preview_tables():
+    """一次性读入事件、奖励、关卡表，供 hover / 右侧预览显示真实名称与概况。"""
+    events, rewards, levels = {}, {}, {}
+    try:
+        from memory_run.content import content_pools
+        events = {str(e.get("id")): e for e in content_pools.load_events()}
+        rewards = {str(r.get("id")): r for r in content_pools.load_rewards()}
+    except Exception:
+        pass
+    try:
+        from memory_run.content.level_schema import load_levels
+        levels = {str(lv.get("code")): lv for lv in load_levels()}
+    except Exception:
+        pass
+    return events, rewards, levels
+
+
+def _node_level_code(commit):
+    kind = commit.get("type", "battle")
+    code = commit.get("level")
+    if code:
+        return str(code)
+    if kind in ("boss", "guardian"):
+        return _BOSS_LEVEL_CODES.get(str(commit.get("boss") or ""),
+                                    _BOSS_FALLBACK_LEVEL)
+    return ""
+
+
+def node_preview_info(commit):
+    """返回地图节点在 hover/右侧预览里显示的真实名称、概况和补充字段。"""
+    if not isinstance(commit, dict):
+        return {"title": "未知节点", "summary": "", "facts": []}
+    kind = commit.get("type", "battle")
+    _label, _col, type_desc = TYPE_META.get(kind, ("未知", DIM, ""))
+    fallback = commit_display_name(commit)
+    if commit.get("status") == "placeholder":
+        if kind == "shop":
+            return {"title": "黑市（占位）",
+                    "summary": "占位商店：内容暂未开放，当前不售卖商品。",
+                    "facts": []}
+        return {"title": fallback, "summary": "占位房间：内容暂未开放。",
+                "facts": []}
+    events, rewards, levels = _preview_tables()
+    if kind == "event":
+        event = events.get(str(commit.get("event") or ""))
+        if event:
+            title = _clean_preview_text(event.get("title")) or fallback
+            body = event.get("body") or []
+            if isinstance(body, (list, tuple)):
+                summary = _clean_preview_text(body[0] if body else "")
+            else:
+                summary = _clean_preview_text(body)
+            facts = []
+            options = event.get("options") or []
+            if options:
+                facts.append(("选项", "%d 个可选方向" % len(options)))
+                costs = [bool(o.get("cost")) for o in options]
+                if all(costs):
+                    facts.append(("代价", "全部选项都需要付出"))
+                elif any(not c for c in costs):
+                    facts.append(("代价", "含无代价选项"))
+            return {"title": title, "summary": summary or type_desc, "facts": facts}
+    elif kind == "reward":
+        reward = rewards.get(str(commit.get("reward") or ""))
+        if reward:
+            title = _clean_preview_text(reward.get("title")) or fallback
+            options = reward.get("options") or []
+            pick = int(reward.get("pick") or 1)
+            labels = [_clean_preview_text(o.get("label")) for o in options
+                      if isinstance(o, dict) and o.get("label")]
+            summary = type_desc
+            if labels:
+                summary = "纯收益补给 · %d 选 %d：%s" % (
+                    len(labels), pick, " / ".join(labels))
+            facts = []
+            if reward.get("segment") is not None:
+                facts.append(("档位", "第 %s 段" % reward.get("segment")))
+            return {"title": title, "summary": summary, "facts": facts}
+    elif kind in ("battle", "boss", "guardian"):
+        code = _node_level_code(commit)
+        level = levels.get(code)
+        if level:
+            title = _clean_preview_text(level.get("cn") or level.get("title")) or fallback
+            summary = _clean_preview_text(
+                level.get("intro") or level.get("hint") or type_desc)
+            facts = [("关卡", code)]
+            if level.get("danger") is not None:
+                facts.append(("危险度", str(level.get("danger"))))
+            return {"title": title, "summary": summary, "facts": facts}
+    elif kind == "start":
+        return {"title": "起点", "summary": "从 HEAD 出发，选择一条前进路线。",
+                "facts": []}
+    return {"title": fallback, "summary": type_desc, "facts": []}
 
 
 def _segment_name(rank):
@@ -791,32 +905,43 @@ class MapScene:
         kind = commit.get("type", "battle")
         label, col, _desc = TYPE_META.get(kind, ("未知", DIM, ""))
         state = self._state_of(cid)
-        title = commit_display_name(commit)
+        info = node_preview_info(commit)
+        title = info["title"]
+        summary = info.get("summary") or ""
+        summary_lines = self._wrap_text(summary, 13, 380, max_lines=2) if summary else []
         suffix = "%s · %s" % (label, STATE_LABEL[state])
         if self._is_verified(cid):
             suffix += " · verified"
         title_w = text_w(title, 14, bold=True)
         suffix_w = text_w(suffix, 12)
-        width = int(max(220.0, title_w + suffix_w + 50))
-        height = 42
+        summary_w = max([text_w(line, 13) for line in summary_lines] or [0])
+        width = int(max(240.0, title_w + suffix_w + 50, summary_w + 38))
+        summary_h = (len(summary_lines) * 19 + 10) if summary_lines else 0
+        height = 42 + summary_h
         view = self._view_rect()
         bx = _clamp(x - width / 2.0, view.x + 8, view.right - width - 8)
         by = y - r - 22 - height
         if by < view.y + 8:
             by = y + r + 14
         by = _clamp(by, view.y + 8, view.bottom - height - 8)
-        return pygame.Rect(int(bx), int(by), width, height), title, suffix, col
+        return (pygame.Rect(int(bx), int(by), width, height), title, suffix,
+                col, summary_lines)
 
     def _tooltip(self, screen, cid):
         x, y = self._node_screen(cid)
         r = self._node_radius(cid)
-        rect, title, suffix, col = self._tooltip_metrics(cid, x, y, r)
+        rect, title, suffix, col, summary_lines = self._tooltip_metrics(
+            cid, x, y, r)
         _round_rect(screen, rect, (12, 14, 18), 21)
         pygame.draw.rect(screen, dim(col, 0.95), rect, 2, border_radius=21)
-        blit_text(screen, title, (rect.x + 18, rect.centery), 14, WHITE,
+        top_y = rect.y + 21
+        blit_text(screen, title, (rect.x + 18, top_y), 14, WHITE,
                   bold=True, anchor="midleft")
-        blit_text(screen, suffix, (rect.right - 16, rect.centery), 12,
+        blit_text(screen, suffix, (rect.right - 16, top_y), 12,
                   dim(col, 0.95), anchor="midright")
+        for i, line in enumerate(summary_lines):
+            blit_text(screen, line, (rect.x + 18, rect.y + 48 + i * 19), 13,
+                      TEXT_MID, anchor="midleft")
 
     # ------------------------------------------------------------ 预览
     def _preview_actions(self, cid):
@@ -874,12 +999,13 @@ class MapScene:
         commit = self.map.commits[cid]
         kind = commit.get("type", "battle")
         label, col, desc = TYPE_META.get(kind, ("未知", DIM, ""))
+        info = node_preview_info(commit)
         state = self._state_of(cid)
         x0 = rect.x + 32
         y = rect.y + 66
         icon_box = pygame.Rect(x0, y, 58, 58)
         self._icon(screen, kind, icon_box, col, 0.72 if state == "hidden" else 1.0)
-        title = commit_display_name(commit)
+        title = info["title"]
         title_size = 25
         title_lines = self._wrap_text(title, title_size, rect.w - 168,
                                      bold=True, max_lines=2)
@@ -914,24 +1040,14 @@ class MapScene:
                           _segment_name(commit.get("rank", 0))),
                        value_size=16)
         y += 36
-        text = desc
-        lines = self._wrap_text(text, 16, rect.w - 72, max_lines=2)
+        text = "" if commit.get("status") == "placeholder" else (
+            info.get("summary") or desc)
+        lines = self._wrap_text(text, 16, rect.w - 72, max_lines=4)
         for line in lines:
             blit_text(screen, line, (rect.x + 32, y), 16, TEXT_MID)
             y += 28
         y += 8
-        fields = []
-        if kind == "battle":
-            fields.append(("关卡", commit.get("level") or "—"))
-        elif kind == "event":
-            fields.append(("事件", commit.get("event") or "—"))
-        elif kind == "shop":
-            fields.append(("商店池", commit.get("pool") or "—"))
-        elif kind == "reward":
-            fields.append(("奖励", commit.get("reward") or "—"))
-        elif kind in ("boss", "guardian"):
-            fields.append(("Boss", commit.get("boss") or "—"))
-            fields.append(("增益池", commit.get("buff_pool") or "—"))
+        fields = list(info.get("facts") or [])
         for name, value in fields:
             self._info_row(screen, rect.x + 32, y, name, value,
                            value_size=16)
@@ -942,8 +1058,8 @@ class MapScene:
                 continue
             target = link.get("to")
             if target in self.map.commits:
-                children.append(commit_display_name(
-                    self.map.commits[target]))
+                children.append(node_preview_info(
+                    self.map.commits[target])["title"])
         if children:
             next_text = " / ".join(children)
             next_lines = self._wrap_text(next_text, 15, rect.w - 128,
