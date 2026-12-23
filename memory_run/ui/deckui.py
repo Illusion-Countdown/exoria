@@ -15,6 +15,7 @@ import pygame
 
 from memory_run.const import *
 from memory_run.core.cards import CARD_DEFS, SHAPE_NAMES, RARITY_CN
+from memory_run.run import plugin_runtime as pr
 from memory_run.ui import layout as L
 from memory_run.ui import theme as T
 from memory_run.ui.render import draw_wrap
@@ -34,10 +35,17 @@ AMBER_LINE = (86, 62, 30)
 GRID_LINE = (58, 44, 26)
 PALE = (198, 212, 208)          # 放置扫描的浅色光
 
+# 插件架：放在右栏与右边框之间的留白列（2K 逻辑坐标）。
+PLUGIN_X = L.sx(1604)
+PLUGIN_W = W - PLUGIN_X - L.sx(24)
+
 
 class DeckEditor:
     def __init__(self, run):
         self.run = run
+        self.start_label = "开始战斗"
+        self.context_text = ""
+        self._plugin_catalog = None
         self.held = None
         self.held_was_placed = False
         self.origin = None
@@ -92,6 +100,18 @@ class DeckEditor:
             "> build loadout_hud",
             "> ready",
         ]
+
+    def plugin_entries(self):
+        """按插件架顺序返回解析后的插件（含复制/合成后的显示信息）。"""
+        try:
+            catalog = getattr(self.run, "plugin_catalog", None) or self._plugin_catalog
+            if catalog is None:
+                catalog = pr.load_plugin_catalog()
+                self._plugin_catalog = catalog
+            return pr.resolved_plugins(self.run, catalog)
+        except Exception:
+            # 插件目录异常不能把整备界面打崩；底部仍显示实际槽位数量。
+            return []
 
     def _layout(self):
         g = self.run.deck.grid
@@ -399,6 +419,7 @@ class DeckEditor:
         self._draw_work_point(screen)
         self._draw_sell(screen)
         self._draw_sell_fx(screen)
+        self._draw_plugins(screen)
         self._draw_msg(screen)
         self._draw_held(screen)
         self._draw_frame(screen)
@@ -423,9 +444,12 @@ class DeckEditor:
         self._px(screen, p, "> LOADOUT", (LX, L.sy(26)), L.ss(9), T.UI_AMBER_M)
         self._txt(screen, p, "整备", (LX - L.sx(4), L.sy(46)), L.ss(30), AMBER,
                   bold=True)
-        self._txt(screen, p,
-                  f"{run.zone_name}  ·  下一步 {run.room['code'] if run.room else '—'}"
-                  f"  ·  碎片 {run.shards}", (LX, L.sy(92)), L.ss(12), DIM)
+        if self.context_text:
+            sub = f"{self.context_text}  ·  碎片 {run.shards}"
+        else:
+            sub = (f"{run.zone_name}  ·  下一步 "
+                   f"{run.room['code'] if run.room else '—'}  ·  碎片 {run.shards}")
+        self._txt(screen, p, sub, (LX, L.sy(92)), L.ss(12), DIM)
 
     # ---------------------------------------------------------------- 网格
     def _draw_grid(self, screen, g):
@@ -854,6 +878,92 @@ class DeckEditor:
                   anchor="center", bold=True, alpha=int(255 * (1 - k ** 3)))
         glow(screen, x, y, L.sx(34), GOLD, 0.35 * (1 - k))
 
+    # ---------------------------------------------------------------- 插件架
+    def _draw_plugins(self, screen):
+        """右侧留白列：显示插件容量、已装插件（名称/描述）与空插件位。"""
+        p = self._p(2)
+        entries = self.plugin_entries()
+        capacity = max(1, int(getattr(self.run, "plugin_capacity", 4) or 4))
+        used = len(self.run.plugins)
+        x, w = PLUGIN_X, PLUGIN_W
+        top = POOL_TOP
+        bottom = MSG_Y - L.sy(24)
+
+        self._badge(screen, "6", x - L.sx(26), L.sy(86), p)
+        self._txt(screen, p, "插件架", (x, L.sy(88)), L.ss(16), AMBER, bold=True)
+        count_col = GOLD if used >= capacity else (AMBER if used else DIM)
+        self._txt(screen, p, f"{used}/{capacity}", (x + w, L.sy(88)),
+                  L.ss(15), count_col, bold=True, mono=True, anchor="topright")
+        self._divider(screen, x, L.sy(104), x + w, p)
+
+        rows = max(capacity, used, 1)
+        gap = L.sy(10)
+        avail = bottom - top
+        row_h = int(min(L.sy(134), (avail - gap * (rows - 1)) / float(rows)))
+        y = top
+        for i in range(rows):
+            rect = pygame.Rect(x, y, w, row_h)
+            if i < used:
+                item = entries[i] if i < len(entries) else None
+                self._draw_plugin_card(screen, rect, i, item, p)
+            else:
+                self._draw_plugin_empty(screen, rect, i, p)
+            y += row_h + gap
+        if y + L.sy(18) <= MSG_Y - L.sy(8):
+            tip = ("尚未安装插件 · 可在商店或事件中获得"
+                   if used == 0 else "按插件架顺序生效 · 商店/事件可获得更多")
+            self._txt(screen, p, tip, (x, y + L.sy(2)), L.ss(10),
+                      (140, 126, 102))
+
+    @staticmethod
+    def _plugin_color(item):
+        pdef = (item or {}).get("def") or {}
+        rarity = int(pdef.get("rarity", 0) or 0)
+        return GOLD if rarity >= 2 else (CYAN if rarity == 1 else GREEN)
+
+    def _draw_plugin_empty(self, screen, rect, idx, p):
+        pygame.draw.rect(screen, self._c((10, 9, 7), p), rect)
+        T.dashed_rect(screen, rect, self._c(GRID_LINE, p),
+                      L.sx(7), L.sx(3))
+        self._txt(screen, p, f"空插件位 {idx + 1:02d}",
+                  (rect.centerx, rect.centery), L.ss(12),
+                  (122, 104, 78), anchor="center")
+
+    def _draw_plugin_card(self, screen, rect, idx, item, p):
+        item = item or {}
+        pdef = item.get("def") or {}
+        col = self._plugin_color(item) if not item.get("missing") else RED
+        name = str(item.get("name") or pdef.get("name") or item.get("id") or "未知插件")
+        en = str(pdef.get("en") or "")
+        desc = str(item.get("desc") or pdef.get("desc") or "")
+        if item.get("missing"):
+            desc = "插件目录中找不到该条目（%s）" % (item.get("id") or "?")
+        elif item.get("copy_active"):
+            src = item.get("copy_source") or ""
+            if src:
+                desc = (desc + " 当前复制自：" + str(src)).strip()
+
+        pygame.draw.rect(screen, self._c(dim(col, 0.10), p), rect)
+        pygame.draw.rect(screen, self._c(dim(col, 0.82), p), rect, 1)
+        pygame.draw.rect(screen, self._c(col, p),
+                         (rect.x + 1, rect.y + 1, rect.w - 2, L.sy(3)))
+        T.corners(screen, rect.inflate(-L.ss(6), -L.ss(6)),
+                  self._c(dim(col, 0.9), p), L.ss(9), 2)
+        self._px(screen, p, f"{idx + 1:02d}",
+                 (rect.x + L.sx(12), rect.y + L.sy(12)), L.ss(9),
+                 T.UI_AMBER_M)
+        self._txt(screen, p, name, (rect.x + L.sx(38), rect.y + L.sy(8)),
+                  L.ss(16), GOLD if col == GOLD else WHITE, bold=True)
+        if en:
+            self._px(screen, p, en, (rect.right - L.sx(10), rect.y + L.sy(14)),
+                     L.ss(8), dim(col, 0.9), anchor="topright")
+        if desc:
+            draw_wrap(screen, desc,
+                      (rect.x + L.sx(12), rect.y + L.sy(38)),
+                      L.ss(11), self._c((228, 222, 210), p),
+                      rect.w - L.sx(24), L.sy(16),
+                      alpha=int(255 * max(0.0, min(1.0, p))))
+
     # ---------------------------------------------------------------- 字幕条
     def _draw_msg(self, screen):
         self._divider(screen, LX, MSG_Y - L.sy(6), L.sx(1552), 1.0)
@@ -926,7 +1036,8 @@ class DeckEditor:
 
     def _draw_buttons(self, screen):
         specs = [
-            ("start", (LX, BTN_Y, L.sx(230), L.sy(36)), "开始战斗", CYAN),
+            ("start", (LX, BTN_Y, L.sx(230), L.sy(36)),
+             self.start_label or "开始战斗", CYAN),
             ("auto", (LX + L.sx(246), BTN_Y, L.sx(150), L.sy(36)), "自动整理",
              DIM),
             ("repair", (LX + L.sx(412), BTN_Y, L.sx(150), L.sy(36)),

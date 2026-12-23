@@ -893,14 +893,8 @@ class App:
                 audio.play("ui")
                 if self.editor.held:
                     self.editor.key(ev.key)
-                elif self.prep_context == "reward":
-                    self.return_to_reward()
-                elif self.prep_context == "postreward":
-                    self.deck_start()
-                elif self.safehouse:
-                    self.state = "title"
                 else:
-                    self.state = "title"
+                    self._leave_deck()
                 return
             self.editor.key(ev.key)
             return
@@ -939,12 +933,7 @@ class App:
                 self.editor.say("拖动一张同名基础卡到另一张上即可免费升级 ++")
                 return
             if k == "back":
-                if self.prep_context == "reward":
-                    self.return_to_reward()
-                elif self.prep_context == "postreward":
-                    self.deck_start()
-                else:
-                    self.state = "title"
+                self._leave_deck()
                 return
             self.editor.click(ev.pos, 1)
 
@@ -996,10 +985,39 @@ class App:
 
     def open_prep(self, context, msg=""):
         self.prep_context = context
-        self.safehouse = context != "initial"
+        self.safehouse = context in ("postreward", "reward")
         self.state = "deck"
         self.editor = DeckEditor(self.run)
+        self.editor.start_label = ("返回地图"
+                                   if context in ("map", "map_initial")
+                                   else "开始战斗")
+        if context in ("map", "map_initial") and self.map_state is not None:
+            self.editor.context_text = "正式远征 · 当前节点 %s" % self.map_state.head
         self.editor.say(msg or "整备：拖卡入网格、同名卡互拖免费升级、修坏死格、进商店。")
+
+    def open_map_prep(self):
+        """从正式地图进入整备；只做界面切换，不改地图状态。"""
+        if (self.state != "map" or self.map_state is None
+                or self.run is None):
+            return False
+        self.open_prep(
+            "map",
+            "整备：调整卡组、查看已装插件；完成后点「返回地图」。",
+        )
+        return True
+
+    def _leave_deck(self):
+        """整备界面的返回/ESC：按打开来源回到对应界面。"""
+        if self.prep_context == "reward":
+            self.return_to_reward()
+        elif self.prep_context == "postreward":
+            self.deck_start()
+        elif self.prep_context in ("map", "map_initial"):
+            self.prep_context = "initial"
+            self.safehouse = False
+            self.state = "map"
+        else:
+            self.state = "title"
 
     def return_to_reward(self):
         """从奖励前整备回到正确的奖励类型，而不是一律回 card。"""
@@ -1018,6 +1036,13 @@ class App:
         audio.play("gcstart")
         if self.prep_context == "reward":
             self.return_to_reward()
+            return
+        if self.prep_context in ("map", "map_initial"):
+            self.prep_context = "initial"
+            self.safehouse = False
+            self.state = "map"
+            self.notice = "整备完成，已返回地图"
+            self.notice_t = 1.6
             return
         if self.prep_context == "postreward":
             self.prep_context = "initial"
@@ -1261,14 +1286,37 @@ class App:
         blit_text(self.screen, "SAFEHOUSE" if self.safehouse else "PREPARATION",
                   (W - L.sx(30), L.sy(26)), L.ss(10), DIM, mono=True,
                   anchor="topright")
-        blit_text(self.screen, f"STEP {self.run.step + 1:02d}/{max(1, len(self.levels))}   "
-                               f"HP {self.run.hp}/{self.run.max_hp}   "
-                               f"REF {self.run.refs}   SHARDS {self.run.shards}",
+        if self.prep_context in ("map", "map_initial"):
+            top_status = (f"正式远征   HP {self.run.hp}/{self.run.max_hp}   "
+                          f"REF {self.run.refs}   SHARDS {self.run.shards}")
+            zone_label = "地图整备"
+        else:
+            top_status = (f"STEP {self.run.step + 1:02d}/{max(1, len(self.levels))}   "
+                          f"HP {self.run.hp}/{self.run.max_hp}   "
+                          f"REF {self.run.refs}   SHARDS {self.run.shards}")
+            zone_label = f"{self.run.zone_name}"
+        blit_text(self.screen, top_status,
                   (W - L.sx(30), L.sy(44)), L.ss(12), WHITE, mono=True,
                   anchor="topright")
-        blit_text(self.screen, f"{self.run.zone_name}",
+        blit_text(self.screen, zone_label,
                   (W - L.sx(30), L.sy(62)), L.ss(10), CYAN, anchor="topright")
         self.ui = dict(self.editor.buttons)
+
+    def _map_prep_rect(self):
+        """地图界面的「整备 [B]」按钮（顶部中央留白处）。"""
+        return pygame.Rect(W // 2 - L.sx(112), L.sy(26),
+                           L.sx(224), L.sy(54))
+
+    def _draw_map_prep_button(self, screen):
+        rect = self._map_prep_rect()
+        hover = rect.collidepoint(pygame.mouse.get_pos())
+        fill = (34, 26, 15) if hover else (17, 15, 12)
+        line = GOLD if hover else AMBER
+        pygame.draw.rect(screen, fill, rect, border_radius=L.ss(24))
+        pygame.draw.rect(screen, dim(line, 0.9 if hover else 0.62), rect,
+                         L.ss(2), border_radius=L.ss(24))
+        blit_text(screen, "整备  [B]", rect.center, L.ss(16),
+                  WHITE if hover else GOLD, bold=True, anchor="center")
 
     def draw_map(self):
         """第一层 Git 地图（#131），由 MapScene 绘制。"""
@@ -1285,12 +1333,22 @@ class App:
                 merge_fn=self.map_merge, revert_fn=self.map_revert,
                 leave_fn=lambda: setattr(self, "state", "title"))
         self.map_scene.draw(screen, self.t, 1 / 60)
-        self.ui = {}
+        self._draw_map_prep_button(screen)
+        self.ui = {"map_prep": self._map_prep_rect()}
 
     def ev_map(self, ev):
         if self.map_state is None:
             if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                 self.state = "title"
+            return
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_b:
+            if self.open_map_prep():
+                audio.play("ui")
+            return
+        if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
+                and self._map_prep_rect().collidepoint(ev.pos)):
+            if self.open_map_prep():
+                audio.play("ui")
             return
         if self.map_scene is None or self.map_scene.map is not self.map_state:
             self.map_scene = MapScene(
