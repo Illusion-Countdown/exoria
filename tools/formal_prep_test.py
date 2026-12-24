@@ -49,7 +49,7 @@ def main():
     assert app.editor.plugin_entries() == []
     app.update(1.5)
     app.draw()
-    for k in ("start", "auto", "repair", "shop", "back"):
+    for k in ("start", "repair", "back"):
         assert k in app.editor.buttons, "整备缺少按钮 %s" % k
 
     # ESC 返回地图，不进入战斗、不改 HEAD
@@ -79,8 +79,8 @@ def main():
     app.draw()
     assert "start" in app.editor.buttons
 
-    # 整备里的商店往返不应丢掉整备来源
-    click(app, app.editor.buttons["shop"].center)
+    # 仓库里按 S 进商店（新的左下角只有返回/修复），往返不丢整备来源
+    key(app, pygame.K_s)
     assert app.state == "shop" and app.shop_from == "deck"
     key(app, pygame.K_ESCAPE)
     assert app.state == "deck" and app.prep_context == "map"

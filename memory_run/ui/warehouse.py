@@ -1,0 +1,608 @@
+# -*- coding: utf-8 -*-
+"""仓库页面（正式远征整备）：内存网格 / 插件栏 / 仓库 / Chibi 角色预览。"""
+import math
+import os
+
+import pygame
+
+from memory_run.const import W, H, WHITE, dim, mix, blit_text, text_w, glow, get_font, panel
+from memory_run.core.cards import CARD_DEFS, RARITY_CN
+from memory_run.run import plugin_runtime as pr
+from memory_run.run.mapstate import REWIND_LIMIT, JUMP_LIMIT
+from memory_run.ui import redesign as R
+
+
+def _theme(run, map_state):
+    layer = "runtime"
+    if map_state is not None and isinstance(map_state.data, dict):
+        layer = map_state.data.get("layer") or "runtime"
+    return layer, R.theme_for(layer)
+
+
+def _wrap(text, font, maxw, max_lines=2):
+    lines, cur = [], ""
+    for ch in str(text):
+        if not cur or font.size(cur + ch)[0] <= maxw:
+            cur += ch
+        else:
+            lines.append(cur)
+            cur = ch
+            if len(lines) >= max_lines:
+                break
+    if cur and len(lines) < max_lines:
+        lines.append(cur)
+    if len(lines) == max_lines and len("".join(lines)) < len(str(text)):
+        lines[-1] = lines[-1][:-1] + "…"
+    return lines
+
+
+def _rarity_cn(value):
+    try:
+        return RARITY_CN[int(value)]
+    except Exception:
+        return ""
+
+
+class WarehouseScene:
+    def __init__(self, run, map_state=None, girl_id="deepseek"):
+        self.run = run
+        self.map_state = map_state
+        self.girl_id = str(girl_id or "deepseek")
+        self.start_label = "返回地图"
+        self.context_text = ""
+        self.held = None
+        self._origin = None
+        self.selected_uid = None
+        self.buttons = {}
+        self._grid_cards = {}
+        self._vault_slots = []
+        self._grid_origin = (90, 305)
+        self._grid_cell = 82
+        self._grid_gap = 8
+        self._warehouse_rect = pygame.Rect(720, 150, 1198, 1208)
+        self._memory_rect = pygame.Rect(52, 150, 640, 650)
+        self._plugin_rect = pygame.Rect(52, 824, 640, 390)
+        self._char_rect = pygame.Rect(1948, 150, 560, 1208)
+        self._plugin_catalog = None
+        self._msg = ""
+        self._pet_cache = {}
+        self._pet_scaled_cache = {}
+        self._beam_cache = None
+
+    # ------------------------------------------------------------ 兼容旧编辑器接口
+    def plugin_entries(self):
+        try:
+            cat = getattr(self.run, "plugin_catalog", None) or self._plugin_catalog
+            if cat is None:
+                cat = pr.load_plugin_catalog()
+                self._plugin_catalog = cat
+            return pr.resolved_plugins(self.run, cat)
+        except Exception:
+            return []
+
+    def say(self, s):
+        self._msg = str(s or "")
+
+    def key(self, keycode):
+        if self.held is not None:
+            if keycode == pygame.K_ESCAPE:
+                self._return_held()
+                self.held = None
+                self._origin = None
+                return
+            if keycode == pygame.K_r:
+                try:
+                    self.held.rot = (int(self.held.rot) + 1) % 2
+                except Exception:
+                    pass
+
+    def _return_held(self):
+        card = self.held
+        if card is None:
+            return
+        g = self.run.deck.grid
+        if self._origin == "grid":
+            if not g.auto_place(card):
+                if card not in self.run.deck.vault:
+                    self.run.deck.vault.append(card)
+        else:
+            if card not in self.run.deck.vault:
+                self.run.deck.vault.append(card)
+
+    def auto_arrange(self):
+        g = self.run.deck.grid
+        for card in list(self.run.deck.vault):
+            if g.auto_place(card):
+                self.run.deck.vault.remove(card)
+
+    def _pick_grid_card(self, pos):
+        g = self.run.deck.grid
+        for card in g.all_cards():
+            r, c = card.anchor
+            cw, ch = card.shape
+            rx = self._grid_origin[0] + c * (self._grid_cell + self._grid_gap)
+            ry = self._grid_origin[1] + r * (self._grid_cell + self._grid_gap)
+            ww = cw * self._grid_cell + (cw - 1) * self._grid_gap
+            hh = ch * self._grid_cell + (ch - 1) * self._grid_gap
+            if pygame.Rect(rx, ry, ww, hh).collidepoint(pos):
+                return card
+        return None
+
+    def _pick_vault(self, pos):
+        for r, card in self._vault_slots:
+            if r.collidepoint(pos):
+                return card
+        return None
+
+    def click(self, pos, button=1):
+        if self.held is not None:
+            if button == 3:
+                self._return_held()
+                self.held = None
+                self._origin = None
+            return
+        if button == 3:
+            return
+        card = self._pick_grid_card(pos)
+        if card is not None:
+            self.run.deck.grid.remove(card)
+            self.held = card
+            self._origin = "grid"
+            return
+        card = self._pick_vault(pos)
+        if card is not None:
+            if card in self.run.deck.vault:
+                self.run.deck.vault.remove(card)
+            self.held = card
+            self._origin = "vault"
+            self.selected_uid = card.uid
+
+    def release(self, pos):
+        card = self.held
+        if card is None:
+            return
+        g = self.run.deck.grid
+        placed = False
+        if self._grid_rect().collidepoint(pos):
+            cc = int((pos[0] - self._grid_origin[0]) // (self._grid_cell + self._grid_gap))
+            rr = int((pos[1] - self._grid_origin[1]) // (self._grid_cell + self._grid_gap))
+            for rot in (int(getattr(card, "rot", 0)), (int(getattr(card, "rot", 0)) + 1) % 2):
+                if g.place(card, rr, cc, rot):
+                    placed = True
+                    break
+        if placed:
+            if card in self.run.deck.vault:
+                self.run.deck.vault.remove(card)
+            self.held = None
+            self._origin = None
+            return
+        if self._warehouse_rect.collidepoint(pos):
+            if card in self.run.deck.cards and card.anchor is not None:
+                g.remove(card)
+            if card not in self.run.deck.vault:
+                self.run.deck.vault.append(card)
+            self.held = None
+            self._origin = None
+            return
+        self._return_held()
+        self.held = None
+        self._origin = None
+
+    # ------------------------------------------------------------ 绘制
+    def _grid_rect(self):
+        g = self.run.deck.grid
+        ww = g.w * self._grid_cell + (g.w - 1) * self._grid_gap
+        hh = g.h * self._grid_cell + (g.h - 1) * self._grid_gap
+        return pygame.Rect(self._grid_origin[0], self._grid_origin[1], ww, hh)
+
+    def _card_tile(self, screen, rect, card, small=False):
+        d = CARD_DEFS.get(card.key, {})
+        col = tuple(d.get("color", (140, 190, 210))[:3])
+        name = d.get("cn") or card.key
+        en = d.get("en") or card.key
+        work = int(d.get("work", 0))
+        fill = mix((8, 17, 27), col, .18)
+        panel(screen, rect, fill=fill, line=mix((30, 50, 60), col, .62), radius=10,
+              width=2, alpha=255)
+        pygame.draw.line(screen, col, (rect.x + 3, rect.y + 3), (rect.right - 3, rect.y + 3), 3)
+        cx = rect.centerx
+        if rect.w >= rect.h * 1.4:
+            blit_text(screen, en, (rect.x + 14, rect.y + 20), 10, dim(col, .9), mono=True, anchor="midleft")
+            blit_text(screen, name, (rect.x + 14, rect.y + 43), 23, (240, 249, 252),
+                      bold=True, anchor="midleft")
+            blit_text(screen, "W%d" % work, (rect.right - 12, rect.bottom - 14), 10, col,
+                      bold=True, mono=True, anchor="midright")
+            return
+        if len(name) >= 4:
+            nm_size = 16 if rect.w >= 70 else 13
+        elif len(name) == 3:
+            nm_size = 19 if rect.w >= 70 else 15
+        else:
+            nm_size = 22 if rect.w >= 70 else 16
+        blit_text(screen, en, (cx, rect.y + max(17, rect.h * .17)), 9 if rect.h < 100 else 10,
+                  dim(col, .88), mono=True, anchor="center")
+        blit_text(screen, name, (cx, (rect.y + rect.bottom) / 2 - 1), nm_size, (242, 249, 252),
+                  bold=True, anchor="center")
+        if rect.h >= 110:
+            blit_text(screen, "W%d" % work, (cx, rect.bottom - 17), 10, col, bold=True,
+                      mono=True, anchor="center")
+
+    def _draw_memory(self, screen, theme):
+        primary = theme["primary"]
+        run = self.run
+        g = run.deck.grid
+        x, y, w, h = self._memory_rect
+        R.draw_panel(screen, self._memory_rect, primary, alpha=228, radius=30)
+        blit_text(screen, "MEMORY  //  战斗牌组", (x + 36, y + 32), 13, primary, bold=True, anchor="midleft")
+        blit_text(screen, "内存网格", (x + 36, y + 76), 33, (243, 249, 254), bold=True, anchor="midleft")
+        blit_text(screen, "放进网格、且所在格未坏死的牌，才会进入战斗牌堆。", (x + 36, y + 114), 15,
+                  (158, 179, 197), anchor="midleft")
+        total = g.w * g.h
+        occ = len(g.owner)
+        blit_text(screen, "%d / %d" % (occ, total), (x + w - 34, y + 76), 30, primary, bold=True,
+                  mono=True, anchor="midright")
+        gap = self._grid_gap
+        area_w = 452
+        area_h = 462
+        cell = min(82, (area_w - gap * (g.w - 1)) // g.w,
+                   (area_h - gap * (g.h - 1)) // g.h)
+        cell = max(34, int(cell))
+        self._grid_cell = cell
+        gx = x + 38
+        gy = y + 155
+        self._grid_origin = (gx, gy)
+        # 空位/坏死位
+        for rr in range(g.h):
+            for cc in range(g.w):
+                rx = gx + cc * (cell + gap)
+                ry = gy + rr * (cell + gap)
+                box = pygame.Rect(rx, ry, cell, cell)
+                if (rr, cc) in g.dead:
+                    panel(screen, box, fill=(32, 18, 21), line=(144, 65, 60), radius=12, width=2, alpha=255)
+                    for k in range(1, 4):
+                        pygame.draw.line(screen, (112, 43, 45),
+                                         (rx + 8 + k * 6, ry + 8), (rx + cell - 8, ry + cell - 8 - k * 5), 1)
+                    pygame.draw.line(screen, (255, 125, 106), (rx + cell * .30, ry + cell * .30),
+                                     (rx + cell * .70, ry + cell * .70), 2)
+                    pygame.draw.line(screen, (255, 125, 106), (rx + cell * .70, ry + cell * .30),
+                                     (rx + cell * .30, ry + cell * .70), 2)
+                    if cell >= 60:
+                        blit_text(screen, "坏死", (box.centerx, box.bottom - 13), 12, (255, 153, 135),
+                                  bold=True, anchor="center")
+                elif g.at(rr, cc) is None:
+                    panel(screen, box, fill=(8, 21, 32), line=(37, 67, 85), radius=12, width=1, alpha=255)
+                    cx, cy = box.center
+                    pygame.draw.line(screen, (51, 92, 108), (cx - 6, cy), (cx + 6, cy), 2)
+                    pygame.draw.line(screen, (51, 92, 108), (cx, cy - 6), (cx, cy + 6), 2)
+        # 已放卡牌
+        for card in g.all_cards():
+            rr, cc = card.anchor
+            cw, ch = card.shape
+            rx = gx + cc * (cell + gap)
+            ry = gy + rr * (cell + gap)
+            ww = cw * cell + (cw - 1) * gap
+            hh = ch * cell + (ch - 1) * gap
+            self._card_tile(screen, pygame.Rect(rx, ry, ww, hh), card)
+        # 右侧账目
+        sx = x + 516
+        blit_text(screen, "当前占用", (sx, gy + 4), 13, (133, 164, 181), bold=True, anchor="midleft")
+        blit_text(screen, str(occ), (sx, gy + 43), 37, primary, bold=True, mono=True, anchor="midleft")
+        blit_text(screen, "/ %d 格" % total, (sx + 51, gy + 50), 16, (185, 205, 219), anchor="midleft")
+        bar = pygame.Rect(sx, gy + 76, 88, 8)
+        pygame.draw.rect(screen, (21, 42, 57), bar, border_radius=4)
+        filled = int(88 * (occ / float(max(1, total))))
+        if filled > 0:
+            pygame.draw.rect(screen, primary, (bar.x, bar.y, filled, bar.h), border_radius=4)
+        yy = gy + 122
+        placed = len(g.all_cards())
+        vault_n = len(run.deck.vault)
+        for label, value, col in (("坏死格", str(len(g.dead)), (255, 128, 108)),
+                                  ("空闲", str(g.free_count()), (184, 205, 220)),
+                                  ("已入网格", "%d 张" % placed, theme["green"]),
+                                  ("仓库待入", "%d 张" % vault_n, (196, 171, 255))):
+            pygame.draw.circle(screen, col, (sx + 5, yy), 5)
+            blit_text(screen, label, (sx + 20, yy), 15, (154, 178, 197), anchor="midleft")
+            blit_text(screen, value, (sx + 88, yy), 15, col, bold=True, anchor="midright")
+            yy += 38
+        pygame.draw.line(screen, (48, 82, 103), (sx, gy + 278), (sx + 88, gy + 278), 1)
+        blit_text(screen, "网格上限", (sx, gy + 306), 13, (128, 154, 172), anchor="midleft")
+        blit_text(screen, "%d×%d → 7×7" % (g.w, g.h), (sx, gy + 331), 16, (201, 223, 235), mono=True, anchor="midleft")
+        blit_text(screen, "坏死格不可放牌", (sx, gy + 362), 12, (138, 159, 176), anchor="midleft")
+
+    def _draw_plugins(self, screen, theme):
+        primary = theme["primary"]
+        x, y, w, h = self._plugin_rect
+        r = self.run
+        R.draw_panel(screen, self._plugin_rect, primary, alpha=228, radius=30)
+        blit_text(screen, "PLUGIN RACK  //  已装插件", (x + 36, y + 30), 13, primary, bold=True, anchor="midleft")
+        blit_text(screen, "插件栏", (x + 36, y + 72), 31, (242, 249, 254), bold=True, anchor="midleft")
+        cap = max(1, int(getattr(r, "plugin_capacity", 4) or 4))
+        used = len(r.plugins)
+        blit_text(screen, "%d / %d" % (used, cap), (x + w - 34, y + 72), 29,
+                  (255, 205, 112) if used >= cap else primary, bold=True, mono=True, anchor="midright")
+        blit_text(screen, "已装插件自动生效 · 满额时先选旧插件替换，不退款", (x + 36, y + 108), 14,
+                  (151, 176, 194), anchor="midleft")
+        entries = self.plugin_entries()
+        rows = max(2, int(math.ceil(cap / 2.0)))
+        gap = 10
+        gx, gy = x + 32, y + 132
+        tw = 280
+        th = int(min(108, (h - 132 - 24 - gap * (rows - 1)) // max(1, rows)))
+        for i in range(cap):
+            ex = gx + (i % 2) * (tw + 16)
+            ey = gy + (i // 2) * (th + gap)
+            tr = pygame.Rect(ex, ey, tw, th)
+            if i >= used or i >= len(entries):
+                panel(screen, tr, fill=(9, 18, 29), line=(34, 56, 73), radius=16, width=1, alpha=210)
+                blit_text(screen, "空插件位", tr.center, 14, (103, 128, 148), anchor="center")
+                continue
+            item = entries[i]
+            pdef = item.get("def") or {}
+            rarity = int(pdef.get("rarity", 0) or 0)
+            col = (255, 205, 112) if rarity >= 2 else ((93, 224, 255) if rarity == 1 else (112, 238, 164))
+            panel(screen, tr, fill=mix((9, 21, 33), col, .11), line=mix((26, 46, 62), col, .52),
+                  radius=16, width=2, alpha=250)
+            pygame.draw.line(screen, col, (ex + 3, ey + 12), (ex + 3, ey + th - 12), 3)
+            cx, cy = ex + 35, ey + max(28, th * .30)
+            rr = min(16, th * .16)
+            pts = []
+            for k in range(6):
+                ang = math.radians(30 + k * 60)
+                pts.append((cx + math.cos(ang) * rr, cy + math.sin(ang) * rr))
+            pygame.draw.polygon(screen, mix((12, 31, 43), col, .25), pts)
+            pygame.draw.lines(screen, col, True, pts, 1)
+            pygame.draw.circle(screen, col, (int(cx), int(cy)), max(2, int(rr * .24)))
+            blit_text(screen, item.get("name") or item.get("id"), (ex + 62, ey + max(24, th * .24)), 20 if th >= 90 else 16,
+                      (241, 248, 252), bold=True, anchor="midleft")
+            if th >= 88:
+                pdesc = str(pdef.get("en") or pdef.get("id") or "")
+                blit_text(screen, pdesc, (ex + 62, ey + 49), 10, dim(col, .9), mono=True, anchor="midleft")
+                desc = str(item.get("desc") or pdef.get("desc") or "")
+                for j, line in enumerate(_wrap(desc, get_font(12), tw - 30, 1)):
+                    blit_text(screen, line, (ex + 15, ey + th - 21), 12, (164, 184, 201), anchor="midleft")
+            blit_text(screen, "R%d" % rarity, (ex + tw - 14, ey + max(22, th * .22)), 11, col, bold=True,
+                      mono=True, anchor="midright")
+
+    def _draw_warehouse(self, screen, theme):
+        primary = theme["primary"]
+        x, y, w, h = self._warehouse_rect
+        r = self.run
+        R.draw_panel(screen, self._warehouse_rect, primary, alpha=228, radius=30)
+        blit_text(screen, "STORAGE  //  未入内存网格的卡牌", (x + 38, y + 34), 13, primary, bold=True, anchor="midleft")
+        blit_text(screen, "仓库", (x + 38, y + 78), 35, (244, 250, 254), bold=True, anchor="midleft")
+        blit_text(screen, "拖入左侧内存网格，才会编入下一场战斗的牌堆。", (x + 38, y + 118), 15,
+                  (156, 180, 198), anchor="midleft")
+        vault = list(r.deck.vault)
+        blit_text(screen, "%d 张待编入" % len(vault), (x + w - 34, y + 78), 19, (196, 173, 255),
+                  bold=True, anchor="midright")
+        gx, gy, gap = x + 36, y + 150, 18
+        tw, th = 362, 208
+        self._vault_slots = []
+        if not vault:
+            blit_text(screen, "仓库为空：当前所有卡牌都已放入内存网格。", (x + w / 2, y + 430), 24,
+                      (143, 170, 187), anchor="center")
+        # 当前选中（默认第一张）
+        current = None
+        for c in vault:
+            if c.uid == self.selected_uid:
+                current = c
+                break
+        if current is None and vault:
+            current = vault[0]
+            self.selected_uid = current.uid
+        for i, card in enumerate(vault[:9]):
+            ex = gx + (i % 3) * (tw + gap)
+            ey = gy + (i // 3) * (th + gap)
+            tr = pygame.Rect(ex, ey, tw, th)
+            self._vault_slots.append((tr, card))
+            self._vault_tile(screen, tr, card, i, card is current)
+        # 详情
+        dx, dy, dw, dh = x + 36, y + h - 302, w - 72, 266
+        if current is not None:
+            d = CARD_DEFS.get(current.key, {})
+            col = tuple(d.get("color", (170, 190, 220))[:3])
+            panel(screen, pygame.Rect(dx, dy, dw, dh), fill=mix((10, 19, 35), col, .08),
+                  line=mix((34, 48, 68), col, .55), radius=24, width=2, alpha=255)
+            pygame.draw.line(screen, col, (dx + 3, dy + 20), (dx + 3, dy + dh - 20), 4)
+            shape = current.shape
+            bx, by, cs, cg = dx + 42, dy + 48, 54, 7
+            for rr in range(shape[1]):
+                for cc in range(shape[0]):
+                    box = pygame.Rect(bx + cc * (cs + cg), by + rr * (cs + cg), cs, cs)
+                    panel(screen, box, fill=mix((12, 24, 43), col, .34), line=mix((60, 70, 110), col, .75),
+                          radius=9, width=2, alpha=255)
+            tx = dx + 166
+            blit_text(screen, "当前选中", (tx, dy + 45), 14, col, bold=True, anchor="midleft")
+            blit_text(screen, d.get("cn") or current.key, (tx, dy + 86), 34, (244, 250, 255),
+                      bold=True, anchor="midleft")
+            blit_text(screen, d.get("en") or current.key, (tx + 91, dy + 93), 14, dim(col, .88),
+                      mono=True, anchor="midleft")
+            tagx = tx
+            for text in (_rarity_cn(d.get("rarity", 0)), "%d×%d" % shape, "Work %d" % int(d.get("work", 0))):
+                twd = text_w(text, 14)
+                pr = pygame.Rect(tagx, dy + 121, int(twd + 24), 30)
+                panel(screen, pr, fill=mix((10, 24, 38), col, .20), line=mix((24, 44, 60), col, .56),
+                      radius=15, width=1, alpha=255)
+                blit_text(screen, text, (tagx + 12, dy + 136), 14, col, bold=True, anchor="midleft")
+                tagx += pr.w + 10
+            desc = str(d.get("desc") or "")
+            blit_text(screen, desc, (tx, dy + 170), 20, (207, 223, 236), anchor="midleft")
+            blit_text(screen, "拖到左侧内存网格，或拖到仓库区域把它放回仓库。", (tx, dy + 207), 16,
+                      (144, 166, 184), anchor="midleft")
+        else:
+            panel(screen, pygame.Rect(dx, dy, dw, dh), fill=(10, 20, 35), line=(36, 58, 76), radius=24, width=1, alpha=230)
+            blit_text(screen, "暂无可选仓库卡牌", (dx + dw / 2, dy + dh / 2), 22, (140, 160, 178), anchor="center")
+
+    def _vault_tile(self, screen, rect, card, idx, selected):
+        d = CARD_DEFS.get(card.key, {})
+        col = tuple(d.get("color", (150, 190, 210))[:3])
+        fill = mix((9, 20, 32), col, .10)
+        if selected:
+            for k in range(2):
+                pygame.draw.rect(screen, mix((25, 20, 46), col, .38),
+                                 rect.inflate(5 + k * 2, 5 + k * 2), 1, border_radius=20)
+        panel(screen, rect, fill=fill, line=col if selected else mix((37, 54, 70), col, .48),
+              radius=18, width=3 if selected else 2, alpha=255)
+        pygame.draw.line(screen, col, (rect.x + 3, rect.y + 3), (rect.right - 3, rect.y + 3), 3)
+        blit_text(screen, "CARD  %02d" % (idx + 1), (rect.x + 20, rect.y + 26), 11, dim(col, .86),
+                  bold=True, mono=True, anchor="midleft")
+        sw, sh = card.shape
+        cs, cg = 14, 4
+        ox = rect.right - 22 - (sw * cs + (sw - 1) * cg)
+        oy = rect.y + 20
+        for rr in range(sh):
+            for cc in range(sw):
+                bx, by = ox + cc * (cs + cg), oy + rr * (cs + cg)
+                panel(screen, pygame.Rect(bx, by, cs, cs), fill=mix((10, 22, 35), col, .35),
+                      line=col, radius=3, width=1, alpha=255)
+        blit_text(screen, d.get("cn") or card.key, (rect.x + 20, rect.y + 65), 33, (244, 250, 253),
+                  bold=True, anchor="midleft")
+        blit_text(screen, d.get("en") or card.key, (rect.x + 21, rect.y + 104), 12, dim(col, .88),
+                  mono=True, anchor="midleft")
+        pygame.draw.line(screen, mix((30, 46, 60), col, .35), (rect.x + 20, rect.y + 124),
+                         (rect.right - 20, rect.y + 124), 1)
+        rarity = _rarity_cn(d.get("rarity", 0))
+        rw = int(text_w(rarity, 13) + 22)
+        panel(screen, pygame.Rect(rect.x + 18, rect.bottom - 43, rw, 28),
+              fill=mix((10, 24, 38), col, .22), line=mix((24, 44, 60), col, .60), radius=14, width=1, alpha=255)
+        blit_text(screen, rarity, (rect.x + 18 + rw / 2, rect.bottom - 29), 13, col, bold=True, anchor="center")
+        blit_text(screen, "Work %d  ·  %d×%d" % (int(d.get("work", 0)), sw, sh),
+                  (rect.right - 18, rect.bottom - 27), 13, dim(col, .86), mono=True, anchor="midright")
+        if selected:
+            pr = pygame.Rect(rect.right - 78, rect.y + 14, 62, 28)
+            panel(screen, pr, fill=(255, 215, 132), line=None, radius=14, width=0, alpha=255)
+            blit_text(screen, "已选", pr.center, 12, (32, 25, 12), bold=True, anchor="center")
+
+    def _pet_surface(self):
+        key = self.girl_id.lower()
+        if key in self._pet_cache:
+            return self._pet_cache[key]
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        surf = None
+        if key in ("deepseek", "dsh"):
+            path = os.path.join(root, "assets", "deepseek", "frames", "idle.png")
+            if os.path.exists(path):
+                try:
+                    raw = pygame.image.load(path).convert_alpha()
+                    surf = raw.subsurface(pygame.Rect(0, 0, 512, 512)).copy()
+                except Exception:
+                    surf = None
+        if surf is None:
+            for cand in (os.path.join(root, "memory_run", "assets", "pets", "%s.png" % key),
+                         os.path.join(root, "assets", key, "portrait.png")):
+                if os.path.exists(cand):
+                    try:
+                        surf = pygame.image.load(cand).convert_alpha()
+                        break
+                    except Exception:
+                        pass
+        if surf is None:
+            surf = pygame.Surface((240, 320), pygame.SRCALPHA)
+            pygame.draw.circle(surf, (90, 130, 190), (120, 150), 80)
+        self._pet_cache[key] = surf
+        return surf
+
+    def _draw_character(self, screen, theme, layer):
+        primary, second = theme["primary"], theme["secondary"]
+        x, y, w, h = self._char_rect
+        R.draw_panel(screen, self._char_rect, primary, alpha=230, radius=30)
+        blit_text(screen, "UNIT  //  MODEL PREVIEW", (x + 34, y + 32), 13, primary, bold=True, anchor="midleft")
+        blit_text(screen, "角色预览", (x + 34, y + 76), 33, (244, 250, 255), bold=True, anchor="midleft")
+        pygame.draw.circle(screen, theme["green"], (x + w - 100, y + 74), 7)
+        blit_text(screen, "LIVE", (x + w - 82, y + 74), 12, theme["green"], bold=True, mono=True, anchor="midleft")
+        cx, foot_y = x + w // 2, y + 920
+        # 全息舞台
+        pygame.draw.ellipse(screen, dim(primary, .22), pygame.Rect(cx - 185, foot_y - 30, 370, 82), 2)
+        pygame.draw.ellipse(screen, dim(second, .20), pygame.Rect(cx - 146, foot_y - 18, 292, 52), 2)
+        pygame.draw.ellipse(screen, dim(primary, .24), pygame.Rect(cx - 168, y + 140, 336, foot_y - y - 116), 1)
+        if self._beam_cache is None:
+            bh = foot_y + 30 - (y + 138)
+            bw = 360
+            beam = pygame.Surface((bw, max(2, bh)), pygame.SRCALPHA)
+            pygame.draw.polygon(beam, primary + (18,),
+                                [(180 - 74, 0), (180 + 74, 0), (359, bh - 1), (1, bh - 1)])
+            self._beam_cache = pygame.transform.gaussian_blur(beam, 16)
+        screen.blit(self._beam_cache, (cx - 180, y + 138))
+        # 角色（可爱 Chibi）
+        pet = self._pet_surface()
+        if self.girl_id.lower() in ("deepseek", "dsh"):
+            target_w, target_h = 560, 560
+        else:
+            target_w = 380
+            target_h = int(pet.get_height() * target_w / max(1, pet.get_width()))
+        pkey = (self.girl_id.lower(), target_w, target_h)
+        person = self._pet_scaled_cache.get(pkey)
+        if person is None:
+            person = pygame.transform.smoothscale(pet, (target_w, target_h))
+            self._pet_scaled_cache[pkey] = person
+        px = cx - target_w // 2
+        py = foot_y - target_h + 26
+        # 柔光背光
+        screen.blit(person, (px, py))
+        blit_text(screen, self.girl_id.upper(), (cx, y + h - 196), 29, (239, 248, 255), bold=True,
+                  mono=True, anchor="center")
+        cn = "深蓝鲸  ·  玩家角色模型（Chibi）" if self.girl_id.lower() in ("deepseek", "dsh") else "玩家角色模型 · Chibi"
+        blit_text(screen, cn, (cx, y + h - 160), 16, (181, 204, 222), anchor="center")
+        blit_text(screen, "拖动旋转  ·  滚轮缩放  ·  双击复位", (cx, y + h - 124), 13,
+                  mix((90, 120, 140), primary, .28), anchor="center")
+        return
+
+    def _draw_buttons(self, screen, theme):
+        primary, second = theme["primary"], theme["secondary"]
+        # 返回（左） / 修复坏死格（右）
+        back = pygame.Rect(52, 1260, 182, 76)
+        repair = pygame.Rect(250, 1260, 370, 76)
+        R.draw_panel(screen, back, primary, fill=(8, 20, 33), alpha=228, radius=20, width=2)
+        pygame.draw.line(screen, primary, (back.x + 36, back.centery), (back.x + 62, back.centery), 3)
+        pygame.draw.lines(screen, primary, False, [(back.x + 47, back.centery - 10), (back.x + 36, back.centery),
+                                                    (back.x + 47, back.centery + 10)], 3)
+        blit_text(screen, "返回", (back.x + 78, back.centery), 25, (239, 249, 255), bold=True, anchor="midleft")
+        blit_text(screen, "ESC", (back.right - 18, back.centery), 11, primary, mono=True, anchor="midright")
+        R.draw_panel(screen, repair, mix((25, 48, 55), (114, 191, 161), .62),
+                     fill=(10, 24, 30), alpha=228, radius=20, width=2)
+        cx, cy = repair.x + 38, repair.centery
+        pygame.draw.circle(screen, (20, 52, 48), (cx, cy), 19)
+        pygame.draw.circle(screen, (145, 188, 164), (cx, cy), 19, 2)
+        pygame.draw.lines(screen, (246, 182, 146), False, [(cx - 5, cy + 9), (cx + 2, cy - 9), (cx + 6, cy + 3)], 2)
+        pygame.draw.line(screen, (183, 230, 206), (cx + 8, cy - 10), (cx + 8, cy + 10), 3)
+        pygame.draw.line(screen, (183, 230, 206), (cx - 2, cy), (cx + 18, cy), 3)
+        blit_text(screen, "修复坏死格", (repair.x + 72, repair.centery), 24, (237, 249, 243), bold=True, anchor="midleft")
+        blit_text(screen, "2 碎片 / 格", (repair.right - 20, repair.y + 26), 14, (137, 181, 163), anchor="midright")
+        blit_text(screen, "当前坏死 %d 格" % len(self.run.deck.grid.dead),
+                  (repair.right - 20, repair.y + 52), 12, (132, 176, 158), anchor="midright")
+        self.buttons = {"start": back, "back": back, "repair": repair}
+
+    def draw(self, screen, t=0.0):
+        layer, theme = _theme(self.run, self.map_state)
+        screen.blit(R.background(layer), (0, 0))
+        R.draw_hud(screen, self.run, self.map_state, layer)
+        # 顶部页面标签
+        pr = pygame.Rect(W // 2 - 102, 42, 204, 60)
+        R.draw_panel(screen, pr, theme["primary"], fill=(9, 18, 30), alpha=212, radius=20, width=2)
+        pygame.draw.rect(screen, theme["primary"], (pr.x + 32, 61, 25, 23), 2, border_radius=3)
+        pygame.draw.line(screen, theme["primary"], (pr.x + 32, 69), (pr.x + 57, 69), 2)
+        pygame.draw.rect(screen, theme["primary"], (pr.x + 40, 72, 4, 8))
+        blit_text(screen, "整备", (pr.x + 72, 72), 23, (239, 248, 253), bold=True, anchor="midleft")
+        blit_text(screen, "LOADOUT", (pr.right - 20, 74), 11, theme["primary"], mono=True, anchor="midright")
+        self._draw_memory(screen, theme)
+        self._draw_plugins(screen, theme)
+        self._draw_warehouse(screen, theme)
+        self._draw_character(screen, theme, layer)
+        self._draw_buttons(screen, theme)
+        # 底部提示
+        hint = "拖动卡牌编入/移出内存网格  ·  插件满额需替换  ·  修复坏死格让仓库卡自动回位"
+        tw = text_w(hint, 15)
+        cx = 720 + 1198 // 2
+        pr = pygame.Rect(cx - tw // 2 - 22, H - 57, tw + 44, 38)
+        panel(screen, pr, fill=(6, 14, 25), line=dim(theme["primary"], .22), radius=19, width=1, alpha=195)
+        blit_text(screen, hint, (cx, H - 38), 15, (157, 183, 203), anchor="center")
+        if self.held is not None:
+            mx, my = pygame.mouse.get_pos()
+            d = CARD_DEFS.get(self.held.key, {})
+            col = tuple(d.get("color", (160, 200, 220))[:3])
+            pr = pygame.Rect(mx - 62, my - 35, 124, 70)
+            panel(screen, pr, fill=mix((10, 20, 35), col, .28), line=col, radius=12, width=2, alpha=235)
+            blit_text(screen, d.get("cn") or self.held.key, pr.center, 20, (245, 250, 255),
+                      bold=True, anchor="center")
+        if self._msg:
+            blit_text(screen, self._msg, (W // 2, H - 82), 16, theme["amber"], anchor="center")
