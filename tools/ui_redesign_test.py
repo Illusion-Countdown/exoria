@@ -40,6 +40,24 @@ def main():
     sx, sy = scene._node_screen(scene.map.start)
     gx, gy = scene._node_screen(scene.map.guardian)
     assert sx < gx and sy > gy, (sx, sy, gx, gy)
+    # 地图不是锁死在当前视野：世界画布大于视口，可中键/空白拖动到右侧终点；
+    # HEAD 在左侧黄金区可见，拖动后 pan 保留，不随节点选择/HEAD 重置。
+    start0 = scene._node_screen(scene.map.start)
+    end0 = scene._node_screen(scene.map.guardian)
+    assert scene._view_rect().collidepoint(start0)
+    assert not scene._view_rect().collidepoint(end0), "初始应聚焦 HEAD 一侧，终点靠拖动查看"
+    pan0 = scene.pan_x
+    scene.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=2, pos=(1100, 800)))
+    scene.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=(250, 800), rel=(-850, 0)))
+    scene.handle(pygame.event.Event(pygame.MOUSEBUTTONUP, button=2, pos=(250, 800)))
+    assert scene.pan_x < pan0 - 300
+    app.draw()
+    end1 = scene._node_screen(scene.map.guardian)
+    assert scene._view_rect().collidepoint(end1), "向左拖图后应能看到终点"
+    # F 聚焦 HEAD，地图回到起点可见；拖动状态不改变地图节点数据
+    scene.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f))
+    app.draw()
+    assert scene._view_rect().collidepoint(scene._node_screen(scene.map.start))
 
     # 左面板展开 -> 地图区域缩窄，整备入口跟着右移但没被左面板盖住
     click(app, scene._left_tab_rect().center)
