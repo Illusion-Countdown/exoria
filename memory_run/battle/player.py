@@ -450,6 +450,8 @@ class PlayerMixin:
             for n in linked:
                 self.apply_damage(n, each, CYAN)
         if self.alias_pool and any(m is self.player_node for m in self.alias_pool.members):
+            self.hp_spent = getattr(self, "hp_spent", 0.0) + max(
+                0.0, min(float(self.alias_pool.hp), float(taken)))
             self.alias_pool.hp -= taken
             self.alias_pool.sync()
             self.hp = max(0.0, self.alias_pool.hp)
@@ -462,6 +464,8 @@ class PlayerMixin:
             if self.alias_pool.hp <= 0:
                 self.kill_pool(self.alias_pool)
             return
+        self.hp_spent = getattr(self, "hp_spent", 0.0) + max(
+            0.0, min(float(self.hp), float(taken)))
         self.hp -= taken
         self.run.hp = max(0.0, self.hp)
         self.run.note_damage()

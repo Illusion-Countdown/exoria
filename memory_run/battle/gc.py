@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from .deps import *
+from .objective import TIMED_MODES, CORE_MODES
 
 class GcMixin:
     def apply_damage(self, n, dmg, color=WHITE, source=None, nonlethal=False):
@@ -320,6 +321,19 @@ class GcMixin:
         if getattr(self, "final_state", None) is not None and \
                 self.final_state.active:
             return
+        objective = getattr(self, "objective", None) or {"mode": "ANNIHILATE"}
+        mode = objective.get("mode", "ANNIHILATE")
+        # 同帧优先级：玩家死亡已在上方因 state 跳过；随后先判超时，再判核心/清场。
+        if mode in TIMED_MODES:
+            limit = objective.get("time_limit_s")
+            if limit is not None and self.time >= float(limit) - 1e-9:
+                self.objective_fail("timeout")
+                return
+        if mode in CORE_MODES:
+            # 核心破坏不要求清完非核心；只检查所有指定核心是否已无存活/待刷目标。
+            if not self.objective_core_alive():
+                self.objective_win()
+            return
         for n in self.graph.nodes:
             if not n.alive or not n.hostile or n.kind == "ROOT":
                 continue
@@ -329,11 +343,6 @@ class GcMixin:
                 nxt = self.extra_waves[0]
                 self.wave_wait = max(0.2, float(nxt.get("wait", 1.5)))
             return
-        self.state = "clear"
-        self.ending = "clear"
-        self.end_t = 1.8
-        self.aim = None
-        self.bus.emit(events.BATTLE_ROOM_CLEAR, player=self.player_node)
-        self.plugin_hook("BATTLE_ROOM_CLEAR", {"hit": True})
+        self.objective_win()
 
     # ================================================================ 战斗更新
