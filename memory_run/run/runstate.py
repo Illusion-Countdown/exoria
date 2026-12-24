@@ -146,7 +146,8 @@ class RunState:
             self.deck.grid.dead = set(snap)
         self.deck.rd_cap = (100, 75, 50)[self.rd_choice]
 
-    def complete_room(self, cleared, quality, damage, new_dead, time_used):
+    def complete_room(self, cleared, quality, damage, new_dead, time_used,
+                      hp_spent=None):
         """返回结算字典；调用方据此决定奖励界面。"""
         r = self.last_room or {}
         self.rooms_cleared += int(cleared)
@@ -160,9 +161,13 @@ class RunState:
             base += 400
         self.score += base
         self.stats["score"] = self.score
-        # 当前版本通关不发碎片、不给奖励；商店代码保留但暂不接入口。
+        # 战斗结算界面 / BattleRewards 统一发碎片；这里只保留旧 score 统计。
         got_shards = 0
-        perfect = (damage <= 0 and quality >= 75.0 and new_dead <= 0)
+        if hp_spent is None:
+            perfect = (damage <= 0 and quality >= 75.0 and new_dead <= 0)
+        else:
+            # 新规则：完美通关只由本场 HP 是否实际减少决定。
+            perfect = float(hp_spent) <= 1e-6
         if perfect:
             self.perfects += 1
             self.stats["perfects"] += 1
@@ -170,6 +175,7 @@ class RunState:
         r.update({"cleared": True, "perfect": perfect, "score": base,
                   "quality": quality, "damage": damage,
                   "new_dead": new_dead, "time": time_used,
+                  "hp_spent": None if hp_spent is None else float(hp_spent),
                   "shards": got_shards})
         self.last_room = r
         return r
