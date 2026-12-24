@@ -20,8 +20,10 @@ from memory_run.content.content_pools import get_event, get_reward
 from memory_run.ui import layout as L
 from memory_run.ui.battle_factory import create_battle
 from memory_run.run.runstate import DEFAULT_DECK, RunState
-from memory_run.run.mapstate import GOP_START, MapState
+from memory_run.run.mapstate import GOP_START, JUMP_LIMIT, MapState
+from memory_run.run.shop import ShopSession
 from memory_run.run.runtime_flow import RuntimeSession
+from memory_run.content.shop_names import shop_name
 from memory_run.run.mapsave import (
     SAVE_PATH, SaveError, capture_run, load_map_state, load_session,
     restore_run, save_session as save_map_file,
@@ -33,6 +35,7 @@ from memory_run.ui.map_scene import MapScene
 from memory_run.ui import title_scene
 from memory_run.ui.render import BattleRenderer
 from memory_run.ui.runtime_rooms import draw_runtime_session
+from memory_run.ui.shopui import draw_shop_v2
 from memory_run.ui.screens import (
     draw_title, draw_help, draw_pause, draw_end, button, draw_title_bg,
     draw_shop, draw_level_select, draw_card_select,
@@ -112,6 +115,9 @@ class App:
         self.safehouse = False
         self.shop_items = []
         self.shop_from = "deck"
+        self.shop_session = None
+        self.shop_sessions = {}
+        self.shop_replace_item = None
         self.prep_context = "initial"
         self.death_reason = ""
         self._finished_handled = False
@@ -219,6 +225,9 @@ class App:
             payload_restorer=lambda data: restore_run(self.run, data))
         self.run.map = self.map_state
         self.runtime_session = None
+        self.shop_session = None
+        self.shop_sessions = {}
+        self.shop_replace_item = None
         self.state = "map"
         return True
 
@@ -242,6 +251,8 @@ class App:
         if commit is None:
             return False
         ctype = commit.get("type")
+        if ctype == "shop":
+            return self.open_map_shop(commit.get("id") or target)
         if commit.get("status") == "placeholder":
             if ctype in ("event", "shop", "reward", "punishment"):
                 self.notice = "该房间暂未开放"
@@ -382,9 +393,44 @@ class App:
         self.save_map_session()
         return True
 
+    def map_rewind(self):
+        """消耗 1 次回溯库存，撤销刚结算的房间并恢复进房前快照。"""
+        if not self.map_state or not self.map_state.rewind():
+            self.notice = ((self.map_state.last_error if self.map_state else "")
+                           or "当前不能回溯")
+            self.notice_t = 2.0
+            return False
+        self.runtime_session = None
+        self.shop_session = None
+        self.shop_sessions = {}
+        self.shop_replace_item = None
+        self.save_map_session()
+        self.notice = "已回溯并撤销上一房间结算"
+        self.notice_t = 2.0
+        return True
+
+    def map_jump(self, target):
+        """消耗 1 次跳跃库存，从已结算事件房跳到同 rank 另一支线。"""
+        if not self.map_state or not self.map_state.jump(target):
+            self.notice = ((self.map_state.last_error if self.map_state else "")
+                           or "当前不能跳跃")
+            self.notice_t = 2.0
+            return False
+        self.runtime_session = None
+        self.save_map_session()
+        self.notice = "已跳跃到 %s，跳跃库存 %d/%d" % (
+            target, self.map_state.jump_left, JUMP_LIMIT)
+        self.notice_t = 2.0
+        return True
+
     def save_map_session(self):
         if self.map_state is None:
             return False
+        # 同步当前已打开的商店（库存/刷新剩余）到 MapState，再一起写入存档。
+        self.map_state.shop_state = {
+            str(k): s.to_dict() for k, s in self.shop_sessions.items()
+            if isinstance(s, ShopSession)
+        }
         try:
             save_map_file(self.map_state,
                           seed=self.run.seed if self.run else None,
@@ -419,6 +465,9 @@ class App:
         self.run.map = state
         self.map_state = state
         self.runtime_session = None
+        self.shop_session = None
+        self.shop_sessions = {}
+        self.shop_replace_item = None
         self.map_layer_index = int(session.get("layer_index", 0))
         self.state = "map"
         return True
@@ -925,9 +974,7 @@ class App:
                 return
             if k == "shop":
                 audio.play("ui")
-                self.shop_from = "deck"
-                self.shop_items = self.run.make_shop_items()
-                self.state = "shop"
+                self.enter_shop("deck")
                 return
             if k == "upgrade":
                 self.editor.say("拖动一张同名基础卡到另一张上即可免费升级 ++")
@@ -958,12 +1005,163 @@ class App:
         self.notice_t = 2.0
         return True
 
+    def _formal_shop_layer(self):
+        layer = ""
+        if self.map_state is not None and isinstance(self.map_state.data, dict):
+            layer = self.map_state.data.get("layer") or ""
+        if not layer:
+            layer = getattr(self.run, "shop_layer", None) or "runtime"
+        return str(layer)
+
+    def _formal_shop_session(self, key, layer, name):
+        if key not in self.shop_sessions:
+            saved = None
+            if self.map_state is not None:
+                saved = (self.map_state.shop_state or {}).get(key)
+            if isinstance(saved, dict):
+                self.shop_sessions[key] = ShopSession.from_dict(
+                    saved, self.run, map_state=self.map_state)
+            else:
+                self.shop_sessions[key] = ShopSession(
+                    self.run, map_state=self.map_state, layer=layer, name=name)
+        return self.shop_sessions[key]
+
     def enter_shop(self, from_state="deck"):
+        """整备/奖励路径打开商店；正式远征走 2×2 新库存，旧流程保留旧货架。"""
+        is_formal = (self.map_state is not None and self.run is not None
+                     and getattr(self.run, "map", None) is self.map_state)
+        self.shop_replace_item = None
         self.shop_from = from_state
-        self.shop_items = self.run.make_shop_items()
+        if is_formal:
+            layer = self._formal_shop_layer()
+            name = shop_name(layer, int(getattr(self.run, "seed", 0) or 0))
+            self.shop_session = self._formal_shop_session(
+                "prep", layer, name)
+            self.shop_items = self.shop_session.items
+        else:
+            self.shop_session = None
+            self.shop_items = self.run.make_shop_items()
         self.state = "shop"
 
+    def open_map_shop(self, cid):
+        """进入地图上的商店节点：每个节点有独立店名、库存与刷新额度。"""
+        if self.map_state is None or self.run is None:
+            return False
+        commit = self.map_state.commit(cid)
+        if not commit or commit.get("type") != "shop":
+            return False
+        layer = str(commit.get("layer") or self._formal_shop_layer())
+        shop_ids = [k for k, c in self.map_state.commits.items()
+                    if c.get("type") == "shop"]
+        try:
+            idx = shop_ids.index(cid)
+        except ValueError:
+            idx = 0
+        name = shop_name(layer, idx)
+        session = self._formal_shop_session("node:%s" % cid, layer, name)
+        self.shop_session = session
+        self.shop_items = session.items
+        self.shop_replace_item = None
+        self.shop_from = "map_shop"
+        self.state = "shop"
+        return True
+
+    def _after_shop_change(self):
+        if self.shop_session is not None:
+            self.shop_items = self.shop_session.items
+        if self.map_state is not None and self.run is not None:
+            self.save_map_session()
+
+    def _leave_shop(self):
+        if self.shop_from == "map_shop":
+            self._finish_map_shop()
+        else:
+            self.state = self.shop_from
+
+    def _finish_map_shop(self):
+        """离开地图商店房：提交当前节点并回到地图。"""
+        if (self.map_state is not None
+                and self.map_state.head not in self.map_state.cleared):
+            if not self.map_complete():
+                self.notice = self.map_state.last_error or "地图提交失败"
+                self.notice_t = 2.0
+        self.shop_replace_item = None
+        self.shop_session = None
+        self.shop_items = []
+        self.state = "map"
+
+    def _ev_shop_v2(self, ev):
+        session = self.shop_session
+        if session is None:
+            return False
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+            audio.play("ui")
+            if self.shop_replace_item is not None:
+                self.shop_replace_item = None
+            else:
+                self._leave_shop()
+            return True
+        if not (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1):
+            return True
+        k = self._hit(ev.pos)
+        if self.shop_replace_item is not None:
+            if k == "replace_cancel":
+                audio.play("ui")
+                self.shop_replace_item = None
+                return True
+            if isinstance(k, str) and k.startswith("replace_"):
+                try:
+                    pi = int(k.split("_", 1)[1])
+                    replace_id = self.run.plugins[pi]
+                except (ValueError, IndexError):
+                    return True
+                si = next((i for i, it in enumerate(session.items)
+                           if it is self.shop_replace_item), None)
+                if si is None:
+                    self.shop_replace_item = None
+                    return True
+                ok, msg = session.buy(si, replace_id=replace_id)
+                self.notice = msg
+                self.notice_t = 2.0
+                if ok:
+                    self.shop_replace_item = None
+                    audio.play("place")
+                    self._after_shop_change()
+                else:
+                    audio.play("deny")
+            return True
+        if k == "back":
+            audio.play("ui")
+            self._leave_shop()
+            return True
+        if k == "refresh":
+            ok, msg = session.refresh()
+            self.notice = msg
+            self.notice_t = 2.0
+            audio.play("place" if ok else "deny")
+            if ok:
+                self._after_shop_change()
+            return True
+        if isinstance(k, int) and 0 <= k < len(session.items):
+            item = session.item_at(k)
+            if item is None:
+                return True
+            if ShopSession.needs_plugin_replacement(item, self.run):
+                self.shop_replace_item = item
+                audio.play("ui")
+                return True
+            ok, msg = session.buy(k)
+            self.notice = msg
+            self.notice_t = 2.0
+            audio.play("place" if ok else "deny")
+            if ok:
+                self._after_shop_change()
+        return True
+
     def ev_shop(self, ev):
+        if self.shop_session is not None:
+            self._ev_shop_v2(ev)
+            return
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             audio.play("ui")
             self.state = self.shop_from
@@ -1254,10 +1452,23 @@ class App:
         elif self.state == "deck":
             self.draw_deck()
         elif self.state == "shop":
-            raw = draw_shop(self.screen, self.run, self.shop_items)
-            self.ui = {"back": raw["back"]}
-            for i, r in enumerate(raw["items"]):
-                self.ui[i] = r
+            if self.shop_session is not None:
+                raw = draw_shop_v2(
+                    self.screen, self.run, self.shop_session,
+                    replace_item=self.shop_replace_item)
+                self.ui = {"back": raw["back"], "refresh": raw["refresh"]}
+                for i, r in enumerate(raw["items"]):
+                    if r is not None:
+                        self.ui[i] = r
+                for i, r in enumerate(raw.get("replace") or []):
+                    self.ui["replace_%d" % i] = r
+                if raw.get("replace_cancel") is not None:
+                    self.ui["replace_cancel"] = raw["replace_cancel"]
+            else:
+                raw = draw_shop(self.screen, self.run, self.shop_items)
+                self.ui = {"back": raw["back"]}
+                for i, r in enumerate(raw["items"]):
+                    self.ui[i] = r
         elif self.state == "battle":
             self.draw_battle()
         elif self.state == "pause":
@@ -1331,6 +1542,7 @@ class App:
             self.map_scene = MapScene(
                 self.map_state, enter_fn=self.map_enter_node,
                 merge_fn=self.map_merge, revert_fn=self.map_revert,
+                rewind_fn=self.map_rewind, jump_fn=self.map_jump,
                 leave_fn=lambda: setattr(self, "state", "title"))
         self.map_scene.draw(screen, self.t, 1 / 60)
         self._draw_map_prep_button(screen)
@@ -1350,6 +1562,7 @@ class App:
             self.map_scene = MapScene(
                 self.map_state, enter_fn=self.map_enter_node,
                 merge_fn=self.map_merge, revert_fn=self.map_revert,
+                rewind_fn=self.map_rewind, jump_fn=self.map_jump,
                 leave_fn=lambda: setattr(self, "state", "title"))
         self.map_scene.handle(ev)
 

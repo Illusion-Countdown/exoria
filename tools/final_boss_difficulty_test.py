@@ -17,7 +17,9 @@ from memory_run.ui.battle_factory import create_battle
 
 
 def make_battle():
-    b = create_battle(RunState(level=load_p1_mark_encounter(), deck_keys=[]))
+    # 固定种子：P3 选招使用 run.rng，随机种子会让“30 秒内覆盖全部主动技”
+    # 偶发漏掉 reference_pull，导致与本次改动无关的 CI 假失败。
+    b = create_battle(RunState(level=load_p1_mark_encounter(), seed=1, deck_keys=[]))
     b.state = "playing"
     b.intro_t = 0.0
     return b

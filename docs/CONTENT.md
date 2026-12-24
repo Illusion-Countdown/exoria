@@ -239,10 +239,11 @@ python tools/level_editor.py --check
 ## 5. 经济 / 商店
 
 - 当前自定义关卡不产出碎片。
-- 现有商店界面的 `make_shop_items()` 仍只生成 3 个手牌商品；插件商品由 #258 的 `RunState.make_shop_plugin_items()` 独立生成（默认 1 位、可配 0–2 位），购买/满容量替换走 `buy_shop_item(item, replace_id=...)`，B 的商店 UI 待接。
+- 正式远征商店改为 `run/shop.py::ShopSession` 的 **2×2 四格库存**：每轮按 `card 45% / plugin 25% / rewind 15% / jump 15%` 抽取，回退与跳跃同轮各最多 1 个；刷新每次 1 碎片、每店最多 4 次，已售出的格子保持售罄。插件档位内继续使用 `plugins.json` 的层权重，满容量时通过选择旧插件替换购买。旧 `RunState.make_shop_items()` 的 3 张手牌接口保留给自定义关卡/旧回归；正式流程不再使用它。
 - 自定义关卡可携带 `plugin_config`（pool/choices/initial/capacity/shop_slots）；`RunState` 已应用 battle/shop 的 capacity/initial 与商店 pool/shop_slots，B 的选关/自由选卡/游戏内编辑器入口待接。
 - `make_module_rewards()` / `make_rule_rewards()` 保留空接口，方便以后接正常关卡。
-- 运行层 Git 地图的 6 个事件槽、4 个奖励槽已接内容；6 个商店槽仍未接入，继续占位。
+- 运行层 Git 地图的 6 个事件槽、4 个奖励槽已接内容；6 个商店槽已接 `ShopSession`（每个节点独立店名与库存、可刷新 4 次）；两层店名表在 `content/shop_names.py`（运行时层 6 个、应用层 6 个）。
+- 回溯/跳跃是商店购买的库存行动：开局 0；价格分别为 2 / 3 碎片，持有上限 3 / 2；回溯撤销上一个已结算房间并恢复进房前 RunState 快照，跳跃只能从已结算事件房跳到同 rank 另一支线的未探索普通节点；次数不随快照返还，随 MapState 存档。
 - 事件选项可让碎片收支（每次 ≤3）、当前生命/上限、移速、指定牌、随机牌、坏死格变化；奖励是纯收益，不给碎片。
 
 ### 运行层事件与奖励
