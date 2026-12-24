@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """《悬垂：内存远征》主循环与状态机。"""
 import argparse
+import copy
 import math
 import os
 import random
@@ -23,6 +24,7 @@ from memory_run.run.runstate import DEFAULT_DECK, RunState
 from memory_run.run.mapstate import GOP_START, JUMP_LIMIT, MapState
 from memory_run.run.shop import ShopSession
 from memory_run.run.runtime_flow import RuntimeSession
+from memory_run.run import battle_rewards as BR
 from memory_run.content.shop_names import shop_name
 from memory_run.run.mapsave import (
     SAVE_PATH, SaveError, capture_run, load_map_state, load_session,
@@ -39,6 +41,7 @@ from memory_run.ui import title_scene
 from memory_run.ui.render import BattleRenderer
 from memory_run.ui.runtime_rooms import draw_runtime_session
 from memory_run.ui.shopui import draw_shop_v2
+from memory_run.ui.settlement_scene import draw_settlement
 from memory_run.ui.screens import (
     draw_title, draw_help, draw_pause, draw_end, button, draw_title_bg,
     draw_shop, draw_level_select, draw_card_select,
@@ -124,6 +127,9 @@ class App:
         self.shop_sessions = {}
         self.shop_replace_item = None
         self.prep_context = "initial"
+        self.settlement = None
+        self.settlement_cards = []
+        self.settlement_picked = []
         self.death_reason = ""
         self._finished_handled = False
         self.help_from = "title"
@@ -200,13 +206,41 @@ class App:
             self.battle = None
             if self.map_state is not None:
                 node = self.map_state.commit(self.map_state.head)
-                if not self.map_complete():
+                if not node:
+                    self.state = "map"
+                    return
+                if "objective_mode" not in res:
+                    # 兼容旧测试/外部直接写入的最小 result：保持原来的立即提交行为。
+                    if not self.map_complete():
+                        self.notice = self.map_state.last_error or "地图提交失败"
+                        self.notice_t = 2.0
+                    if node.get("type") == "guardian":
+                        self.end_run(True)
+                    else:
+                        self.state = "map"
+                    return
+                node_type = node.get("type") or "battle"
+                if node_type not in ("battle", "boss", "guardian"):
+                    node_type = "battle"
+                settlement = BR.make_settlement(
+                    res.get("objective_mode") or "ANNIHILATE",
+                    node_type, res.get("hp_spent", 0.0),
+                    layer_index=self.map_layer_index)
+                applied = BR.apply_settlement(self.run, settlement)
+                settlement["applied"] = applied
+                # 先入账再 complete，使地图回溯快照包含本次奖励。
+                if not self.map_state.complete():
                     self.notice = self.map_state.last_error or "地图提交失败"
                     self.notice_t = 2.0
-                if node and node.get("type") == "guardian":
-                    self.end_run(True)
-                else:
                     self.state = "map"
+                    return
+                self.settlement = settlement
+                self.settlement_picked = []
+                self.settlement_cards = (
+                    BR.draw_boss_card_choices(self.run,
+                                              settlement.get("card_choices", 5))
+                    if settlement.get("kind") == "boss" else [])
+                self.state = "settlement"
                 return
             # 当前自定义关卡没有通关奖励；直接结算。
             self.end_run(True)
@@ -218,6 +252,61 @@ class App:
                 self.end_run(False)
             else:
                 self.state = "retry"
+
+    def _start_next_formal_layer(self):
+        """第一层守卫结算后进入第二层：同一 RunState，仅重置地图进度/行动次数。"""
+        from memory_run.content import mapgen
+        try:
+            data = copy.deepcopy(mapgen.generate(self.run.seed))
+        except Exception as exc:
+            self.notice = "第二层地图生成失败：%s" % exc
+            self.notice_t = 3.0
+            return False
+        data["layer"] = "application"
+        data["id"] = str(data.get("id") or "layer_runtime") + "_application"
+        data["title"] = "第二层 · 应用/运行时混合层"
+        self.map_layer_index = int(getattr(self, "map_layer_index", 0)) + 1
+        self.settlement = None
+        self.settlement_cards = []
+        self.settlement_picked = []
+        if not self.start_map(data):
+            return False
+        self.notice = "进入第二层：应用/运行时混合层（HP 上限已提升）"
+        self.notice_t = 2.6
+        audio.play("gcstart")
+        return True
+
+    def _finish_settlement(self):
+        sd = self.settlement
+        if sd is None:
+            return
+        kind = sd.get("kind")
+        if kind == "boss":
+            need = int(sd.get("card_pick", 2) or 0)
+            if len(self.settlement_picked) < need:
+                return
+            for i in sorted(self.settlement_picked):
+                if 0 <= i < len(self.settlement_cards):
+                    self.run.add_card(self.settlement_cards[i])
+        elif kind == "guardian_enter_next":
+            if self._start_next_formal_layer():
+                self.save_map_session()
+            return
+        elif kind == "guardian_final":
+            self.settlement = None
+            self.end_run(True)
+            return
+        if self.map_state is not None:
+            try:
+                self.map_state.snapshots[self.map_state.head] = self.map_state._snapshot()
+            except Exception:
+                pass
+            self.save_map_session()
+        self.settlement = None
+        self.settlement_cards = []
+        self.settlement_picked = []
+        self.state = "map"
+        audio.play("ui")
 
     # ================================================================ 地图
     def start_map(self, map_data, gop=GOP_START):
@@ -255,7 +344,7 @@ class App:
             self.state = "map"
             return False
         preview = self.map_state.commit(target) or {}
-        if (preview.get("type") == "guardian"
+        if (cid is not None and preview.get("type") == "guardian"
                 and int(getattr(self.run, "plugin_capacity", 4) or 4) == 4
                 and target not in self._guardian_ack):
             # 入口确认：尚未 map_state.enter / 扣任何资源；取消后仍是未挑战节点。
@@ -779,6 +868,39 @@ class App:
             self.ev_runtime_room(ev)
         elif self.state == "map":
             self.ev_map(ev)
+        elif self.state == "settlement":
+            self.ev_settlement(ev)
+
+    def ev_settlement(self, ev):
+        if self.settlement is None:
+            self.state = "map"
+            return
+        if ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
+                sd = self.settlement
+                if sd.get("kind") == "boss":
+                    if len(self.settlement_picked) >= int(sd.get("card_pick", 2) or 0):
+                        self._finish_settlement()
+                else:
+                    self._finish_settlement()
+            return
+        if ev.type != pygame.MOUSEBUTTONDOWN or ev.button != 1:
+            return
+        for idx, rect in (self.ui.get("cards") or {}).items():
+            if rect.collidepoint(ev.pos):
+                need = int(self.settlement.get("card_pick", 2) or 0)
+                if idx in self.settlement_picked:
+                    self.settlement_picked.remove(idx)
+                elif len(self.settlement_picked) < need:
+                    self.settlement_picked.append(idx)
+                else:
+                    audio.play("deny")
+                audio.play("select")
+                return
+        confirm = self.ui.get("confirm")
+        if confirm is not None and confirm.collidepoint(ev.pos):
+            audio.play("select")
+            self._finish_settlement()
 
     def ev_guardian_prompt(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -1547,6 +1669,8 @@ class App:
             self.draw_runtime_room()
         elif self.state == "map":
             self.draw_map()
+        elif self.state == "settlement":
+            self.draw_settlement_screen()
         if self.guardian_prompt is not None:
             layer = "runtime"
             if self.map_state is not None and isinstance(self.map_state.data, dict):
@@ -1784,11 +1908,35 @@ class App:
     def draw_battle(self):
         mouse = self._mouse_pos()
         self.renderer.draw(self.screen, self.battle, mouse, 1 / 60)
+        obj = getattr(self.battle, "objective", None) or {}
+        mode = obj.get("mode", "ANNIHILATE")
+        if mode != "ANNIHILATE":
+            label = {"TIMED_CLEAR": "限时清场", "BREAK_CORE": "核心破坏",
+                     "TIMED_BREAK_CORE": "限时核心破坏"}.get(mode, mode)
+            if mode in ("TIMED_CLEAR", "TIMED_BREAK_CORE"):
+                left = max(0.0, float(obj.get("time_limit_s") or 0) - float(self.battle.time))
+                label += "  %02d:%02d" % (int(left) // 60, int(left) % 60)
+            if mode in ("BREAK_CORE", "TIMED_BREAK_CORE"):
+                label += "  ·  核心：" + "/".join(obj.get("core_targets") or [])
+            tw = text_w(label, 20, bold=True)
+            pr = pygame.Rect(W // 2 - tw // 2 - 30, 22, tw + 60, 52)
+            panel(self.screen, pr, (9, 20, 32), (67, 107, 132), 18, alpha=232)
+            blit_text(self.screen, label, (W // 2, pr.centery), 20,
+                      (238, 248, 255), bold=True, anchor="center")
         if self.notice_t > 0:
             tab = pygame.Rect(W // 2 - 180, 80, 360, 28)
             panel(self.screen, tab, (10, 14, 20), (50, 66, 82), 4, alpha=210)
             blit_text(self.screen, self.notice, (W // 2, 94), 12, WHITE,
                       anchor="center")
+
+    def draw_settlement_screen(self):
+        layer = "runtime"
+        if self.map_state is not None and isinstance(self.map_state.data, dict):
+            layer = self.map_state.data.get("layer") or "runtime"
+        self.ui = draw_settlement(
+            self.screen, self.run, self.settlement or {},
+            self.settlement_cards, self.settlement_picked,
+            layer=layer, map_state=self.map_state)
 
     def draw_retry(self):
         screen = self.screen
@@ -1796,7 +1944,7 @@ class App:
         draw_title_bg(screen, self.t)
         panel(screen, pygame.Rect(W // 2 - L.sx(420), L.sy(190), L.sx(840),
                                   L.sy(340)), (9, 12, 18), (44, 60, 76), 8)
-        reason = {"hp": "进程崩溃", "render": "渲染崩溃",
+        reason = {"hp": "进程崩溃", "render": "渲染崩溃", "timeout": "时间耗尽",
                   "necro": "内存崩坏", "alias": "别名池死亡",
                   "self": "自毁"}.get(self.death_reason, "进程终止")
         blit_text(screen, reason, (W // 2, L.sy(240)), L.ss(42), RED, bold=True,
