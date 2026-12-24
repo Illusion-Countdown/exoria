@@ -3,6 +3,7 @@
 
 16bit 单声道/立体声自适应，启动时生成音色；不依赖外部素材。
 """
+import array
 import math
 import random
 import struct
@@ -62,14 +63,20 @@ def _pack(buf, v):
         buf += struct.pack("<h", v)
 
 
-def _render(dur, fn, vol=0.5, attack=0.004, decay=3.0, curve=1.0):
+def _render(dur, fn, vol=0.5, attack=0.004, decay=3.0, curve=1.0,
+            release=0.016):
     n = max(8, int(_freq * dur))
     buf = bytearray()
     a_n = max(1, int(attack * _freq))
+    r_n = min(max(1, int(_freq * release)), max(1, n // 3))
     for i in range(n):
         t = i / n
         s = fn(t)
         env = min(1.0, i / a_n) * math.exp(-decay * (t ** curve))
+        if i >= n - r_n:
+            # 末尾升余弦收尾，避免 16bit 波形在短暂淡出中突然截断的 click。
+            k = (n - 1 - i) / float(r_n)
+            env *= k * k * (3.0 - 2.0 * k)
         v = s * env * vol
         if v > 1.0:
             v = 1.0
@@ -79,8 +86,14 @@ def _render(dur, fn, vol=0.5, attack=0.004, decay=3.0, curve=1.0):
     return pygame.mixer.Sound(buffer=bytes(buf))
 
 
-def _sweep(f0, f1, dur, vol=0.4, kind="sine", decay=3.0, noise=0.0, curve=1.0):
+def _sweep(f0, f1, dur, vol=0.4, kind="sine", decay=3.0, noise=0.0, curve=1.0,
+           noise_smooth=0.42, sub=0.0):
     phase = [0.0]
+    nbuf = [0.0]
+    seed = (int(abs(f0) * 100) * 1103515245
+            + int(abs(f1) * 100) * 12345
+            + int(abs(dur) * 1000000)) & 0x7fffffff
+    rng = random.Random(seed)
 
     def fn(t):
         f = f0 * (f1 / f0) ** t
@@ -95,18 +108,25 @@ def _sweep(f0, f1, dur, vol=0.4, kind="sine", decay=3.0, noise=0.0, curve=1.0):
         else:
             s = math.sin(p)
         if noise > 0:
-            s = s * (1 - noise) + random.uniform(-1, 1) * noise
+            # 噪声先做一阶柔化：去掉白噪的尖刺，但保留气流/爆裂的粗粝轮廓。
+            white = rng.uniform(-1, 1)
+            nbuf[0] += (white - nbuf[0]) * noise_smooth
+            s = s * (1 - noise) + nbuf[0] * 1.28 * noise
+        if sub:
+            s += math.sin(p * 0.5) * sub
         return s
 
     return _render(dur, fn, vol, decay=decay, curve=curve)
 
 
-def _chord(freqs, dur, vol=0.4, decay=2.6, gap=0.0):
+def _chord(freqs, dur, vol=0.4, decay=2.6, gap=0.0, warmth=0.0,
+           release=0.020):
     total = dur + gap * (len(freqs) - 1)
     n = max(8, int(_freq * total))
     buf = bytearray()
     phases = [0.0] * len(freqs)
     starts = [int(gap * i * _freq) for i in range(len(freqs))]
+    r_n = min(max(1, int(_freq * release)), max(1, n // 3))
     for i in range(n):
         s = 0.0
         for k, f in enumerate(freqs):
@@ -116,10 +136,55 @@ def _chord(freqs, dur, vol=0.4, decay=2.6, gap=0.0):
             t = j / _freq
             phases[k] += 2 * math.pi * f / _freq
             env = min(1.0, j / max(1, int(0.004 * _freq))) * math.exp(-decay * t)
-            s += math.sin(phases[k]) * env
+            phase = phases[k]
+            # 少量二/三次泛音：纯正弦合弦太“薄”，补点电子管风琴的暖度。
+            tone = (math.sin(phase)
+                    + warmth * 0.72 * math.sin(2.0 * phase + 0.31)
+                    + warmth * 0.35 * math.sin(3.0 * phase + 0.67))
+            s += tone * env
         s /= max(1, len(freqs)) * 1.4
+        if i >= n - r_n:
+            k = (n - 1 - i) / float(r_n)
+            s *= k * k * (3.0 - 2.0 * k)
         _pack(buf, int(max(-1.0, min(1.0, s * vol)) * 32000))
     return pygame.mixer.Sound(buffer=bytes(buf))
+
+
+LOUDNESS_TARGET = 0.075
+LOUDNESS_CURVE = 0.30
+
+
+def _master_sounds():
+    """对全部 cue 做温和的响度压缩（不改短音效优先级）。
+
+    原始 cue 峰值从 0.02 到 0.53：UI 轻音可以保留，但大阶段/胜利的
+    合弦过轻、爆裂噪声过强。这里按 RMS 做 0.30 次幂压缩，把安静的
+    音乐性 cue 提到可听范围，同时压低最刺耳的噪声 cue。峰值不越界。
+    """
+    for name in list(_sounds):
+        snd = _sounds[name]
+        try:
+            buf = array.array("h")
+            buf.frombytes(snd.get_raw())
+            if not buf:
+                continue
+            # 原合成结果几乎没有直流偏移；直接用原始 RMS 省去一次全量遍历。
+            rms = math.sqrt(
+                sum(v * v for v in buf) / float(len(buf))) / 32768.0
+            if rms <= 1e-6:
+                continue
+            gain = (LOUDNESS_TARGET / rms) ** LOUDNESS_CURVE
+            gain = max(0.80, min(1.55, gain))
+            peak = max(max(buf), -min(buf))
+            if peak > 0:
+                gain = min(gain, 0.97 * 32768.0 / peak)
+            if 0.985 <= gain <= 1.015:
+                continue
+            scaled = array.array("h", [int(v * gain) for v in buf])
+            _sounds[name] = pygame.mixer.Sound(buffer=scaled.tobytes())
+        except Exception:
+            # 声音不能因为美化失败而消失；保留原始合成结果即可。
+            continue
 
 
 def _reinit(devicename=None):
@@ -193,55 +258,67 @@ def _build():
     s["weak"] = _sweep(320, 460, 0.16, 0.28, "tri", decay=4.6)
     s["gc"] = _sweep(720, 120, 0.22, 0.28, "sine", decay=4.0, noise=0.10)
     s["gcstart"] = _chord([220, 330, 440], 0.42, 0.34, decay=2.4, gap=0.08)
-    s["boom"] = _sweep(92, 38, 0.60, 0.52, "saw", decay=2.8, noise=0.78)
+    s["boom"] = _sweep(92, 38, 0.60, 0.52, "saw", decay=2.8, noise=0.78,
+                       sub=0.24)
     s["write"] = _sweep(240, 150, 0.08, 0.26, "square", decay=9.0, noise=0.32)
     s["hurt"] = _sweep(160, 78, 0.20, 0.34, "sine", decay=4.6, noise=0.30)
-    s["death"] = _sweep(320, 36, 1.05, 0.44, "saw", decay=1.4, noise=0.15)
+    s["death"] = _sweep(320, 36, 1.05, 0.44, "saw", decay=1.4, noise=0.15,
+                        sub=0.18)
     s["cast"] = _chord([620, 880, 1180, 1560], 0.30, 0.34, decay=3.6, gap=0.018)
     s["alias"] = _chord([440, 554, 659, 880], 0.42, 0.30, decay=2.6, gap=0.04)
     s["hijack"] = _chord([660, 880, 1100, 1320], 0.48, 0.28, decay=2.4, gap=0.04)
     s["ui"] = _sweep(1100, 1100, 0.04, 0.16, "square", decay=10.0)
     s["dash"] = _sweep(600, 1500, 0.14, 0.20, "sine", decay=6.0, noise=0.48)
-    s["clear"] = _chord([523, 659, 784, 1046], 0.56, 0.34, decay=2.4, gap=0.065)
-    s["win"] = _chord([523, 659, 784, 1046, 1318], 1.2, 0.38, decay=1.4, gap=0.08)
+    s["clear"] = _chord([523, 659, 784, 1046], 0.56, 0.34, decay=2.4,
+                        gap=0.065, warmth=0.20)
+    s["win"] = _chord([523, 659, 784, 1046, 1318], 1.2, 0.38, decay=1.4,
+                      gap=0.08, warmth=0.22)
     s["glitch"] = _sweep(120, 1200, 0.18, 0.28, "square", decay=5.0, noise=0.75)
     s["meta"] = _sweep(300, 760, 0.18, 0.24, "sine", decay=5.0)
     s["select"] = _sweep(660, 990, 0.06, 0.18, "square", decay=9.0)
     s["place"] = _sweep(300, 620, 0.14, 0.24, "sine", decay=5.0, noise=0.06)
     s["deny"] = _sweep(220, 108, 0.20, 0.30, "square", decay=3.4, noise=0.25)
-    s["corehit"] = _sweep(90, 45, 0.30, 0.42, "saw", decay=3.4, noise=0.42)
-    s["corebreak"] = _sweep(70, 28, 1.25, 0.56, "saw", decay=1.6, noise=0.55)
-    s["battle"] = _chord([110, 165, 220, 330], 0.90, 0.38, decay=1.8, gap=0.10)
+    s["corehit"] = _sweep(90, 45, 0.30, 0.42, "saw", decay=3.4, noise=0.42,
+                          sub=0.22)
+    s["corebreak"] = _sweep(70, 28, 1.25, 0.56, "saw", decay=1.6, noise=0.55,
+                            sub=0.28)
+    s["battle"] = _chord([110, 165, 220, 330], 0.90, 0.38, decay=1.8,
+                         gap=0.10, warmth=0.16)
     s["hover"] = _sweep(1200, 1500, 0.03, 0.08, "sine", decay=12.0)
-    s["anchor"] = _chord([392, 523, 659], 0.42, 0.30, decay=2.6, gap=0.05)
+    s["anchor"] = _chord([392, 523, 659], 0.42, 0.30, decay=2.6,
+                         gap=0.05, warmth=0.16)
     s["warn"] = _sweep(220, 180, 0.32, 0.30, "square", decay=2.4, noise=0.10)
 
     # ---------------------------------------------------------- 第一波机制音效
     # 触发点由 UI/战斗层调用 play("<名字>")；本层只负责合成音色。
-    s["shield_up"] = _chord([660, 990, 1320], 0.34, 0.28, decay=3.0, gap=0.02)
+    s["shield_up"] = _chord([660, 990, 1320], 0.34, 0.28, decay=3.0,
+                            gap=0.02, warmth=0.18)
     s["shield_hit"] = _sweep(900, 520, 0.10, 0.30, "tri", decay=6.0, noise=0.25)
     s["shield_break"] = _sweep(520, 180, 0.35, 0.40, "square", decay=3.0,
                                noise=0.45)
     s["boss_phase"] = _chord([110, 165, 220, 440], 1.00, 0.44, decay=1.6,
-                             gap=0.10)
+                             gap=0.10, warmth=0.22)
     s["boss_invuln"] = _sweep(150, 150, 0.12, 0.30, "square", decay=8.0,
                               noise=0.50)
     s["ring_warn"] = _sweep(300, 900, 0.50, 0.26, "tri", decay=2.0)
-    s["ring_fire"] = _sweep(140, 60, 0.40, 0.50, "saw", decay=2.6, noise=0.40)
-    s["core_burst"] = _sweep(60, 24, 1.00, 0.55, "saw", decay=1.5, noise=0.60)
+    s["ring_fire"] = _sweep(140, 60, 0.40, 0.50, "saw", decay=2.6, noise=0.40,
+                            sub=0.24)
+    s["core_burst"] = _sweep(60, 24, 1.00, 0.55, "saw", decay=1.5, noise=0.60,
+                             sub=0.26)
     s["pylon_down"] = _chord([330, 247, 165], 0.50, 0.34, decay=2.2, gap=0.06)
 
     # ---------------------------------------------------------- 新卡牌音效
-    s["heal"] = _chord([523, 659, 784], 0.42, 0.26, decay=2.6, gap=0.035)
+    s["heal"] = _chord([523, 659, 784], 0.42, 0.26, decay=2.6,
+                       gap=0.035, warmth=0.20)
     s["regen"] = _chord([392, 523, 659], 0.55, 0.20, decay=2.2, gap=0.10)
     s["strike"] = _sweep(1200, 240, 0.18, 0.36, "saw", decay=4.2, noise=0.35)
     s["corrode"] = _sweep(260, 70, 0.60, 0.28, "tri", decay=2.0, noise=0.45)
     s["slice"] = _sweep(1800, 360, 0.13, 0.34, "saw", decay=6.0, noise=0.25)
     # 五张特殊牌：每一张都有独立音色，避免全落在默认 select 上。
     s["recharge"] = _chord([392, 523, 659, 784], 0.42, 0.28, decay=2.8,
-                           gap=0.03)
+                           gap=0.03, warmth=0.18)
     s["bind"] = _chord([440, 554, 740, 880], 0.36, 0.30, decay=2.8,
-                       gap=0.025)
+                       gap=0.025, warmth=0.18)
     s["overdue"] = _sweep(520, 160, 0.35, 0.32, "tri", decay=3.2,
                           noise=0.10)
     s["full_gc"] = _sweep(1800, 70, 0.75, 0.42, "saw", decay=1.8,
@@ -253,9 +330,9 @@ def _build():
 
     # ---------------------------------------------------------- 最终 BOSS
     s["final_projection"] = _sweep(84, 190, 0.95, 0.34, "tri", decay=1.8,
-                                   noise=0.12)
+                                   noise=0.12, sub=0.22)
     s["final_marks"] = _chord([330, 440, 554, 740], 0.46, 0.28, decay=3.0,
-                              gap=0.055)
+                              gap=0.055, warmth=0.20)
     s["final_cursor"] = _sweep(1500, 620, 0.20, 0.25, "square", decay=5.5,
                                noise=0.38)
     s["final_echo"] = _sweep(520, 260, 0.26, 0.24, "tri", decay=3.8,
@@ -263,21 +340,22 @@ def _build():
     s["final_echo_clear"] = _sweep(860, 300, 0.24, 0.26, "sine", decay=3.3,
                                    noise=0.22)
     s["final_phase_clear"] = _chord([392, 523, 659, 988], 0.52, 0.30,
-                                    decay=2.3, gap=0.05)
+                                    decay=2.3, gap=0.05, warmth=0.20)
     s["final_phase"] = _chord([98, 146, 196, 392], 0.88, 0.36, decay=1.6,
-                              gap=0.075)
+                              gap=0.075, warmth=0.22)
     s["final_warn"] = _sweep(132, 260, 0.30, 0.28, "square", decay=2.2,
-                             noise=0.10)
+                             noise=0.10, sub=0.15)
     s["final_stun"] = _sweep(570, 92, 0.50, 0.36, "saw", decay=2.2,
-                             noise=0.24)
+                             noise=0.24, sub=0.22)
     s["final_mark_down"] = _chord([330, 247, 147], 0.42, 0.34, decay=2.4,
                                   gap=0.045)
     s["final_weak"] = _sweep(330, 520, 0.30, 0.28, "tri", decay=3.0,
-                             noise=0.08)
+                             noise=0.08, sub=0.12)
     s["final_address"] = _sweep(180, 600, 0.30, 0.28, "sine", decay=2.4,
                                 noise=0.22)
     s["final_victory"] = _chord([392, 523, 659, 784, 1046], 0.90, 0.34,
-                                decay=1.6, gap=0.06)
+                                decay=1.6, gap=0.06, warmth=0.22)
+    _master_sounds()
 
 
 def toggle_mute():

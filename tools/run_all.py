@@ -53,6 +53,7 @@ TESTS = [
     "rooms_test.py",
     "audio_test.py",
     "audio_cue_test.py",
+    "audio_quality_test.py",
     "deepseek_art_test.py",
     "deepseek_fx_test.py",
     "deepseek_movement_test.py",
