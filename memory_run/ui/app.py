@@ -255,7 +255,7 @@ class App:
             self.state = "map"
             return False
         preview = self.map_state.commit(target) or {}
-        if (preview.get("type") == "guardian"
+        if (cid is not None and preview.get("type") == "guardian"
                 and int(getattr(self.run, "plugin_capacity", 4) or 4) == 4
                 and target not in self._guardian_ack):
             # 入口确认：尚未 map_state.enter / 扣任何资源；取消后仍是未挑战节点。
