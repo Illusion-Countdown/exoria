@@ -108,6 +108,11 @@ EDGE_TYPES = ("STRONG", "WEAK")
 RUNTIME_INTERNAL_KINDS = ("REFSTORM",)
 RUNTIME_INTERNAL_LEVEL_CODES = ("rt_08_refstorm",)
 
+# #283 第一层双子守卫：TWIN_SYNC 由战斗层生成，不进入关卡 JSON。
+# 公开编辑器不暴露这两个 kind；仅 twin_cat_demo（A 的本地展示关）可写。
+TWIN_INTERNAL_KINDS = ("TWIN_A", "TWIN_B")
+TWIN_INTERNAL_LEVEL_CODES = ("twin_cat_demo",)
+
 # 敌人分组、中文名与编辑器默认半径。数值均为暂定值，后续按体验调整。
 # 半径沿用 battle/core.py 的 1920 设计基准（ws(...) 的入参），编辑器按
 # 当前逻辑宽度等比换算；HP 则优先读取 battle.constants。
@@ -200,6 +205,7 @@ _FALLBACK_HP = {
     "WORKER": 24,
     # 运行时内部区 Boss（仅 rt_08_refstorm）；与 battle.constants.DEFAULT_HP 一致。
     "REFSTORM": 420,
+    "TWIN_A": 280, "TWIN_B": 280,
 }
 
 _HP_TABLE_NAMES = ("ENEMY_HP", "DEFAULT_HP", "NODE_HP")
@@ -428,8 +434,15 @@ def _hp_table():
 
 def _allowed_kinds_for(code):
     """公开关卡只认 VALID_KINDS；指定内部关卡额外允许运行时 Boss 节点。"""
-    if isinstance(code, str) and code.strip() in RUNTIME_INTERNAL_LEVEL_CODES:
-        return VALID_KINDS + RUNTIME_INTERNAL_KINDS
+    extra = ()
+    if isinstance(code, str):
+        c = code.strip()
+        if c in RUNTIME_INTERNAL_LEVEL_CODES:
+            extra += RUNTIME_INTERNAL_KINDS
+        if c in TWIN_INTERNAL_LEVEL_CODES:
+            extra += TWIN_INTERNAL_KINDS
+    if extra:
+        return VALID_KINDS + extra
     return VALID_KINDS
 
 
@@ -906,7 +919,8 @@ def normalize_level(data):
         if _is_number(hp) and hp > 0:
             node["hp"] = int(hp) if float(hp).is_integer() else float(hp)
         elif kind in KEEP_ENEMIES or (kind in RUNTIME_INTERNAL_KINDS
-                                      and kind in allowed_kinds):
+                                      and kind in allowed_kinds) \
+                or (kind in TWIN_INTERNAL_KINDS and kind in allowed_kinds):
             node["hp"] = node_hp(kind)
         else:
             node.pop("hp", None)
@@ -985,7 +999,9 @@ def normalize_level(data):
             if _is_number(hp) and hp > 0:
                 node["hp"] = int(hp) if float(hp).is_integer() else float(hp)
             elif kind in KEEP_ENEMIES or (kind in RUNTIME_INTERNAL_KINDS
-                                          and kind in allowed_kinds):
+                                          and kind in allowed_kinds) \
+                    or (kind in TWIN_INTERNAL_KINDS
+                        and kind in allowed_kinds):
                 node["hp"] = node_hp(kind)
             wnodes.append(node)
         wout["nodes"] = wnodes

@@ -1,0 +1,1183 @@
+# -*- coding: utf-8 -*-
+"""第一层双子守卫 BOSS「！？极其猫？！」战斗逻辑（#310 / #283）。
+
+本模块只维护战斗状态、节点、功能边和结算；图像表现先用战斗层里的
+占位形状。设计见 ``docs/design/TWIN_CAT_BOSS_DESIGN.md``。
+"""
+import math
+from dataclasses import dataclass, field
+
+from .deps import *
+from memory_run.content.card_defs import TWIN_RESET_CUT_DEF
+
+
+TWIN_FLASH = "TWIN_A"
+TWIN_PRO = "TWIN_B"
+TWIN_SYNC_KIND = "TWIN_SYNC"
+TWIN_KINDS = (TWIN_FLASH, TWIN_PRO)
+
+TWIN_BASE_MAX_HP = 280.0
+TWIN_REVIVES = 2
+TWIN_REVIVE_SCALES = (1.0, 0.65, 0.40)
+TWIN_BUILD_TIMES = (9.0, 7.0)
+TWIN_REWIND_S = 0.6
+TWIN_SIMULTANEOUS_S = 1.5
+TWIN_SINGLE_RECOVER_S = 6.0
+TWIN_SPLIT_REBUILD_S = 1.5
+TWIN_SPLIT_STUN_S = (3.0, 2.5, 2.0)
+TWIN_SPLIT_DAMAGE = (0.06, 0.04, 0.03)
+TWIN_SPLIT_VULN = 1.35
+TWIN_SYNCED_MULT = 0.75
+TWIN_BUILD_PAUSE_RADIUS = 260
+TWIN_FLASH_RADIUS = 26
+TWIN_PRO_RADIUS = 36
+TWIN_FLASH_SPEED = 215
+TWIN_PRO_SPEED = 55
+TWIN_OVERHEAT_S = 0.8
+TWIN_RESET_CUT_S = 12.0
+TWIN_PRAISE_S = 4.0
+TWIN_PRAISE_PENALTY = 20.0
+
+TWIN_CUT_KEYS = ("CUT", "SLICE", "SWEEP")
+
+
+@dataclass
+class TwinBossState:
+    """稳定给 B 侧 UI 和测试使用的双子守卫状态。"""
+
+    active: bool = False
+    flash: object = None
+    pro: object = None
+    sync_node: object = None
+    edge_flash: object = None
+    edge_pro: object = None
+
+    base_max_hp: float = TWIN_BASE_MAX_HP
+    shared_max_hp: float = TWIN_BASE_MAX_HP
+    revives_left: int = TWIN_REVIVES
+    revive_tier: int = 0
+
+    link_state: str = "disabled"
+    head_flash_alive: bool = False
+    head_pro_alive: bool = False
+    head_flash_restore_t: float = 0.0
+    head_pro_restore_t: float = 0.0
+    flash_hallucination: bool = False
+    pro_thinking_blocked: bool = False
+    split_count: int = 0
+    split_stun_t: float = 0.0
+    link_rebuild_t: float = 0.0
+
+    synced_no_cut_t: float = 0.0
+    downed_who: object = None
+    simultaneous_window_t: float = 0.0
+    rewind_t: float = 0.0
+    rebuild_t: float = 0.0
+    rebuild_total_t: float = 0.0
+    rebuild_paused: bool = False
+    rebuild_cuts_used: int = 0
+    rebuild_edge: object = None
+    rebuild_relink_t: float = 0.0
+
+    entry_delay_t: float = 1.0
+    rest_t: float = 0.0
+    synergy_cd: float = 9.0
+    synergy_active: bool = False
+    synergy_phase: str = ""
+    synergy_t: float = 0.0
+    synergy_total_t: float = 0.0
+    synergy_x: float = 0.0
+    synergy_y: float = 0.0
+    synergy_angle: float = 0.0
+
+    praise_t: float = 0.0
+    reset_cut_pending: int = 0
+    reset_cut_given: int = 0
+
+    flash_action: str = ""
+    flash_action_phase: str = ""
+    flash_action_t: float = 0.0
+    flash_action_total: float = 0.0
+    flash_action_aim_x: float = 0.0
+    flash_action_aim_y: float = 0.0
+    flash_action_from_x: float = 0.0
+    flash_action_from_y: float = 0.0
+    flash_action_distance: float = 0.0
+    flash_action_hit: bool = False
+
+    pro_action: str = ""
+    pro_action_t: float = 0.0
+    pro_action_total: float = 0.0
+
+    player_history: list = field(default_factory=list)
+    last_event: str = ""
+
+
+class TwinCatBossMixin:
+    """TWIN_A / TWIN_B 共用的双子守卫状态机。"""
+
+    # ------------------------------------------------------------ 构建
+    def twin_cat_init(self):
+        """在 build_room 末尾发现双 Boss 并建立路由节点/功能边。"""
+        self.twin_state = TwinBossState()
+        self.twin_praise_t = 0.0
+        flash = next((n for n in self.graph.nodes
+                      if n.alive and n.kind == TWIN_FLASH), None)
+        pro = next((n for n in self.graph.nodes
+                    if n.alive and n.kind == TWIN_PRO), None)
+        if flash is None or pro is None:
+            return False
+
+        st = TwinBossState(
+            active=True, flash=flash, pro=pro,
+            base_max_hp=TWIN_BASE_MAX_HP,
+            shared_max_hp=TWIN_BASE_MAX_HP,
+            revives_left=TWIN_REVIVES, revive_tier=0,
+            link_state="synced",
+            head_flash_alive=True, head_pro_alive=True,
+        )
+        self.twin_state = st
+        for n, side, radius in ((flash, "flash", TWIN_FLASH_RADIUS),
+                                (pro, "pro", TWIN_PRO_RADIUS)):
+            n.name = ("极其猫：flash" if side == "flash"
+                      else "极其猫：pro") if (not n.name
+                                              or n.name.startswith("TWIN_")) else n.name
+            n.r = ws(radius)
+            n.hp = n.max_hp = st.base_max_hp
+            n.hostile = True
+            n.targetable = True
+            n.immortal = True
+            n.collectible = False
+            n.stun = 0.0
+            n.hit_flash = 0.0
+            n.timers["atk"] = 99.0
+            n.timers["twin_dash_cd"] = 0.0
+            n.timers["twin_pounce_cd"] = 0.0
+            n.timers["twin_slash_cd"] = 0.0
+            n.timers["twin_fan_cd"] = 0.0
+            n.timers["twin_ring_cd"] = 0.0
+            n.timers["twin_praise_cd"] = 0.0
+            n.timers["twin_ring_delay"] = 0.0
+            n.timers["twin_overheat"] = 0.0
+            n.data["boss"] = "twin_cat"
+            n.data["twin_side"] = side
+            n.data["twin_downed"] = False
+            n.data["twin_shield_t"] = 0.0
+
+        sync = Node(TWIN_SYNC_KIND, (flash.x + pro.x) / 2.0,
+                    (flash.y + pro.y) / 2.0, "ROUTER ✦", hp=1.0,
+                    r=ws(16))
+        sync.immortal = True
+        sync.collectible = False
+        sync.hostile = False
+        sync.targetable = False
+        sync.data["twin_sync"] = True
+        self.graph.add_node(sync)
+        st.sync_node = sync
+        self._twin_make_route_edge("flash")
+        self._twin_make_route_edge("pro")
+        st.last_event = "ready"
+        return True
+
+    # ------------------------------------------------------------ 小工具
+    @staticmethod
+    def _twin_is_boss(n):
+        return n is not None and getattr(n, "kind", "") in TWIN_KINDS
+
+    def _twin_side(self, n):
+        if n is self.twin_state.flash:
+            return "flash"
+        if n is self.twin_state.pro:
+            return "pro"
+        return None
+
+    def _twin_other(self, n):
+        return (self.twin_state.pro if n is self.twin_state.flash
+                else self.twin_state.flash)
+
+    def _twin_cd_scale(self):
+        """第二次复活后，双方主动技能冷却 -15%。"""
+        return 0.85 if self.twin_state.revive_tier >= 2 else 1.0
+
+    def _twin_sync_router(self):
+        st = self.twin_state
+        if not st.active or st.sync_node is None or not st.sync_node.alive:
+            return
+        if st.flash.alive and st.pro.alive:
+            st.sync_node.x = (st.flash.x + st.pro.x) / 2.0
+            st.sync_node.y = (st.flash.y + st.pro.y) / 2.0
+
+    def _twin_make_route_edge(self, side):
+        st = self.twin_state
+        if not st.active or st.sync_node is None or not st.sync_node.alive:
+            return None
+        dst = st.flash if side == "flash" else st.pro
+        if not dst.alive:
+            return None
+        e = self.graph.add_edge(st.sync_node, dst, WEAK, unique=False)
+        if e is None:
+            return None
+        e.functional = True
+        e.twin_link = True
+        e.twin_side = side
+        e.bend = 0.0
+        if side == "flash":
+            st.edge_flash = e
+            st.head_flash_alive = True
+            st.flash_hallucination = False
+            st.head_flash_restore_t = 0.0
+        else:
+            st.edge_pro = e
+            st.head_pro_alive = True
+            st.pro_thinking_blocked = False
+            st.head_pro_restore_t = 0.0
+        return e
+
+    def _twin_remove_route_edge(self, side):
+        st = self.twin_state
+        e = st.edge_flash if side == "flash" else st.edge_pro
+        if e is not None and e.alive:
+            self.graph.remove_edge(e)
+        if side == "flash":
+            st.edge_flash = None
+            st.head_flash_alive = False
+        else:
+            st.edge_pro = None
+            st.head_pro_alive = False
+
+    def _twin_remove_all_links(self):
+        st = self.twin_state
+        if st.edge_flash is not None and st.edge_flash.alive:
+            self.graph.remove_edge(st.edge_flash)
+        if st.edge_pro is not None and st.edge_pro.alive:
+            self.graph.remove_edge(st.edge_pro)
+        st.edge_flash = None
+        st.edge_pro = None
+        st.head_flash_alive = False
+        st.head_pro_alive = False
+        st.head_flash_restore_t = 0.0
+        st.head_pro_restore_t = 0.0
+        st.flash_hallucination = False
+        st.pro_thinking_blocked = False
+
+    def _twin_restore_all_links(self):
+        st = self.twin_state
+        if not st.active or st.downed_who is not None:
+            return
+        if st.flash is None or st.pro is None:
+            return
+        if not st.flash.alive or not st.pro.alive:
+            return
+        if st.edge_flash is None or not st.edge_flash.alive:
+            self._twin_make_route_edge("flash")
+        if st.edge_pro is None or not st.edge_pro.alive:
+            self._twin_make_route_edge("pro")
+        st.link_state = "synced"
+        st.split_stun_t = 0.0
+        st.link_rebuild_t = 0.0
+        st.flash_hallucination = False
+        st.pro_thinking_blocked = False
+        st.last_event = "synced"
+
+    def _twin_remove_rebuild_edge(self):
+        st = self.twin_state
+        if st.rebuild_edge is not None and st.rebuild_edge.alive:
+            self.graph.remove_edge(st.rebuild_edge)
+        st.rebuild_edge = None
+        st.rebuild_relink_t = 0.0
+
+    def _twin_remove_sync_node(self):
+        st = self.twin_state
+        if st.sync_node is not None and st.sync_node.alive:
+            self.graph.remove_node(st.sync_node)
+
+    def _twin_cancel_flash_action(self):
+        st = self.twin_state
+        st.flash_action = ""
+        st.flash_action_phase = ""
+        st.flash_action_t = 0.0
+        st.flash_action_total = 0.0
+        st.flash_action_distance = 0.0
+        st.flash_action_hit = False
+
+    def _twin_cancel_pro_action(self):
+        st = self.twin_state
+        st.pro_action = ""
+        st.pro_action_t = 0.0
+        st.pro_action_total = 0.0
+
+    def _twin_cancel_synergy(self):
+        st = self.twin_state
+        st.synergy_active = False
+        st.synergy_phase = ""
+        st.synergy_t = 0.0
+        st.synergy_total_t = 0.0
+
+    def _twin_cancel_actions(self):
+        self._twin_cancel_flash_action()
+        self._twin_cancel_pro_action()
+        self._twin_cancel_synergy()
+
+    def _twin_deactivate(self):
+        st = self.twin_state
+        if not st.active:
+            return
+        self._twin_remove_rebuild_edge()
+        self._twin_remove_all_links()
+        st.active = False
+        st.link_state = "disabled"
+        st.downed_who = None
+        st.simultaneous_window_t = 0.0
+        st.rewind_t = 0.0
+        st.rebuild_t = 0.0
+        st.rebuild_total_t = 0.0
+        st.rebuild_paused = False
+        st.rebuild_cuts_used = 0
+        st.split_stun_t = 0.0
+        st.link_rebuild_t = 0.0
+        self._twin_cancel_actions()
+        self._twin_remove_sync_node()
+        self.twin_praise_t = 0.0
+        st.praise_t = 0.0
+
+    # ------------------------------------------------------------ 伤害 / 击杀钩子
+    def twin_damage_pre(self, n, dmg, source=None):
+        """双向减伤/易伤；倒地者在这之前已被移出目标集合。"""
+        st = self.twin_state
+        if not st.active or not self._twin_is_boss(n):
+            return dmg
+        if n.data.get("twin_downed"):
+            return None
+        if st.link_state == "synced":
+            dmg *= TWIN_SYNCED_MULT
+        if st.split_stun_t > 0.0:
+            dmg *= TWIN_SPLIT_VULN
+        return dmg
+
+    def twin_damage_after(self, n, source=None):
+        """在 HP 降到 <=0 时拦截普通死亡：倒地或完整击杀。"""
+        st = self.twin_state
+        if not st.active or not self._twin_is_boss(n) or n.hp > 0.0:
+            return False
+        if n.data.get("twin_downed"):
+            return True
+        if st.downed_who is not None:
+            self._twin_complete_kill()
+            return True
+        if st.revives_left > 0:
+            self._twin_enter_downed(n)
+            return True
+        return False
+
+    def twin_on_node_killed(self, n, source=None):
+        st = self.twin_state
+        if not st.active or n not in (st.flash, st.pro):
+            return
+        if not st.flash.alive and not st.pro.alive:
+            self._twin_deactivate()
+            return
+        if st.revives_left <= 0:
+            # 不再有共享复活：先永久倒下的那一只退出双人路由。
+            self._twin_remove_all_links()
+            self._twin_remove_rebuild_edge()
+            self._twin_cancel_actions()
+            st.link_state = "disabled"
+            st.downed_who = None
+            st.simultaneous_window_t = 0.0
+            st.rewind_t = 0.0
+            st.rebuild_t = 0.0
+            st.rebuild_total_t = 0.0
+            st.rebuild_paused = False
+            st.rebuild_cuts_used = 0
+            st.split_stun_t = 0.0
+            st.link_rebuild_t = 0.0
+            self._twin_remove_sync_node()
+
+    def twin_handle_bind(self, n):
+        """BIND 的特殊分支：剪对应链路/重构连线并眩晕 3 秒。"""
+        st = self.twin_state
+        if not st.active or n not in (st.flash, st.pro):
+            return False
+        side = self._twin_side(n)
+        if st.downed_who is not None and st.rebuild_edge is not None \
+                and st.rebuild_edge.alive:
+            self.cut_edge(st.rebuild_edge)
+        else:
+            e = st.edge_flash if side == "flash" else st.edge_pro
+            if e is not None and e.alive:
+                self.cut_edge(e)
+        n.stun = max(n.stun, 3.0)
+        if side == "flash":
+            self._twin_cancel_flash_action()
+        else:
+            self._twin_cancel_pro_action()
+        self.toast("化敌为友：%s 不转化；路由断开并眩晕 3 秒" % n.name)
+        return True
+
+    def twin_on_edge_cut(self, e):
+        st = self.twin_state
+        if not st.active or e is None:
+            return
+        if e is st.rebuild_edge:
+            self._twin_on_rebuild_edge_cut(e)
+            return
+        side = None
+        if e is st.edge_flash:
+            side = "flash"
+        elif e is st.edge_pro:
+            side = "pro"
+        if side is None:
+            return
+        if st.downed_who is not None or st.link_state in (
+                "disabled", "split", "rebuilding_link"):
+            return
+        if st.link_state == "synced":
+            self._twin_single_link_cut(side)
+        elif st.link_state == "desynced":
+            self._twin_trigger_split()
+
+    def _twin_single_link_cut(self, side):
+        st = self.twin_state
+        if side == "flash":
+            st.edge_flash = None
+            st.head_flash_alive = False
+            st.head_flash_restore_t = TWIN_SINGLE_RECOVER_S
+            st.flash_hallucination = True
+            self._twin_cancel_flash_action()
+        else:
+            st.edge_pro = None
+            st.head_pro_alive = False
+            st.head_pro_restore_t = TWIN_SINGLE_RECOVER_S
+            st.pro_thinking_blocked = True
+            self._twin_cancel_pro_action()
+            self._twin_cancel_synergy()
+        st.link_state = "desynced"
+        st.last_event = "desync"
+
+    def _twin_trigger_split(self):
+        st = self.twin_state
+        if not st.active:
+            return
+        self._twin_remove_all_links()
+        st.link_state = "split"
+        st.split_count += 1
+        idx = min(max(0, st.split_count - 1), 2)
+        st.split_stun_t = TWIN_SPLIT_STUN_S[idx]
+        st.link_rebuild_t = 0.0
+        st.flash_hallucination = False
+        st.pro_thinking_blocked = False
+        self._twin_cancel_actions()
+        for n in (st.flash, st.pro):
+            if n is not None and n.alive:
+                n.stun = max(n.stun, st.split_stun_t)
+                amt = n.max_hp * TWIN_SPLIT_DAMAGE[idx]
+                before = n.hp
+                n.hp = max(1.0, n.hp - amt)
+                n.hit_flash = 1.0
+                self.stats["dmg"] = self.stats.get("dmg", 0.0) + (before - n.hp)
+                self.run.stats["dmg"] = (self.run.stats.get("dmg", 0.0)
+                                          + (before - n.hp))
+                self.bus.emit(events.BATTLE_DAMAGE, node=n,
+                              dmg=before - n.hp, color=MAGENTA,
+                              mode="twin_split", shielded=False)
+        st.last_event = "split"
+        self.toast("上下文割裂：双方僵直 %.1fs，易伤 ×%.2f"
+                   % (st.split_stun_t, TWIN_SPLIT_VULN), 1.6)
+
+    def _twin_on_rebuild_edge_cut(self, e):
+        st = self.twin_state
+        if st.downed_who is None or st.rebuild_t <= 0.0:
+            return
+        if st.rebuild_edge is e:
+            st.rebuild_edge = None
+        if st.rebuild_cuts_used < 2:
+            st.rebuild_t = max(0.0, st.rebuild_t - 3.0)
+            st.rebuild_cuts_used += 1
+            survivor = st.flash if st.downed_who == "pro" else st.pro
+            if survivor is not None and survivor.alive:
+                survivor.stun = max(survivor.stun, 1.0)
+        st.rebuild_relink_t = 1.2
+        self.toast("重构连线被剪断：构建进度后退 3 秒", 1.4)
+
+    # ------------------------------------------------------------ 倒地 / 构建
+    def _twin_enter_downed(self, n):
+        st = self.twin_state
+        side = self._twin_side(n)
+        st.downed_who = side
+        n.hp = 0.0
+        n.hostile = False
+        n.targetable = False
+        n.data["twin_downed"] = True
+        n.stun = 0.0
+        st.simultaneous_window_t = TWIN_SIMULTANEOUS_S
+        st.rewind_t = TWIN_REWIND_S
+        st.rebuild_t = 0.0
+        st.rebuild_total_t = 0.0
+        st.rebuild_paused = False
+        st.rebuild_cuts_used = 0
+        st.rebuild_relink_t = 0.0
+        st.split_stun_t = 0.0
+        st.link_rebuild_t = 0.0
+        st.flash_hallucination = False
+        st.pro_thinking_blocked = False
+        st.synced_no_cut_t = 0.0
+        self._twin_remove_all_links()
+        self._twin_remove_rebuild_edge()
+        self._twin_cancel_actions()
+        # OVERDUE 挂在倒地目标身上时不再跟随回卷后的身体。
+        for blast in getattr(self, "delayed_blasts", []):
+            if blast.get("target") is n:
+                blast["twin_fixed"] = True
+        st.link_state = "disabled"
+        st.last_event = "downed"
+        self.toast("极其猫倒地：0.6 秒内存回卷，准备重构", 1.6)
+
+    def _twin_update_downed(self, dt):
+        st = self.twin_state
+        if st.downed_who is None:
+            return
+        st.simultaneous_window_t = max(0.0,
+                                       st.simultaneous_window_t - dt)
+        if st.rewind_t > 0.0:
+            st.rewind_t = max(0.0, st.rewind_t - dt)
+            if st.rewind_t <= 0.0:
+                self._twin_move_downed_near_survivor()
+                self._twin_start_build()
+            return
+        if st.rebuild_total_t <= 0.0:
+            return
+        if st.rebuild_relink_t > 0.0:
+            st.rebuild_relink_t = max(0.0, st.rebuild_relink_t - dt)
+            if st.rebuild_relink_t <= 0.0:
+                self._twin_make_rebuild_edge()
+        if st.downed_who == "pro":
+            # 存活者是 flash：拉出 ws(260) 范围时暂停构建。
+            st.rebuild_paused = (st.flash.alive and st.flash.x is not None
+                                 and vdist(st.flash.x, st.flash.y,
+                                           st.pro.x, st.pro.y)
+                                 > ws(TWIN_BUILD_PAUSE_RADIUS))
+        else:
+            st.rebuild_paused = False
+        if not st.rebuild_paused:
+            st.rebuild_t = max(0.0, st.rebuild_t - dt)
+            if st.rebuild_t <= 0.0:
+                self._twin_finish_rebuild()
+
+    def _twin_move_downed_near_survivor(self):
+        st = self.twin_state
+        downed = st.flash if st.downed_who == "flash" else st.pro
+        survivor = self._twin_other(downed)
+        if downed is None or survivor is None or not downed.alive:
+            return
+        dx, dy = downed.x - survivor.x, downed.y - survivor.y
+        d = math.hypot(dx, dy)
+        if d < 0.01:
+            dx, dy, d = -1.0, 0.0, 1.0
+        nx = clamp(survivor.x + dx / d * ws(90),
+                   PLAY.x + downed.r, PLAY.right - downed.r)
+        ny = clamp(survivor.y + dy / d * ws(90),
+                   PLAY.y + downed.r, PLAY.bottom - downed.r)
+        downed.x, downed.y = nx, ny
+
+    def _twin_start_build(self):
+        st = self.twin_state
+        if st.downed_who is None:
+            return
+        tier = min(st.revive_tier, 1)
+        total = TWIN_BUILD_TIMES[tier]
+        st.rebuild_total_t = total
+        st.rebuild_t = total
+        st.rebuild_paused = False
+        st.rebuild_cuts_used = 0
+        st.rebuild_relink_t = 0.0
+        st.last_event = "build"
+        self._twin_make_rebuild_edge()
+        if not self._twin_hand_has_cut():
+            self.twin_grant_reset_cut("build")
+
+    def _twin_make_rebuild_edge(self):
+        st = self.twin_state
+        if st.downed_who is None or st.rebuild_t <= 0.0:
+            return None
+        if st.rebuild_edge is not None and st.rebuild_edge.alive:
+            return st.rebuild_edge
+        downed = st.flash if st.downed_who == "flash" else st.pro
+        survivor = self._twin_other(downed)
+        if downed is None or survivor is None:
+            return None
+        e = self.graph.add_edge(survivor, downed, WEAK, unique=False)
+        if e is None:
+            return None
+        e.functional = True
+        e.twin_rebuild = True
+        e.bend = 0.0
+        st.rebuild_edge = e
+        return e
+
+    def _twin_finish_rebuild(self):
+        st = self.twin_state
+        if st.downed_who is None:
+            return
+        downed = st.flash if st.downed_who == "flash" else st.pro
+        survivor = self._twin_other(downed)
+        if downed is None or survivor is None or not downed.alive \
+                or not survivor.alive:
+            return
+        next_tier = min(st.revive_tier + 1, 2)
+        new_max = st.base_max_hp * TWIN_REVIVE_SCALES[next_tier]
+        pre_hp = max(0.0, float(survivor.hp))
+        overcap = max(0.0, pre_hp - new_max)
+        st.shared_max_hp = new_max
+        for n in (st.flash, st.pro):
+            if n is not None and n.alive:
+                n.max_hp = new_max
+        survivor.hp = min(pre_hp, new_max)
+        if overcap > 0.0:
+            survivor.data["shield_hp"] = min(
+                45.0, float(survivor.data.get("shield_hp", 0.0) or 0.0)
+                + overcap)
+            survivor.data["twin_shield_t"] = 4.5
+        revive_hp = min(new_max, max(new_max * 0.45, pre_hp * 0.60))
+        downed.max_hp = new_max
+        downed.hp = revive_hp
+        downed.hostile = True
+        downed.targetable = True
+        downed.data["twin_downed"] = False
+        downed.data.pop("twin_downed_no_target", None)
+        downed.stun = 0.0
+        st.revives_left = max(0, st.revives_left - 1)
+        st.revive_tier = next_tier
+        st.downed_who = None
+        st.simultaneous_window_t = 0.0
+        st.rewind_t = 0.0
+        st.rebuild_t = 0.0
+        st.rebuild_total_t = 0.0
+        st.rebuild_paused = False
+        st.rebuild_cuts_used = 0
+        self._twin_remove_rebuild_edge()
+        self._twin_restore_all_links()
+        st.last_event = "revived"
+        self.toast("内存分叉：新上限 %.0f，复活 HP %.0f%s"
+                   % (new_max, revive_hp,
+                      "；存活者获得过载护盾" if overcap > 0.0 else ""), 2.2)
+
+    def _twin_complete_kill(self):
+        st = self.twin_state
+        if not st.active:
+            return
+        self._twin_deactivate()
+        for n in (st.flash, st.pro):
+            if n is not None and n.alive:
+                n.hostile = True
+                self.kill_node(n, source="twin_complete")
+
+    # ------------------------------------------------------------ 路由状态
+    def _twin_update_links(self, dt):
+        st = self.twin_state
+        if st.downed_who is not None:
+            return
+        if st.link_state == "desynced":
+            if not st.head_flash_alive and st.head_flash_restore_t > 0.0:
+                st.head_flash_restore_t = max(
+                    0.0, st.head_flash_restore_t - dt)
+                if st.head_flash_restore_t <= 0.0:
+                    self._twin_make_route_edge("flash")
+            if not st.head_pro_alive and st.head_pro_restore_t > 0.0:
+                st.head_pro_restore_t = max(
+                    0.0, st.head_pro_restore_t - dt)
+                if st.head_pro_restore_t <= 0.0:
+                    self._twin_make_route_edge("pro")
+            if st.head_flash_alive and st.head_pro_alive:
+                st.link_state = "synced"
+                st.last_event = "synced"
+        elif st.link_state == "split":
+            st.split_stun_t = max(0.0, st.split_stun_t - dt)
+            if st.split_stun_t <= 0.0:
+                st.link_state = "rebuilding_link"
+                st.link_rebuild_t = TWIN_SPLIT_REBUILD_S
+        elif st.link_state == "rebuilding_link":
+            st.link_rebuild_t = max(0.0, st.link_rebuild_t - dt)
+            if st.link_rebuild_t <= 0.0:
+                self._twin_restore_all_links()
+
+    def _twin_tick_node_timers(self, n, dt):
+        for key in ("twin_dash_cd", "twin_pounce_cd", "twin_slash_cd",
+                    "twin_fan_cd", "twin_ring_cd", "twin_praise_cd",
+                    "twin_ring_delay", "twin_overheat"):
+            val = n.timers.get(key, 0.0) or 0.0
+            if val > 0.0:
+                n.timers[key] = max(0.0, val - dt)
+        st = self.twin_state
+        t = float(n.data.get("twin_shield_t", 0.0) or 0.0)
+        if t > 0.0:
+            t = max(0.0, t - dt)
+            n.data["twin_shield_t"] = t
+            if t <= 0.0:
+                n.data["shield_hp"] = 0.0
+
+    # ------------------------------------------------------------ 历史 / 预测
+    def _twin_record_history(self):
+        st = self.twin_state
+        x, y = self.player_node.x, self.player_node.y
+        st.player_history.append((self.time, x, y))
+        cutoff = self.time - 1.2
+        while len(st.player_history) > 2 and st.player_history[0][0] < cutoff:
+            st.player_history.pop(0)
+
+    def _twin_player_old_pos(self, age=0.5):
+        st = self.twin_state
+        h = st.player_history
+        if not h:
+            return self.player_node.x, self.player_node.y
+        target = self.time - age
+        for t, x, y in reversed(h):
+            if t <= target:
+                return x, y
+        return h[0][1], h[0][2]
+
+    # ------------------------------------------------------------ flash AI
+    def _twin_set_ring_delay(self):
+        st = self.twin_state
+        if st.pro is not None and st.pro.alive:
+            st.pro.timers["twin_ring_delay"] = max(
+                1.0, st.pro.timers.get("twin_ring_delay", 0.0))
+
+    def _twin_start_flash_action(self, n, kind):
+        st = self.twin_state
+        if st.flash_action:
+            return False
+        total = {"dash": 0.75, "pounce": 0.85, "slash": 0.55}[kind]
+        st.flash_action = kind
+        st.flash_action_phase = "windup"
+        st.flash_action_t = total
+        st.flash_action_total = total
+        st.flash_action_hit = False
+        st.flash_action_from_x, st.flash_action_from_y = n.x, n.y
+        if kind in ("dash", "pounce"):
+            if st.flash_hallucination:
+                tx, ty = self._twin_player_old_pos(0.5)
+            else:
+                tx, ty = self.player_node.x, self.player_node.y
+        else:
+            tx, ty = self.player_node.x, self.player_node.y
+        if kind == "dash":
+            dx, dy = tx - n.x, ty - n.y
+            d = math.hypot(dx, dy) or 1.0
+            dist = min(ws(360), d)
+            st.flash_action_aim_x = n.x + dx / d * dist
+            st.flash_action_aim_y = n.y + dy / d * dist
+            st.flash_action_distance = dist
+            n.timers["twin_dash_cd"] = 4.5 * self._twin_cd_scale()
+            self._twin_set_ring_delay()
+        elif kind == "pounce":
+            st.flash_action_aim_x = clamp(
+                tx, PLAY.x + ws(85), PLAY.right - ws(85))
+            st.flash_action_aim_y = clamp(
+                ty, PLAY.y + ws(85), PLAY.bottom - ws(85))
+            n.timers["twin_pounce_cd"] = 5.5 * self._twin_cd_scale()
+            self._twin_set_ring_delay()
+        else:
+            st.flash_action_aim_x, st.flash_action_aim_y = tx, ty
+            n.timers["twin_slash_cd"] = 3.0 * self._twin_cd_scale()
+        return True
+
+    def _twin_finish_flash_action(self):
+        st = self.twin_state
+        kind = st.flash_action
+        self._twin_cancel_flash_action()
+        st.rest_t = max(st.rest_t, 0.45 if kind == "dash" else 0.7)
+        if st.flash_hallucination and st.flash is not None:
+            st.flash.timers["twin_overheat"] = max(
+                st.flash.timers.get("twin_overheat", 0.0), TWIN_OVERHEAT_S)
+
+    def _twin_flash_hit_player(self, damage):
+        n = self.twin_state.flash
+        self.damage_player(self.enemy_out_damage(n, damage), force=True)
+
+    def _twin_update_flash(self, n, dt):
+        st = self.twin_state
+        if n is None or not n.alive or n.data.get("twin_downed"):
+            return
+        if n.stun > 0.0 or n.timers.get("twin_overheat", 0.0) > 0.0:
+            return
+        if st.split_stun_t > 0.0:
+            return
+        if st.flash_action:
+            self._twin_advance_flash(n, dt)
+            return
+        if st.synergy_active or st.rest_t > 0.0 or st.entry_delay_t > 0.0:
+            return
+
+        d = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
+        if st.downed_who == "pro":
+            # 构建期存活者：留圈护主，不无脑追玩家出圈。
+            dd = vdist(n.x, n.y, st.pro.x, st.pro.y)
+            if dd > ws(210):
+                self._twin_move_toward(n, st.pro.x, st.pro.y, dt,
+                                       TWIN_FLASH_SPEED, stop=ws(170))
+                dd = vdist(n.x, n.y, st.pro.x, st.pro.y)
+            if dd > ws(TWIN_BUILD_PAUSE_RADIUS) \
+                    and st.flash_action == "":
+                # 仍在圈外时不自发追远；已经用过的突进/扑击自然结束。
+                pass
+        elif d > ws(140) and st.flash_action == "":
+            self._twin_move_toward(n, self.player_node.x, self.player_node.y,
+                                   dt, TWIN_FLASH_SPEED, stop=ws(115))
+
+        d = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
+        if d > ws(340) and n.timers.get("twin_dash_cd", 0.0) <= 0.0:
+            self._twin_start_flash_action(n, "dash")
+        elif ws(150) <= d <= ws(360) \
+                and n.timers.get("twin_pounce_cd", 0.0) <= 0.0:
+            self._twin_start_flash_action(n, "pounce")
+        elif d < ws(140) and d < ws(140) \
+                and n.timers.get("twin_slash_cd", 0.0) <= 0.0:
+            self._twin_start_flash_action(n, "slash")
+
+    def _twin_move_toward(self, n, tx, ty, dt, speed, stop=0.0):
+        dx, dy = tx - n.x, ty - n.y
+        d = math.hypot(dx, dy) or 1.0
+        if d > max(stop, 1.0):
+            step = min(d - stop, wf(speed) * dt)
+            n.x = clamp(n.x + dx / d * step,
+                        PLAY.x + n.r, PLAY.right - n.r)
+            n.y = clamp(n.y + dy / d * step,
+                        PLAY.y + n.r, PLAY.bottom - n.r)
+
+    def _twin_flash_cone_hit(self, n):
+        st = self.twin_state
+        px, py = self.player_node.x, self.player_node.y
+        if vdist(n.x, n.y, px, py) > ws(125) + PLAYER_R * 0.4:
+            return False
+        ang = math.atan2(py - n.y, px - n.x)
+        aim = math.atan2(st.flash_action_aim_y - st.flash_action_from_y,
+                         st.flash_action_aim_x - st.flash_action_from_x)
+        diff = abs((ang - aim + math.pi) % math.tau - math.pi)
+        return diff <= math.pi / 4.0
+
+    def _twin_advance_flash(self, n, dt):
+        st = self.twin_state
+        kind = st.flash_action
+        st.flash_action_t = max(0.0, st.flash_action_t - dt)
+        if st.flash_action_phase == "windup":
+            if st.flash_action_t > 0.0:
+                return
+            if kind == "dash":
+                st.flash_action_phase = "dash"
+                st.flash_action_t = 0.18
+                st.flash_action_from_x, st.flash_action_from_y = n.x, n.y
+                st.flash_action_hit = False
+                return
+            if kind == "pounce":
+                n.x, n.y = st.flash_action_aim_x, st.flash_action_aim_y
+                hit = vdist(n.x, n.y, self.player_node.x,
+                            self.player_node.y) <= ws(85)
+                if hit:
+                    self._twin_flash_hit_player(14)
+                if (not hit) and st.flash_hallucination:
+                    n.timers["twin_overheat"] = max(
+                        n.timers.get("twin_overheat", 0.0), TWIN_OVERHEAT_S)
+                self._twin_finish_flash_action()
+                return
+            # slash
+            if self._twin_flash_cone_hit(n):
+                self._twin_flash_hit_player(6)
+            st.flash_action_phase = "slash_followup"
+            st.flash_action_t = 0.3
+            return
+        if st.flash_action_phase == "dash":
+            dist = st.flash_action_distance
+            total = 0.18
+            if dist > 0:
+                step = dist / total * dt
+                dx = st.flash_action_aim_x - st.flash_action_from_x
+                dy = st.flash_action_aim_y - st.flash_action_from_y
+                d = math.hypot(dx, dy) or 1.0
+                n.x = clamp(n.x + dx / d * step,
+                            PLAY.x + n.r, PLAY.right - n.r)
+                n.y = clamp(n.y + dy / d * step,
+                            PLAY.y + n.r, PLAY.bottom - n.r)
+                if not st.flash_action_hit and vdist(
+                        n.x, n.y, self.player_node.x,
+                        self.player_node.y) <= n.r + PLAYER_R + ws(5):
+                    st.flash_action_hit = True
+                    self._twin_flash_hit_player(12)
+            if st.flash_action_t <= 0.0:
+                n.x = clamp(st.flash_action_aim_x,
+                            PLAY.x + n.r, PLAY.right - n.r)
+                n.y = clamp(st.flash_action_aim_y,
+                            PLAY.y + n.r, PLAY.bottom - n.r)
+                self._twin_finish_flash_action()
+            return
+        if st.flash_action_phase == "slash_followup":
+            if st.flash_action_t <= 0.0:
+                if self._twin_flash_cone_hit(n):
+                    self._twin_flash_hit_player(6)
+                self._twin_finish_flash_action()
+
+    # ------------------------------------------------------------ pro AI
+    def _twin_fire_projectiles(self, n, angles, speed, dmg, radius, color,
+                               praise=False):
+        sp = wf(speed)
+        for ang in angles:
+            self.projectiles.append(Projectile(
+                n.x, n.y, math.cos(ang) * sp, math.sin(ang) * sp,
+                ws(radius), dmg, color, praise=praise))
+        self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
+
+    def _twin_fire_fan(self, n):
+        st = self.twin_state
+        if st.pro_thinking_blocked:
+            tx, ty = self.player_node.x, self.player_node.y
+        else:
+            tx = self.player_node.x + self.player_node.vx * 0.15
+            ty = self.player_node.y + self.player_node.vy * 0.15
+        ang = math.atan2(ty - n.y, tx - n.x)
+        count = 7 if st.revive_tier >= 1 else 5
+        slots = count + 1
+        angles = []
+        mid = (slots - 1) / 2.0
+        for i in range(slots):
+            if abs(i - mid) < 0.5:
+                continue
+            off = (i - mid) * (1.2 / (slots - 1))
+            angles.append(ang + off)
+        self._twin_fire_projectiles(n, angles[:count], 200, 5.0,
+                                    ws(6), GOLD)
+        n.timers["twin_fan_cd"] = 3.2 * self._twin_cd_scale()
+
+    def _twin_fire_ring(self, n):
+        ang0 = self.time * 0.25
+        angles = [ang0 + i * math.tau / 12.0 for i in range(12)
+                  if i not in (0, 6)]
+        self._twin_fire_projectiles(n, angles, 165, 5.0, ws(7), MAGENTA)
+        n.timers["twin_ring_cd"] = 9.0 * self._twin_cd_scale()
+
+    def _twin_fire_praise(self, n):
+        ang = math.atan2(self.player_node.y - n.y,
+                         self.player_node.x - n.x)
+        half = math.radians(28.0)
+        angles = [ang - half + half * 2 * i / 4.0 for i in range(5)]
+        self._twin_fire_projectiles(
+            n, angles, 175, 0.0, ws(12), (255, 176, 206), praise=True)
+        n.timers["twin_praise_cd"] = 11.0 * self._twin_cd_scale()
+
+    def _twin_update_pro(self, n, dt):
+        st = self.twin_state
+        if n is None or not n.alive or n.data.get("twin_downed"):
+            return
+        if n.stun > 0.0 or st.split_stun_t > 0.0:
+            return
+        if st.pro_action:
+            st.pro_action_t = max(0.0, st.pro_action_t - dt)
+            if st.pro_action_t <= 0.0:
+                kind = st.pro_action
+                if kind == "ring":
+                    self._twin_fire_ring(n)
+                elif kind == "praise":
+                    self._twin_fire_praise(n)
+                self._twin_cancel_pro_action()
+                st.rest_t = max(st.rest_t, 0.7)
+            return
+        if st.synergy_active or st.rest_t > 0.0 or st.entry_delay_t > 0.0:
+            return
+        if st.downed_who == "flash":
+            # 构建期存活者：只做稀疏防卫弹幕，不追人、不使用协同技。
+            if n.timers.get("twin_fan_cd", 0.0) <= 0.0:
+                self._twin_fire_fan(n)
+            return
+        if st.downed_who is not None:
+            return
+        d = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
+        if d > ws(440):
+            self._twin_move_toward(n, self.player_node.x, self.player_node.y,
+                                   dt, TWIN_PRO_SPEED, stop=ws(400))
+        elif d < ws(160):
+            self._twin_move_toward(n, n.x * 2 - self.player_node.x,
+                                   n.y * 2 - self.player_node.y, dt,
+                                   TWIN_PRO_SPEED, stop=0)
+        if d < ws(220) and n.timers.get("twin_ring_cd", 0.0) <= 0.0 \
+                and n.timers.get("twin_ring_delay", 0.0) <= 0.0:
+            st.pro_action = "ring"
+            st.pro_action_total = 0.75
+            st.pro_action_t = 0.75
+            return
+        if n.timers.get("twin_praise_cd", 0.0) <= 0.0:
+            st.pro_action = "praise"
+            st.pro_action_total = 0.85
+            st.pro_action_t = 0.85
+            return
+        if n.timers.get("twin_fan_cd", 0.0) <= 0.0:
+            self._twin_fire_fan(n)
+
+    # ------------------------------------------------------------ 协同技
+    def _twin_start_synergy(self):
+        st = self.twin_state
+        st.synergy_active = True
+        st.synergy_phase = "thinking"
+        st.synergy_total_t = 1.8 if st.revive_tier >= 1 else 2.2
+        st.synergy_t = st.synergy_total_t
+        st.synergy_x = self.player_node.x
+        st.synergy_y = self.player_node.y
+        st.synergy_angle = self.time * 0.31
+        st.synergy_cd = 14.0
+        self._twin_cancel_flash_action()
+        self._twin_cancel_pro_action()
+        self.toast("多模态推演：THINKING...", 1.2)
+
+    def _twin_synergy_laser_hits(self, px, py, x, y, ang):
+        dx, dy = math.cos(ang), math.sin(ang)
+        for sign in (1.0, -1.0):
+            # 两条线分别是通过交点的 ang 与 ang+90°。
+            ex, ey = x + dx * 3000.0 * sign, y + dy * 3000.0 * sign
+            if seg_point_dist(px, py, x, y, ex, ey) <= ws(15):
+                return True
+        return False
+
+    def _twin_update_synergy(self, dt):
+        st = self.twin_state
+        if not st.synergy_active:
+            return
+        st.synergy_t = max(0.0, st.synergy_t - dt)
+        if st.synergy_t > 0.0:
+            return
+        if st.synergy_phase == "thinking":
+            # 两条穿过交点的交叉扫描线；画面朝向由 UI 读取 angle 绘制。
+            if self._twin_synergy_laser_hits(
+                    self.player_node.x, self.player_node.y,
+                    st.synergy_x, st.synergy_y, st.synergy_angle) \
+                    or self._twin_synergy_laser_hits(
+                        self.player_node.x, self.player_node.y,
+                        st.synergy_x, st.synergy_y,
+                        st.synergy_angle + math.pi / 2.0):
+                self.damage_player(10, force=True)
+            st.synergy_phase = "after"
+            st.synergy_t = 0.4
+            return
+        if st.synergy_phase == "after":
+            if st.head_flash_alive:
+                tx, ty = st.synergy_x, st.synergy_y
+            else:
+                tx, ty = self._twin_player_old_pos(0.5)
+            st.flash.x = clamp(tx, PLAY.x + st.flash.r, PLAY.right - st.flash.r)
+            st.flash.y = clamp(ty, PLAY.y + st.flash.r, PLAY.bottom - st.flash.r)
+            if vdist(st.flash.x, st.flash.y,
+                     self.player_node.x, self.player_node.y) <= ws(110):
+                self._twin_flash_hit_player(14)
+            if not st.head_flash_alive:
+                st.flash.timers["twin_overheat"] = max(
+                    st.flash.timers.get("twin_overheat", 0.0),
+                    TWIN_OVERHEAT_S)
+            self._twin_cancel_synergy()
+            st.rest_t = max(st.rest_t, 1.0)
+
+    # ------------------------------------------------------------ 兜底 / 更新入口
+    def _twin_hand_has_cut(self):
+        return any(c is not None and c.key in TWIN_CUT_KEYS
+                   for c in self.hand.slots)
+
+    def _twin_pile_has_cut(self):
+        return any(c is not None and c.key in TWIN_CUT_KEYS
+                   for c in self.pile)
+
+    def _twin_reset_cut_count(self):
+        st = self.twin_state
+        n = sum(1 for c in self.hand.slots
+                if c is not None and c.special_def is TWIN_RESET_CUT_DEF)
+        return n + st.reset_cut_pending
+
+    def twin_grant_reset_cut(self, tag="sync"):
+        st = self.twin_state
+        if not st.active or self._twin_reset_cut_count() >= 1:
+            return None
+        if self._twin_hand_has_cut():
+            return None
+        st.reset_cut_pending += 1
+        st.reset_cut_given += 1
+        card = self.twin_take_pending_cut()
+        if card is None:
+            self.toast("「断开对话」待领取：腾出一个手牌槽", 2.0)
+        else:
+            self.toast("获得临时牌「断开对话」：0 费、不占内存、一次", 2.4)
+        return card
+
+    def twin_take_pending_cut(self):
+        st = self.twin_state
+        if not st.active or st.reset_cut_pending <= 0:
+            return None
+        if self.hand.free_slots() <= 0:
+            return None
+        card = Card("CUT", special_def=TWIN_RESET_CUT_DEF)
+        where = self.hand.add(card)
+        if where is None:
+            return None
+        st.reset_cut_pending = max(0, st.reset_cut_pending - 1)
+        self.bus.emit(events.BATTLE_DRAW, player=self.player_node, card=card)
+        return card
+
+    def _twin_update_reset_cut(self, dt):
+        st = self.twin_state
+        if not st.active:
+            return
+        can_cut = (self._twin_hand_has_cut() or self._twin_pile_has_cut())
+        if st.link_state == "synced" and not can_cut \
+                and st.reset_cut_pending <= 0:
+            st.synced_no_cut_t += dt
+            if st.synced_no_cut_t >= TWIN_RESET_CUT_S:
+                st.synced_no_cut_t = 0.0
+                self.twin_grant_reset_cut("sync")
+        else:
+            st.synced_no_cut_t = 0.0
+
+    def twin_update(self, dt):
+        st = self.twin_state
+        if not st.active:
+            return
+        # 全场时停冻结双子行动、协同读条与构建计时（Boss 只停 1.5s）。
+        if self.timestop_t > 1.5:
+            return
+        self.twin_take_pending_cut()
+        self._twin_sync_router()
+        self._twin_record_history()
+        for n in (st.flash, st.pro):
+            if n is not None and n.alive:
+                self._twin_tick_node_timers(n, dt)
+        if st.praise_t > 0.0:
+            st.praise_t = max(0.0, st.praise_t - dt)
+        self.twin_praise_t = st.praise_t
+        st.entry_delay_t = max(0.0, st.entry_delay_t - dt)
+        st.rest_t = max(0.0, st.rest_t - dt)
+        st.synergy_cd = max(0.0, st.synergy_cd - dt)
+        if st.downed_who is None:
+            self._twin_update_links(dt)
+        else:
+            self._twin_update_downed(dt)
+
+        if st.synergy_active:
+            self._twin_update_synergy(dt)
+        elif not st.synergy_active:
+            if st.downed_who is None:
+                if st.link_state == "synced" and st.synergy_cd <= 0.0 \
+                        and st.rest_t <= 0.0 and st.entry_delay_t <= 0.0 \
+                        and not st.pro_thinking_blocked \
+                        and not st.flash_hallucination \
+                        and st.flash_action == "" and st.pro_action == "":
+                    self._twin_start_synergy()
+                else:
+                    self._twin_update_flash(st.flash, dt)
+                    self._twin_update_pro(st.pro, dt)
+            elif st.downed_who == "flash":
+                if st.rewind_t <= 0.0:
+                    self._twin_update_pro(st.pro, dt)
+            elif st.downed_who == "pro":
+                if st.rewind_t <= 0.0:
+                    self._twin_update_flash(st.flash, dt)
+        self._twin_update_reset_cut(dt)
+
+    def twin_apply_praise(self):
+        st = self.twin_state
+        if not st.active:
+            return
+        st.praise_t = TWIN_PRAISE_S
+        self.twin_praise_t = TWIN_PRAISE_S
+        self.toast("极其赞美：画质 -20，持续 4 秒", 1.6)

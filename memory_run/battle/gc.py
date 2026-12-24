@@ -12,6 +12,12 @@ class GcMixin:
             if final_dmg is None:
                 return
             dmg = final_dmg
+        if getattr(self, "twin_state", None) is not None \
+                and self.twin_state.active:
+            twin_dmg = self.twin_damage_pre(n, dmg, source=source)
+            if twin_dmg is None:
+                return
+            dmg = twin_dmg
         if n.data.get("boss") == "refstorm" and hasattr(self, "refstorm_damage_mult"):
             dmg *= self.refstorm_damage_mult(n)
         record = (getattr(self, "deepseek_action", None) is not None
@@ -103,6 +109,10 @@ class GcMixin:
         if getattr(self, "final_state", None) is not None:
             if self.final_damage_after(n, source=source):
                 return
+        if getattr(self, "twin_state", None) is not None \
+                and self.twin_state.active:
+            if self.twin_damage_after(n, source=source):
+                return
         if n.hp <= 0:
             self.kill_node(n, source=source)
 
@@ -149,6 +159,8 @@ class GcMixin:
         self.handle_enemy_death(n, source)
         self._queue_destructor(n, x, y, kind)
         self.graph.remove_node(n)
+        if getattr(self, "twin_state", None) is not None:
+            self.twin_on_node_killed(n, source=source)
         if hasattr(self, "cleanup_split_debris"):
             self.cleanup_split_debris()
         self.clock.add_hitstop(0.015)
@@ -319,6 +331,9 @@ class GcMixin:
             return
         if getattr(self, "final_state", None) is not None and \
                 self.final_state.active:
+            return
+        if getattr(self, "twin_state", None) is not None \
+                and self.twin_state.active:
             return
         for n in self.graph.nodes:
             if not n.alive or not n.hostile or n.kind == "ROOT":

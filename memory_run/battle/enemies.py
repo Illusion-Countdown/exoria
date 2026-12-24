@@ -145,6 +145,9 @@ class EnemiesMixin:
         for n in list(self.graph.nodes):
             if not n.alive or not n.hostile or n.kind == "ROOT":
                 continue
+            if n.kind in ("TWIN_A", "TWIN_B"):
+                # 双子守卫由 TwinCatBossMixin.twin_update 统一驱动。
+                continue
             final_state = getattr(self, "final_state", None)
             if (final_state is not None and final_state.active
                     and final_state.phase == "mark"
@@ -876,8 +879,11 @@ class EnemiesMixin:
                 continue
             if vdist(p.x, p.y, self.player_node.x, self.player_node.y) < p.r + PLAYER_R:
                 self.projectiles.remove(p)
-                self.damage_player(p.dmg, force=True)
-                if p.necro:
+                if getattr(p, "praise", False):
+                    self.twin_apply_praise()
+                else:
+                    self.damage_player(p.dmg, force=True)
+                if p.necro and not getattr(p, "praise", False):
                     if len(self.deck.grid.dead) - self.start_dead < 3:
                         if self.run.add_dead_cells(1):
                             self.bus.emit(events.BATTLE_BAD_ACCESS,

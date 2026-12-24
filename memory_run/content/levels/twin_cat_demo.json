@@ -1,0 +1,19 @@
+{
+  "code": "twin_cat_demo",
+  "title": "TWIN CAT GUARDIAN DEMO",
+  "cn": "双子守卫 · ！？极其猫？！（本地展示）",
+  "zone": 0,
+  "danger": 1,
+  "boss": true,
+  "type": "battle",
+  "shards": 0,
+  "intro": "第一层守卫 · ！？极其猫？！ · 本地展示关",
+  "hint": "看路由：剪断单链触发失衡，双断拿易伤；倒地后 0.6 秒回卷，构建期可打存活者或剪重构连线。",
+  "nodes": [
+    {"id": "scope", "kind": "ROOT", "p": [0.5, 0.1], "name": "SCOPE"},
+    {"id": "flash", "kind": "TWIN_A", "p": [0.32, 0.45], "name": "极其猫：flash", "hp": 280},
+    {"id": "pro", "kind": "TWIN_B", "p": [0.68, 0.45], "name": "极其猫：pro", "hp": 280}
+  ],
+  "edges": [],
+  "extra_waves": []
+}

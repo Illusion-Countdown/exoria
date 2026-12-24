@@ -152,7 +152,8 @@ class PlayerMixin:
     def update_delayed(self, dt):
         for b in list(self.delayed_blasts):
             target = b.get("target")
-            if target is not None and target.alive:
+            if target is not None and target.alive \
+                    and not b.get("twin_fixed"):
                 # 倒计时挂在敌人身上：爆炸中心跟随目标当前位置。
                 b["x"] = target.x
                 b["y"] = target.y

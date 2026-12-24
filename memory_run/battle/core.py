@@ -9,6 +9,7 @@ from .player import PlayerMixin
 from .enemies import EnemiesMixin
 from .final_boss import FinalBossMixin
 from .refstorm import RefstormMixin
+from .twin_cat_boss import TwinCatBossMixin, TwinBossState
 from .contracts import ContractsMixin
 from .plugins import PluginBattleMixin
 from memory_run.content.encounters import encounter_edges, encounter_nodes
@@ -16,7 +17,8 @@ from memory_run.core.final_contract import FinalBossState, marked_enemy_debt_id
 
 
 class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
-             FinalBossMixin, RefstormMixin, ContractsMixin, PluginBattleMixin):
+             FinalBossMixin, RefstormMixin, TwinCatBossMixin,
+             ContractsMixin, PluginBattleMixin):
     def __init__(self, run, fx, bus):
         if bus is None:
             raise ValueError("Battle requires an EventBus; use ui.battle_factory")
@@ -47,6 +49,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.slash = []
         self.projectiles = []
         self.final_state = FinalBossState()
+        self.twin_state = TwinBossState()
+        self.twin_praise_t = 0.0
         self.final_cut_grants = set()   # 已发放过的阶段标签
         self.final_cut_pending = 0      # 手牌满时等待空槽的应急单剪
         self.player_stun = 0.0
@@ -288,6 +292,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.init_deepseek_whale()
         self.init_contract()
         self.init_refstorm_bosses()
+        self.twin_cat_init()
 
     def shuffle_room(self):
         self.pile = self.run.deck.room_pile(self.run.rng)
@@ -385,6 +390,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
 
     def quality(self):
         q = self.run.quality(self.work_used) - self.quality_drain - self.quality_penalty
+        if getattr(self, "twin_praise_t", 0.0) > 0.0:
+            q -= 20.0
         if getattr(self, "redundancy_t", 0) > 0:
             q = max(q, 50.0)
         return clamp(q, 0.0, 100.0)
@@ -418,6 +425,11 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
                 self.hand.total() >= getattr(self, "hand_limit", Hand.LIMIT):
             return None
         # 最终 Boss 发放的应急单剪优先补进空槽，不能被普通抽牌挤掉。
+        twin_take = getattr(self, "twin_take_pending_cut", None)
+        if callable(twin_take):
+            token = twin_take()
+            if token is not None:
+                return token
         take_token = getattr(self, "final_take_pending_cut", None)
         if callable(take_token):
             token = take_token()
@@ -499,6 +511,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.update_status(wdt)
         self.update_enemies(wdt)
         self.final_update(wdt)
+        self.twin_update(wdt)
         self.update_contract(wdt)
         self.cleanup_split_debris()
         if self.timestop_t <= 0:

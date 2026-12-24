@@ -5,9 +5,10 @@ from memory_run.const import *
 
 class Projectile:
     __slots__ = ("x", "y", "vx", "vy", "r", "dmg", "color", "life", "dead",
-                 "necro")
+                 "necro", "praise")
 
-    def __init__(self, x, y, vx, vy, r, dmg, color, life=6.0, necro=False):
+    def __init__(self, x, y, vx, vy, r, dmg, color, life=6.0, necro=False,
+                 praise=False):
         self.x = x
         self.y = y
         self.vx = vx
@@ -18,6 +19,7 @@ class Projectile:
         self.life = life
         self.dead = False
         self.necro = necro
+        self.praise = praise
 
 
 class AliasPool:
