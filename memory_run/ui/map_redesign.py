@@ -33,6 +33,10 @@ def _interp(values, t):
 
 
 class MapSceneRedesign(_LegacyMapScene):
+    # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
+    # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
+    WORLD_SCALE = 1.42
+
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
                  merge_fn=None, revert_fn=None, rewind_fn=None, jump_fn=None,
                  run=None):
@@ -50,6 +54,8 @@ class MapSceneRedesign(_LegacyMapScene):
         self.pan_x = self.pan_y = 0.0
         self.zoom = 1.0
         self._rebuild_layout()
+        if self._norm and self.map is not None:
+            self._focus_on(self.map.head)
 
     # ------------------------------------------------------------ 几何
     def _rebuild_layout(self):
@@ -88,8 +94,10 @@ class MapSceneRedesign(_LegacyMapScene):
     def _node_screen(self, cid):
         r = self._view_rect()
         nx, ny = self._norm.get(cid, (0.5, 0.5))
-        return (r.centerx + self.pan_x + (nx - 0.5) * r.w * 0.94 * self.zoom,
-                r.centery + self.pan_y + (ny - 0.5) * r.h * 0.86 * self.zoom)
+        span_x = r.w * 0.94 * self.zoom * self.WORLD_SCALE
+        span_y = r.h * 0.86 * self.zoom * self.WORLD_SCALE
+        return (r.centerx + self.pan_x + (nx - 0.5) * span_x,
+                r.centery + self.pan_y + (ny - 0.5) * span_y)
 
     def _node_radius(self, cid):
         base = 22.0 * self.zoom
@@ -98,9 +106,15 @@ class MapSceneRedesign(_LegacyMapScene):
         return max(12.0, base)
 
     def _focus_on(self, cid, ahead=0.0):
-        if not hasattr(self, "_norm") or not self._norm:
+        if not hasattr(self, "_norm") or not self._norm or cid not in self._norm:
             return
-        self.pan_x = self.pan_y = 0.0
+        r = self._view_rect()
+        nx, ny = self._norm[cid]
+        dx = (nx - 0.5) * r.w * 0.94 * self.zoom * self.WORLD_SCALE
+        dy = (ny - 0.5) * r.h * 0.86 * self.zoom * self.WORLD_SCALE
+        self.pan_x = (r.left + r.w * 0.24) - (r.centerx + dx)
+        self.pan_y = r.centery - (r.centery + dy)
+        self._clamp_pan()
 
     def _sync_head(self):
         if self.map is None:
@@ -110,7 +124,8 @@ class MapSceneRedesign(_LegacyMapScene):
             self.selected = self.map.head
             self.hover = None
             self.hover_action = None
-            self.pan_x = self.pan_y = 0.0
+            # 不因 HEAD 变化重置 pan：玩家拖到哪里就保持哪里，地图不锁死在
+            # “当前角色视野”。需要回看 HEAD 可按 F/Home。
 
     def _node_at(self, pos):
         if not self._view_rect().collidepoint(pos):
@@ -126,9 +141,27 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def _clamp_pan(self):
         r = self._view_rect()
-        mx, my = r.w * 0.24 * self.zoom, r.h * 0.18 * self.zoom
-        self.pan_x = max(-mx, min(mx, self.pan_x))
-        self.pan_y = max(-my, min(my, self.pan_y))
+        if not self._norm:
+            self.pan_x = self.pan_y = 0.0
+            return
+        span_x = r.w * 0.94 * self.zoom * self.WORLD_SCALE
+        span_y = r.h * 0.86 * self.zoom * self.WORLD_SCALE
+        xs = [(nx - 0.5) * span_x for nx, _ in self._norm.values()]
+        ys = [(ny - 0.5) * span_y for _, ny in self._norm.values()]
+        margin_x = max(70.0, r.w * 0.035)
+        margin_y = max(55.0, r.h * 0.04)
+
+        def clamp_axis(values, center, view_start, view_end, margin, current):
+            world_lo = center + min(values)
+            world_hi = center + max(values)
+            if world_hi - world_lo + 2 * margin <= view_end - view_start:
+                return 0.0
+            lo = view_end - margin - world_hi
+            hi = view_start + margin - world_lo
+            return max(lo, min(hi, current))
+
+        self.pan_x = clamp_axis(xs, r.centerx, r.left, r.right, margin_x, self.pan_x)
+        self.pan_y = clamp_axis(ys, r.centery, r.top, r.bottom, margin_y, self.pan_y)
 
     def _drag_to(self, pos):
         if not self.dragging or self._drag_last is None:
@@ -229,6 +262,9 @@ class MapSceneRedesign(_LegacyMapScene):
             if ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self._try_enter(self.selected)
                 return None
+            if ev.key in (pygame.K_f, pygame.K_HOME):
+                self._focus_on(self.map.head)
+                return None
             if ev.key in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT,
                           pygame.K_RIGHT, pygame.K_a, pygame.K_d,
                           pygame.K_w, pygame.K_s):
@@ -250,6 +286,13 @@ class MapSceneRedesign(_LegacyMapScene):
             if ev.button in (4, 5):
                 if self._view_rect().collidepoint(ev.pos):
                     self._zoom_at(ev.pos, 1 if ev.button == 4 else -1)
+                return None
+            # 中键可以在任何位置开始拖图，避免节点密集处没有空白可拖。
+            if ev.button == 2 and self._view_rect().collidepoint(ev.pos):
+                self.dragging = True
+                self._drag_last = ev.pos
+                self.hover = None
+                self.hover_action = None
                 return None
             if ev.button != 1:
                 return None
@@ -288,7 +331,7 @@ class MapSceneRedesign(_LegacyMapScene):
                 self.hover = None
                 self.hover_action = None
             return None
-        if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+        if ev.type == pygame.MOUSEBUTTONUP and ev.button in (1, 2):
             if self.dragging:
                 self._drag_to(ev.pos)
                 self.dragging = False
@@ -621,13 +664,17 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def draw(self, screen, t, dt=0.0):
         self._sync_head()
+        self._clamp_pan()
         self.t = t
         if self.notice_t > 0:
             self.notice_t = max(0.0, self.notice_t - dt)
         self._action_rects = {}
         layer = str(self.map.data.get("layer") or "runtime")
         screen.blit(R.background(layer), (0, 0))
+        old_clip = screen.get_clip()
+        screen.set_clip(self._view_rect())
         self._draw_map(screen)
+        screen.set_clip(old_clip)
         R.draw_hud(screen, self.run, self.map, layer)
         if self.left_open:
             self._draw_left_panel(screen)
@@ -637,7 +684,7 @@ class MapSceneRedesign(_LegacyMapScene):
         self.prep_rect = self._calc_prep_rect()
         R.draw_prep_button(screen, self.prep_rect, self._theme)
         # 底部操作提示
-        hint = "拖动空白处平移  ·  滚轮缩放  ·  点击节点展开详情"
+        hint = "拖动平移（空白处 / 中键）  ·  滚轮缩放  ·  F 聚焦当前  ·  点击节点展开详情"
         tw = text_w(hint, 16)
         pr = pygame.Rect(W // 2 - tw // 2 - 22, H - 57, tw + 44, 38)
         panel(screen, pr, fill=(6, 14, 25), line=dim(self._theme["primary"], .22), radius=19,
