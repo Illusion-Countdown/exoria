@@ -71,6 +71,7 @@ TESTS = [
     "ui_redesign_test.py",
     "guardian_notice_test.py",
     "battle_settlement_test.py",
+    "map_variants_test.py",
 ]
 
 
