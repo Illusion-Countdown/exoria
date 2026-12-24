@@ -636,7 +636,8 @@ class WorldMixin:
         base_col = col
         if n.hit_flash > 0:
             col = mix(col, WHITE, 0.65 * min(1.0, n.hit_flash))
-        if hover:
+        refstorm_art = (n.kind == "REFSTORM" and refstorm_ui.uses_art(n))
+        if hover and not refstorm_art:
             pygame.draw.circle(surf, with_alpha(col, 110), (int(x), int(y)),
                                n.r + 9, 1)
         if (n.kind not in enemy_art.LEGACY_V06_KINDS
@@ -712,9 +713,9 @@ class WorldMixin:
             pygame.draw.circle(surf, with_alpha(col, int(170 * (1 - k))),
                                (int(x), int(y)), int(n.r * (0.5 + k * 1.7)), 2)
             glow(surf, x, y, n.r * 2.2, col, 0.25 * (1 - k))
-        if n.kind != "ROOT":
+        if n.kind != "ROOT" and not refstorm_art:
             self.draw_refcount(surf, n, b.graph.refcount(n))
-        if n.hit_flash > 0:
+        if n.hit_flash > 0 and not refstorm_art:
             pygame.draw.circle(surf, with_alpha(WHITE, int(170 * n.hit_flash)),
                                (int(x), int(y)), n.r + 2, 2)
             glow(surf, x, y, n.r * 3, WHITE, 0.20 * n.hit_flash)
@@ -762,7 +763,9 @@ class WorldMixin:
             atk = n.timers.get("atk", 99)
             if 0 < atk < 0.45:
                 k = 1 - atk / 0.45
-                rr = n.r + 10 + k * 8
+                base_r = (refstorm_ui.BOSS_ART_RADIUS
+                          if refstorm_art else n.r)
+                rr = base_r + 10 + k * 8
                 pygame.draw.arc(surf, with_alpha(col, int(110 + 120 * k)),
                                 (x - rr, y - rr, rr * 2, rr * 2),
                                 -math.pi / 2, -math.pi / 2 + math.tau * k, 2)
@@ -770,7 +773,9 @@ class WorldMixin:
             pygame.draw.circle(surf, with_alpha(CYAN, 120), (int(x), int(y)),
                                n.r + 5, 1)
         # 血条
-        if n.kind != "ROOT":
+        if n.kind == "REFSTORM":
+            refstorm_ui.draw_local_info(surf, b, n, x, y)
+        elif n.kind != "ROOT":
             w = max(38, n.r * 2)
             r = pygame.Rect(x - w / 2, y - n.r - 16, w, 4)
             pygame.draw.rect(surf, (30, 20, 26), r, border_radius=2)
@@ -783,7 +788,7 @@ class WorldMixin:
             if rc > 8:
                 blit_text(surf, f"rc{rc}", (x, y + n.r + 9), 10,
                           DIM, mono=True, anchor="midtop")
-        if n.kind not in ("ROOT", "MINION", "PLAYER"):
+        if n.kind not in ("ROOT", "MINION", "PLAYER", "REFSTORM"):
             blit_text(surf, n.name, (x, y + n.r + 22), 10, dim(col, 0.9),
                       anchor="midtop", shadow=1)
         self._draw_special_node_overlays(surf, b, n, x, y)

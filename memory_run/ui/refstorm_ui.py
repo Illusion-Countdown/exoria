@@ -2,18 +2,20 @@
 """引用风暴 · 溢出者（REFSTORM）的 B 侧表现。
 
 只读 Battle 的 ref_* 字段、引用图和子弹状态，不修改层数、伤害或计时。
-Boss、引用锚与弹幕目前是代码绘制的占位稿；D #240 正式素材到位后，
-替换本模块的绘制入口即可，状态读取和 HUD 文本保持不变。
+Boss / 引用锚使用 D #240 v08 图集（缺失时回退 #238 程序化占位），
+层数读条、预警文字与弹幕轮廓仍由本模块按已有只读状态绘制。
 """
+import json
 import math
+import pathlib
 
 import pygame
 
 from memory_run.battle.constants import ws
 from memory_run.ui import theme as T
 from memory_run.ui.render_deps import (
-    STRONG, AMBER, CYAN, WHITE, mix, with_alpha, glow, dashed_circle,
-    blit_text, get_font,
+    STRONG, AMBER, CYAN, WHITE, RED, GREEN, clamp, mix, with_alpha,
+    glow, dashed_circle, blit_text, get_font,
 )
 
 BOSS_KIND = "REFSTORM"
@@ -23,6 +25,17 @@ WARN_LEAD_S = 1.2
 STORM_SHOTS = 12
 DEFAULT_GAP_ANGLE = 0.0
 
+# v08 正式素材的 2K 布局（D #240 / #306 README）。
+_ART_DIR = (pathlib.Path(__file__).resolve().parents[2]
+            / "assets" / "enemies" / "v08" / "refstorm")
+BOSS_ART_RADIUS = 112.0
+ANCHOR_ART_RADIUS = 32.0
+BOSS_WARN_RADIUS = 104.0
+BOSS_EXPOSED_RADIUS = 96.0
+_ART_META = None
+_ART_SHEET = None
+_ART_FRAMES = {}
+
 BOSS_COLOR = (255, 177, 86)
 BOSS_PHASE2_COLOR = (255, 112, 86)
 ANCHOR_COLOR = (124, 228, 255)
@@ -30,6 +43,97 @@ LINK_COLOR = (255, 168, 78)
 STORM_COLOR = (255, 140, 78)
 EXPOSED_COLOR = (255, 90, 202)
 SAFE_COLOR = (126, 242, 174)
+
+
+def reset_art_cache():
+    """清空 v08 图集缓存；缺素材回退和回归测试可重复调用。"""
+    global _ART_META, _ART_SHEET
+    _ART_META = None
+    _ART_SHEET = None
+    _ART_FRAMES.clear()
+
+
+def _art_meta():
+    global _ART_META
+    if _ART_META is None:
+        try:
+            _ART_META = json.loads(
+                (_ART_DIR / "frames.json").read_text(encoding="utf-8"))
+            if not isinstance(_ART_META, dict):
+                _ART_META = {}
+        except Exception:
+            _ART_META = {}
+    return _ART_META
+
+
+def _art_sheet():
+    global _ART_SHEET
+    if _ART_SHEET is None:
+        img = None
+        path = _ART_DIR / "atlas.png"
+        try:
+            if path.is_file():
+                img = pygame.image.load(str(path))
+                if pygame.display.get_surface() is not None:
+                    img = img.convert_alpha()
+        except Exception:
+            img = None
+        _ART_SHEET = img
+    return _ART_SHEET
+
+
+def _art_frame(name):
+    """按 frames.json 取帧：返回 (已缩放 Surface, pivot_x, pivot_y)。
+
+    缺失 / 损坏时返回 None，由调用方回退到 #238 的程序化造型。
+    裁剪与缩放在第一次访问时完成，之后直接复用。
+    """
+    key = str(name)
+    if key in _ART_FRAMES:
+        return _ART_FRAMES[key]
+    frame = None
+    try:
+        entry = ((_art_meta().get("frames") or {}).get(key))
+        sheet = _art_sheet()
+        if isinstance(entry, dict) and sheet is not None:
+            rect = [int(v) for v in entry["rect"]]
+            size = [int(round(float(v))) for v in entry["size2k"]]
+            pivot = [float(v) for v in entry["pivot"]]
+            if (len(rect) == 4 and len(size) == 2 and len(pivot) == 2
+                    and rect[2] > 0 and rect[3] > 0
+                    and size[0] > 0 and size[1] > 0
+                    and 0 <= rect[0] and 0 <= rect[1]
+                    and rect[0] + rect[2] <= sheet.get_width()
+                    and rect[1] + rect[3] <= sheet.get_height()):
+                piece = sheet.subsurface(tuple(rect)).copy()
+                if piece.get_size() != tuple(size):
+                    piece = pygame.transform.smoothscale(piece, tuple(size))
+                # pivot 是图集原图的锚点；先裁后缩到 size2k 后要按比例换算。
+                px = pivot[0] * size[0] / float(rect[2])
+                py = pivot[1] * size[1] / float(rect[3])
+                frame = (piece, px, py)
+    except Exception:
+        frame = None
+    _ART_FRAMES[key] = frame
+    return frame
+
+
+def missing_art_frames():
+    """给测试/日志用：列出当前缺失或损坏的 v08 核心素材帧。"""
+    return [name for name in
+            ("REFSTORM", "REFSTORM_p2", "REFSTORM_open", "REF_ANCHOR")
+            if _art_frame(name) is None]
+
+
+def _blit_art_frame(surf, frame, x, y, flash=0.0):
+    piece, px, py = frame
+    img = piece
+    if flash > 0.0:
+        img = piece.copy()
+        v = int(155 * min(1.0, max(0.0, flash)))
+        img.fill((v, v, v), special_flags=pygame.BLEND_RGB_ADD)
+    surf.blit(img, img.get_rect(topleft=(int(round(x - px)),
+                                         int(round(y - py)))))
 
 
 def _float(value, default=0.0):
@@ -98,6 +202,31 @@ def overflow_remaining(boss):
     return max(0.0, _float(boss.data.get("ref_overflow_t"), 0.0))
 
 
+def boss_art_frame(boss):
+    """当前应显示的 v08 Boss 帧名称：暴露优先，其次二阶段，再常态。"""
+    if boss is None:
+        return None
+    states = _art_meta().get("states") or {}
+    if exposed_remaining(boss) > 0:
+        return states.get("exposed", "REFSTORM_open")
+    if phase2(boss):
+        return states.get("phase2", "REFSTORM_p2")
+    return states.get("phase1", "REFSTORM")
+
+
+def uses_art(boss):
+    """当前状态所需 v08 帧可用；缺帧时调用方走 #238 旧布局。"""
+    return boss is not None and _art_frame(boss_art_frame(boss)) is not None
+
+
+def local_info_hidden(b, boss):
+    """预警 / 暴露期间隐藏重复的局部血条与名字，顶部血条仍保留。"""
+    if exposed_remaining(boss) > 0:
+        return True
+    overflow = overflow_remaining(boss)
+    return (0.0 < overflow <= WARN_LEAD_S and layers_of(b, boss) > 0)
+
+
 def exposed_multiplier(b):
     try:
         return max(1.0, float(getattr(b, "REFSTORM_EXPOSED_MULT", 1.5)))
@@ -164,8 +293,79 @@ def _label_plate(surf, s, pos, size, color, anchor="midbottom",
               anchor=anchor)
 
 
-def draw_boss(surf, b, n, x, y, hover, t):
-    """D #240 正式 Boss 素材到位前使用的程序化占位造型。"""
+def _warning_title_layout(surf, b, boss, x, y, text, size, ox, oy):
+    """v08 预警标题：优先中心左上 157/165；靠边或挡锚时换右侧。"""
+    tw, th = get_font(size, True, False).size(text)
+    bounds = surf.get_rect()
+    anchors = []
+    for a in anchors_of(b, boss):
+        if not getattr(a, "alive", False):
+            continue
+        pac = pygame.Rect(
+            int(round(a.x + ox - ANCHOR_ART_RADIUS - 6)),
+            int(round(a.y + oy - ANCHOR_ART_RADIUS - 6)),
+            int(round(ANCHOR_ART_RADIUS * 2 + 12)),
+            int(round(ANCHOR_ART_RADIUS * 2 + 12)))
+        anchors.append(pac)
+    ty = int(round(y - 165))
+    left_x = int(round(x - 157))
+    right_x = int(round(x + 157))
+
+    def box_for(px, anchor):
+        if anchor == "midright":
+            return pygame.Rect(px - int(math.ceil(tw)), ty - int(math.ceil(th / 2.0)),
+                               int(math.ceil(tw)), int(math.ceil(th)))
+        return pygame.Rect(px, ty - int(math.ceil(th / 2.0)),
+                           int(math.ceil(tw)), int(math.ceil(th)))
+
+    def blocked(rect):
+        if rect.left < 20 or rect.top < 20 or rect.right > bounds.right - 20:
+            return True
+        if rect.bottom > bounds.bottom - 20:
+            return True
+        return any(rect.colliderect(a) for a in anchors)
+
+    for px, anchor in ((left_x, "midright"), (right_x, "midleft")):
+        if not blocked(box_for(px, anchor)):
+            return (px, ty), anchor
+    return (left_x, ty), "midright"
+
+
+def draw_local_info(surf, b, n, x, y):
+    """REFSTORM 的局部血条与名字。
+
+    v08 布局把血条/名字放在中心上方 128、下方 134；预警或暴露时隐藏，
+    让位于状态层，顶部血条和引用层数条始终保留。缺帧回退 #238 的旧位置。
+    """
+    if local_info_hidden(b, n):
+        return
+    frame = _art_frame(boss_art_frame(n))
+    if frame is None:
+        w = max(38, n.r * 2)
+        bar = pygame.Rect(x - w / 2, y - n.r - 16, w, 4)
+        pygame.draw.rect(surf, (30, 20, 26), bar, border_radius=2)
+        f = clamp(n.hp / max(1, n.max_hp), 0, 1)
+        if f > 0:
+            pygame.draw.rect(surf, mix(RED, GREEN, f),
+                             (bar.x, bar.y, max(1, int(bar.w * f)), bar.h),
+                             border_radius=2)
+        blit_text(surf, n.name, (x, y + n.r + 22), 10,
+                  hud_color(b, n), anchor="midtop", shadow=1)
+        return
+    w = max(168, int(round(BOSS_ART_RADIUS * 2)))
+    bar = pygame.Rect(int(round(x - w / 2)), int(round(y - 128 - 2)), w, 4)
+    pygame.draw.rect(surf, (30, 20, 26), bar, border_radius=2)
+    f = clamp(n.hp / max(1, n.max_hp), 0, 1)
+    if f > 0:
+        pygame.draw.rect(surf, mix(RED, GREEN, f),
+                         (bar.x, bar.y, max(1, int(bar.w * f)), bar.h),
+                         border_radius=2)
+    blit_text(surf, n.name, (x, int(round(y + 134))), 10,
+              hud_color(b, n), anchor="center", shadow=1)
+
+
+def _draw_boss_placeholder(surf, b, n, x, y, hover, t):
+    """#238 程序化占位造型：v08 图集缺帧时回退。"""
     is_p2 = phase2(n)
     color = BOSS_PHASE2_COLOR if is_p2 else BOSS_COLOR
     r = max(18.0, float(n.r))
@@ -213,8 +413,22 @@ def draw_boss(surf, b, n, x, y, hover, t):
                            int(round(r + 6)), 2)
 
 
-def draw_anchor(surf, b, n, x, y, hover, t):
-    """引用锚占位：青色菱形 + 轨道环，和 Boss 的琥珀色区分。"""
+def draw_boss(surf, b, n, x, y, hover, t):
+    """按暴露 / 二阶段 / 常态选 v08 帧；缺素材时回退程序化造型。"""
+    frame = _art_frame(boss_art_frame(n))
+    if frame is None:
+        _draw_boss_placeholder(surf, b, n, x, y, hover, t)
+        return
+    flash = _float(getattr(n, "hit_flash", 0.0), 0.0)
+    _blit_art_frame(surf, frame, x, y, flash=flash)
+    if hover:
+        pygame.draw.circle(surf, with_alpha(WHITE, 145),
+                           (int(round(x)), int(round(y))),
+                           int(round(BOSS_ART_RADIUS)), 2)
+
+
+def _draw_anchor_placeholder(surf, b, n, x, y, hover, t):
+    """#238 程序化引用锚：青色菱形 + 轨道环。"""
     r = max(6.0, min(float(n.r), 28.0))
     pulse = 0.5 + 0.5 * math.sin(t * 4.2 + x * 0.014)
     glow(surf, x, y, r * 2.8, ANCHOR_COLOR, 0.20 + 0.08 * pulse)
@@ -236,6 +450,19 @@ def draw_anchor(surf, b, n, x, y, hover, t):
         pygame.draw.circle(surf, with_alpha(WHITE, 150),
                            (int(round(x)), int(round(y))),
                            int(round(r + 5)), 2)
+
+
+def draw_anchor(surf, b, n, x, y, hover, t):
+    """正式引用锚使用 D #240 的 REF_ANCHOR 帧，缺帧时回退占位。"""
+    frame = _art_frame("REF_ANCHOR")
+    if frame is None:
+        _draw_anchor_placeholder(surf, b, n, x, y, hover, t)
+        return
+    _blit_art_frame(surf, frame, x, y)
+    if hover:
+        pygame.draw.circle(surf, with_alpha(WHITE, 145),
+                           (int(round(x)), int(round(y))),
+                           int(round(ANCHOR_ART_RADIUS)), 2)
 
 
 def draw_bullet_overlay(surf, b, p, x, y, t, boss=None):
@@ -278,7 +505,7 @@ def _exposed_visual(surf, b, boss, x, y, r, t, remain):
         anchor="midbottom")
 
 
-def _anchor_warning_visual(surf, x, y, r, remain, t):
+def _anchor_warning_visual(surf, x, y, r, remain, t, title=None):
     pulse = 0.5 + 0.5 * math.sin(t * 9.0)
     ring = r + ws(48)
     dashed_circle(surf, ANCHOR_COLOR, x, y, ring, 10, 6, 2,
@@ -289,11 +516,15 @@ def _anchor_warning_visual(surf, x, y, r, remain, t):
         py = y + math.sin(ang) * (ring + ws(7))
         pts = _diamond(px, py, 4, 7)
         pygame.draw.polygon(surf, with_alpha(ANCHOR_COLOR, 150), pts, 1)
-    _label_plate(surf, "新引用锚 %.1fs" % remain, (x, y - r - 46), 15,
-                 ANCHOR_COLOR, anchor="midbottom", bold=True)
+    if title is None:
+        pos, anchor = (x, y - r - 46), "midbottom"
+        text = "新引用锚 %.1fs" % remain
+    else:
+        text, pos, anchor = title
+    _label_plate(surf, text, pos, 15, ANCHOR_COLOR, anchor=anchor, bold=True)
 
 
-def _storm_warning_visual(surf, x, y, r, remain, gap, t):
+def _storm_warning_visual(surf, x, y, r, remain, gap, t, title=None):
     pulse = 0.5 + 0.5 * math.sin(t * 9.0)
     inner = r + ws(20)
     outer = r + ws(54)
@@ -329,8 +560,12 @@ def _storm_warning_visual(surf, x, y, r, remain, gap, t):
     anchor = "midleft" if math.cos(gap) >= 0 else "midright"
     _label_plate(surf, "SAFE GAP", (gx, gy), 11, SAFE_COLOR,
                  anchor=anchor, mono=True)
-    _label_plate(surf, "引用风暴 %.1fs" % remain, (x, y - r - 48), 16,
-                 STORM_COLOR, anchor="midbottom", bold=True)
+    if title is None:
+        pos, anchor = (x, y - r - 48), "midbottom"
+        text = "引用风暴 %.1fs" % remain
+    else:
+        text, pos, anchor = title
+    _label_plate(surf, text, pos, 16, STORM_COLOR, anchor=anchor, bold=True)
 
 
 def draw_world(surf, b, ox, oy, t):
@@ -340,18 +575,34 @@ def draw_world(surf, b, ox, oy, t):
         return
     x, y = boss.x + ox, boss.y + oy
     r = max(8.0, float(boss.r))
+    art_ready = uses_art(boss)
     exposed = exposed_remaining(boss)
     if exposed > 0:
-        _exposed_visual(surf, b, boss, x, y, r, t, exposed)
+        _exposed_visual(surf, b, boss, x, y,
+                        BOSS_EXPOSED_RADIUS if art_ready else r, t, exposed)
         return
     overflow = overflow_remaining(boss)
     layers = layers_of(b, boss)
     if not (0.0 < overflow <= WARN_LEAD_S):
         return
+    warn_r = BOSS_WARN_RADIUS if art_ready else r
     if layers >= MAX_LAYERS:
-        _storm_warning_visual(surf, x, y, r, overflow, gap_angle(boss), t)
+        title = None
+        if art_ready:
+            text = "引用风暴 %.1fs" % overflow
+            pos, anchor = _warning_title_layout(
+                surf, b, boss, x, y, text, 16, ox, oy)
+            title = (text, pos, anchor)
+        _storm_warning_visual(surf, x, y, warn_r, overflow,
+                              gap_angle(boss), t, title=title)
     elif layers > 0:
-        _anchor_warning_visual(surf, x, y, r, overflow, t)
+        title = None
+        if art_ready:
+            text = "新引用锚 %.1fs" % overflow
+            pos, anchor = _warning_title_layout(
+                surf, b, boss, x, y, text, 15, ox, oy)
+            title = (text, pos, anchor)
+        _anchor_warning_visual(surf, x, y, warn_r, overflow, t, title=title)
 
 
 def draw_hud(screen, b, bx, bw, boss=None):
