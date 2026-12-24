@@ -37,6 +37,7 @@ TESTS = [
     "final_boss_p1_content_test.py",
     "flow_test.py",
     "entry_test.py",
+    "entry_layout_test.py",
     "formal_prep_test.py",
     "title_scene_test.py",
     "level_editor_2k_test.py",
@@ -53,6 +54,7 @@ TESTS = [
     "rooms_test.py",
     "audio_test.py",
     "audio_cue_test.py",
+    "audio_quality_test.py",
     "deepseek_art_test.py",
     "deepseek_fx_test.py",
     "deepseek_movement_test.py",
@@ -70,8 +72,7 @@ TESTS = [
     "shop_rewind_jump_test.py",
     "ui_redesign_test.py",
     "guardian_notice_test.py",
-    "battle_settlement_test.py",
-    "map_variants_test.py",
+    "battle_settlement_test.py",`n    "map_variants_test.py",
 ]
 
 
