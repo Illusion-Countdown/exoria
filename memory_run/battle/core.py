@@ -12,6 +12,10 @@ from .refstorm import RefstormMixin
 from .twin_cat_boss import TwinCatBossMixin, TwinBossState
 from .contracts import ContractsMixin
 from .plugins import PluginBattleMixin
+from .objective import (
+    normalize_objective, node_is_core, spec_is_core,
+    TIMED_MODES, CORE_MODES,
+)
 from memory_run.content.encounters import encounter_edges, encounter_nodes
 from memory_run.core.final_contract import FinalBossState, marked_enemy_debt_id
 
@@ -27,6 +31,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.clock = fx           # Battle 只使用时间控制接口
         self.bus = bus
         self.room = run.room
+        self.objective = normalize_objective((self.room or {}).get("objective"))
+        self.hp_spent = 0.0
         # 关卡波次：当前房间是第一波；extra_waves 是后续波次。
         self.extra_waves = copy.deepcopy((run.room or {}).get("extra_waves", []))
         self.wave_wait = 0.0
@@ -141,6 +147,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.stats = {"dmg": 0.0, "cuts": 0, "gc": 0, "cards": 0, "links": 0}
         self.start_damage = (run.last_room or {}).get("damage", 0.0)
         self.start_dead = len(run.deck.grid.dead)
+        self.hp_spent = 0.0
         self.wave_t = 6.0
         self.wave_left = 0
         self.plugin_begin_battle()
@@ -535,13 +542,50 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         q = self.quality()
         damage = (self.run.last_room or {}).get("damage", 0.0)
         new_dead = max(0, len(self.deck.grid.dead) - self.start_dead)
-        res = self.run.complete_room(cleared, q, damage, new_dead, self.time)
+        res = self.run.complete_room(cleared, q, damage, new_dead, self.time,
+                                     hp_spent=self.hp_spent)
+        res = dict(res or {})
+        res["objective_mode"] = self.objective["mode"]
+        res["hp_spent"] = float(self.hp_spent)
+        res["time_limit_s"] = self.objective.get("time_limit_s")
+        res["core_targets"] = list(self.objective.get("core_targets") or [])
         self.result = res
         self.finished = True
         if cleared:
             self.state = "clear"
         else:
             self.state = "dead"
+
+    def objective_core_alive(self):
+        """核心模式：当前战场或尚未刷出的 extra_wave 中是否仍有目标。"""
+        targets = self.objective.get("core_targets") or []
+        for n in self.graph.nodes:
+            if n.alive and n.hostile and node_is_core(
+                    n.kind, n.data, n.name, targets):
+                return True
+        for wave in self.extra_waves:
+            for spec in wave.get("nodes") or []:
+                if spec_is_core(spec, targets):
+                    return True
+        return False
+
+    def objective_win(self):
+        """满足 objective 的统一胜利入口（兼容旧 check_clear 的副作用）。"""
+        self.state = "clear"
+        self.ending = "clear"
+        self.end_t = 1.8
+        self.aim = None
+        self.bus.emit(events.BATTLE_ROOM_CLEAR, player=self.player_node)
+        self.plugin_hook("BATTLE_ROOM_CLEAR", {"hit": True})
+
+    def objective_fail(self, reason="timeout"):
+        """超时失败：进入 dead 流程，由 App 统一扣 REF。/结局文案用 ending。"""
+        if self.state in ("dead", "clear"):
+            return
+        self.state = "dead"
+        self.ending = reason
+        self.end_t = 1.6
+        self.aim = None
 
     def note_marked_damage_kill(self, n, source=None):
         """被标记敌人被伤害击杀时先记下，清场成功再写入跨战斗债务。"""
