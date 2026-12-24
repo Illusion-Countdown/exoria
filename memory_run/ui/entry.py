@@ -51,10 +51,8 @@ NODE_CN = {
 
 # 章内文案：来自 docs/worldbuilding 设定总稿「第一章 · 运行时层」。
 LAW = "法则：无人引用即消失。"
-QUESTION = "这一章只回答：谁还引用你？"
-GUARDIAN_LINE = "层守卫「全量回收」守在 g00：打不过它，只能赶在它清场前被人引用。"
 OBJECTIVE = "抵达 g00，赶在全量回收之前，让某个东西指着你活下去。"
-OBJECTIVE_SUB = "阵亡可回滚 3 次（REF）；画质是血，也是伤害。"
+OBJECTIVE_SUB = "阵亡可回滚 3 次（REF）。"
 
 
 # ---------------------------------------------------------------- 数据
@@ -91,44 +89,17 @@ def _divider(screen, x0, x1, y, color=CYAN):
         pygame.draw.line(screen, dim(color, 0.55), (x, y), (x + 5, y), 1)
 
 
-def _stat_chip(screen, rect, value, label, color):
-    panel(screen, rect, (9, 13, 20), dim(color, 0.42), 6)
-    pygame.draw.rect(screen, dim(color, 0.85),
-                     (rect.x, rect.y + L.sy(14), L.sx(3), rect.h - L.sy(28)))
-    blit_text(screen, str(value), (rect.x + L.sx(22), rect.centery),
-              L.ss(32), WHITE, bold=True, mono=True, anchor="midleft")
-    blit_text(screen, label, (rect.right - L.sx(18), rect.centery + L.sy(1)),
-              L.ss(12), dim(color, 0.9), mono=True, anchor="midright")
-
-
-def _count_chip(screen, rect, value, label, color):
-    panel(screen, rect, (9, 13, 20), dim(color, 0.35), 5)
-    pygame.draw.circle(screen, color, (rect.x + L.sx(20), rect.centery),
-                       L.sx(5), 1)
-    blit_text(screen, label, (rect.x + L.sx(38), rect.centery), L.ss(12),
-              DIM, anchor="midleft")
-    blit_text(screen, str(value), (rect.right - L.sx(16), rect.centery),
-              L.ss(19), WHITE, bold=True, mono=True, anchor="midright")
-
-
 # ---------------------------------------------------------------- 路线缩略图
-def _draw_route(screen, rect, layer, t, seed_label=""):
+def _draw_route(screen, rect, layer, t):
     panel(screen, rect, (7, 10, 15), dim(CYAN, 0.22), 8)
     bracket(screen, (rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2),
             CYAN, L.sx(16), 2, 190)
 
-    blit_text(screen, "ROUTE // LAYER 01",
-              (rect.x + L.sx(22), rect.y + L.sy(16)), L.ss(12), CYAN,
+    blit_text(screen, "ROUTE // 第一层路线",
+              (rect.x + L.sx(22), rect.y + L.sy(16)), L.ss(13), CYAN,
               mono=True)
     commits = (layer or {}).get("commits") or []
     lanes = (layer or {}).get("lanes") or ["L1", "L2", "L3"]
-    blit_text(screen, "%d COMMITS · %d LANES" % (len(commits), len(lanes)),
-              (rect.right - L.sx(22), rect.y + L.sy(16)), L.ss(11), DIM2,
-              mono=True, anchor="topright")
-    if seed_label:
-        blit_text(screen, "SEED " + seed_label,
-                  (rect.right - L.sx(22), rect.y + L.sy(38)), L.ss(10),
-                  dim(CYAN, 0.55), mono=True, anchor="topright")
     if not commits:
         blit_text(screen, "没有可加载的地图数据", (rect.centerx, rect.centery),
                   L.ss(14), AMBER, anchor="center")
@@ -138,8 +109,8 @@ def _draw_route(screen, rect, layer, t, seed_label=""):
     rmin, rmax = min(ranks), max(ranks)
     span = max(1, rmax - rmin)
 
-    top = rect.y + L.sy(96)
-    bottom = rect.y + rect.h - L.sy(190)
+    top = rect.y + L.sy(88)
+    bottom = rect.y + rect.h - L.sy(106)
     left = rect.x + L.sx(62)
     right = rect.right - L.sx(30)
 
@@ -156,21 +127,12 @@ def _draw_route(screen, rect, layer, t, seed_label=""):
 
     pos = {c["id"]: node_pos(c) for c in commits}
 
-    # 区 Boss 闸门：竖向虚线切开三段，顶部标注闸门
-    for gate, name in ((4, "BOSS A"), (7, "BOSS B")):
+    # 区 Boss 闸门：保留极淡的三段分界，但不再叠 gate 标题和 rank 数字。
+    for gate in (4, 7):
         gx = x_of(gate)
         for y in range(int(top - L.sy(14)), int(bottom + L.sy(14)), L.sy(9)):
             pygame.draw.line(screen, dim(MAGENTA, 0.30), (gx, y),
                              (gx, y + L.sy(4)), 1)
-        blit_text(screen, name, (gx, top - L.sy(44)), L.ss(9),
-                  dim(MAGENTA, 0.75), mono=True, anchor="midtop")
-
-    for rank in range(rmin, rmax + 1):
-        x = x_of(rank)
-        pygame.draw.line(screen, (14, 20, 29), (x, top - L.sy(6)),
-                         (x, bottom + L.sy(8)), 1)
-        blit_text(screen, str(rank), (x, top - L.sy(24)), L.ss(10), DIM2,
-                  mono=True, anchor="center")
 
     for i, lane in enumerate(lanes):
         lf = (i + 0.5) / float(len(lanes))
@@ -223,26 +185,14 @@ def _draw_route(screen, rect, layer, t, seed_label=""):
         blit_text(screen, label, (x + L.sx(18), y - L.sy(1)), L.ss(9),
                   dim(NODE_COLOR[kind], 0.9), mono=True, anchor="midleft")
 
-    # 分段括号：贴着图，不悬空
-    bsy = bottom + L.sy(34)
-    for lo, hi, label in ((1, 3, "第一段 · 3 rank"), (5, 6, "第二段 · 2 rank"),
-                          (8, 9, "第三段 · 2 rank")):
-        x0, x1 = x_of(lo), x_of(hi)
-        pygame.draw.line(screen, dim(CYAN, 0.34), (x0, bsy), (x1, bsy), 1)
-        for x in (x0, x1):
-            pygame.draw.line(screen, dim(CYAN, 0.34), (x, bsy - L.sy(4)),
-                             (x, bsy + L.sy(4)), 1)
-        blit_text(screen, label, ((x0 + x1) / 2, bsy + L.sy(6)), L.ss(10),
-                  DIM2, anchor="midtop")
-
-    # 图例
+    # 图例压成一行，把主要高度让给路线本身。
     legend = ["start", "battle", "event", "reward", "shop", "boss", "guardian"]
-    per_row = 4
+    per_row = len(legend)
     for i, kind in enumerate(legend):
-        row, col = i // per_row, i % per_row
+        col = i
         colw = (rect.w - L.sx(48)) / float(per_row)
         cx = rect.x + L.sx(32) + col * colw
-        cy = rect.bottom - L.sy(76) + row * L.sy(28)
+        cy = rect.bottom - L.sy(42)
         pygame.draw.circle(screen, NODE_COLOR[kind], (int(cx), int(cy)),
                            L.sx(4), 1)
         blit_text(screen, NODE_CN[kind], (cx + L.sx(13), cy), L.ss(11), DIM,
@@ -251,73 +201,33 @@ def _draw_route(screen, rect, layer, t, seed_label=""):
 
 # ---------------------------------------------------------------- 右列
 def _draw_pilot(screen, rect, girl, t):
-    """横向自机卡：左边立绘，右边名字 / 定位 / 台词。"""
+    """自机横幅：保留身份、台词和起始牌组；不再塞编成/结构/日志。"""
     panel(screen, rect, (8, 11, 17), dim(girl["color"], 0.34), 8)
     bracket(screen, (rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2),
             girl["color"], L.sx(14), 2, 150)
-    blit_text(screen, "PILOT // 自机", (rect.x + L.sx(18), rect.y + L.sy(12)),
-              L.ss(10), DIM2, mono=True)
-    blit_text(screen, girl["en"], (rect.right - L.sx(18), rect.y + L.sy(12)),
-              L.ss(10), dim(girl["color"], 0.8), mono=True, anchor="topright")
+    blit_text(screen, "自机 // PILOT", (rect.x + L.sx(20), rect.y + L.sy(14)),
+              L.ss(11), DIM2, mono=True)
 
     s = 2.05 * L.S
-    cy = rect.bottom - L.sy(70) - 26 * s
-    px = rect.x + L.sx(120)
-    glow(screen, px, cy + L.sy(40), L.sx(120), girl["color"], 0.12)
+    cy = rect.bottom - L.sy(66) - 26 * s
+    px = rect.x + L.sx(150)
+    glow(screen, px, cy + L.sy(38), L.sx(120), girl["color"], 0.12)
     draw_girl(screen, px, cy, s, girl["color"], girl["hair"], 0, t,
               portrait=True, gid=girl["id"])
 
-    tx = rect.x + L.sx(240)
-    blit_text(screen, girl["name"], (tx, rect.y + L.sy(46)), L.ss(30),
+    tx = rect.x + L.sx(310)
+    blit_text(screen, girl["name"], (tx, rect.y + L.sy(78)), L.ss(40),
               girl["color"], bold=True)
-    blit_text(screen, "你的自机", (tx + L.sx(2), rect.y + L.sy(84)), L.ss(11),
-              DIM)
-    pygame.draw.line(screen, dim(girl["color"], 0.25), (tx, rect.y + L.sy(108)),
-                     (rect.right - L.sx(20), rect.y + L.sy(108)), 1)
-    draw_wrap(screen, girl["line"], (tx, rect.y + L.sy(126)), L.ss(12), DIM,
-              rect.right - tx - L.sx(20), L.ss(18))
     blit_text(screen, "默认牌组  CUT / SWEEP / ECC",
-              (tx, rect.bottom - L.sy(42)), L.ss(10), DIM2, mono=True)
+              (tx, rect.bottom - L.sy(40)), L.ss(11), DIM2, mono=True)
 
-
-def _draw_composition(screen, rect, layer, placeholder=False):
-    panel(screen, rect, (8, 11, 17), dim(CYAN, 0.22), 8)
-    blit_text(screen, "COMPOSITION // 本局编成",
-              (rect.x + L.sx(18), rect.y + L.sy(12)), L.ss(10), DIM2, mono=True)
-    counts = composition(layer)
-    order = [("battle", "战斗"), ("event", "事件"), ("shop", "商店"),
-             ("reward", "奖励"), ("boss", "区 BOSS"), ("guardian", "层守卫")]
-    cw = (rect.w - L.sx(36) - L.sx(24)) // 3
-    ch = L.sy(46)
-    for i, (kind, label) in enumerate(order):
-        row, col = i // 3, i % 3
-        r = pygame.Rect(rect.x + L.sx(18) + col * (cw + L.sx(12)),
-                        rect.y + L.sy(44) + row * (ch + L.sy(12)), cw, ch)
-        _count_chip(screen, r, counts.get(kind, 0), label, NODE_COLOR[kind])
-
-    note = "战斗接 rt_01–05；Boss 接 GC_CORE / 最终 BOSS；事件 / 商店 / 奖励暂未开放"
-    if placeholder:
-        note = "地图数据回退到 P0 占位图"
-    pygame.draw.line(screen, dim(CYAN, 0.16), (rect.x + L.sx(18),
-                                              rect.bottom - L.sy(52)),
-                     (rect.right - L.sx(18), rect.bottom - L.sy(52)), 1)
-    blit_text(screen, note, (rect.x + L.sx(18), rect.bottom - L.sy(38)),
-              L.ss(9), dim(AMBER if placeholder else DIM2, 0.9), mono=True)
-    blit_text(screen, "骨架固定 · 类型按 seed 填 · 同种子同图",
-              (rect.x + L.sx(18), rect.bottom - L.sy(22)), L.ss(9), DIM2,
-              mono=True)
-
-    links = (layer or {}).get("links") or []
-    paths = sum(1 for link in links if link.get("kind") != "rung")
-    rungs = sum(1 for link in links if link.get("kind") == "rung")
-    sx = rect.x + L.sx(18)
-    blit_text(screen, "STRUCTURE // 结构", (sx, rect.y + L.sy(170)),
-              L.ss(9), DIM2, mono=True)
-    blit_text(screen, "%d commit · %d path · %d rung"
-              % (len((layer or {}).get("commits") or []), paths, rungs),
-              (sx, rect.y + L.sy(190)), L.ss(10), DIM, mono=True)
-    blit_text(screen, "三段 3 / 2 / 2 · 闸门 d4 e7 · 守卫 g00",
-              (sx, rect.y + L.sy(210)), L.ss(10), DIM, mono=True)
+    # 右半屏留给自机的短台词：只放大已有的一句话，不增加新信息。
+    qx = rect.x + L.sx(680)
+    pygame.draw.line(screen, dim(girl["color"], 0.16),
+                     (rect.x + L.sx(620), rect.y + L.sy(54)),
+                     (rect.x + L.sx(620), rect.bottom - L.sy(46)), 1)
+    draw_wrap(screen, "“%s”" % girl["line"], (qx, rect.y + L.sy(124)),
+              L.ss(18), DIM, rect.right - qx - L.sx(36), L.ss(28))
 
 
 # ---------------------------------------------------------------- 入口界面
@@ -337,111 +247,79 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
     screen.blit(shade, (0, 0))
 
     x0 = L.sx(104)
-    blit_text(screen, "DANGLING // RUN", (x0, L.sy(56)), L.ss(15), CYAN,
+    blit_text(screen, "DANGLING // RUN", (x0, L.sy(58)), L.ss(13), CYAN,
               mono=True)
-    blit_text(screen, "CAMPAIGN // FORMAL ENTRY", (x0, L.sy(80)), L.ss(11),
-              DIM2, mono=True)
-
-    blit_text(screen, "第一层", (x0 - L.sx(4), L.sy(96)), L.ss(84), WHITE,
+    blit_text(screen, "第一层", (x0 - L.sx(4), L.sy(88)), L.ss(84), WHITE,
               bold=True, shadow=4)
-    blit_text(screen, "运行时层", (x0, L.sy(220)), L.ss(33), CYAN, bold=True)
-    blit_text(screen, "RUNTIME LAYER", (x0 + L.sx(2), L.sy(262)), L.ss(12),
-              DIM2, mono=True)
+    blit_text(screen, "运行时层", (x0, L.sy(214)), L.ss(33), CYAN, bold=True)
 
-    _divider(screen, x0, x0 + L.sx(600), L.sy(292))
-    blit_text(screen, LAW, (x0, L.sy(310)), L.ss(19), WHITE)
-    blit_text(screen, QUESTION, (x0, L.sy(342)), L.ss(13), DIM)
-    blit_text(screen, GUARDIAN_LINE, (x0, L.sy(368)), L.ss(12), DIM2)
-
-    commits = layer.get("commits") or []
-    boss_count = sum(1 for c in commits if c.get("type") == "boss")
-    stats = [
-        (len(commits), "COMMITS", CYAN),
-        (len(layer.get("lanes") or []), "LANES", DIM),
-        (boss_count, "区 BOSS", MAGENTA),
-    ]
-    for i, (value, label, color) in enumerate(stats):
-        rect = pygame.Rect(x0 + i * L.sx(196), L.sy(404), L.sx(182), L.sy(56))
-        _stat_chip(screen, rect, value, label, color)
+    _divider(screen, x0, x0 + L.sx(600), L.sy(286))
+    blit_text(screen, LAW, (x0, L.sy(302)), L.ss(20), WHITE)
+    if placeholder:
+        blit_text(screen, "地图数据回退为占位图", (x0, L.sy(338)),
+                  L.ss(12), AMBER)
 
     buttons = {}
 
-    # 种子：开局前最后一次选择，地图按 seed 生成
-    seed_rect = pygame.Rect(x0, L.sy(480), L.sx(600), L.sy(88))
+    # 种子：开局前最后一次选择，地图按 seed 生成。
+    seed_rect = pygame.Rect(x0, L.sy(436), L.sx(600), L.sy(82))
     panel(screen, seed_rect, (9, 13, 20), dim(CYAN, 0.26), 6)
-    blit_text(screen, "本局种子 // SEED", (seed_rect.x + L.sx(18),
-                                          seed_rect.y + L.sy(11)), L.ss(10),
+    blit_text(screen, "本局种子", (seed_rect.x + L.sx(18),
+                                   seed_rect.y + L.sy(9)), L.ss(11),
               DIM2, mono=True)
     blit_text(screen, format_seed(seed), (seed_rect.x + L.sx(16),
-                                          seed_rect.y + L.sy(30)), L.ss(34),
+                                          seed_rect.y + L.sy(29)), L.ss(34),
               WHITE, bold=True, mono=True)
-    blit_text(screen, "同种子同地图", (seed_rect.x + L.sx(260),
-                                     seed_rect.y + L.sy(38)), L.ss(11), DIM)
-    blit_text(screen, "开局后局内固定", (seed_rect.x + L.sx(260),
-                                       seed_rect.y + L.sy(60)), L.ss(10), DIM2)
+    blit_text(screen, "同种子同图", (seed_rect.x + L.sx(268),
+                                     seed_rect.y + L.sy(42)), L.ss(11), DIM)
     buttons["reroll"] = button(
-        screen, (seed_rect.right - L.sx(128), seed_rect.y + L.sy(22),
-                 L.sx(108), L.sy(44)), "重掷", DIM, size=L.ss(16))
+        screen, (seed_rect.right - L.sx(122), seed_rect.y + L.sy(19),
+                 L.sx(104), L.sy(44)), "重掷", DIM, size=L.ss(16))
 
+    y = seed_rect.bottom + L.sy(16)
     buttons["enter"] = button(
-        screen, (x0, L.sy(592), L.sx(358), L.sy(84)),
-        "进入第一层", CYAN, "默认牌组 · 从 c00 出发", size=L.ss(29))
+        screen, (x0, y, L.sx(358), L.sy(84)),
+        "进入第一层", CYAN, "默认牌组 · 从 c00 出发", size=L.ss(28))
+    y = buttons["enter"].bottom + L.sy(12)
 
-    y = L.sy(690)
     if has_save:
-        sub = ""
-        if progress:
-            sub = "HEAD %s · GOP %d" % (progress.get("head", "?"),
-                                        int(progress.get("gop", 0)))
+        bits = []
         if isinstance(save_girl, dict) and save_girl.get("name"):
-            sub = (sub + " · " if sub else "") + save_girl["name"]
+            bits.append(save_girl["name"])
+        head = (progress or {}).get("head")
+        if head:
+            bits.append("已到 " + str(head))
+        sub = " · ".join(bits) if bits else "读取上次进度"
         buttons["continue"] = button(
-            screen, (x0, y, L.sx(358), L.sy(56)), "继续上次远征", GREEN,
+            screen, (x0, y, L.sx(358), L.sy(58)), "继续上次远征", GREEN,
             sub, size=L.ss(20))
-        y += L.sy(64)
-    buttons["back"] = button(screen, (x0, y, L.sx(358), L.sy(46)),
-                             "返回标题", DIM, size=L.ss(16))
+        y = buttons["continue"].bottom + L.sy(10)
 
+    buttons["back"] = button(screen, (x0, y, L.sx(358), L.sy(48)),
+                             "返回标题", DIM, size=L.ss(16))
     hint = "Enter 开始   ·   R 重掷种子   ·   Esc 返回"
     if has_save:
         hint = "Enter 开始   ·   C 继续   ·   R 重掷   ·   Esc 返回"
-    hint_y = y + L.sy(46) + L.sy(12)
+    hint_y = buttons["back"].bottom + L.sy(16)
     blit_text(screen, hint, (x0, hint_y), L.ss(11), DIM2, mono=True)
 
-    # 本局目标：补住左列下半屏，也交代这一章要去哪
-    goal_y = max(L.sy(812), hint_y + L.sy(26))
-    goal = pygame.Rect(x0, goal_y, L.sx(600), L.sy(76))
+    # 本局目标：只保留一句目标 + 一句复活规则。
+    goal_y = max(L.sy(812), hint_y + L.sy(42))
+    goal = pygame.Rect(x0, goal_y, L.sx(600), L.sy(92))
     panel(screen, goal, (8, 11, 17), dim(AMBER, 0.22), 6)
-    blit_text(screen, "OBJECTIVE // 本局目标",
-              (goal.x + L.sx(16), goal.y + L.sy(9)), L.ss(9),
-              dim(AMBER, 0.9), mono=True)
-    blit_text(screen, OBJECTIVE, (goal.x + L.sx(16), goal.y + L.sy(26)),
-              L.ss(12), DIM)
-    blit_text(screen, OBJECTIVE_SUB, (goal.x + L.sx(16), goal.y + L.sy(50)),
-              L.ss(10), DIM2)
+    blit_text(screen, "本局目标", (goal.x + L.sx(16), goal.y + L.sy(11)),
+              L.ss(12), dim(AMBER, 0.95), mono=True)
+    blit_text(screen, OBJECTIVE, (goal.x + L.sx(16), goal.y + L.sy(36)),
+              L.ss(14), DIM)
+    blit_text(screen, OBJECTIVE_SUB, (goal.x + L.sx(16), goal.y + L.sy(65)),
+              L.ss(11), DIM2)
 
-    # 右上：路线缩略图（11 rank × 3 lane，横向展开）
+    # 右上：路线缩略图（11 rank × 3 lane）。
     route = pygame.Rect(L.sx(760), L.sy(96), L.sx(1052), L.sy(540))
-    _draw_route(screen, route, layer, t, format_seed(seed))
+    _draw_route(screen, route, layer, t)
 
-    # 右下：自机 + 本局编成
-    _draw_pilot(screen, pygame.Rect(L.sx(760), L.sy(660), L.sx(516),
+    # 右下：一条宽的自机横幅，取代原先两列「自机 + 编成」密集信息。
+    _draw_pilot(screen, pygame.Rect(L.sx(760), L.sy(660), L.sx(1052),
                                     L.sy(336)), girl, t)
-    _draw_composition(screen, pygame.Rect(L.sx(1296), L.sy(660), L.sx(516),
-                                          L.sy(336)), layer, placeholder)
-
-    # 底部启动日志
-    log_x, log_y = x0, goal.bottom + L.sy(28)
-    lines = [
-        "> mount content/maps/layer_runtime.json .... ok",
-        "> generate(%d) → %d commits · %d lanes"
-        % (int(seed), len(commits), len(layer.get("lanes") or [])),
-        "> pilot %s · deck CUT/SWEEP/ECC · head c00" % girl["id"],
-    ]
-    if placeholder:
-        lines.append("> content: fallback (P0 placeholder)")
-    for i, line in enumerate(lines):
-        blit_text(screen, line, (log_x, log_y + i * L.sy(22)), L.ss(11),
-                  DIM2, mono=True)
 
     return buttons
