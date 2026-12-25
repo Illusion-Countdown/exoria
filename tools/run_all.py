@@ -24,6 +24,7 @@ TESTS = [
     "enemy_batch01_test.py",
     "player_stun_test.py",
     "twin_cat_boss_test.py",
+    "twin_cat_ui_test.py",
     "application_enemies_test.py",
     "application_ui_test.py",
     "refstorm_test.py",
