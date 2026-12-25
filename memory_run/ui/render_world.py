@@ -51,6 +51,8 @@ class WorldMixin:
                 continue
             if final_boss_ui.handles_edge(b, e):
                 continue
+            if twin_cat_art.draw_edge(surf, b, e, ox, oy, self.t):
+                continue
             self.draw_edge(surf, b, e, ox, oy)
         self.draw_alias_bonds(surf, b, ox, oy)
         self._draw_split_chains(surf, b, ox, oy)
@@ -62,6 +64,7 @@ class WorldMixin:
             if not n.alive or n is b.player_node:
                 continue
             self.draw_node(surf, b, n, ox, oy, n is b.hover_node)
+        twin_cat_art.draw_overlays(surf, b, ox, oy, self.t)
         final_boss_ui.draw_world_overlays(surf, b, ox, oy, self.t)
         # BIND 命中 Boss 时 A 只发通用断链/眩晕；在 Boss 身上补一条明确的抗性提示。
         self.draw_bind_boss_feedback(surf, b, ox, oy)
@@ -104,6 +107,7 @@ class WorldMixin:
             if refstorm_boss is not None:
                 refstorm_ui.draw_bullet_overlay(
                     surf, b, p, x, y, self.t, boss=refstorm_boss)
+            twin_cat_art.draw_bullet_overlay(surf, b, p, x, y, self.t)
         # 特效
         b.fx.draw_world(surf, (ox, oy))
         draw_rings(surf, b.fx, (ox, oy))
