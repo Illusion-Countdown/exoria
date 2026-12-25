@@ -123,12 +123,18 @@ class GcMixin:
         self.aliases = [a for a in self.aliases if a is not pool]
         if pool is self.alias_pool:
             self.alias_pool = None
-        for m in members:
-            if m is self.player_node:
+        # 同帧优先级：若玩家在别名池中，先判玩家死亡，避免先杀敌人触发清场胜利。
+        self._defer_clear = getattr(self, "_defer_clear", 0) + 1
+        try:
+            if any(m is self.player_node for m in members):
                 self.die("alias")
-            elif m.alive:
-                self.kill_node(m, source="alias")
+            for m in members:
+                if m is not self.player_node and m.alive:
+                    self.kill_node(m, source="alias")
+        finally:
+            self._defer_clear = max(0, getattr(self, "_defer_clear", 1) - 1)
         self.bus.emit(events.BATTLE_ALIAS_POOL_KILLED)
+        self.check_clear()
 
     def _queue_destructor(self, n, x, y, kind):
         """析构器统一入口：普通死亡和 GC 都必须走异常捕获判定。"""
@@ -328,7 +334,13 @@ class GcMixin:
         self.gc_dirty = True
 
     def check_clear(self):
+        if getattr(self, "_defer_clear", 0) > 0:
+            return
         if self.state not in ("playing", "intro"):
+            return
+        # 同帧最高优先级：玩家死亡判负 > 超时判负 > 核心击破/清场胜利。
+        if self.hp <= 0 or (self.player_node is not None and not self.player_node.alive):
+            self.die("hp")
             return
         if getattr(self, "final_state", None) is not None and \
                 self.final_state.active:
@@ -338,7 +350,7 @@ class GcMixin:
             return
         objective = getattr(self, "objective", None) or {"mode": "ANNIHILATE"}
         mode = objective.get("mode", "ANNIHILATE")
-        # 同帧优先级：玩家死亡已在上方因 state 跳过；随后先判超时，再判核心/清场。
+        # 同帧第二优先级：限时模式下时间归零（含同帧核心刚死）一律判超时失败。
         if mode in TIMED_MODES:
             limit = objective.get("time_limit_s")
             if limit is not None and self.time >= float(limit) - 1e-9:
@@ -348,6 +360,17 @@ class GcMixin:
             # 核心破坏不要求清完非核心；只检查所有指定核心是否已无存活/待刷目标。
             if not self.objective_core_alive():
                 self.objective_win()
+                return
+            # 若本波核心已清完（或全场敌对已清空）而后续波次仍有核心，则触发下一波倒计时，避免软锁。
+            if self.extra_waves and self.wave_wait <= 0:
+                live_cores = self.objective_live_core_count()
+                any_hostile = any(
+                    n.alive and n.hostile and n.kind != "ROOT"
+                    for n in self.graph.nodes
+                )
+                if live_cores == 0 or not any_hostile:
+                    nxt = self.extra_waves[0]
+                    self.wave_wait = max(0.2, float(nxt.get("wait", 1.5)))
             return
         for n in self.graph.nodes:
             if not n.alive or not n.hostile or n.kind == "ROOT":
