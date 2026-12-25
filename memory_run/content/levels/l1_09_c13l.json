@@ -37,7 +37,10 @@
       "name": "CORE · SPLITTER",
       "hp": 130,
       "core": "core_splitter",
-      "barrier": true
+      "barrier": true,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "al1",
@@ -47,7 +50,10 @@
         0.36
       ],
       "name": "ALLOCATOR.01",
-      "hp": 100
+      "hp": 100,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "al2",

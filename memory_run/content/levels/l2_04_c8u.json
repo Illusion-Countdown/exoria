@@ -54,7 +54,10 @@
         0.36
       ],
       "name": "AD_LOADER.02",
-      "hp": 55
+      "hp": 55,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "pop1",
@@ -152,7 +155,10 @@
             0.44
           ],
           "name": "BRUTE.01",
-          "hp": 145
+          "hp": 145,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "al1",

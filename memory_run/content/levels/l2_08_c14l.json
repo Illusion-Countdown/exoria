@@ -69,7 +69,10 @@
         0.56
       ],
       "name": "MARKSMAN.01",
-      "hp": 72
+      "hp": 72,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "mk2",
@@ -195,7 +198,10 @@
             0.56
           ],
           "name": "RUNNER.02",
-          "hp": 40
+          "hp": 40,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "s3",

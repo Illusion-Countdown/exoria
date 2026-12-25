@@ -231,9 +231,66 @@ def test_284_enemy_and_combat_feel():
     print("[ok] #284 冲刺无敌、SHORT 距离判定、BRUTE/LOH 易伤窗口与 CORRODE 减速全部通过")
 
 
+def test_p1_marked_enemies_and_debts():
+    """#145 梁文峰一阶段标记敌人：17 关全覆盖 + CUT 干净无债 / 伤害击杀留债 / 核心胜利残留留债。"""
+    by = {lv["code"]: lv for lv in load_levels()}
+    immortal_kinds = {"LOH", "SHORT", "POPUP", "ROOT"}
+    all_codes = [c for c, *_ in (LAYER1_EXPECTED + LAYER2_EXPECTED)]
+    for code in all_codes:
+        lv = by[code]
+        waves = [lv] + list(lv.get("extra_waves") or [])
+        marked_specs = []
+        for w in waves:
+            by_id = {sp["id"]: sp for sp in w.get("nodes") or []}
+            for sp in w.get("nodes") or []:
+                if not sp.get("marked"):
+                    continue
+                assert sp.get("mark_source") == "boss_scan", (code, sp)
+                assert sp.get("echo_candidate") is True, (code, sp)
+                assert sp["kind"] not in immortal_kinds, (code, sp)
+                # 不应被 LOH 的不可剪强边锁死
+                for e in w.get("edges") or []:
+                    if e[1] == sp["id"] and e[2] == "STRONG":
+                        assert by_id[e[0]]["kind"] != "LOH", (code, sp["id"])
+                marked_specs.append(sp)
+        assert len(marked_specs) >= 1, f"{code} 缺少梁文峰一阶段 marked 敌人"
+
+    # 1. CUT/GC 干净回收 -> 0 债务
+    b_clean = _start(by["l1_01_c1l"])
+    m1 = b_clean.by_id["m1"]
+    assert m1.data.get("marked") is True
+    for e in list(b_clean.graph.incoming(m1, "STRONG")):
+        b_clean.cut_edge(e)
+    assert not m1.alive and m1.data.get("clean") is True
+    b_clean.finalize(True)
+    assert b_clean.run.final_debt.unresolved_count() == 0
+
+    # 2. 伤害击杀标记敌人 -> 记入 damage_killed 债务，进入 P1 回声候选
+    b_dmg = _start(by["l1_01_c1l"])
+    m1_d = b_dmg.by_id["m1"]
+    b_dmg.apply_damage(m1_d, 9999.0, source="strike")
+    assert not m1_d.alive and m1_d.data.get("debt_type") == "damage_killed"
+    b_dmg.finalize(True)
+    assert b_dmg.run.final_debt.unresolved_count() == 1
+    assert b_dmg.run.final_debt.records[0].source == "damage_killed"
+
+    # 3. BREAK_CORE 击破核心提前胜利，未击杀的标记非核心敌人 -> 记入 unvisited 债务
+    b_skip = _start(by["l1_07_c10l"])
+    p1 = b_skip.by_id["p1"]
+    assert p1.data.get("marked") is True and p1.alive
+    b_skip.apply_damage(b_skip.by_id["core_loh"], 99999.0, source="strike")
+    assert b_skip.state == "clear" and p1.alive
+    b_skip.finalize(True)
+    assert b_skip.run.final_debt.unresolved_count() == 1
+    assert b_skip.run.final_debt.records[0].source == "unvisited"
+    assert b_skip.run.final_debt.records[0].kind == "PYLON"
+    print("[ok] #145 梁文峰一阶段标记敌人与三种债务路径（CUT干净/伤害击杀/核心胜利残留）全部通过")
+
+
 def main():
     test_all_17_levels()
     test_284_enemy_and_combat_feel()
+    test_p1_marked_enemies_and_debts()
     print("LAYER BATTLE LEVELS & 284 OK")
     pygame.quit()
 

@@ -55,7 +55,10 @@
         0.26
       ],
       "name": "ALLOCATOR.01",
-      "hp": 100
+      "hp": 100,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "m1",
@@ -159,7 +162,10 @@
           ],
           "name": "CYCLER.C",
           "hp": 75,
-          "partner": "c4"
+          "partner": "c4",
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "c4",

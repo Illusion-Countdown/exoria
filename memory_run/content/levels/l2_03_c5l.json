@@ -33,7 +33,10 @@
         0.26
       ],
       "name": "QUANTIZER.01",
-      "hp": 120
+      "hp": 120,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "c1",
@@ -192,7 +195,10 @@
             0.24
           ],
           "name": "QUANTIZER.02",
-          "hp": 120
+          "hp": 120,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "s3",

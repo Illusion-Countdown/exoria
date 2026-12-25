@@ -42,7 +42,10 @@
       "gate_locks": [
         "pylon_l",
         "pylon_r"
-      ]
+      ],
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "pylon_l",

@@ -38,7 +38,10 @@
       "gate_locks": [
         "p1",
         "w1"
-      ]
+      ],
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "p1",
@@ -147,7 +150,10 @@
             0.44
           ],
           "name": "BRUTE.01",
-          "hp": 145
+          "hp": 145,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "b2",

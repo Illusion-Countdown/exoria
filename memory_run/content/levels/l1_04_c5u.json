@@ -44,7 +44,10 @@
         0.28
       ],
       "name": "ALLOCATOR.02",
-      "hp": 95
+      "hp": 95,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "m1",
@@ -173,7 +176,10 @@
             0.44
           ],
           "name": "RUNNER.02",
-          "hp": 36
+          "hp": 36,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "m4",

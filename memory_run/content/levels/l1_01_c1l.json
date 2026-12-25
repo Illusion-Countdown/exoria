@@ -32,7 +32,10 @@
         0.34
       ],
       "name": "MINION.01",
-      "hp": 36
+      "hp": 36,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "r1",

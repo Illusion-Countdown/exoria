@@ -32,7 +32,10 @@
         0.34
       ],
       "name": "PYLON.01",
-      "hp": 100
+      "hp": 100,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "p2",
@@ -172,7 +175,10 @@
             0.58
           ],
           "name": "MARKSMAN.03",
-          "hp": 68
+          "hp": 68,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "mk4",

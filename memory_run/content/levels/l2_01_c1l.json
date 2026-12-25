@@ -43,7 +43,10 @@
         0.34
       ],
       "name": "ALLOCATOR.01",
-      "hp": 105
+      "hp": 105,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "r1",
@@ -177,7 +180,10 @@
             0.32
           ],
           "name": "MARKSMAN.01",
-          "hp": 70
+          "hp": 70,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "r3",

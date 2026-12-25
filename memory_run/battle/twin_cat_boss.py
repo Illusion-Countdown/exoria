@@ -156,13 +156,15 @@ class TwinCatBossMixin:
             n.timers["twin_slash_cd"] = 0.0
             n.timers["twin_fan_cd"] = 0.0
             n.timers["twin_ring_cd"] = 0.0
-            n.timers["twin_praise_cd"] = 0.0
+            n.timers["twin_praise_cd"] = 3.5
             n.timers["twin_ring_delay"] = 0.0
             n.timers["twin_overheat"] = 0.0
+            n.timers["twin_rest"] = 0.0
             n.data["boss"] = "twin_cat"
             n.data["twin_side"] = side
             n.data["twin_downed"] = False
             n.data["twin_shield_t"] = 0.0
+            n.data["twin_orbit_dir"] = 1.0 if side == "flash" else -1.0
 
         sync = Node(TWIN_SYNC_KIND, (flash.x + pro.x) / 2.0,
                     (flash.y + pro.y) / 2.0, "ROUTER ✦", hp=1.0,
@@ -199,13 +201,20 @@ class TwinCatBossMixin:
         """第二次复活后，双方主动技能冷却 -15%。"""
         return 0.85 if self.twin_state.revive_tier >= 2 else 1.0
 
-    def _twin_sync_router(self):
+    def _twin_sync_router(self, dt=0.0):
         st = self.twin_state
         if not st.active or st.sync_node is None or not st.sync_node.alive:
             return
         if st.flash.alive and st.pro.alive:
-            st.sync_node.x = (st.flash.x + st.pro.x) / 2.0
-            st.sync_node.y = (st.flash.y + st.pro.y) / 2.0
+            mx = (st.flash.x + st.pro.x) / 2.0
+            my = (st.flash.y + st.pro.y) / 2.0
+            if dt > 0.0:
+                alpha = min(1.0, dt * 16.0)
+                st.sync_node.x += (mx - st.sync_node.x) * alpha
+                st.sync_node.y += (my - st.sync_node.y) * alpha
+            else:
+                st.sync_node.x = mx
+                st.sync_node.y = my
 
     def _twin_make_route_edge(self, side):
         st = self.twin_state
@@ -444,6 +453,9 @@ class TwinCatBossMixin:
             st.head_flash_restore_t = TWIN_SINGLE_RECOVER_S
             st.flash_hallucination = True
             self._twin_cancel_flash_action()
+            if st.flash is not None and st.flash.alive:
+                st.flash.timers["twin_rest"] = max(
+                    st.flash.timers.get("twin_rest", 0.0), 0.35)
         else:
             st.edge_pro = None
             st.head_pro_alive = False
@@ -451,6 +463,9 @@ class TwinCatBossMixin:
             st.pro_thinking_blocked = True
             self._twin_cancel_pro_action()
             self._twin_cancel_synergy()
+            if st.pro is not None and st.pro.alive:
+                st.pro.timers["twin_rest"] = max(
+                    st.pro.timers.get("twin_rest", 0.0), 0.40)
         st.link_state = "desynced"
         st.last_event = "desync"
 
@@ -703,11 +718,10 @@ class TwinCatBossMixin:
     def _twin_tick_node_timers(self, n, dt):
         for key in ("twin_dash_cd", "twin_pounce_cd", "twin_slash_cd",
                     "twin_fan_cd", "twin_ring_cd", "twin_praise_cd",
-                    "twin_ring_delay", "twin_overheat"):
+                    "twin_ring_delay", "twin_overheat", "twin_rest"):
             val = n.timers.get(key, 0.0) or 0.0
             if val > 0.0:
                 n.timers[key] = max(0.0, val - dt)
-        st = self.twin_state
         t = float(n.data.get("twin_shield_t", 0.0) or 0.0)
         if t > 0.0:
             t = max(0.0, t - dt)
@@ -735,6 +749,37 @@ class TwinCatBossMixin:
                 return x, y
         return h[0][1], h[0][2]
 
+    # ------------------------------------------------------------ 命中 / 移动通用
+    def _twin_hit_player(self, damage, n=None, bypass_iframe=False):
+        """统一受击入口：E 冲刺无敌帧始终可躲；连击二段/协同落地可穿透常规受击保护。"""
+        if self.dash_t > 0.0:
+            return False
+        if not bypass_iframe and self.iframe > 0.0:
+            return False
+        amt = self.enemy_out_damage(n, damage) if n is not None else float(damage)
+        self.damage_player(amt, force=True)
+        return True
+
+    def _twin_speed_mult(self, n):
+        return 0.65 if float(n.data.get("corrode_slow_t", 0.0) or 0.0) > 0.0 else 1.0
+
+    def _twin_clamp_ray_end(self, x0, y0, ux, uy, max_dist, margin):
+        """沿单位方向 (ux, uy) 截断到场地安全边界内，保持预警线与实际落点完全一致。"""
+        left = PLAY.x + margin
+        right = PLAY.right - margin
+        top = PLAY.y + margin
+        bottom = PLAY.bottom - margin
+        dist = max(0.0, float(max_dist))
+        if ux > 1e-6:
+            dist = min(dist, max(0.0, (right - x0) / ux))
+        elif ux < -1e-6:
+            dist = min(dist, max(0.0, (left - x0) / ux))
+        if uy > 1e-6:
+            dist = min(dist, max(0.0, (bottom - y0) / uy))
+        elif uy < -1e-6:
+            dist = min(dist, max(0.0, (top - y0) / uy))
+        return clamp(x0 + ux * dist, left, right), clamp(y0 + uy * dist, top, bottom), dist
+
     # ------------------------------------------------------------ flash AI
     def _twin_set_ring_delay(self):
         st = self.twin_state
@@ -753,19 +798,20 @@ class TwinCatBossMixin:
         st.flash_action_total = total
         st.flash_action_hit = False
         st.flash_action_from_x, st.flash_action_from_y = n.x, n.y
-        if kind in ("dash", "pounce"):
-            if st.flash_hallucination:
-                tx, ty = self._twin_player_old_pos(0.5)
-            else:
-                tx, ty = self.player_node.x, self.player_node.y
+        if kind in ("dash", "pounce") and st.flash_hallucination:
+            tx, ty = self._twin_player_old_pos(0.5)
         else:
             tx, ty = self.player_node.x, self.player_node.y
         if kind == "dash":
             dx, dy = tx - n.x, ty - n.y
-            d = math.hypot(dx, dy) or 1.0
-            dist = min(ws(360), d)
-            st.flash_action_aim_x = n.x + dx / d * dist
-            st.flash_action_aim_y = n.y + dy / d * dist
+            d = math.hypot(dx, dy)
+            if d < 1e-3:
+                dx, dy, d = 1.0, 0.0, 1.0
+            ux, uy = dx / d, dy / d
+            # 略微冲穿目标位（不超过 ws(360)），逼迫玩家横向走位或冲刺穿背。
+            want = min(ws(360), max(d + ws(48), ws(220)))
+            ax, ay, dist = self._twin_clamp_ray_end(n.x, n.y, ux, uy, want, n.r)
+            st.flash_action_aim_x, st.flash_action_aim_y = ax, ay
             st.flash_action_distance = dist
             n.timers["twin_dash_cd"] = 4.5 * self._twin_cd_scale()
             self._twin_set_ring_delay()
@@ -785,14 +831,46 @@ class TwinCatBossMixin:
         st = self.twin_state
         kind = st.flash_action
         self._twin_cancel_flash_action()
-        st.rest_t = max(st.rest_t, 0.45 if kind == "dash" else 0.7)
-        if st.flash_hallucination and st.flash is not None:
-            st.flash.timers["twin_overheat"] = max(
-                st.flash.timers.get("twin_overheat", 0.0), TWIN_OVERHEAT_S)
+        if st.flash is not None and st.flash.alive:
+            # 各自独立收招空拍：快反冲刺强制 0.45s 刹车，其余 0.65s，不再卡住 pro。
+            brake = 0.45 if kind == "dash" else 0.65
+            st.flash.timers["twin_rest"] = max(
+                st.flash.timers.get("twin_rest", 0.0), brake)
+            if st.flash_hallucination:
+                st.flash.timers["twin_overheat"] = max(
+                    st.flash.timers.get("twin_overheat", 0.0), TWIN_OVERHEAT_S)
 
-    def _twin_flash_hit_player(self, damage):
-        n = self.twin_state.flash
-        self.damage_player(self.enemy_out_damage(n, damage), force=True)
+    def _twin_flash_hit_player(self, damage, bypass_iframe=False):
+        return self._twin_hit_player(
+            damage, self.twin_state.flash, bypass_iframe=bypass_iframe)
+
+    def _twin_flash_flank_move(self, n, tx, ty, dt):
+        """近身技能冷却时绕侧走位，尝试与 pro 形成夹角而不僵立贴脸。"""
+        st = self.twin_state
+        dx, dy = n.x - tx, n.y - ty
+        d = math.hypot(dx, dy)
+        if d < 1e-3:
+            dx, dy, d = 1.0, 0.0, 1.0
+        orbit_dir = float(n.data.get("twin_orbit_dir", 1.0) or 1.0)
+        # 切线绕行 + 维持 ws(115) 缠斗距离；若靠近 pro 则朝另一侧绕开。
+        rx, ry = dx / d, dy / d
+        tx_dir, ty_dir = -ry * orbit_dir, rx * orbit_dir
+        radial = clamp((ws(115) - d) / max(ws(60), 1.0), -1.0, 1.0)
+        vx = tx_dir * 0.85 + rx * radial * 0.55
+        vy = ty_dir * 0.85 + ry * radial * 0.55
+        if st.pro is not None and st.pro.alive and not st.pro.data.get("twin_downed"):
+            pdx, pdy = n.x - st.pro.x, n.y - st.pro.y
+            pd = math.hypot(pdx, pdy)
+            if 1e-3 < pd < ws(180):
+                vx += pdx / pd * 0.55
+                vy += pdy / pd * 0.55
+        norm = math.hypot(vx, vy) or 1.0
+        step = wf(TWIN_FLASH_SPEED * 0.85) * self._twin_speed_mult(n) * dt
+        nx = clamp(n.x + vx / norm * step, PLAY.x + n.r, PLAY.right - n.r)
+        ny = clamp(n.y + vy / norm * step, PLAY.y + n.r, PLAY.bottom - n.r)
+        if abs(nx - n.x) + abs(ny - n.y) < step * 0.25:
+            n.data["twin_orbit_dir"] = -orbit_dir
+        n.x, n.y = nx, ny
 
     def _twin_update_flash(self, n, dt):
         st = self.twin_state
@@ -807,38 +885,85 @@ class TwinCatBossMixin:
             return
         if st.synergy_active or st.rest_t > 0.0 or st.entry_delay_t > 0.0:
             return
+        if n.timers.get("twin_rest", 0.0) > 0.0:
+            return
 
-        d = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
+        px, py = self.player_node.x, self.player_node.y
+        tx, ty = (self._twin_player_old_pos(0.5) if st.flash_hallucination
+                  else (px, py))
+        d = vdist(n.x, n.y, px, py)
+
         if st.downed_who == "pro":
-            # 构建期存活者：留圈护主，不无脑追玩家出圈。
+            # 构建期存活者：在构建圈边缘激进护主，玩家可在圈外勾引冲刺/扑击将其骗出 ws(260) 暂停构建。
             dd = vdist(n.x, n.y, st.pro.x, st.pro.y)
-            if dd > ws(210):
+            if dd > ws(TWIN_BUILD_PAUSE_RADIUS):
+                # 已脱圈导致构建暂停：优先冲回圈内恢复构建，仅玩家贴身堵路时挥爪。
                 self._twin_move_toward(n, st.pro.x, st.pro.y, dt,
-                                       TWIN_FLASH_SPEED, stop=ws(170))
-                dd = vdist(n.x, n.y, st.pro.x, st.pro.y)
-            if dd > ws(TWIN_BUILD_PAUSE_RADIUS) \
-                    and st.flash_action == "":
-                # 仍在圈外时不自发追远；已经用过的突进/扑击自然结束。
-                pass
-        elif d > ws(140) and st.flash_action == "":
-            self._twin_move_toward(n, self.player_node.x, self.player_node.y,
-                                   dt, TWIN_FLASH_SPEED, stop=ws(115))
+                                       TWIN_FLASH_SPEED * 1.05, stop=ws(175))
+                if d < ws(130) and n.timers.get("twin_slash_cd", 0.0) <= 0.0:
+                    self._twin_start_flash_action(n, "slash")
+                return
+            # 圈内护主：抢占朝向玩家的构建圈边缘点，并对圈边/圈外勾引出招。
+            gx, gy = px - st.pro.x, py - st.pro.y
+            gd = math.hypot(gx, gy) or 1.0
+            guard_r = min(gd, ws(170))
+            guard_x = clamp(st.pro.x + gx / gd * guard_r,
+                            PLAY.x + n.r, PLAY.right - n.r)
+            guard_y = clamp(st.pro.y + gy / gd * guard_r,
+                            PLAY.y + n.r, PLAY.bottom - n.r)
+            self._twin_move_toward(n, guard_x, guard_y, dt,
+                                   TWIN_FLASH_SPEED, stop=ws(28))
+            d = vdist(n.x, n.y, px, py)
+            if d < ws(150) and n.timers.get("twin_slash_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "slash")
+            elif ws(150) <= d <= ws(360) \
+                    and n.timers.get("twin_pounce_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "pounce")
+            elif ws(240) <= d <= ws(430) \
+                    and n.timers.get("twin_dash_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "dash")
+            return
 
-        d = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
-        if d > ws(340) and n.timers.get("twin_dash_cd", 0.0) <= 0.0:
-            self._twin_start_flash_action(n, "dash")
-        elif ws(150) <= d <= ws(360) \
-                and n.timers.get("twin_pounce_cd", 0.0) <= 0.0:
-            self._twin_start_flash_action(n, "pounce")
-        elif d < ws(140) and d < ws(140) \
-                and n.timers.get("twin_slash_cd", 0.0) <= 0.0:
+        # 常规 / 失衡追猎：远距快反冲刺或加速追猎；中距闪现扑击；近距急躁爪击，无距离死区。
+        if d > ws(340):
+            if n.timers.get("twin_dash_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "dash")
+                return
+            self._twin_move_toward(n, tx, ty, dt,
+                                   TWIN_FLASH_SPEED * 1.18, stop=ws(115))
+            d = vdist(n.x, n.y, px, py)
+            if d <= ws(360) and n.timers.get("twin_pounce_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "pounce")
+            return
+
+        if d >= ws(150):
+            if n.timers.get("twin_pounce_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "pounce")
+                return
+            if d >= ws(230) and n.timers.get("twin_dash_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "dash")
+                return
+            self._twin_move_toward(n, tx, ty, dt,
+                                   TWIN_FLASH_SPEED, stop=ws(110))
+            if vdist(n.x, n.y, px, py) < ws(150) \
+                    and n.timers.get("twin_slash_cd", 0.0) <= 0.0:
+                self._twin_start_flash_action(n, "slash")
+            return
+
+        # 近距（< ws(150)）
+        if n.timers.get("twin_slash_cd", 0.0) <= 0.0:
             self._twin_start_flash_action(n, "slash")
+            return
+        if d >= ws(95) and n.timers.get("twin_pounce_cd", 0.0) <= 0.0:
+            self._twin_start_flash_action(n, "pounce")
+            return
+        self._twin_flash_flank_move(n, tx, ty, dt)
 
     def _twin_move_toward(self, n, tx, ty, dt, speed, stop=0.0):
         dx, dy = tx - n.x, ty - n.y
         d = math.hypot(dx, dy) or 1.0
         if d > max(stop, 1.0):
-            step = min(d - stop, wf(speed) * dt)
+            step = min(d - stop, wf(speed) * self._twin_speed_mult(n) * dt)
             n.x = clamp(n.x + dx / d * step,
                         PLAY.x + n.r, PLAY.right - n.r)
             n.y = clamp(n.y + dy / d * step,
@@ -849,9 +974,10 @@ class TwinCatBossMixin:
         px, py = self.player_node.x, self.player_node.y
         if vdist(n.x, n.y, px, py) > ws(125) + PLAYER_R * 0.4:
             return False
+        dx = st.flash_action_aim_x - st.flash_action_from_x
+        dy = st.flash_action_aim_y - st.flash_action_from_y
+        aim = math.atan2(dy, dx) if math.hypot(dx, dy) >= 1e-3 else 0.0
         ang = math.atan2(py - n.y, px - n.x)
-        aim = math.atan2(st.flash_action_aim_y - st.flash_action_from_y,
-                         st.flash_action_aim_x - st.flash_action_from_x)
         diff = abs((ang - aim + math.pi) % math.tau - math.pi)
         return diff <= math.pi / 4.0
 
@@ -867,11 +993,14 @@ class TwinCatBossMixin:
                 st.flash_action_t = 0.18
                 st.flash_action_from_x, st.flash_action_from_y = n.x, n.y
                 st.flash_action_hit = False
+                self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
                 return
             if kind == "pounce":
                 n.x, n.y = st.flash_action_aim_x, st.flash_action_aim_y
+                self.bus.emit(events.BATTLE_EXPLODE, x=n.x, y=n.y,
+                              radius=ws(85), color=CYAN, dud=False)
                 hit = vdist(n.x, n.y, self.player_node.x,
-                            self.player_node.y) <= ws(85)
+                            self.player_node.y) <= ws(85) + PLAYER_R * 0.35
                 if hit:
                     self._twin_flash_hit_player(14)
                 if (not hit) and st.flash_hallucination:
@@ -879,7 +1008,8 @@ class TwinCatBossMixin:
                         n.timers.get("twin_overheat", 0.0), TWIN_OVERHEAT_S)
                 self._twin_finish_flash_action()
                 return
-            # slash
+            # slash：二连扇形挥爪，段间 0.3s；冲刺无敌帧可穿背或撤出。
+            self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
             if self._twin_flash_cone_hit(n):
                 self._twin_flash_hit_player(6)
             st.flash_action_phase = "slash_followup"
@@ -888,6 +1018,7 @@ class TwinCatBossMixin:
         if st.flash_action_phase == "dash":
             dist = st.flash_action_distance
             total = 0.18
+            prev_x, prev_y = n.x, n.y
             if dist > 0:
                 step = dist / total * dt
                 dx = st.flash_action_aim_x - st.flash_action_from_x
@@ -897,60 +1028,59 @@ class TwinCatBossMixin:
                             PLAY.x + n.r, PLAY.right - n.r)
                 n.y = clamp(n.y + dy / d * step,
                             PLAY.y + n.r, PLAY.bottom - n.r)
-                if not st.flash_action_hit and vdist(
-                        n.x, n.y, self.player_node.x,
-                        self.player_node.y) <= n.r + PLAYER_R + ws(5):
-                    st.flash_action_hit = True
-                    self._twin_flash_hit_player(12)
             if st.flash_action_t <= 0.0:
                 n.x = clamp(st.flash_action_aim_x,
                             PLAY.x + n.r, PLAY.right - n.r)
                 n.y = clamp(st.flash_action_aim_y,
                             PLAY.y + n.r, PLAY.bottom - n.r)
+            # 沿本帧冲刺线段判定，宽度 ws(62) 与地面预警带严格对齐，杜绝高帧步穿模。
+            if (not st.flash_action_hit
+                    and seg_point_dist(self.player_node.x, self.player_node.y,
+                                       prev_x, prev_y, n.x, n.y)
+                    <= ws(31) + PLAYER_R * 0.4):
+                if self._twin_flash_hit_player(12):
+                    st.flash_action_hit = True
+            if st.flash_action_t <= 0.0:
                 self._twin_finish_flash_action()
             return
         if st.flash_action_phase == "slash_followup":
             if st.flash_action_t <= 0.0:
+                self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
                 if self._twin_flash_cone_hit(n):
-                    self._twin_flash_hit_player(6)
+                    self._twin_flash_hit_player(6, bypass_iframe=True)
                 self._twin_finish_flash_action()
 
     # ------------------------------------------------------------ pro AI
     def _twin_fire_projectiles(self, n, angles, speed, dmg, radius, color,
                                praise=False):
         sp = wf(speed)
+        r = ws(radius)
         for ang in angles:
             self.projectiles.append(Projectile(
                 n.x, n.y, math.cos(ang) * sp, math.sin(ang) * sp,
-                ws(radius), dmg, color, praise=praise))
+                r, dmg, color, praise=praise))
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
 
-    def _twin_fire_fan(self, n):
+    def _twin_fire_fan(self, n, cd_mult=1.0):
         st = self.twin_state
         if st.pro_thinking_blocked:
             tx, ty = self.player_node.x, self.player_node.y
         else:
-            tx = self.player_node.x + self.player_node.vx * 0.15
-            ty = self.player_node.y + self.player_node.vy * 0.15
+            tx = self.player_node.x + getattr(self.player_node, "vx", 0.0) * 0.18
+            ty = self.player_node.y + getattr(self.player_node, "vy", 0.0) * 0.18
         ang = math.atan2(ty - n.y, tx - n.x)
         count = 7 if st.revive_tier >= 1 else 5
-        slots = count + 1
-        angles = []
-        mid = (slots - 1) / 2.0
-        for i in range(slots):
-            if abs(i - mid) < 0.5:
-                continue
-            off = (i - mid) * (1.2 / (slots - 1))
-            angles.append(ang + off)
-        self._twin_fire_projectiles(n, angles[:count], 200, 5.0,
-                                    ws(6), GOLD)
-        n.timers["twin_fan_cd"] = 3.2 * self._twin_cd_scale()
+        step = math.radians(15.0 if count == 5 else 13.0)
+        mid = (count - 1) / 2.0
+        angles = [ang + (i - mid) * step for i in range(count)]
+        self._twin_fire_projectiles(n, angles, 200, 5.0, 6, GOLD)
+        n.timers["twin_fan_cd"] = 3.2 * cd_mult * self._twin_cd_scale()
 
     def _twin_fire_ring(self, n):
         ang0 = self.time * 0.25
         angles = [ang0 + i * math.tau / 12.0 for i in range(12)
                   if i not in (0, 6)]
-        self._twin_fire_projectiles(n, angles, 165, 5.0, ws(7), MAGENTA)
+        self._twin_fire_projectiles(n, angles, 165, 5.0, 7, MAGENTA)
         n.timers["twin_ring_cd"] = 9.0 * self._twin_cd_scale()
 
     def _twin_fire_praise(self, n):
@@ -959,8 +1089,52 @@ class TwinCatBossMixin:
         half = math.radians(28.0)
         angles = [ang - half + half * 2 * i / 4.0 for i in range(5)]
         self._twin_fire_projectiles(
-            n, angles, 175, 0.0, ws(12), (255, 176, 206), praise=True)
+            n, angles, 175, 0.0, 12, (255, 176, 206), praise=True)
         n.timers["twin_praise_cd"] = 11.0 * self._twin_cd_scale()
+
+    def _twin_pro_hover_move(self, n, dt):
+        """pro 缓慢悬浮微调：维持远程控场间距，避免贴角或与 flash 重叠遮挡路由。"""
+        st = self.twin_state
+        px, py = self.player_node.x, self.player_node.y
+        dx, dy = n.x - px, n.y - py
+        d = math.hypot(dx, dy)
+        if d < 1e-3:
+            dx, dy, d = 1.0, 0.0, 1.0
+        rx, ry = dx / d, dy / d
+        vx, vy = 0.0, 0.0
+        if d > ws(420):
+            vx -= rx * 1.0
+            vy -= ry * 1.0
+        elif d < ws(195):
+            # 玩家贴近时后撤，并向场地中心微偏，避免把自己逼进死角。
+            cx, cy = PLAY.centerx - n.x, PLAY.centery - n.y
+            cd = math.hypot(cx, cy) or 1.0
+            vx += rx * 0.85 + cx / cd * 0.35
+            vy += ry * 0.85 + cy / cd * 0.35
+        else:
+            # 理想射程内缓慢横向飘动，保持弹道角度变化。
+            orbit = float(n.data.get("twin_orbit_dir", -1.0) or -1.0)
+            vx += -ry * orbit * 0.55
+            vy += rx * orbit * 0.55
+        # 与存活的 flash 保持至少 ws(240) 间距，保证 ROUTER ✦ 与双链始终舒展可剪。
+        if st.flash is not None and st.flash.alive \
+                and not st.flash.data.get("twin_downed"):
+            fdx, fdy = n.x - st.flash.x, n.y - st.flash.y
+            fd = math.hypot(fdx, fdy)
+            if 1e-3 < fd < ws(240):
+                push = (ws(240) - fd) / ws(240)
+                vx += fdx / fd * (0.75 * push)
+                vy += fdy / fd * (0.75 * push)
+        norm = math.hypot(vx, vy)
+        if norm > 0.05:
+            speed = TWIN_PRO_SPEED * min(1.0, norm)
+            step = wf(speed) * self._twin_speed_mult(n) * dt
+            nx = clamp(n.x + vx / norm * step, PLAY.x + n.r, PLAY.right - n.r)
+            ny = clamp(n.y + vy / norm * step, PLAY.y + n.r, PLAY.bottom - n.r)
+            if abs(nx - n.x) + abs(ny - n.y) < step * 0.25:
+                n.data["twin_orbit_dir"] = -float(
+                    n.data.get("twin_orbit_dir", -1.0) or -1.0)
+            n.x, n.y = nx, ny
 
     def _twin_update_pro(self, n, dt):
         st = self.twin_state
@@ -977,25 +1151,34 @@ class TwinCatBossMixin:
                 elif kind == "praise":
                     self._twin_fire_praise(n)
                 self._twin_cancel_pro_action()
-                st.rest_t = max(st.rest_t, 0.7)
+                n.timers["twin_rest"] = max(
+                    n.timers.get("twin_rest", 0.0), 0.65)
             return
         if st.synergy_active or st.rest_t > 0.0 or st.entry_delay_t > 0.0:
             return
         if st.downed_who == "flash":
-            # 构建期存活者：只做稀疏防卫弹幕，不追人、不使用协同技。
-            if n.timers.get("twin_fan_cd", 0.0) <= 0.0:
-                self._twin_fire_fan(n)
+            # 构建期存活者：守在倒地 flash 附近并保持重构连线舒展，只做稀疏防卫弹幕。
+            fx, fy = st.flash.x, st.flash.y
+            dx, dy = fx - self.player_node.x, fy - self.player_node.y
+            dd = math.hypot(dx, dy) or 1.0
+            anchor_x = clamp(fx + dx / dd * ws(105),
+                             PLAY.x + n.r, PLAY.right - n.r)
+            anchor_y = clamp(fy + dy / dd * ws(105),
+                             PLAY.y + n.r, PLAY.bottom - n.r)
+            self._twin_move_toward(n, anchor_x, anchor_y, dt,
+                                   TWIN_PRO_SPEED, stop=ws(24))
+            if n.timers.get("twin_rest", 0.0) <= 0.0 \
+                    and n.timers.get("twin_fan_cd", 0.0) <= 0.0:
+                self._twin_fire_fan(n, cd_mult=1.35)
             return
         if st.downed_who is not None:
             return
+
+        self._twin_pro_hover_move(n, dt)
+        if n.timers.get("twin_rest", 0.0) > 0.0:
+            return
+
         d = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
-        if d > ws(440):
-            self._twin_move_toward(n, self.player_node.x, self.player_node.y,
-                                   dt, TWIN_PRO_SPEED, stop=ws(400))
-        elif d < ws(160):
-            self._twin_move_toward(n, n.x * 2 - self.player_node.x,
-                                   n.y * 2 - self.player_node.y, dt,
-                                   TWIN_PRO_SPEED, stop=0)
         if d < ws(220) and n.timers.get("twin_ring_cd", 0.0) <= 0.0 \
                 and n.timers.get("twin_ring_delay", 0.0) <= 0.0:
             st.pro_action = "ring"
@@ -1017,10 +1200,12 @@ class TwinCatBossMixin:
         st.synergy_phase = "thinking"
         st.synergy_total_t = 1.8 if st.revive_tier >= 1 else 2.2
         st.synergy_t = st.synergy_total_t
-        st.synergy_x = self.player_node.x
-        st.synergy_y = self.player_node.y
-        st.synergy_angle = self.time * 0.31
-        st.synergy_cd = 14.0
+        st.synergy_x = clamp(self.player_node.x,
+                             PLAY.x + ws(110), PLAY.right - ws(110))
+        st.synergy_y = clamp(self.player_node.y,
+                             PLAY.y + ws(110), PLAY.bottom - ws(110))
+        st.synergy_angle = (self.time * 0.31 + 0.35) % math.pi
+        st.synergy_cd = 14.0 * self._twin_cd_scale()
         self._twin_cancel_flash_action()
         self._twin_cancel_pro_action()
         self.toast("多模态推演：THINKING...", 1.2)
@@ -1043,6 +1228,7 @@ class TwinCatBossMixin:
             return
         if st.synergy_phase == "thinking":
             # 两条穿过交点的交叉扫描线；画面朝向由 UI 读取 angle 绘制。
+            self.bus.emit(events.BATTLE_ENEMY_SHOT, node=st.pro)
             if self._twin_synergy_laser_hits(
                     self.player_node.x, self.player_node.y,
                     st.synergy_x, st.synergy_y, st.synergy_angle) \
@@ -1050,24 +1236,31 @@ class TwinCatBossMixin:
                         self.player_node.x, self.player_node.y,
                         st.synergy_x, st.synergy_y,
                         st.synergy_angle + math.pi / 2.0):
-                self.damage_player(10, force=True)
+                self._twin_hit_player(10.0, st.pro)
             st.synergy_phase = "after"
             st.synergy_t = 0.4
             return
         if st.synergy_phase == "after":
-            if st.head_flash_alive:
-                tx, ty = st.synergy_x, st.synergy_y
-            else:
-                tx, ty = self._twin_player_old_pos(0.5)
-            st.flash.x = clamp(tx, PLAY.x + st.flash.r, PLAY.right - st.flash.r)
-            st.flash.y = clamp(ty, PLAY.y + st.flash.r, PLAY.bottom - st.flash.r)
-            if vdist(st.flash.x, st.flash.y,
-                     self.player_node.x, self.player_node.y) <= ws(110):
-                self._twin_flash_hit_player(14)
-            if not st.head_flash_alive:
-                st.flash.timers["twin_overheat"] = max(
-                    st.flash.timers.get("twin_overheat", 0.0),
-                    TWIN_OVERHEAT_S)
+            if (st.flash is not None and st.flash.alive
+                    and not st.flash.data.get("twin_downed")
+                    and st.flash.stun <= 0.0):
+                if st.head_flash_alive:
+                    tx, ty = st.synergy_x, st.synergy_y
+                else:
+                    tx, ty = self._twin_player_old_pos(0.5)
+                st.flash.x = clamp(tx, PLAY.x + st.flash.r,
+                                   PLAY.right - st.flash.r)
+                st.flash.y = clamp(ty, PLAY.y + st.flash.r,
+                                   PLAY.bottom - st.flash.r)
+                self.bus.emit(events.BATTLE_EXPLODE, x=st.flash.x, y=st.flash.y,
+                              radius=ws(110), color=CYAN, dud=False)
+                if vdist(st.flash.x, st.flash.y,
+                         self.player_node.x, self.player_node.y) <= ws(110):
+                    self._twin_flash_hit_player(14, bypass_iframe=True)
+                if not st.head_flash_alive:
+                    st.flash.timers["twin_overheat"] = max(
+                        st.flash.timers.get("twin_overheat", 0.0),
+                        TWIN_OVERHEAT_S)
             self._twin_cancel_synergy()
             st.rest_t = max(st.rest_t, 1.0)
 
@@ -1137,7 +1330,7 @@ class TwinCatBossMixin:
         if self.timestop_t > 1.5:
             return
         self.twin_take_pending_cut()
-        self._twin_sync_router()
+        self._twin_sync_router(dt)
         self._twin_record_history()
         for n in (st.flash, st.pro):
             if n is not None and n.alive:
@@ -1157,11 +1350,16 @@ class TwinCatBossMixin:
             self._twin_update_synergy(dt)
         elif not st.synergy_active:
             if st.downed_who is None:
-                if st.link_state == "synced" and st.synergy_cd <= 0.0 \
-                        and st.rest_t <= 0.0 and st.entry_delay_t <= 0.0 \
-                        and not st.pro_thinking_blocked \
-                        and not st.flash_hallucination \
-                        and st.flash_action == "" and st.pro_action == "":
+                if (st.link_state == "synced" and st.synergy_cd <= 0.0
+                        and st.rest_t <= 0.0 and st.entry_delay_t <= 0.0
+                        and st.split_stun_t <= 0.0
+                        and st.flash is not None and st.flash.alive
+                        and st.pro is not None and st.pro.alive
+                        and st.flash.stun <= 0.0 and st.pro.stun <= 0.0
+                        and st.flash.timers.get("twin_overheat", 0.0) <= 0.0
+                        and not st.pro_thinking_blocked
+                        and not st.flash_hallucination
+                        and st.flash_action == "" and st.pro_action == ""):
                     self._twin_start_synergy()
                 else:
                     self._twin_update_flash(st.flash, dt)

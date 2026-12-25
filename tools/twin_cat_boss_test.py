@@ -369,6 +369,112 @@ def test_basic_attacks():
     print("[ok] flash 冲刺与 pro 扇弹/环形弹")
 
 
+def test_rewritten_ai_behaviors():
+    # 1. 双猫各自独立收招空拍：flash 冲刺刹车时不卡住 pro 施放扇弹；且 E 冲刺无敌帧可完整躲开冲刺/连爪/协同技。
+    b = make_battle(deck_keys=[])
+    st = b.twin_state
+    st.entry_delay_t = 0.0
+    st.synergy_cd = 999.0
+    st.pro.timers["twin_ring_cd"] = 999.0
+    st.pro.timers["twin_praise_cd"] = 999.0
+    st.flash.x = b.player_node.x - ws(360)
+    st.flash.y = b.player_node.y
+    hp0 = b.hp
+    b.twin_update(0.01)
+    assert st.flash_action == "dash"
+    # pro 弹体半径只换算一次 ws()（不再双重 ws）。
+    assert len(b.projectiles) == 5
+    assert abs(b.projectiles[0].r - ws(6)) < 1e-6
+    # 扇弹应对称分布：首尾夹角对称。
+    angs = sorted(math.atan2(p.vy, p.vx) for p in b.projectiles)
+    diffs = [angs[i + 1] - angs[i] for i in range(len(angs) - 1)]
+    assert max(diffs) - min(diffs) < 1e-4, diffs
+    # 冲刺命中瞬间处于 E 冲刺无敌帧 → 0 伤，且结束后不冻结 pro。
+    b.twin_update(0.75)
+    b.dash_t = 0.25
+    b.twin_update(0.18)
+    assert st.flash_action == ""
+    assert abs(b.hp - hp0) < 1e-6, "E 冲刺无敌帧未躲开 flash 快反冲刺"
+    assert st.flash.timers["twin_rest"] > 0.4
+    assert st.rest_t == 0.0
+    st.pro.timers["twin_fan_cd"] = 0.0
+    b.twin_update(0.01)
+    assert len(b.projectiles) == 10
+
+    # 2. 近身急躁爪击二连（6×2），无 140~150 死区；站吃两段=12，冲刺可躲。
+    b2 = make_battle(deck_keys=[])
+    st2 = b2.twin_state
+    st2.entry_delay_t = 0.0
+    st2.synergy_cd = 999.0
+    st2.pro.stun = 999.0
+    st2.flash.x = b2.player_node.x - ws(145)
+    st2.flash.y = b2.player_node.y
+    hp0 = b2.hp
+    b2.twin_update(0.01)
+    assert st2.flash_action == "slash"
+    st2.flash.x = b2.player_node.x - ws(90)
+    b2.twin_update(0.55)
+    assert st2.flash_action_phase == "slash_followup"
+    assert abs((hp0 - b2.hp) - 6.0) < 1e-6
+    b2.twin_update(0.30)
+    assert st2.flash_action == ""
+    assert abs((hp0 - b2.hp) - 12.0) < 1e-6
+
+    # 3. pro 倒地构建期：玩家在圈外勾引 flash 扑击脱圈 (>ws(260)) 暂停构建，随后 flash 主动回圈恢复构建。
+    b3 = make_battle(deck_keys=[])
+    st3 = b3.twin_state
+    st3.synergy_cd = 999.0
+    b3.apply_damage(st3.pro, 999.0, source="test")
+    b3.twin_update(0.6)
+    assert st3.downed_who == "pro" and st3.rebuild_total_t == 9.0
+    st3.entry_delay_t = 0.0
+    st3.flash.x = st3.pro.x + ws(100)
+    st3.flash.y = st3.pro.y
+    b3.player_node.x = st3.pro.x + ws(330)
+    b3.player_node.y = st3.pro.y
+    st3.flash.timers["twin_slash_cd"] = 999.0
+    st3.flash.timers["twin_dash_cd"] = 999.0
+    st3.flash.timers["twin_pounce_cd"] = 0.0
+    b3.twin_update(0.01)
+    assert st3.flash_action == "pounce"
+    b3.twin_update(0.86)
+    b3.twin_update(0.01)
+    assert st3.rebuild_paused is True
+    # 恢复后 flash 优先冲回圈内恢复构建。
+    for _ in range(120):
+        b3.twin_update(0.05)
+        if not st3.rebuild_paused:
+            break
+    assert st3.rebuild_paused is False
+
+    # 4. 协同技破招：剪断 pro 链立即取消；剪断 flash 链后激光照放但扑击锁旧坐标并过热。
+    b4 = make_battle(deck_keys=[])
+    st4 = b4.twin_state
+    st4.entry_delay_t = 0.0
+    st4.synergy_cd = 0.0
+    b4.twin_update(0.01)
+    assert st4.synergy_active
+    b4.cut_edge(st4.edge_pro)
+    assert not st4.synergy_active and st4.pro_thinking_blocked
+
+    b5 = make_battle(deck_keys=[])
+    st5 = b5.twin_state
+    st5.entry_delay_t = 0.0
+    st5.synergy_cd = 0.0
+    old_x, old_y = b5.player_node.x, b5.player_node.y
+    b5.twin_update(0.01)
+    b5.cut_edge(st5.edge_flash)
+    assert st5.synergy_active
+    b5.time += 0.6
+    b5.player_node.x = old_x + ws(260)
+    b5.twin_update(2.2)
+    b5.twin_update(0.4)
+    assert not st5.synergy_active
+    assert st5.flash.timers["twin_overheat"] > 0.0
+    assert abs(st5.flash.x - old_x) < ws(40)
+    print("[ok] 独立空拍、冲刺无敌帧、构建圈勾引回防与协同技破招")
+
+
 def main():
     test_level_and_initial_state()
     test_synced_damage_and_single_link_cut()
@@ -378,6 +484,7 @@ def main():
     test_reset_cut_quality_and_synergy()
     test_timestop_freeze_and_overdue_lock()
     test_basic_attacks()
+    test_rewritten_ai_behaviors()
     print("TWIN CAT BOSS OK")
 
 

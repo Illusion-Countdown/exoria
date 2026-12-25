@@ -38,7 +38,10 @@
       "name": "CORE · AD_SERVER",
       "hp": 220,
       "core": "core_ad_server",
-      "barrier": true
+      "barrier": true,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "adl1",
@@ -98,7 +101,10 @@
         0.6
       ],
       "name": "MARKSMAN.01",
-      "hp": 70
+      "hp": 70,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     }
   ],
   "edges": [

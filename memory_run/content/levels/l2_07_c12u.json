@@ -44,7 +44,10 @@
       "gate_locks": [
         "pylon_l",
         "ward_mid"
-      ]
+      ],
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "core_gate_r",
@@ -111,7 +114,10 @@
         0.58
       ],
       "name": "MARKSMAN.02",
-      "hp": 70
+      "hp": 70,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "s1",

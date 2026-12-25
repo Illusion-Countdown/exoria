@@ -33,7 +33,10 @@
       ],
       "name": "QUANTIZER.01",
       "hp": 120,
-      "barrier": true
+      "barrier": true,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
     },
     {
       "id": "p1",
@@ -204,7 +207,10 @@
             0.54
           ],
           "name": "MARKSMAN.03",
-          "hp": 72
+          "hp": 72,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
         },
         {
           "id": "mk4",
