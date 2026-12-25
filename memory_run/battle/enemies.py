@@ -110,6 +110,8 @@ class EnemiesMixin:
         return n
 
     def spawn_extra_wave(self):
+        if self.state in ("clear", "dead"):
+            return
         if not self.extra_waves:
             return
         previous = self.room or {}
@@ -614,7 +616,7 @@ class EnemiesMixin:
         # 分裂爆裂：只对玩家结算，避免递归触发其他死亡
         rad = ws(150)
         d = vdist(self.player_node.x, self.player_node.y, n.x, n.y)
-        if d < rad:
+        if d < rad and self.state == "playing":
             self.damage_player(
                 self.enemy_out_damage(n, 6.0 * (1.0 - d / rad)), force=True)
         self.bus.emit(events.BATTLE_EXPLODE, x=n.x, y=n.y, radius=rad,
@@ -624,6 +626,11 @@ class EnemiesMixin:
         radius = ws(24) if next_gen == 1 else ws(17)
         # 两代子体都再向外展开：gen1 更宽，gen2 收窄避免中间重叠。
         spread = ws(140) if next_gen == 1 else ws(100)
+        # 保留母体核心标识，确保按 id/name/core 指定 SPLITTER 为核心时，
+        # 一代与二代子体全部清除后才算击破整族。
+        origin_id = n.data.get("split_origin_id") or n.data.get("_level_id")
+        origin_name = n.data.get("split_origin_name") or n.name
+        origin_core = n.data.get("core")
         # 真实父代锚点：留在引用图之外，只作为子代 STRONG 边的一端。
         # 它不是可选中/可攻击节点；父代死亡后，子代逻辑上只认这一层父代。
         parent_anchor = Node("SPLITTER_ANCHOR", n.x, n.y,
@@ -647,6 +654,12 @@ class EnemiesMixin:
             child.data["split_parent_id"] = n.uid
             child.data["split_parent_x"] = n.x
             child.data["split_parent_y"] = n.y
+            if origin_id:
+                child.data["split_origin_id"] = origin_id
+            if origin_name:
+                child.data["split_origin_name"] = origin_name
+            if origin_core is not None:
+                child.data["core"] = origin_core
             child.data["barrier_used"] = False
             child.born_anim = 0.45
             child.timers["atk"] = self.run.rng.uniform(1.8, 3.0)

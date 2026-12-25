@@ -14,6 +14,7 @@ from .contracts import ContractsMixin
 from .plugins import PluginBattleMixin
 from .objective import (
     normalize_objective, node_is_core, spec_is_core,
+    validate_battle_objective, build_objective_state,
     TIMED_MODES, CORE_MODES,
 )
 from memory_run.content.encounters import encounter_edges, encounter_nodes
@@ -122,6 +123,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.gc_dirty = False
         self.gc_cascade_count = 0
         self._resolving = False
+        self._defer_clear = 0
+        self._objective_core_total = 0
         self._marked_debt_pending = {}
         self.necro_bomb_used = False
         self.dead_code_used = False
@@ -152,6 +155,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.wave_left = 0
         self.plugin_begin_battle()
         self.build_room()
+        self._validate_and_count_objective()
         self.shuffle_room()
 
     # ================================================================ 构建
@@ -509,30 +513,45 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         else:
             self.focus = min(self.focus_max, self.focus + dt * 0.45)
         wdt = dt * (0.35 if self.plan else 1.0) * self.clock.time_scale()
-        self.time += wdt
-        self.plugin_tick(wdt)
-        self.tick_fracture(wdt)
-        self.update_player(wdt, inp)
-        self.update_deepseek_whale(wdt)
-        self.update_work(wdt)
-        self.update_status(wdt)
-        self.update_enemies(wdt)
-        self.final_update(wdt)
-        self.twin_update(wdt)
-        self.update_contract(wdt)
-        self.cleanup_split_debris()
-        if self.timestop_t <= 0:
-            self.update_waves(wdt)
-            self.update_extra_wave(wdt)
-            self.update_projectiles(wdt)
-        self.update_aliases(dt)
-        self.update_pending(wdt)
-        self.update_zones(wdt)
-        self.update_delayed(wdt)
-        self.update_allies(wdt)
-        self.update_cascade(dt)
-        self.update_quality(wdt)
-        self.resolve_gc()
+        self._defer_clear += 1
+        try:
+            self.time += wdt
+            self.plugin_tick(wdt)
+            self.tick_fracture(wdt)
+            self.update_player(wdt, inp)
+            self.update_deepseek_whale(wdt)
+            self.update_work(wdt)
+            self.update_status(wdt)
+            if self.state == "playing":
+                self.update_enemies(wdt)
+            if self.state == "playing":
+                self.final_update(wdt)
+            if self.state == "playing":
+                self.twin_update(wdt)
+            if self.state == "playing":
+                self.update_contract(wdt)
+            self.cleanup_split_debris()
+            if self.state == "playing" and self.timestop_t <= 0:
+                self.update_waves(wdt)
+                self.update_extra_wave(wdt)
+                self.update_projectiles(wdt)
+            if self.state == "playing":
+                self.update_aliases(dt)
+            if self.state == "playing":
+                self.update_pending(wdt)
+            if self.state == "playing":
+                self.update_zones(wdt)
+            if self.state == "playing":
+                self.update_delayed(wdt)
+            if self.state == "playing":
+                self.update_allies(wdt)
+            self.update_cascade(dt)
+            if self.state == "playing":
+                self.update_quality(wdt)
+            if self.state == "playing":
+                self.resolve_gc()
+        finally:
+            self._defer_clear = max(0, self._defer_clear - 1)
         self.check_clear()
 
     def finalize(self, cleared):
@@ -549,6 +568,9 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         res["hp_spent"] = float(self.hp_spent)
         res["time_limit_s"] = self.objective.get("time_limit_s")
         res["core_targets"] = list(self.objective.get("core_targets") or [])
+        res["ending"] = self.ending
+        res["timed_out"] = bool(self.ending == "timeout")
+        res["objective_state"] = self.objective_state
         self.result = res
         self.finished = True
         if cleared:
@@ -556,25 +578,87 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         else:
             self.state = "dead"
 
+    def _validate_and_count_objective(self):
+        """加载期校验核心目标可解析，并统计初始核心数量。"""
+        validate_battle_objective(
+            self.objective, self.graph.nodes, self.extra_waves)
+        if self.objective.get("mode") in CORE_MODES:
+            targets = self.objective.get("core_targets") or []
+            live = sum(
+                1 for n in self.graph.nodes
+                if n.alive and n.hostile
+                and node_is_core(n.kind, n.data, n.name, targets)
+            )
+            pending = sum(
+                1 for wave in self.extra_waves
+                for spec in (wave.get("nodes") or ())
+                if spec_is_core(spec, targets)
+            )
+            self._objective_core_total = live + pending
+        else:
+            self._objective_core_total = 0
+
+    def is_core_node(self, n):
+        """判断当前战场上的节点是否属于本场核心目标（供判定与 UI 复用）。"""
+        if n is None or not n.alive or not n.hostile:
+            return False
+        if self.objective.get("mode") not in CORE_MODES:
+            return False
+        targets = self.objective.get("core_targets") or []
+        return node_is_core(n.kind, n.data, n.name, targets)
+
+    @property
+    def objective_state(self):
+        """供 UI 只读消费的战斗目标状态快照。"""
+        return build_objective_state(self)
+
+    def objective_live_core_count(self):
+        """当前战场上仍存活的核心节点数（不含未刷出的 extra_waves）。"""
+        targets = self.objective.get("core_targets") or []
+        if not targets:
+            return 0
+        return sum(
+            1 for n in self.graph.nodes
+            if n.alive and n.hostile and node_is_core(
+                n.kind, n.data, n.name, targets)
+        )
+
     def objective_core_alive(self):
         """核心模式：当前战场或尚未刷出的 extra_wave 中是否仍有目标。"""
+        if self.objective_live_core_count() > 0:
+            return True
         targets = self.objective.get("core_targets") or []
-        for n in self.graph.nodes:
-            if n.alive and n.hostile and node_is_core(
-                    n.kind, n.data, n.name, targets):
-                return True
         for wave in self.extra_waves:
             for spec in wave.get("nodes") or []:
                 if spec_is_core(spec, targets):
                     return True
         return False
 
+    def _halt_residual_combat(self, contract_state=None):
+        """胜负已定时立即停止后续刷新、弹幕、延迟伤害与活跃服务条款。"""
+        self.extra_waves.clear()
+        self.wave_wait = 0.0
+        self.wave_left = 0
+        self.projectiles.clear()
+        self.pending_cuts.clear()
+        self.pending_explosions.clear()
+        self.area_zones.clear()
+        self.delayed_blasts.clear()
+        self.final_hazards.clear()
+        if (contract_state is not None
+                and getattr(self, "contract", None) is not None
+                and self.contract.get("active")):
+            self._end_contract(contract_state)
+
     def objective_win(self):
         """满足 objective 的统一胜利入口（兼容旧 check_clear 的副作用）。"""
+        if self.state in ("clear", "dead"):
+            return
         self.state = "clear"
         self.ending = "clear"
         self.end_t = 1.8
         self.aim = None
+        self._halt_residual_combat(contract_state="victory")
         self.bus.emit(events.BATTLE_ROOM_CLEAR, player=self.player_node)
         self.plugin_hook("BATTLE_ROOM_CLEAR", {"hit": True})
 
@@ -586,6 +670,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.ending = reason
         self.end_t = 1.6
         self.aim = None
+        self._halt_residual_combat(contract_state=reason)
 
     def note_marked_damage_kill(self, n, source=None):
         """被标记敌人被伤害击杀时先记下，清场成功再写入跨战斗债务。"""

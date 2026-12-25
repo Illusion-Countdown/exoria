@@ -423,6 +423,8 @@ class PlayerMixin:
     # ================================================================ 玩家受伤
 
     def damage_player(self, amount, force=False):
+        if self.state in ("clear", "dead"):
+            return
         if amount <= 0:
             return
         if self.iframe > 0 and not force:
@@ -446,40 +448,47 @@ class PlayerMixin:
                 self.iframe = max(self.iframe, 0.2)
                 self.bus.emit(events.BATTLE_SHIELD_ABSORB, node=self.player_node)
                 return
-        if linked and share > 0:
-            each = amount * share / len(linked)
-            for n in linked:
-                self.apply_damage(n, each, CYAN)
-        if self.alias_pool and any(m is self.player_node for m in self.alias_pool.members):
+        # 同帧优先级：LINK 分摊可能顺手击杀核心，先延迟清场检查直到玩家受伤结算完成。
+        self._defer_clear = getattr(self, "_defer_clear", 0) + 1
+        try:
+            if linked and share > 0:
+                each = amount * share / len(linked)
+                for n in linked:
+                    self.apply_damage(n, each, CYAN)
+            if self.alias_pool and any(m is self.player_node for m in self.alias_pool.members):
+                self.hp_spent = getattr(self, "hp_spent", 0.0) + max(
+                    0.0, min(float(self.alias_pool.hp), float(taken)))
+                self.alias_pool.hp -= taken
+                self.alias_pool.sync()
+                self.hp = max(0.0, self.alias_pool.hp)
+                self.bus.emit(events.BATTLE_PLAYER_HURT, player=self.player_node,
+                              dmg=taken, linked=False, share=0.0, mode="alias")
+                self.plugin_hook("BATTLE_PLAYER_HURT", {
+                    "hit": True, "dmg": taken, "linked": False,
+                    "share": 0.0, "mode": "alias",
+                })
+                if self.alias_pool.hp <= 0:
+                    self.kill_pool(self.alias_pool)
+                return
             self.hp_spent = getattr(self, "hp_spent", 0.0) + max(
-                0.0, min(float(self.alias_pool.hp), float(taken)))
-            self.alias_pool.hp -= taken
-            self.alias_pool.sync()
-            self.hp = max(0.0, self.alias_pool.hp)
+                0.0, min(float(self.hp), float(taken)))
+            self.hp -= taken
+            self.run.hp = max(0.0, self.hp)
+            self.run.note_damage()
+            self.iframe = 0.7
+            self.hurt_flash = 1.0
             self.bus.emit(events.BATTLE_PLAYER_HURT, player=self.player_node,
-                          dmg=taken, linked=False, share=0.0, mode="alias")
+                          dmg=taken, linked=bool(linked), share=share, mode="normal")
             self.plugin_hook("BATTLE_PLAYER_HURT", {
-                "hit": True, "dmg": taken, "linked": False,
-                "share": 0.0, "mode": "alias",
+                "hit": True, "dmg": taken, "linked": bool(linked),
+                "share": share, "mode": "normal",
             })
-            if self.alias_pool.hp <= 0:
-                self.kill_pool(self.alias_pool)
-            return
-        self.hp_spent = getattr(self, "hp_spent", 0.0) + max(
-            0.0, min(float(self.hp), float(taken)))
-        self.hp -= taken
-        self.run.hp = max(0.0, self.hp)
-        self.run.note_damage()
-        self.iframe = 0.7
-        self.hurt_flash = 1.0
-        self.bus.emit(events.BATTLE_PLAYER_HURT, player=self.player_node,
-                      dmg=taken, linked=bool(linked), share=share, mode="normal")
-        self.plugin_hook("BATTLE_PLAYER_HURT", {
-            "hit": True, "dmg": taken, "linked": bool(linked),
-            "share": share, "mode": "normal",
-        })
-        if self.hp <= 0:
-            self.die("hp")
+            if self.hp <= 0:
+                self.die("hp")
+        finally:
+            self._defer_clear = max(0, getattr(self, "_defer_clear", 1) - 1)
+            if self.state == "playing":
+                self.check_clear()
 
     def die(self, reason="hp"):
         if self.state in ("dead", "clear"):
