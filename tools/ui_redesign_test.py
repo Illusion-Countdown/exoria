@@ -93,6 +93,20 @@ def main():
     wh = app.editor
     assert {"start", "back", "repair"} <= set(wh.buttons)
     assert wh.buttons["start"].x == 52 and wh.buttons["repair"].x > wh.buttons["start"].right
+    # 按住卡牌时按 R：实际旋转 90°（占格宽高互换），右键可取消持牌
+    app.draw()
+    asym_rect, asym_card = next(
+        (r, c) for r, c in wh._grid_card_rects
+        if c.shape[0] != c.shape[1])
+    rot0, shape0 = int(asym_card.rot), asym_card.shape
+    click(app, asym_rect.center)
+    assert wh.held is asym_card
+    app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+    assert int(asym_card.rot) == (rot0 + 1) % 2
+    assert asym_card.shape == (shape0[1], shape0[0])
+    app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3,
+                                        pos=asym_rect.center))
+    assert wh.held is None
     # 仓库卡拖入内存网格
     run = app.run
     card = run.deck.add("HEAL")

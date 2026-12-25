@@ -213,9 +213,14 @@ def _draw_route_v2(screen, rect, layer, t):
     panel(screen, rect, (7, 10, 16), dim(primary, 0.35), 8)
     bracket(screen, (rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2),
             primary, L.sx(16), 2, 190)
-    blit_text(screen, "ROUTE // %s · %s" % (layer_cn, variant["name"]),
+    # 保留精简入口既有的路线标题，层名与地图名单独靠右显示。
+    layer_title = "第一层路线" if layer_key == "runtime" else "第二层路线"
+    blit_text(screen, "ROUTE // %s" % layer_title,
               (rect.x + L.sx(22), rect.y + L.sy(16)), L.ss(14), primary,
               mono=True, bold=True)
+    blit_text(screen, "%s · %s" % (layer_cn, variant["name"]),
+              (rect.right - L.sx(22), rect.y + L.sy(16)), L.ss(14),
+              dim(primary, 0.88), bold=True, anchor="topright")
     norm = normalized_layout(data)
     if not norm:
         blit_text(screen, "没有可加载的地图数据", (rect.centerx, rect.centery),

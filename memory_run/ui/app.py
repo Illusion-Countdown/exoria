@@ -1116,6 +1116,10 @@ class App:
                     self.card_counts[key] -= 1
 
     def ev_deck(self, ev):
+        if ev.type == pygame.MOUSEMOTION:
+            if hasattr(self.editor, "mouse_move"):
+                self.editor.mouse_move(ev.pos)
+            return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
                 audio.play("ui")
@@ -1689,7 +1693,7 @@ class App:
 
     def draw_deck(self):
         if isinstance(self.editor, WarehouseScene):
-            self.editor.draw(self.screen, self.t)
+            self.editor.draw(self.screen, self.t, mouse=self._mouse_pos())
             self.ui = dict(self.editor.buttons)
             return
         self.editor.draw(self.screen, self.t)
@@ -1936,7 +1940,8 @@ class App:
         self.ui = draw_settlement(
             self.screen, self.run, self.settlement or {},
             self.settlement_cards, self.settlement_picked,
-            layer=layer, map_state=self.map_state)
+            layer=layer, map_state=self.map_state,
+            mouse=self._mouse_pos())
 
     def draw_retry(self):
         screen = self.screen

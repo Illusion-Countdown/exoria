@@ -72,7 +72,9 @@ TESTS = [
     "shop_rewind_jump_test.py",
     "ui_redesign_test.py",
     "guardian_notice_test.py",
-    "battle_settlement_test.py",`n    "map_variants_test.py",
+    "battle_settlement_test.py",
+    "map_variants_test.py",
+    "tooltip_test.py",
 ]
 
 

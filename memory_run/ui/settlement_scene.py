@@ -5,6 +5,7 @@ import pygame
 from memory_run.const import W, H, blit_text, text_w, get_font, panel, dim, mix, glow
 from memory_run.core.cards import CARD_DEFS
 from memory_run.ui import redesign as R
+from memory_run.ui.tooltip import draw_tooltip, card_tooltip_data
 
 
 MODE_NAME = {
@@ -63,7 +64,7 @@ def _draw_card(screen, rect, key, selected, pick_index=None):
 
 
 def draw_settlement(screen, run, settlement, choices=None, picked=None,
-                    layer="runtime", map_state=None):
+                    layer="runtime", map_state=None, mouse=None):
     """画结算界面；返回按钮/卡牌命中区域。"""
     choices = list(choices or [])
     picked = list(picked or [])
@@ -218,4 +219,11 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
         blit_text(screen, confirm_text, confirm.center, 25, (245, 251, 255),
                   bold=True, anchor="center")
         ui["confirm"] = confirm
+    if kind == "boss" and mouse is not None:
+        for idx, rect in ui.get("cards", {}).items():
+            if rect.collidepoint(mouse) and 0 <= idx < len(choices):
+                data = card_tooltip_data(choices[idx])
+                if data:
+                    draw_tooltip(screen, mouse, data)
+                break
     return ui

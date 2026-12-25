@@ -10,6 +10,7 @@ from memory_run.core.cards import CARD_DEFS, RARITY_CN
 from memory_run.run import plugin_runtime as pr
 from memory_run.run.mapstate import REWIND_LIMIT, JUMP_LIMIT
 from memory_run.ui import redesign as R
+from memory_run.ui.tooltip import draw_tooltip, card_tooltip_data, plugin_tooltip_data
 
 
 def _theme(run, map_state):
@@ -68,6 +69,14 @@ class WarehouseScene:
         self._pet_cache = {}
         self._pet_scaled_cache = {}
         self._beam_cache = None
+        self.mouse = None
+        self._grid_card_rects = []
+        self._plugin_slots = []
+        self._last_tooltip = None
+        self._last_tooltip_rect = None
+
+    def mouse_move(self, pos):
+        self.mouse = pos
 
     # ------------------------------------------------------------ 兼容旧编辑器接口
     def plugin_entries(self):
@@ -275,6 +284,7 @@ class WarehouseScene:
                     pygame.draw.line(screen, (51, 92, 108), (cx - 6, cy), (cx + 6, cy), 2)
                     pygame.draw.line(screen, (51, 92, 108), (cx, cy - 6), (cx, cy + 6), 2)
         # 已放卡牌
+        self._grid_card_rects = []
         for card in g.all_cards():
             rr, cc = card.anchor
             cw, ch = card.shape
@@ -282,7 +292,9 @@ class WarehouseScene:
             ry = gy + rr * (cell + gap)
             ww = cw * cell + (cw - 1) * gap
             hh = ch * cell + (ch - 1) * gap
-            self._card_tile(screen, pygame.Rect(rx, ry, ww, hh), card)
+            cr = pygame.Rect(rx, ry, ww, hh)
+            self._grid_card_rects.append((cr, card))
+            self._card_tile(screen, cr, card)
         # 右侧账目
         sx = x + 516
         blit_text(screen, "当前占用", (sx, gy + 4), 13, (133, 164, 181), bold=True, anchor="midleft")
@@ -323,6 +335,7 @@ class WarehouseScene:
         blit_text(screen, "已装插件自动生效 · 满额时先选旧插件替换，不退款", (x + 36, y + 108), 14,
                   (151, 176, 194), anchor="midleft")
         entries = self.plugin_entries()
+        self._plugin_slots = []
         rows = max(2, int(math.ceil(cap / 2.0)))
         gap = 10
         gx, gy = x + 32, y + 132
@@ -337,6 +350,7 @@ class WarehouseScene:
                 blit_text(screen, "空插件位", tr.center, 14, (103, 128, 148), anchor="center")
                 continue
             item = entries[i]
+            self._plugin_slots.append((tr, item))
             pdef = item.get("def") or {}
             rarity = int(pdef.get("rarity", 0) or 0)
             col = (255, 205, 112) if rarity >= 2 else ((93, 224, 255) if rarity == 1 else (112, 238, 164))
@@ -572,7 +586,11 @@ class WarehouseScene:
                   (repair.right - 20, repair.y + 52), 12, (132, 176, 158), anchor="midright")
         self.buttons = {"start": back, "back": back, "repair": repair}
 
-    def draw(self, screen, t=0.0):
+    def draw(self, screen, t=0.0, mouse=None):
+        if mouse is not None:
+            self.mouse = mouse
+        self._last_tooltip = None
+        self._last_tooltip_rect = None
         layer, theme = _theme(self.run, self.map_state)
         screen.blit(R.background(layer), (0, 0))
         R.draw_hud(screen, self.run, self.map_state, layer)
@@ -589,8 +607,34 @@ class WarehouseScene:
         self._draw_warehouse(screen, theme)
         self._draw_character(screen, theme, layer)
         self._draw_buttons(screen, theme)
+        # 悬停在卡牌/插件上：在鼠标旁显示完整作用说明。
+        tip = None
+        tip_data = None
+        m = self.mouse
+        if m is not None and self.held is None:
+            for tr, item in reversed(self._plugin_slots):
+                if tr.collidepoint(m):
+                    tip_data = plugin_tooltip_data(item)
+                    if tip_data:
+                        tip = m
+                    break
+            if tip_data is None:
+                for cr, card in self._grid_card_rects:
+                    if cr.collidepoint(m):
+                        tip_data = card_tooltip_data(card)
+                        if tip_data:
+                            tip = m
+                        break
+            if tip_data is None:
+                for tr, card in self._vault_slots:
+                    if tr.collidepoint(m):
+                        tip_data = card_tooltip_data(card)
+                        if tip_data:
+                            tip = m
+                        break
         # 底部提示
-        hint = "拖动卡牌编入/移出内存网格  ·  插件满额需替换  ·  修复坏死格让仓库卡自动回位"
+        hint = ("拖动卡牌编入/移出内存网格  ·  按住卡牌按 R 旋转  ·  "
+                "插件满额需替换  ·  修复坏死格让仓库卡自动回位")
         tw = text_w(hint, 15)
         cx = 720 + 1198 // 2
         pr = pygame.Rect(cx - tw // 2 - 22, H - 57, tw + 44, 38)
@@ -606,3 +650,6 @@ class WarehouseScene:
                       bold=True, anchor="center")
         if self._msg:
             blit_text(screen, self._msg, (W // 2, H - 82), 16, theme["amber"], anchor="center")
+        if tip is not None and tip_data is not None:
+            self._last_tooltip = tip_data
+            self._last_tooltip_rect = draw_tooltip(screen, tip, tip_data)
