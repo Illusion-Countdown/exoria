@@ -444,7 +444,7 @@ def test_echo_is_single_use_and_new_battle_clears_it():
     dead_before = len(b.deck.grid.dead)
     assert b.use_card(b.echo, ("echo", 0),
                       target=(b.player_node.x + 100, b.player_node.y)) is True
-    assert len(b.deck.grid.dead) == dead_before + 2
+    assert len(b.deck.grid.dead) == dead_before + 1
     assert b.work_used == b.card_work(Card("LOSSY"))
 
     # 新的战斗对象（换房）默认不带旧副本和旧连招记录。

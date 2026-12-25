@@ -415,7 +415,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         q = self.quality()
         m = 1.0 + self.deck.quality_bonus(q)
         if self.compress_t > 0:
-            m += 0.40 if self.compress_up else 0.30
+            m += 0.40 if self.compress_up else 0.35
         per = 0.02 if self.run.has("cascade_bonus") else 0.01
         m += min(0.10, self.erase_streak * per)
         return min(2.0, m)

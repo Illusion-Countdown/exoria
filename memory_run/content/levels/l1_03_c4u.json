@@ -1,0 +1,253 @@
+{
+  "code": "l1_03_c4u",
+  "title": "L1-3 · CYCLIC RECLAIM",
+  "cn": "L1-3 · 回收循环引用",
+  "slot": "c4u",
+  "layer": "runtime",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "循环引用节点彼此续命且带屏障保护，分配者不断刷出小兵压场。",
+  "hint": "标准歼灭：优先击杀 ALLOCATOR 止住刷怪；CYCLER 断边 1.5 秒会重连，用连剪/横扫或集火破环。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "c1",
+      "kind": "CYCLER",
+      "p": [
+        0.3,
+        0.38
+      ],
+      "name": "CYCLER.A",
+      "hp": 75,
+      "partner": "c2",
+      "barrier": true
+    },
+    {
+      "id": "c2",
+      "kind": "CYCLER",
+      "p": [
+        0.7,
+        0.38
+      ],
+      "name": "CYCLER.B",
+      "hp": 75,
+      "partner": "c1"
+    },
+    {
+      "id": "al1",
+      "kind": "ALLOCATOR",
+      "p": [
+        0.5,
+        0.26
+      ],
+      "name": "ALLOCATOR.01",
+      "hp": 100
+    },
+    {
+      "id": "m1",
+      "kind": "MINION",
+      "p": [
+        0.24,
+        0.58
+      ],
+      "name": "MINION.01",
+      "hp": 36
+    },
+    {
+      "id": "m2",
+      "kind": "MINION",
+      "p": [
+        0.76,
+        0.58
+      ],
+      "name": "MINION.02",
+      "hp": 36
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.5,
+        0.54
+      ],
+      "name": "RUNNER.01",
+      "hp": 36
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "c1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "c2",
+      "STRONG"
+    ],
+    [
+      "c1",
+      "c2",
+      "STRONG"
+    ],
+    [
+      "c2",
+      "c1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "al1",
+      "STRONG"
+    ],
+    [
+      "c1",
+      "al1",
+      "STRONG"
+    ],
+    [
+      "al1",
+      "m1",
+      "STRONG"
+    ],
+    [
+      "al1",
+      "m2",
+      "STRONG"
+    ],
+    [
+      "al1",
+      "r1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 双环增殖",
+      "wait": 1.0,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "c3",
+          "kind": "CYCLER",
+          "p": [
+            0.24,
+            0.38
+          ],
+          "name": "CYCLER.C",
+          "hp": 75,
+          "partner": "c4"
+        },
+        {
+          "id": "c4",
+          "kind": "CYCLER",
+          "p": [
+            0.44,
+            0.48
+          ],
+          "name": "CYCLER.D",
+          "hp": 75,
+          "partner": "c3"
+        },
+        {
+          "id": "c5",
+          "kind": "CYCLER",
+          "p": [
+            0.56,
+            0.48
+          ],
+          "name": "CYCLER.E",
+          "hp": 75,
+          "partner": "c6"
+        },
+        {
+          "id": "c6",
+          "kind": "CYCLER",
+          "p": [
+            0.76,
+            0.38
+          ],
+          "name": "CYCLER.F",
+          "hp": 75,
+          "partner": "c5",
+          "barrier": true
+        },
+        {
+          "id": "al2",
+          "kind": "ALLOCATOR",
+          "p": [
+            0.5,
+            0.28
+          ],
+          "name": "ALLOCATOR.02",
+          "hp": 105
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "c3",
+          "STRONG"
+        ],
+        [
+          "c3",
+          "c4",
+          "STRONG"
+        ],
+        [
+          "c4",
+          "c3",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "c6",
+          "STRONG"
+        ],
+        [
+          "c5",
+          "c6",
+          "STRONG"
+        ],
+        [
+          "c6",
+          "c5",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "al2",
+          "STRONG"
+        ],
+        [
+          "c4",
+          "al2",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

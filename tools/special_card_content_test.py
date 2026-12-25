@@ -20,18 +20,18 @@ from memory_run.run.runstate import RunState
 # 特殊牌 5 张：对齐 v0.11 总表 + #222 修订 (shape, target, work, uses, rarity)
 EXPECTED_SPECIAL = {
     "RECHARGE": ((1, 2), "self", 0, 1, 2),
-    "BIND": ((1, 2), "node", 6, 1, 2),
-    "OVERDUE": ((1, 2), "node", 5, 1, 2),
-    "FULL_GC": ((1, 2), "self", 8, 1, 2),
-    "TIMESTOP": ((1, 2), "self", 7, 1, 2),
+    "BIND": ((1, 2), "node", 5, 1, 2),
+    "OVERDUE": ((1, 2), "node", 4, 1, 2),
+    "FULL_GC": ((1, 2), "self", 6, 1, 2),
+    "TIMESTOP": ((1, 2), "self", 5, 1, 2),
 }
 SPECIAL = set(EXPECTED_SPECIAL)
 ALL = set(CARD_DEFS)  # 11 基础 + 5 特殊
 BASIC = ALL - SPECIAL
 OVERDUE_DESC = (
-    "选择一名敌对单位，5 秒倒计时；期间只有该目标狂暴（伤害 +20%%、"
-    "移速 +40%%；Boss 不狂暴）；倒计时结束以目标所在位置为中心造成范围"
-    "爆炸伤害（半径约 %dpx、120 伤害）。" % world_px(OVERDUE_RADIUS)
+    "选择一名敌对单位，3.5 秒倒计时；期间仅该目标狂暴（伤害 +20%%、"
+    "移速 +40%%；Boss 不狂暴）；倒计时结束或目标提前死亡时立刻以目标"
+    "位置为中心造成范围爆炸（半径约 %dpx、150 伤害）。" % world_px(OVERDUE_RADIUS)
 )
 
 
@@ -52,8 +52,8 @@ def test_special_card_defs_aligned_with_v011():
     assert CARD_DEFS["OVERDUE"]["target"] == "node"
     assert world_px(OVERDUE_RADIUS) == 293
     assert CARD_DEFS["OVERDUE"]["desc"] == OVERDUE_DESC, CARD_DEFS["OVERDUE"]["desc"]
-    for token in ("敌对单位", "只有该目标狂暴", "+20%", "+40%", "Boss 不狂暴",
-                  "目标所在位置", "293px", "120 伤害"):
+    for token in ("敌对单位", "仅该目标狂暴", "+20%", "+40%", "Boss 不狂暴",
+                  "目标位置", "293px", "150 伤害"):
         assert token in CARD_DEFS["OVERDUE"]["desc"], token
     assert "区域内敌人狂暴" not in CARD_DEFS["OVERDUE"]["desc"]
     # 运行时卡牌、自定义选卡/牌面都直接读取 CARD_DEFS，不保留旧文案副本。

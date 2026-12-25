@@ -54,10 +54,10 @@ def test_card_defs():
     assert len(CARD_DEFS) == 16, len(CARD_DEFS)
     assert "REWIRE" not in CARD_DEFS
     expected_work = {
-        "CUT": 2, "SWEEP": 4, "SLICE": 3, "COMPRESS": 5, "ECC": 1,
+        "CUT": 2, "SWEEP": 4, "SLICE": 3, "COMPRESS": 3, "ECC": 1,
         "LOSSY": 2, "HEAL": 2, "SHIELD": 2, "REGEN": 2, "STRIKE": 2,
-        "CORRODE": 4, "RECHARGE": 0, "BIND": 6, "OVERDUE": 5,
-        "FULL_GC": 8, "TIMESTOP": 7,
+        "CORRODE": 3, "RECHARGE": 0, "BIND": 5, "OVERDUE": 4,
+        "FULL_GC": 6, "TIMESTOP": 5,
     }
     for key, work in expected_work.items():
         assert CARD_DEFS[key]["work"] == work, (key, CARD_DEFS[key]["work"])
@@ -71,8 +71,8 @@ def test_card_defs():
     assert "60 伤害" in CARD_DEFS["STRIKE"]["desc"]
     assert "45" not in CARD_DEFS["STRIKE"]["desc"]
     assert world_px(OVERDUE_RADIUS) == 293
-    for token in ("只有该目标狂暴", "+20%", "+40%", "Boss 不狂暴",
-                  "293px", "120 伤害"):
+    for token in ("仅该目标狂暴", "+20%", "+40%", "Boss 不狂暴",
+                  "293px", "150 伤害"):
         assert token in overdue_desc, (token, overdue_desc)
     assert "区域内敌人狂暴" not in overdue_desc
 
@@ -90,9 +90,9 @@ def test_work_regen_and_costs():
     assert abs(b.work_used - 4.0) < 1e-6, b.work_used
     # 工作内存消耗
     for key, work in (("CUT", 2), ("SWEEP", 4), ("SLICE", 3),
-                      ("COMPRESS", 5), ("ECC", 1), ("LOSSY", 2),
+                      ("COMPRESS", 3), ("ECC", 1), ("LOSSY", 2),
                       ("HEAL", 2), ("SHIELD", 2), ("STRIKE", 2),
-                      ("CORRODE", 4), ("FULL_GC", 8), ("TIMESTOP", 7)):
+                      ("CORRODE", 3), ("FULL_GC", 6), ("TIMESTOP", 5)):
         b.work_used = 0.0
         assert b.spend_work(Card(key)) is True, key
         assert abs(b.work_used - work) < 1e-6, (key, b.work_used)
@@ -120,7 +120,7 @@ def test_heal_shield_regen():
     _, b = make_battle()
     b.hp = 50.0
     assert b.apply_card(Card("HEAL"), None)
-    assert abs(b.hp - 70.0) < 1e-6, b.hp
+    assert abs(b.hp - 78.0) < 1e-6, b.hp
     b.hp = b.max_hp
     assert b.apply_card(Card("HEAL"), None) is False
 
@@ -128,13 +128,13 @@ def test_heal_shield_regen():
     b.iframe = 0.0
     b.run.hp = b.hp
     assert b.apply_card(Card("SHIELD"), None)
-    assert b.player_shield == 40.0
+    assert b.player_shield == 30.0
     b.damage_player(10.0, force=True)
-    assert abs(b.player_shield - 30.0) < 1e-6, b.player_shield
+    assert abs(b.player_shield - 20.0) < 1e-6, b.player_shield
     assert abs(b.hp - 100.0) < 1e-6, b.hp
     b.damage_player(50.0, force=True)
     assert b.player_shield == 0.0
-    assert abs(b.hp - 80.0) < 1e-6, b.hp
+    assert abs(b.hp - 70.0) < 1e-6, b.hp
 
     b.hp = 40.0
     b.run.hp = 40.0
@@ -155,7 +155,7 @@ def test_damage_cards():
     assert b.apply_card(Card("CORRODE"), target)
     for _ in range(8):
         b.update_zones(0.5)
-    assert abs(n2.hp - 120.0) < 1e-6, n2.hp
+    assert abs(n2.hp - 104.0) < 1e-6, n2.hp
 
     n3 = add_enemy(b, hp=300.0, x=PLAY.x + ws(700), y=PLAY.y + ws(400))
     n4 = add_enemy(b, hp=300.0, x=n3.x + ws(80), y=n3.y)
@@ -166,17 +166,17 @@ def test_damage_cards():
     assert abs(b.enemy_out_damage(n4, 10.0) - 10.0) < 1e-6
     # 倒计时绑定目标：目标移动后爆炸中心跟随。
     n3.x += ws(20)
-    b.update_delayed(5.1)
-    assert abs(n3.hp - 180.0) < 1e-6, n3.hp
+    b.update_delayed(3.6)
+    assert abs(n3.hp - 150.0) < 1e-6, n3.hp
     assert n4.hp < 300.0 and n4.data.get("enrage_t", 0.0) == 0
 
-    # 目标提前死亡：倒计时继续，在最后位置爆炸。
+    # 目标提前死亡：立刻在最后位置引爆形成连携！
     n5 = add_enemy(b, hp=60.0, x=PLAY.x + ws(300), y=PLAY.y + ws(200))
     n6 = add_enemy(b, hp=200.0, x=n5.x + ws(40), y=n5.y)
     assert b.apply_card(Card("OVERDUE"), n5)
     b.apply_damage(n5, 9999, source="test")
     assert not n5.alive
-    b.update_delayed(5.1)
+    b.update_delayed(0.05)
     assert n6.hp < 200.0
 
     # Boss 不进入狂暴，但仍吃爆炸伤害。
@@ -185,7 +185,7 @@ def test_damage_cards():
     boss.data["boss"] = "gc"
     assert b.apply_card(Card("OVERDUE"), boss)
     assert boss.data.get("enrage_t", 0.0) == 0
-    b.update_delayed(5.1)
+    b.update_delayed(3.6)
     assert boss.hp < 600.0
 
 
@@ -196,10 +196,10 @@ def test_compress():
     assert b.apply_card(Card("COMPRESS"), None)
     assert b.compress_t == 8.0
     assert abs(b.work_used - 5.0) < 1e-6
-    assert b.damage_mult() - before > 0.25, (before, b.damage_mult())
+    assert b.damage_mult() - before > 0.30, (before, b.damage_mult())
     b.update_player(8.1, {"mvx": 0, "mvy": 0})
     assert b.compress_t == 0.0
-    assert abs(b.work_used - 2.0) < 1e-6, b.work_used
+    assert abs(b.work_used - 3.0) < 1e-6, b.work_used
 
 
 def test_overdue_enrage_speed():
@@ -238,7 +238,7 @@ def test_full_gc_times_top():
     p = Projectile(e.x, e.y, 100.0, 0.0, ws(5), 5.0, (255, 0, 0))
     b2.projectiles.append(p)
     assert b2.apply_card(Card("TIMESTOP"), None)
-    assert b2.timestop_t == 3.0
+    assert b2.timestop_t == 3.5
     b2.update_enemies(1.0)
     assert abs(e.x - old_x) < 1e-6, e.x
     b2.update_projectiles(1.0)

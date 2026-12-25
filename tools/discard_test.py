@@ -84,8 +84,8 @@ def test_discard_returns_after_draw():
 
 
 def test_last_use_and_redraw():
-    b = make_battle(("CORRODE", "CORRODE", "CORRODE", "CORRODE", "CORRODE"))
-    card = select_key(b, "CORRODE")
+    b = make_battle(("LOSSY", "LOSSY", "LOSSY", "LOSSY", "LOSSY"))
+    card = select_key(b, "LOSSY")
     assert card is not None
     discards = []
     b.bus.subscribe(events.BATTLE_CARD_DISCARD, lambda p: discards.append(p))

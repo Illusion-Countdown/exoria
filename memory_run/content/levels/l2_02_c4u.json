@@ -1,0 +1,274 @@
+{
+  "code": "l2_02_c4u",
+  "title": "L2-2 · CROSSFIRE MATRIX",
+  "cn": "L2-2 · 交叉火力网",
+  "slot": "c4u",
+  "layer": "runtime",
+  "zone": 1,
+  "danger": 6,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "量化者压低画质，双塔、双狙与循环引用结成立体交叉火网。",
+  "hint": "标准歼灭：优先击杀 QUANTIZER 稳住画质，拆掉 WARD 断盾后再清理双链炮台。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "q1",
+      "kind": "QUANTIZER",
+      "p": [
+        0.5,
+        0.26
+      ],
+      "name": "QUANTIZER.01",
+      "hp": 120,
+      "barrier": true
+    },
+    {
+      "id": "p1",
+      "kind": "PYLON",
+      "p": [
+        0.24,
+        0.34
+      ],
+      "name": "PYLON.01",
+      "hp": 105
+    },
+    {
+      "id": "p2",
+      "kind": "PYLON",
+      "p": [
+        0.76,
+        0.34
+      ],
+      "name": "PYLON.02",
+      "hp": 105
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.22,
+        0.56
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 70
+    },
+    {
+      "id": "mk2",
+      "kind": "MARKSMAN",
+      "p": [
+        0.78,
+        0.56
+      ],
+      "name": "MARKSMAN.02",
+      "hp": 70
+    },
+    {
+      "id": "c1",
+      "kind": "CYCLER",
+      "p": [
+        0.4,
+        0.48
+      ],
+      "name": "CYCLER.A",
+      "hp": 75,
+      "partner": "c2"
+    },
+    {
+      "id": "c2",
+      "kind": "CYCLER",
+      "p": [
+        0.6,
+        0.48
+      ],
+      "name": "CYCLER.B",
+      "hp": 75,
+      "partner": "c1"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "q1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "p2",
+      "STRONG"
+    ],
+    [
+      "q1",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "q1",
+      "p2",
+      "STRONG"
+    ],
+    [
+      "p1",
+      "mk1",
+      "STRONG"
+    ],
+    [
+      "p2",
+      "mk2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "c1",
+      "STRONG"
+    ],
+    [
+      "c1",
+      "c2",
+      "STRONG"
+    ],
+    [
+      "c2",
+      "c1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 狙击封锁线",
+      "wait": 0.9,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "w1",
+          "kind": "WARD",
+          "p": [
+            0.34,
+            0.34
+          ],
+          "name": "WARD.01",
+          "hp": 90,
+          "barrier": true
+        },
+        {
+          "id": "w2",
+          "kind": "WARD",
+          "p": [
+            0.66,
+            0.34
+          ],
+          "name": "WARD.02",
+          "hp": 90
+        },
+        {
+          "id": "p3",
+          "kind": "PYLON",
+          "p": [
+            0.5,
+            0.3
+          ],
+          "name": "PYLON.03",
+          "hp": 110
+        },
+        {
+          "id": "mk3",
+          "kind": "MARKSMAN",
+          "p": [
+            0.24,
+            0.54
+          ],
+          "name": "MARKSMAN.03",
+          "hp": 72
+        },
+        {
+          "id": "mk4",
+          "kind": "MARKSMAN",
+          "p": [
+            0.5,
+            0.56
+          ],
+          "name": "MARKSMAN.04",
+          "hp": 72
+        },
+        {
+          "id": "mk5",
+          "kind": "MARKSMAN",
+          "p": [
+            0.76,
+            0.54
+          ],
+          "name": "MARKSMAN.05",
+          "hp": 72
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "w1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "p3",
+          "STRONG"
+        ],
+        [
+          "w1",
+          "p3",
+          "STRONG"
+        ],
+        [
+          "w2",
+          "p3",
+          "STRONG"
+        ],
+        [
+          "w1",
+          "mk3",
+          "STRONG"
+        ],
+        [
+          "p3",
+          "mk4",
+          "STRONG"
+        ],
+        [
+          "w2",
+          "mk5",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

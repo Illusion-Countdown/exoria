@@ -1,0 +1,238 @@
+{
+  "code": "l2_04_c8u",
+  "title": "L2-4 · POPUP STORM",
+  "cn": "L2-4 · 弹窗风暴",
+  "slot": "c8u",
+  "layer": "runtime",
+  "zone": 2,
+  "danger": 7,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_CLEAR",
+    "time_limit_s": 50
+  },
+  "intro": "广告弹窗组入侵堆区！弹窗会封手牌槽并给广告源加盾，50 秒内清空两波！",
+  "hint": "机制引导：金色线(AD_FEED)=加载器供能，剪断停刷弹窗；青色线(AD_CLOSE)=关弹窗解锁手牌并让广告源易伤 3.5 秒！",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "ads1",
+      "kind": "AD_SERVER",
+      "p": [
+        0.5,
+        0.24
+      ],
+      "name": "AD_SERVER.01",
+      "hp": 170,
+      "barrier": true
+    },
+    {
+      "id": "adl1",
+      "kind": "AD_LOADER",
+      "p": [
+        0.24,
+        0.36
+      ],
+      "name": "AD_LOADER.01",
+      "hp": 55
+    },
+    {
+      "id": "adl2",
+      "kind": "AD_LOADER",
+      "p": [
+        0.76,
+        0.36
+      ],
+      "name": "AD_LOADER.02",
+      "hp": 55
+    },
+    {
+      "id": "pop1",
+      "kind": "POPUP",
+      "p": [
+        0.5,
+        0.44
+      ],
+      "name": "POPUP.01",
+      "hp": 24
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.24,
+        0.6
+      ],
+      "name": "RUNNER.01",
+      "hp": 38
+    },
+    {
+      "id": "r2",
+      "kind": "RUNNER",
+      "p": [
+        0.76,
+        0.6
+      ],
+      "name": "RUNNER.02",
+      "hp": 38
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.5,
+        0.64
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "ads1",
+      "STRONG"
+    ],
+    [
+      "adl1",
+      "ads1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "adl1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "adl2",
+      "STRONG"
+    ],
+    [
+      "adl1",
+      "r1",
+      "STRONG"
+    ],
+    [
+      "adl2",
+      "r2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 堆区反扑",
+      "wait": 0.8,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "b1",
+          "kind": "BRUTE",
+          "p": [
+            0.36,
+            0.44
+          ],
+          "name": "BRUTE.01",
+          "hp": 145
+        },
+        {
+          "id": "al1",
+          "kind": "ALLOCATOR",
+          "p": [
+            0.64,
+            0.34
+          ],
+          "name": "ALLOCATOR.01",
+          "hp": 100,
+          "barrier": true
+        },
+        {
+          "id": "mk1",
+          "kind": "MARKSMAN",
+          "p": [
+            0.24,
+            0.34
+          ],
+          "name": "MARKSMAN.01",
+          "hp": 70
+        },
+        {
+          "id": "mk2",
+          "kind": "MARKSMAN",
+          "p": [
+            0.76,
+            0.54
+          ],
+          "name": "MARKSMAN.02",
+          "hp": 70
+        },
+        {
+          "id": "s2",
+          "kind": "SHORT",
+          "p": [
+            0.46,
+            0.62
+          ],
+          "name": "SHORT.02",
+          "hp": 22
+        },
+        {
+          "id": "s3",
+          "kind": "SHORT",
+          "p": [
+            0.56,
+            0.62
+          ],
+          "name": "SHORT.03",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "b1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "al1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "mk1",
+          "STRONG"
+        ],
+        [
+          "al1",
+          "b1",
+          "STRONG"
+        ],
+        [
+          "al1",
+          "mk2",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

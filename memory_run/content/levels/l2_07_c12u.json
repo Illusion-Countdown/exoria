@@ -1,0 +1,195 @@
+{
+  "code": "l2_07_c12u",
+  "title": "L2-7 · TWIN GATE BREACH",
+  "cn": "L2-7 · 双门联动破拆",
+  "slot": "c12u",
+  "layer": "runtime",
+  "zone": 2,
+  "danger": 8,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_BREAK_CORE",
+    "time_limit_s": 50,
+    "core_targets": [
+      "core_gate_l",
+      "core_gate_r"
+    ]
+  },
+  "intro": "左右两座双锁门核心互锁增援，50 秒内连破双门，外围狙击与自爆怪无需恋战！",
+  "hint": "限时核心破坏（双核心：左/右 GATE，50s）：两座 GATE 均带双锁与屏障，必须先剪锁降减伤再集火击破。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "core_gate_l",
+      "kind": "GATE",
+      "p": [
+        0.32,
+        0.36
+      ],
+      "name": "CORE · GATE.L",
+      "hp": 145,
+      "core": "core_gate_l",
+      "barrier": true,
+      "gate_id": "gate_l2_07_l",
+      "gate_locks": [
+        "pylon_l",
+        "ward_mid"
+      ]
+    },
+    {
+      "id": "core_gate_r",
+      "kind": "GATE",
+      "p": [
+        0.68,
+        0.36
+      ],
+      "name": "CORE · GATE.R",
+      "hp": 145,
+      "core": "core_gate_r",
+      "barrier": true,
+      "gate_id": "gate_l2_07_r",
+      "gate_locks": [
+        "pylon_r",
+        "ward_mid"
+      ]
+    },
+    {
+      "id": "pylon_l",
+      "kind": "PYLON",
+      "p": [
+        0.16,
+        0.34
+      ],
+      "name": "PYLON.LOCK.L",
+      "hp": 105
+    },
+    {
+      "id": "pylon_r",
+      "kind": "PYLON",
+      "p": [
+        0.84,
+        0.34
+      ],
+      "name": "PYLON.LOCK.R",
+      "hp": 105
+    },
+    {
+      "id": "ward_mid",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.28
+      ],
+      "name": "WARD.LOCK.C",
+      "hp": 95
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.24,
+        0.58
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 70
+    },
+    {
+      "id": "mk2",
+      "kind": "MARKSMAN",
+      "p": [
+        0.76,
+        0.58
+      ],
+      "name": "MARKSMAN.02",
+      "hp": 70
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.42,
+        0.62
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.58,
+        0.62
+      ],
+      "name": "SHORT.02",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "pylon_l",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon_r",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ward_mid",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "core_gate_l",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "core_gate_r",
+      "STRONG"
+    ],
+    [
+      "pylon_l",
+      "core_gate_l",
+      "STRONG"
+    ],
+    [
+      "ward_mid",
+      "core_gate_l",
+      "STRONG"
+    ],
+    [
+      "pylon_r",
+      "core_gate_r",
+      "STRONG"
+    ],
+    [
+      "ward_mid",
+      "core_gate_r",
+      "STRONG"
+    ],
+    [
+      "pylon_l",
+      "mk1",
+      "STRONG"
+    ],
+    [
+      "pylon_r",
+      "mk2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

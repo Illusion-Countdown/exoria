@@ -1,0 +1,137 @@
+{
+  "code": "l2_06_c10u",
+  "title": "L2-6 · SHUTDOWN AD SERVER",
+  "cn": "L2-6 · 关闭广告源",
+  "slot": "c10u",
+  "layer": "runtime",
+  "zone": 2,
+  "danger": 7,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_BREAK_CORE",
+    "time_limit_s": 45,
+    "core_targets": [
+      "core_ad_server"
+    ]
+  },
+  "intro": "核心广告服务器顶着弹窗护盾运转，45 秒内关弹窗破盾并直接斩首核心！",
+  "hint": "机制引导（核心：AD_SERVER，45s）：剪青色线(AD_CLOSE)关弹窗立刻削盾+让核心易伤 3.5 秒；剪金色线(AD_FEED)停刷弹窗；核心倒下即胜！",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "core_ad_server",
+      "kind": "AD_SERVER",
+      "p": [
+        0.5,
+        0.24
+      ],
+      "name": "CORE · AD_SERVER",
+      "hp": 220,
+      "core": "core_ad_server",
+      "barrier": true
+    },
+    {
+      "id": "adl1",
+      "kind": "AD_LOADER",
+      "p": [
+        0.2,
+        0.34
+      ],
+      "name": "AD_LOADER.01",
+      "hp": 55
+    },
+    {
+      "id": "adl2",
+      "kind": "AD_LOADER",
+      "p": [
+        0.8,
+        0.34
+      ],
+      "name": "AD_LOADER.02",
+      "hp": 55
+    },
+    {
+      "id": "pop1",
+      "kind": "POPUP",
+      "p": [
+        0.36,
+        0.44
+      ],
+      "name": "POPUP.01",
+      "hp": 24
+    },
+    {
+      "id": "pop2",
+      "kind": "POPUP",
+      "p": [
+        0.64,
+        0.44
+      ],
+      "name": "POPUP.02",
+      "hp": 24
+    },
+    {
+      "id": "b1",
+      "kind": "BRUTE",
+      "p": [
+        0.28,
+        0.6
+      ],
+      "name": "BRUTE.01",
+      "hp": 145
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.74,
+        0.6
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 70
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "core_ad_server",
+      "STRONG"
+    ],
+    [
+      "adl1",
+      "core_ad_server",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "adl1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "adl2",
+      "STRONG"
+    ],
+    [
+      "adl1",
+      "b1",
+      "STRONG"
+    ],
+    [
+      "adl2",
+      "mk1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

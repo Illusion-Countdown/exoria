@@ -1,0 +1,220 @@
+{
+  "code": "l1_01_c1l",
+  "title": "L1-1 · EPHEMERAL SWEEP",
+  "cn": "L1-1 · 清理短命对象",
+  "slot": "c1l",
+  "layer": "runtime",
+  "zone": 0,
+  "danger": 1,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "堆区涌出短命自爆怪与疾行体；善用断链与冲刺闪避热身。",
+  "hint": "标准歼灭：剪断左翼 MINION 根链可回收下游 RUNNER；SHORT 引爆前按 E 冲刺可无伤躲开。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "m1",
+      "kind": "MINION",
+      "p": [
+        0.3,
+        0.34
+      ],
+      "name": "MINION.01",
+      "hp": 36
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.22,
+        0.52
+      ],
+      "name": "RUNNER.01",
+      "hp": 36
+    },
+    {
+      "id": "m2",
+      "kind": "MINION",
+      "p": [
+        0.7,
+        0.34
+      ],
+      "name": "MINION.02",
+      "hp": 36
+    },
+    {
+      "id": "r2",
+      "kind": "RUNNER",
+      "p": [
+        0.78,
+        0.52
+      ],
+      "name": "RUNNER.02",
+      "hp": 36
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.44,
+        0.56
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.56,
+        0.56
+      ],
+      "name": "SHORT.02",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "m1",
+      "STRONG"
+    ],
+    [
+      "m1",
+      "r1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "m2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "r2",
+      "STRONG"
+    ],
+    [
+      "m2",
+      "r2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 短命夹击",
+      "wait": 0.9,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "m3",
+          "kind": "MINION",
+          "p": [
+            0.36,
+            0.3
+          ],
+          "name": "MINION.03",
+          "hp": 38
+        },
+        {
+          "id": "m4",
+          "kind": "MINION",
+          "p": [
+            0.64,
+            0.3
+          ],
+          "name": "MINION.04",
+          "hp": 38
+        },
+        {
+          "id": "r3",
+          "kind": "RUNNER",
+          "p": [
+            0.26,
+            0.48
+          ],
+          "name": "RUNNER.03",
+          "hp": 38
+        },
+        {
+          "id": "r4",
+          "kind": "RUNNER",
+          "p": [
+            0.74,
+            0.48
+          ],
+          "name": "RUNNER.04",
+          "hp": 38
+        },
+        {
+          "id": "s3",
+          "kind": "SHORT",
+          "p": [
+            0.38,
+            0.62
+          ],
+          "name": "SHORT.03",
+          "hp": 22
+        },
+        {
+          "id": "s4",
+          "kind": "SHORT",
+          "p": [
+            0.62,
+            0.62
+          ],
+          "name": "SHORT.04",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "m3",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "m4",
+          "STRONG"
+        ],
+        [
+          "m3",
+          "r3",
+          "STRONG"
+        ],
+        [
+          "m4",
+          "r3",
+          "STRONG"
+        ],
+        [
+          "m4",
+          "r4",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

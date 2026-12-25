@@ -17,10 +17,10 @@ def wf(v):
 
 
 PLAYER_R = ws(13)
-WRITE_RANGE = ws(170)
-SHORT_MOVE_SPEED = 310.0
-BRUTE_CHARGE_SPEED = 360.0
-BRUTE_CHARGE_DURATION = 0.70
+WRITE_RANGE = ws(220)
+SHORT_MOVE_SPEED = 260.0
+BRUTE_CHARGE_SPEED = 390.0
+BRUTE_CHARGE_DURATION = 0.72
 #
 # DeepSeek 跟班（小蓝鲸）的世界坐标跟随参数。A 只维护位置/速度，
 # B 负责按这些坐标绘制；距离比旧渲染的 118*visual_scale 略远。
@@ -38,15 +38,15 @@ DEEPSEEK_WHALE_CHARGE_ACCEL = wf(4200.0)
 DEEPSEEK_WHALE_CHARGE_RADIUS = wf(24.0)
 DEEPSEEK_WHALE_ATTACK_DAMAGE = 24.0
 DEFAULT_HP = {
-    "MINION": 24, "CYCLER": 50, "ALLOCATOR": 70, "WARD": 100,
-    "PYLON": 80, "QUANTIZER": 100, "GC_CORE": 600,
-    # v0.6 运行时层普通/精英
-    "RUNNER": 20, "BRUTE": 96, "MARKSMAN": 48, "SHORT": 12,
-    "SPLITTER": 96, "GATE": 96, "LOH": 320, "REFSTORM": 420,
+    "MINION": 36, "CYCLER": 75, "ALLOCATOR": 100, "WARD": 85,
+    "PYLON": 100, "QUANTIZER": 120, "GC_CORE": 600,
+    # v0.6 运行时层普通/精英（#284 数值与节奏重调，不改碰撞半径）
+    "RUNNER": 36, "BRUTE": 140, "MARKSMAN": 68, "SHORT": 22,
+    "SPLITTER": 120, "GATE": 135, "LOH": 380, "REFSTORM": 420,
     # #283 第一层双子守卫内部节点（仅 twin_cat_demo / 正式关卡使用）。
     "TWIN_A": 280, "TWIN_B": 280,
-    # v0.8 应用层普通/精英（最终 Boss GEMINI 未实现）
-    "AD_SERVER": 160, "AD_LOADER": 40, "POPUP": 20,
+    # v0.8 应用层普通/精英（仅广告弹窗组进入正式关卡；其余保留代码兼容）
+    "AD_SERVER": 200, "AD_LOADER": 55, "POPUP": 24,
     "AUTH_GATE": 160, "LOGIN": 50, "CAPTCHA": 60,
     "REQUEST": 20, "ENDPOINT": 80, "WORKER": 24,
 }

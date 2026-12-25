@@ -1,0 +1,233 @@
+{
+  "code": "l2_05_c9u",
+  "title": "L2-5 · LOCK & SPLIT RUSH",
+  "cn": "L2-5 · 双锁分裂竞速",
+  "slot": "c9u",
+  "layer": "runtime",
+  "zone": 2,
+  "danger": 7,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_CLEAR",
+    "time_limit_s": 50
+  },
+  "intro": "双锁门与分裂母体同台压阵，50 秒内拆锁、清分裂族再顶住重装增援！",
+  "hint": "限时清场（50s）：双锁 GATE 减伤 80%，先断锁边再爆发；AOE 牌对分裂体子代收益极高。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "g1",
+      "kind": "GATE",
+      "p": [
+        0.32,
+        0.34
+      ],
+      "name": "GATE.01",
+      "hp": 135,
+      "gate_id": "gate_l2_05",
+      "gate_locks": [
+        "p1",
+        "w1"
+      ]
+    },
+    {
+      "id": "p1",
+      "kind": "PYLON",
+      "p": [
+        0.18,
+        0.44
+      ],
+      "name": "PYLON.LOCK",
+      "hp": 100
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.28
+      ],
+      "name": "WARD.LOCK",
+      "hp": 90
+    },
+    {
+      "id": "sp1",
+      "kind": "SPLITTER",
+      "p": [
+        0.68,
+        0.36
+      ],
+      "name": "SPLITTER.01",
+      "hp": 120,
+      "barrier": true
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.78,
+        0.56
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 70
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "g1",
+      "STRONG"
+    ],
+    [
+      "p1",
+      "g1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "g1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "sp1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "sp1",
+      "STRONG"
+    ],
+    [
+      "sp1",
+      "mk1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 终段冲刺",
+      "wait": 0.7,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "b1",
+          "kind": "BRUTE",
+          "p": [
+            0.34,
+            0.44
+          ],
+          "name": "BRUTE.01",
+          "hp": 145
+        },
+        {
+          "id": "b2",
+          "kind": "BRUTE",
+          "p": [
+            0.66,
+            0.44
+          ],
+          "name": "BRUTE.02",
+          "hp": 145,
+          "barrier": true
+        },
+        {
+          "id": "r1",
+          "kind": "RUNNER",
+          "p": [
+            0.22,
+            0.58
+          ],
+          "name": "RUNNER.01",
+          "hp": 38
+        },
+        {
+          "id": "r2",
+          "kind": "RUNNER",
+          "p": [
+            0.78,
+            0.58
+          ],
+          "name": "RUNNER.02",
+          "hp": 38
+        },
+        {
+          "id": "s1",
+          "kind": "SHORT",
+          "p": [
+            0.44,
+            0.62
+          ],
+          "name": "SHORT.01",
+          "hp": 22
+        },
+        {
+          "id": "s2",
+          "kind": "SHORT",
+          "p": [
+            0.56,
+            0.62
+          ],
+          "name": "SHORT.02",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "b1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "b2",
+          "STRONG"
+        ],
+        [
+          "b1",
+          "b2",
+          "STRONG"
+        ],
+        [
+          "b1",
+          "r1",
+          "STRONG"
+        ],
+        [
+          "b2",
+          "r2",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

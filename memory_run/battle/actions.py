@@ -19,7 +19,8 @@ class ActionsMixin:
         cost = self.card_work(card)
         if cost <= 0:
             return True
-        free = max(1, self.deck.grid.free_count())
+        # 工作内存上限保底 8 点，防止满网格把高费卡彻底锁死打不出去。
+        free = max(8, self.deck.grid.free_count())
         if self.work_used + cost > free + 0.001:
             self.nope("工作内存不足：修坏死格、删卡或等它恢复")
             return False
@@ -145,6 +146,9 @@ class ActionsMixin:
             for e in edges[:2]:
                 if self.cut_edge(e):
                     cut += 1
+            if cut >= 2:
+                self.work_used = max(0.0, self.work_used - 1.0)
+                self.toast("连剪双断：返还 1 点工作内存", 1.2)
             if cut:
                 self.bus.emit(events.BATTLE_CUT_RESULT,
                               player=self.player_node, count=cut)
@@ -194,8 +198,8 @@ class ActionsMixin:
             return self.do_ecc(1)
         if key == "LOSSY":
             self.explode(target[0], target[1], ws(180),
-                         80, GOLD)
-            added = self.run.add_dead_cells(2)
+                         130, GOLD, hit_player=False)
+            added = self.run.add_dead_cells(1)
             if added:
                 self.toast(f"有损爆发：永久毁掉 {added} 个空闲格")
             self.bus.emit(events.BATTLE_LOSSY,
@@ -205,14 +209,14 @@ class ActionsMixin:
             if self.hp >= self.max_hp - 0.001:
                 self.nope("生命已满")
                 return False
-            self.hp = min(self.max_hp, self.hp + 20.0)
+            self.hp = min(self.max_hp, self.hp + 28.0)
             self.run.hp = max(0.0, self.hp)
-            self.toast("回血：恢复 20 HP")
+            self.toast("回血：恢复 28 HP")
             return True
         if key == "SHIELD":
-            self.player_shield = 40.0
+            self.player_shield = 30.0
             self.player_shield_t = 5.0
-            self.toast("护盾：40 护盾，持续 5 秒")
+            self.toast("护盾：30 护盾，持续 5 秒")
             return True
         if key == "REGEN":
             self.regen_t = 5.0
@@ -235,13 +239,13 @@ class ActionsMixin:
             x, y = float(target[0]), float(target[1])
             self.area_zones.append({
                 "kind": "corrode", "x": x, "y": y, "radius": ws(140),
-                "t": 4.0, "tick": 0.0, "dmg": 10.0, "color": PURPLE,
+                "t": 4.0, "tick": 0.0, "dmg": 12.0, "color": PURPLE,
                 "deepseek_pending": (self.run.girl_id == "deepseek"
                                      and self.deepseek_ready),
                 "deepseek_seq": self.deepseek_charge_seq,
                 "deepseek_used": False,
             })
-            self.toast("腐蚀：4 秒区域持续伤害")
+            self.toast("腐蚀：4 秒区域持续伤害并减速 35%")
             return True
         if key == "RECHARGE":
             self.recharge_t = 6.0
@@ -260,7 +264,7 @@ class ActionsMixin:
             radius = ws(220)
             self.delayed_blasts.append({
                 "kind": "overdue", "x": x, "y": y, "radius": radius,
-                "t": 5.0, "damage": 120.0,
+                "t": 3.5, "damage": 150.0,
                 "target": n, "target_uid": n.uid,
                 "deepseek_pending": (self.run.girl_id == "deepseek"
                                      and self.deepseek_ready),
@@ -268,8 +272,8 @@ class ActionsMixin:
             })
             # 只有被选中的目标狂暴；Boss 不进入狂暴，但仍会正常受到爆炸伤害。
             if not n.data.get("boss"):
-                n.data["enrage_t"] = max(n.data.get("enrage_t", 0.0), 5.0)
-            self.toast("定时爆破：%s 身上 5 秒倒计时；仅目标狂暴" % n.name)
+                n.data["enrage_t"] = max(n.data.get("enrage_t", 0.0), 3.5)
+            self.toast("定时爆破：%s 3.5 秒引爆（提前击杀立刻爆破）" % n.name)
             return True
         if key == "FULL_GC":
             killed = 0
@@ -283,8 +287,8 @@ class ActionsMixin:
                 self.toast("全量回收：%d 个低引用敌人被 GC" % killed)
             return killed > 0
         if key == "TIMESTOP":
-            self.timestop_t = 3.0
-            self.toast("全场时停：3 秒；Boss 只停 1.5 秒")
+            self.timestop_t = 3.5
+            self.toast("全场时停：3.5 秒；Boss 停止 1.8 秒")
             return True
         if key == "DOWN":
             self.slow_t = max(self.slow_t, 7.0 if up else 5.0)
@@ -323,16 +327,14 @@ class ActionsMixin:
             self.toast("引用窃取：这条边归你了")
         else:
             self.graph.remove_edge(e)
-        # 应用层功能边：剪断只触发对应联动，不把目标当作 GC 击杀。
+        # 广告弹窗组功能边：剪断只触发对应联动，不把目标当作 GC 击杀。
         if getattr(e, "ad_close", False) and e.src.kind == "POPUP" \
                 and e.src.alive:
             self.kill_node(e.src, source="ad_close")
+        elif getattr(e, "ad_feed", False):
+            self.toast("已切断广告供能线：%s 停止刷新弹窗！" % (e.dst.name or "AD_LOADER"), 2.2)
         elif getattr(e, "verify", False) and e.src.kind == "CAPTCHA":
             self._complete_verification(e.src, source="verify")
-        elif getattr(e, "session", False):
-            self._refresh_contract_targets()
-        elif getattr(e, "clause_anchor", False):
-            self._break_contract()
         self.stats["cuts"] += 1
         self.run.stats["cuts"] += 1
         self.clock.add_hitstop(0.018)
@@ -531,7 +533,7 @@ class ActionsMixin:
     def do_compress(self, up=False):
         self.compress_t = 8.0
         self.compress_up = False
-        self.toast("压缩：8 秒内伤害 +30%；结束后恢复 3 点工作内存")
+        self.toast("压缩：8 秒内伤害 +35% 且攻速加快；结束后恢复 2 点工作内存")
         self.bus.emit(events.BATTLE_COMPRESS, player=self.player_node)
         return True
 

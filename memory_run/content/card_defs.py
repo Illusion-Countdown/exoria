@@ -44,13 +44,13 @@ CARD_DEFS = {
         "cn": "连剪", "en": "SLICE", "category": "basic",
         "shape": (1, 2), "color": CYAN, "target": "edge", "rarity": 1,
         "work": 3,
-        "desc": "沿划线路径剪断前 2 条引用边。",
+        "desc": "沿划线路径剪断前 2 条引用边；剪满 2 条时返还 1 点工作内存。",
     },
     "COMPRESS": {
         "cn": "压缩", "en": "COMPRESS", "category": "basic",
         "shape": (1, 2), "color": RED, "target": "self", "rarity": 2,
-        "work": 5,
-        "desc": "8 秒内伤害 +30%；结束后恢复 3 点工作内存。",
+        "work": 3,
+        "desc": "8 秒内伤害 +35% 且右键攻速加快；结束后恢复 2 点工作内存。",
     },
     "ECC": {
         "cn": "纠错码", "en": "ECC", "category": "basic",
@@ -62,20 +62,20 @@ CARD_DEFS = {
         "cn": "有损爆发", "en": "LOSSY BURST", "category": "basic",
         "shape": (1, 2), "color": GOLD, "target": "area", "rarity": 2,
         "work": 2,
-        "desc": "半径 %d 内造成 80 伤害；永久毁掉 2 个空闲格。"
+        "desc": "半径 %d 内造成 130 伤害（不伤自己）；永久毁掉 1 个空闲格。"
                 % world_px(LOSSY_RADIUS),
     },
     "HEAL": {
         "cn": "回血", "en": "HEAL", "category": "basic",
         "shape": (1, 2), "color": GREEN, "target": "self", "rarity": 1,
         "work": 2,
-        "desc": "恢复 20 HP；不超过最大生命。",
+        "desc": "恢复 28 HP；不超过最大生命。",
     },
     "SHIELD": {
         "cn": "护盾", "en": "SHIELD", "category": "basic",
         "shape": (1, 1), "color": BLUE, "target": "self", "rarity": 1,
         "work": 2,
-        "desc": "获得 40 点临时护盾，持续 5 秒；优先吸收伤害。",
+        "desc": "获得 30 点临时护盾，持续 5 秒；优先吸收伤害。",
     },
     "REGEN": {
         "cn": "持续回血", "en": "REGEN", "category": "basic",
@@ -92,8 +92,8 @@ CARD_DEFS = {
     "CORRODE": {
         "cn": "腐蚀", "en": "CORRODE", "category": "basic",
         "shape": (1, 2), "color": PURPLE, "target": "area", "rarity": 2,
-        "work": 4,
-        "desc": "生成 4 秒腐蚀区，每 0.5 秒对范围内敌人造成 10 伤害；半径 %d。"
+        "work": 3,
+        "desc": "生成 4 秒腐蚀区，每 0.5 秒造成 12 伤害并减速 35%%；半径 %d。"
                 % world_px(CORRODE_RADIUS),
     },
     # ------------------------------------------------------------ 特殊牌
@@ -106,30 +106,30 @@ CARD_DEFS = {
     "BIND": {
         "cn": "化敌为友", "en": "BIND", "category": "special",
         "shape": (1, 2), "color": PURPLE, "target": "node", "rarity": 2,
-        "work": 6,
-        "desc": "切断目标所有引用边并役使为友方单位；时限后强制 GC。",
+        "work": 5,
+        "desc": "切断目标所有引用边并役使为高伤友方单位；时限后强制 GC。",
     },
     "OVERDUE": {
         "cn": "定时爆破", "en": "OVERDUE", "category": "special",
         "shape": (1, 2), "color": GOLD, "target": "node", "rarity": 2,
-        "work": 5,
+        "work": 4,
         "desc": (
-            "选择一名敌对单位，5 秒倒计时；期间只有该目标狂暴（伤害 +20%%、"
-            "移速 +40%%；Boss 不狂暴）；倒计时结束以目标所在位置为中心造成范围"
-            "爆炸伤害（半径约 %dpx、120 伤害）。"
+            "选择一名敌对单位，3.5 秒倒计时；期间仅该目标狂暴（伤害 +20%%、"
+            "移速 +40%%；Boss 不狂暴）；倒计时结束或目标提前死亡时立刻以目标"
+            "位置为中心造成范围爆炸（半径约 %dpx、150 伤害）。"
         ) % world_px(OVERDUE_RADIUS),
     },
     "FULL_GC": {
         "cn": "全量回收", "en": "FULL GC", "category": "special",
         "shape": (1, 2), "color": RED, "target": "self", "rarity": 2,
-        "work": 8,
+        "work": 6,
         "desc": "所有非 Boss 且 STRONG 入边 ≤1 的敌人立即强制 GC。",
     },
     "TIMESTOP": {
         "cn": "全场时停", "en": "TIMESTOP", "category": "special",
         "shape": (1, 2), "color": MAGENTA, "target": "self", "rarity": 2,
-        "work": 7,
-        "desc": "3 秒内冻结全场敌方行动；Boss 只停止行动 1.5 秒。",
+        "work": 5,
+        "desc": "3.5 秒内冻结全场敌方行动；Boss 只停止行动 1.8 秒。",
     },
 }
 
@@ -138,8 +138,8 @@ SHAPE_NAMES = {(1, 1): "1×1", (1, 2): "1×2", (2, 1): "2×1",
 
 # 单场战斗可使用次数；当前每张牌只有基础形态。
 CARD_USES = {
-    "CUT": 2, "SWEEP": 2, "SLICE": 1, "COMPRESS": 2, "ECC": 2, "LOSSY": 1,
-    "HEAL": 2, "SHIELD": 2, "REGEN": 1, "STRIKE": 2, "CORRODE": 1,
+    "CUT": 2, "SWEEP": 2, "SLICE": 2, "COMPRESS": 2, "ECC": 2, "LOSSY": 1,
+    "HEAL": 2, "SHIELD": 2, "REGEN": 1, "STRIKE": 2, "CORRODE": 2,
     "RECHARGE": 1, "BIND": 1, "OVERDUE": 1, "FULL_GC": 1, "TIMESTOP": 1,
 }
 for _key, _uses in CARD_USES.items():

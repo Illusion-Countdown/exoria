@@ -1,0 +1,227 @@
+{
+  "code": "l1_02_c2l",
+  "title": "L1-2 · STATIC TURRETS",
+  "cn": "L1-2 · 拆除静态炮台",
+  "slot": "c2l",
+  "layer": "runtime",
+  "zone": 0,
+  "danger": 2,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "交叉强链锁死了炮台阵地，狙击体与护盾守卫互相掩护。",
+  "hint": "标准歼灭：带双强链或屏障的炮台不能一剪秒杀，先清 WARD 断盾或配合横扫/直击拆阵。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "p1",
+      "kind": "PYLON",
+      "p": [
+        0.26,
+        0.34
+      ],
+      "name": "PYLON.01",
+      "hp": 100
+    },
+    {
+      "id": "p2",
+      "kind": "PYLON",
+      "p": [
+        0.74,
+        0.34
+      ],
+      "name": "PYLON.02",
+      "hp": 100,
+      "barrier": true
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.28
+      ],
+      "name": "WARD.01",
+      "hp": 85
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.34,
+        0.56
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 68
+    },
+    {
+      "id": "mk2",
+      "kind": "MARKSMAN",
+      "p": [
+        0.66,
+        0.56
+      ],
+      "name": "MARKSMAN.02",
+      "hp": 68
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "p2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "p2",
+      "STRONG"
+    ],
+    [
+      "p1",
+      "mk1",
+      "STRONG"
+    ],
+    [
+      "p2",
+      "mk2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "mk2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 交叉狙击阵",
+      "wait": 1.0,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "p3",
+          "kind": "PYLON",
+          "p": [
+            0.5,
+            0.3
+          ],
+          "name": "PYLON.03",
+          "hp": 105,
+          "barrier": true
+        },
+        {
+          "id": "w2",
+          "kind": "WARD",
+          "p": [
+            0.32,
+            0.44
+          ],
+          "name": "WARD.02",
+          "hp": 85
+        },
+        {
+          "id": "w3",
+          "kind": "WARD",
+          "p": [
+            0.68,
+            0.44
+          ],
+          "name": "WARD.03",
+          "hp": 85
+        },
+        {
+          "id": "mk3",
+          "kind": "MARKSMAN",
+          "p": [
+            0.22,
+            0.58
+          ],
+          "name": "MARKSMAN.03",
+          "hp": 68
+        },
+        {
+          "id": "mk4",
+          "kind": "MARKSMAN",
+          "p": [
+            0.78,
+            0.58
+          ],
+          "name": "MARKSMAN.04",
+          "hp": 68
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "p3",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w3",
+          "STRONG"
+        ],
+        [
+          "w2",
+          "p3",
+          "STRONG"
+        ],
+        [
+          "w3",
+          "p3",
+          "STRONG"
+        ],
+        [
+          "w2",
+          "mk3",
+          "STRONG"
+        ],
+        [
+          "w3",
+          "mk4",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

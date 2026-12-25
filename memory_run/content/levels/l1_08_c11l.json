@@ -1,0 +1,171 @@
+{
+  "code": "l1_08_c11l",
+  "title": "L1-8 · DUAL-LOCK BREACH",
+  "cn": "L1-8 · 双锁门破拆",
+  "slot": "c11l",
+  "layer": "runtime",
+  "zone": 1,
+  "danger": 4,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "BREAK_CORE",
+    "core_targets": [
+      "core_gate"
+    ]
+  },
+  "intro": "双锁门自带屏障并受左右双塔硬锁 + 第三条常规链共 3 条强链保护，狙击与自爆怪伺机偷袭。",
+  "hint": "核心破坏（核心：GATE）：双锁不解减伤 80%，且 GATE 带有屏障吸收首次 CUT；拆锁后直伤或断尽强链即可速胜。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "core_gate",
+      "kind": "GATE",
+      "p": [
+        0.5,
+        0.34
+      ],
+      "name": "CORE · GATE",
+      "hp": 145,
+      "core": "core_gate",
+      "barrier": true,
+      "gate_id": "gate_l1_08",
+      "gate_locks": [
+        "pylon_l",
+        "pylon_r"
+      ]
+    },
+    {
+      "id": "pylon_l",
+      "kind": "PYLON",
+      "p": [
+        0.24,
+        0.34
+      ],
+      "name": "PYLON.LOCK.L",
+      "hp": 100
+    },
+    {
+      "id": "pylon_r",
+      "kind": "PYLON",
+      "p": [
+        0.76,
+        0.34
+      ],
+      "name": "PYLON.LOCK.R",
+      "hp": 100
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.5
+      ],
+      "name": "WARD.01",
+      "hp": 85
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.2,
+        0.58
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 68
+    },
+    {
+      "id": "mk2",
+      "kind": "MARKSMAN",
+      "p": [
+        0.8,
+        0.58
+      ],
+      "name": "MARKSMAN.02",
+      "hp": 68
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.38,
+        0.62
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.62,
+        0.62
+      ],
+      "name": "SHORT.02",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "pylon_l",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "pylon_r",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "core_gate",
+      "STRONG"
+    ],
+    [
+      "pylon_l",
+      "core_gate",
+      "STRONG"
+    ],
+    [
+      "pylon_r",
+      "core_gate",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "pylon_l",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "pylon_r",
+      "STRONG"
+    ],
+    [
+      "pylon_l",
+      "mk1",
+      "STRONG"
+    ],
+    [
+      "pylon_r",
+      "mk2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

@@ -224,8 +224,8 @@ class GcMixin:
                                   source="lossy" if dmg > 40 else "boom")
         if hit_player:
             d = vdist(self.player_node.x, self.player_node.y, x, y)
-            if d <= rad:
-                self.damage_player(dmg * 0.25 * (1 - d / rad), force=True)
+            if d <= rad and self.dash_t <= 0:
+                self.damage_player(dmg * 0.25 * (1 - d / rad))
         self.bus.emit(events.BATTLE_EXPLODE, x=x, y=y, radius=rad,
                       color=color, dud=False)
 
@@ -256,15 +256,15 @@ class GcMixin:
         # GC 环本身就是冲击波：从节点半径扩到冲击半径
         self.bus.emit(events.BATTLE_GC_SHOCKWAVE, node=n, radius=radius,
                       color=color, big=radius > wf(360))
-        if self.state != "playing" or dist > radius:
+        if self.state != "playing" or dist > radius or self.dash_t > 0:
             self.plugin_hook("BATTLE_GC_SHOCKWAVE", {
                 "target_uid": n.uid, "enemy_kind": n.kind,
                 "radius": radius, "hit": False,
             })
             return
         dmg = self.shock_damage(count, max_depth, dist, radius)
-        self.damage_player(dmg, force=True)
-        added = bool(self.run.add_dead_cells(1))
+        self.damage_player(dmg)
+        added = bool(self.run.add_dead_cells(1)) if count >= 3 else False
         self.bus.emit(events.BATTLE_SHOCK_HIT, player=self.player_node,
                       dmg=dmg, color=color, corrupt=added)
         self.plugin_hook("BATTLE_GC_SHOCKWAVE", {
