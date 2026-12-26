@@ -14,6 +14,7 @@ from memory_run.ui import application_ui
 from memory_run.ui import refstorm_ui
 from memory_run.ui import final_boss_ui
 from memory_run.ui import twin_cat_art
+from memory_run.ui import objective_ui
 
 
 def used_work_cells(work_used, cells):
@@ -60,6 +61,7 @@ def _wrap_t(s, size, maxw):
 class HudMixin:
     def draw_ui(self, screen, b, mouse):
         self.draw_top(screen, b)
+        objective_ui.draw_hud(screen, b)
         final_boss_ui.draw_hud(screen, b)
         self.draw_memory(screen, b)
         self.draw_status(screen, b)
@@ -373,14 +375,30 @@ class HudMixin:
             for i, line in enumerate(lines[:2]):
                 T.txt(screen, line, (W // 2, 204 + i * 31), 14, T.UI_WHITE,
                       anchor="midtop", alpha=a, bloom=0.35)
+        outcome = None
+        if b.state in ("clear", "dead"):
+            try:
+                outcome = objective_ui.outcome_model(b.objective_state)
+            except Exception:
+                outcome = None
         if b.state == "clear":
             T.txt(screen, "ROOM CLEARED", (W // 2, 360), 41, T.UI_GREEN,
                   anchor="center", bloom=0.45)
             if b.result:
                 T.txt(screen, f"SCORE {b.result.get('score', 0)}",
                       (W // 2, 427), 14, T.UI_WHITE, anchor="center")
+            if outcome and outcome.get("kind") == "won":
+                T.txt(screen, outcome["detail"],
+                      (W // 2, 460 if b.result else 434), 16,
+                      outcome["color"], anchor="center", bloom=0.25)
         if b.state == "dead":
-            T.txt(screen, "SEGFAULT", (W // 2, 360), 43, T.UI_RED,
-                  anchor="center", bloom=0.45)
-            T.txt(screen, "引用还在，进程没了。", (W // 2, 432), 13,
-                  T.UI_AMBER_M, anchor="center")
+            if outcome and outcome.get("kind") == "timeout":
+                T.txt(screen, outcome["title"], (W // 2, 360), 43,
+                      outcome["color"], anchor="center", bloom=0.45)
+                T.txt(screen, outcome["detail"], (W // 2, 432), 16,
+                      outcome["color"], anchor="center")
+            else:
+                T.txt(screen, "SEGFAULT", (W // 2, 360), 43, T.UI_RED,
+                      anchor="center", bloom=0.45)
+                T.txt(screen, "引用还在，进程没了。", (W // 2, 432), 13,
+                      T.UI_AMBER_M, anchor="center")
