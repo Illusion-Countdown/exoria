@@ -30,6 +30,9 @@ from memory_run.run.mapsave import (
     SAVE_PATH, SaveError, capture_run, load_map_state, load_session,
     restore_run, save_session as save_map_file,
 )
+from memory_run.content.enemy_codex import CODEX_ENTRIES, entry_for_kind
+from memory_run.run.codex import CodexError, CodexStore
+from memory_run.ui import codex_ui
 from memory_run.ui.deckui import DeckEditor
 from memory_run.ui.warehouse import WarehouseScene
 from memory_run.ui.guardian_notice import draw_guardian_notice
@@ -62,7 +65,8 @@ BOSS_FALLBACK_LEVEL = "custom_01"
 
 
 class App:
-    def __init__(self, fullscreen=False, headless=False, scale=1.0):
+    def __init__(self, fullscreen=False, headless=False, scale=1.0,
+                 codex_store=None, codex_path=None):
         self.headless = headless
         self.scale = float(scale)
         if headless:
@@ -147,6 +151,27 @@ class App:
             self.notice_t = 4.0
         self.shot_mode = False
         self.card_press = None
+        # 敌人图鉴（#292）：记录跨局保存在 save/codex.json。无头模式默认
+        # 不弹阻塞式首次介绍、只用内存记录，避免旧的自动化流程被弹窗卡住
+        # 或把遭遇写进真实存档；显式传 codex_store / codex_path 即启用完整
+        # 交互（本单测试即如此）。真实桌面运行始终启用默认记录文件。
+        if codex_store is not None:
+            self.codex = codex_store
+        elif codex_path is not None:
+            self.codex = CodexStore(codex_path)
+        elif headless:
+            self.codex = CodexStore(None)
+        else:
+            self.codex = CodexStore()
+        self.codex_interactive = bool(
+            codex_store is not None or codex_path is not None or not headless)
+        self.codex_intro = None
+        self.codex_intro_queue = []
+        self.codex_intro_pos = 0
+        self.codex_intro_total = 0
+        self.codex_from = "title"
+        self.codex_sel = 0
+        self.codex_scroll = 0
 
     # ================================================================ 流程
     def new_run(self, level=None, deck_keys=None):
@@ -178,6 +203,7 @@ class App:
             return
         self._record_unvisited_final_marked_debts()
         self.run.begin_room()
+        self._codex_clear_pending()
         self.battle = create_battle(self.run)
         self.state = "battle"
         self._finished_handled = False
@@ -185,15 +211,183 @@ class App:
         self.safehouse = False
         self.card_press = None
         audio.play("gcstart", 0.7)
+        self._codex_observe_battle()
+
+    # ================================================================ 敌人图鉴
+    def _codex_clear_pending(self):
+        """清掉当前战斗的首次介绍队列；不触碰已写入的收录记录。"""
+        self.codex_intro = None
+        self.codex_intro_queue = []
+        self.codex_intro_pos = 0
+        self.codex_intro_total = 0
+
+    def _codex_observe_battle(self):
+        """只读扫描战场节点，把尚未收录的真实敌人排入首次介绍队列。
+
+        不新增战斗事件：初始波次在 start_battle 后扫描，运行中在每帧
+        battle.update 后扫描一次。ROOT、玩家、引用锚、FINAL_MARK 等不在
+        图鉴目录中的内部节点会被忽略。首个介绍弹窗展示期间战斗冻结。
+        """
+        battle = self.battle
+        if (not self.codex_interactive or battle is None
+                or not self.codex.available):
+            return
+        graph = getattr(battle, "graph", None)
+        if graph is None:
+            return
+        pending = {entry.kind for entry in self.codex_intro_queue}
+        if self.codex_intro is not None:
+            pending.add(self.codex_intro.kind)
+        added = 0
+        for node in list(graph.nodes):
+            entry = entry_for_kind(getattr(node, "kind", ""))
+            if entry is None or self.codex.contains(entry.kind):
+                continue
+            if entry.kind in pending:
+                continue
+            self.codex_intro_queue.append(entry)
+            pending.add(entry.kind)
+            added += 1
+        if self.codex_intro is None and self.codex_intro_queue:
+            self.codex_intro_total = len(self.codex_intro_queue)
+            self.codex_intro_pos = 1
+            self.codex_intro = self.codex_intro_queue.pop(0)
+        elif added and self.codex_intro is not None:
+            self.codex_intro_total += added
+
+    def _codex_confirm_intro(self):
+        """确认当前首次介绍：先落盘收录，再展示队列中的下一条。"""
+        entry = self.codex_intro
+        if entry is None:
+            return False
+        try:
+            newly = self.codex.record(entry.kind)
+            audio.play("meta" if newly else "ui")
+        except CodexError as exc:
+            audio.play("deny")
+            self.notice = "图鉴收录失败：%s" % exc
+            self.notice_t = 4.0
+        self.codex_intro = None
+        if self.codex_intro_queue:
+            self.codex_intro = self.codex_intro_queue.pop(0)
+            self.codex_intro_pos += 1
+        else:
+            self.codex_intro_pos = 0
+            self.codex_intro_total = 0
+        return True
+
+    def _codex_scroll_to_selected(self):
+        total = len(CODEX_ENTRIES)
+        if total <= 0:
+            self.codex_sel = self.codex_scroll = 0
+            return
+        self.codex_sel = max(0, min(total - 1, int(self.codex_sel)))
+        max_scroll = max(0, total - codex_ui.LIST_ROWS)
+        if self.codex_sel < self.codex_scroll:
+            self.codex_scroll = self.codex_sel
+        elif self.codex_sel >= self.codex_scroll + codex_ui.LIST_ROWS:
+            self.codex_scroll = self.codex_sel - codex_ui.LIST_ROWS + 1
+        self.codex_scroll = max(0, min(max_scroll, int(self.codex_scroll)))
+
+    def open_codex(self, from_state=None):
+        """打开共用只读查看页；不收录、不改写任何记录。"""
+        if from_state is None:
+            from_state = "pause" if self.state == "pause" else "title"
+        self.codex_from = from_state if from_state in ("title", "pause") else "title"
+        self.codex_sel = 0
+        if self.codex.available:
+            for idx, entry in enumerate(CODEX_ENTRIES):
+                if self.codex.contains(entry.kind):
+                    self.codex_sel = idx
+                    break
+        self.codex_scroll = 0
+        self._codex_scroll_to_selected()
+        self.state = "codex"
+
+    def close_codex(self):
+        """返回打开来源：标题回标题，暂停回暂停（战斗仍冻结）。"""
+        self.state = self.codex_from if self.codex_from in ("title", "pause") else "title"
+
+    def codex_move(self, delta):
+        self.codex_sel += int(delta)
+        self._codex_scroll_to_selected()
+
+    def codex_page(self, direction):
+        self._codex_scroll_to_selected()
+        self.codex_scroll += int(direction) * codex_ui.LIST_ROWS
+        total = len(CODEX_ENTRIES)
+        max_scroll = max(0, total - codex_ui.LIST_ROWS)
+        self.codex_scroll = max(0, min(max_scroll, self.codex_scroll))
+        self.codex_sel = min(total - 1, self.codex_scroll)
+
+    def ev_codex_intro(self, ev):
+        if not self.codex_intro:
+            return
+        if ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                self._codex_confirm_intro()
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN and getattr(ev, "button", None) == 1:
+            rect = self.ui.get("confirm")
+            if rect is not None and rect.collidepoint(ev.pos):
+                self._codex_confirm_intro()
+
+    def ev_codex(self, ev):
+        if ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+                audio.play("ui")
+                self.close_codex()
+            elif ev.key == pygame.K_UP:
+                audio.play("select")
+                self.codex_move(-1)
+            elif ev.key == pygame.K_DOWN:
+                audio.play("select")
+                self.codex_move(1)
+            elif ev.key == pygame.K_HOME:
+                audio.play("select")
+                self.codex_sel = 0
+                self._codex_scroll_to_selected()
+            elif ev.key == pygame.K_END:
+                audio.play("select")
+                self.codex_sel = len(CODEX_ENTRIES) - 1
+                self._codex_scroll_to_selected()
+            elif ev.key == pygame.K_PAGEUP:
+                audio.play("select")
+                self.codex_page(-1)
+            elif ev.key == pygame.K_PAGEDOWN:
+                audio.play("select")
+                self.codex_page(1)
+            return
+        if ev.type == pygame.MOUSEWHEEL:
+            audio.play("select")
+            if getattr(ev, "y", 0) > 0:
+                self.codex_page(-1)
+            elif getattr(ev, "y", 0) < 0:
+                self.codex_page(1)
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN and getattr(ev, "button", None) == 1:
+            back = self.ui.get("back")
+            if back is not None and back.collidepoint(ev.pos):
+                audio.play("ui")
+                self.close_codex()
+                return
+            for idx, rect in (self.ui.get("rows") or {}).items():
+                if rect.collidepoint(ev.pos):
+                    audio.play("select")
+                    self.codex_sel = int(idx)
+                    self._codex_scroll_to_selected()
+                    return
 
     def end_run(self, victory):
         self.run.victory = victory
         self.run.ended = True
+        self._codex_clear_pending()
         self.battle = None
         self.state = "end"
         audio.play("win" if victory else "death")
 
     def on_battle_finished(self):
+        self._codex_clear_pending()
         if self._finished_handled or not self.battle:
             return
         self._finished_handled = True
@@ -837,6 +1031,9 @@ class App:
                 if name:
                     audio.play("select", 0.7, gap=0)
                 return
+        if self.codex_intro is not None:
+            self.ev_codex_intro(ev)
+            return
         if self.guardian_prompt is not None:
             self.ev_guardian_prompt(ev)
             return
@@ -870,6 +1067,8 @@ class App:
             self.ev_map(ev)
         elif self.state == "settlement":
             self.ev_settlement(ev)
+        elif self.state == "codex":
+            self.ev_codex(ev)
 
     def ev_settlement(self, ev):
         if self.settlement is None:
@@ -980,6 +1179,8 @@ class App:
                 self.state = "help"
             elif k == "quit":
                 self.quit()
+            elif k == "codex":
+                self.open_codex("title")
             elif k in ("lamp", "book", "boat", "whale", "hints"):
                 title_scene.activate(k, self.t)
             elif k == "show_ui":
@@ -1522,6 +1723,8 @@ class App:
             elif k == "help":
                 self.help_from = "pause"
                 self.state = "help"
+            elif k == "codex":
+                self.open_codex("pause")
             elif k == "abandon":
                 self.run.refs = 0
                 self.end_run(False)
@@ -1592,6 +1795,9 @@ class App:
         self.t += dt
         if self.notice_t > 0:
             self.notice_t -= dt
+        # 首次遭遇介绍是阻塞式阅读窗：确认并收录完当前队列前不推进战斗。
+        if self.codex_intro is not None:
+            return
         if self.state == "battle" and self.battle:
             b = self.battle
             if not (b.state == "playing" and b.clock.hitstop > 0):
@@ -1600,6 +1806,8 @@ class App:
             b.update(dt, inp)
             if b.finished:
                 self.on_battle_finished()
+            else:
+                self._codex_observe_battle()
         elif self.state == "pause" and self.battle:
             pass
 
@@ -1622,6 +1830,9 @@ class App:
         if self.state == "title":
             self.ui = draw_title(self.screen, self.t, self.girl_id,
                                  mouse=self._mouse_pos())
+            if "show_ui" not in self.ui and not title_scene.is_ui_hidden():
+                self.ui["codex"] = codex_ui.draw_title_entry(
+                    self.screen, self.t, mouse=self._mouse_pos())
         elif self.state == "entry":
             self.ui = draw_entry(
                 self.screen, self.t, self.girl_id, seed=self.entry_seed,
@@ -1675,6 +1886,10 @@ class App:
             self.draw_map()
         elif self.state == "settlement":
             self.draw_settlement_screen()
+        elif self.state == "codex":
+            self.ui = codex_ui.draw_codex_panel(
+                self.screen, self.codex, self.t, selected=self.codex_sel,
+                scroll=self.codex_scroll, mouse=self._mouse_pos())
         if self.guardian_prompt is not None:
             layer = "runtime"
             if self.map_state is not None and isinstance(self.map_state.data, dict):
@@ -1682,6 +1897,10 @@ class App:
             self.ui = draw_guardian_notice(
                 self.screen, self.run, layer,
                 guardian_title=self.guardian_prompt.get("title") or "")
+        if self.codex_intro is not None:
+            self.ui = codex_ui.draw_codex_intro(
+                self.screen, self.codex_intro, self.t,
+                self.codex_intro_pos, max(1, self.codex_intro_total))
         self.draw_notice()
         if audio.is_muted():
             blit_text(self.screen, "MUTED · 按 M 恢复声音", (W // 2, H - 6), 9,

@@ -517,7 +517,7 @@ def draw_pause(screen, t):
     ov = pygame.Surface((W, H), pygame.SRCALPHA)
     ov.fill((6, 6, 5, 214))
     screen.blit(ov, (0, 0))
-    frame = pygame.Rect(L.sx(648), L.sy(283), L.sx(624), L.sy(440))
+    frame = pygame.Rect(L.sx(648), L.sy(283), L.sx(624), L.sy(490))
     T.panel_block(screen, frame, (9, 8, 6, 240), T.UI_AMBER_L)
     T.corners(screen, frame, T.UI_AMBER, L.ss(24), 2)
     T.txt_px(screen, "> SYSTEM // PAUSED", (L.sx(679), L.sy(307)), L.ss(11),
@@ -533,9 +533,11 @@ def draw_pause(screen, t):
                                       L.sy(60)), "继续", CYAN, L.ss(20))
     out["help"] = _tbutton(screen, (L.sx(679), L.sy(521), L.sx(562),
                                     L.sy(50)), "操作与规则", DIM, L.ss(17))
-    out["abandon"] = _tbutton(screen, (L.sx(679), L.sy(583), L.sx(562),
+    out["codex"] = _tbutton(screen, (L.sx(679), L.sy(583), L.sx(562),
+                                    L.sy(50)), "敌人图鉴", AMBER, L.ss(17))
+    out["abandon"] = _tbutton(screen, (L.sx(679), L.sy(645), L.sx(562),
                                        L.sy(50)), "放弃本局", RED, L.ss(17))
-    T.txt_px(screen, "> ESC 继续  ·  M 静音", (L.sx(679), L.sy(653)),
+    T.txt_px(screen, "> ESC 继续  ·  M 静音", (L.sx(679), L.sy(716)),
              L.ss(10), T.UI_AMBER_X)
     return out
 
