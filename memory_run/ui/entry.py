@@ -27,6 +27,8 @@ from memory_run.content.map_schema import MapError
 from memory_run.ui import layout as L
 from memory_run.ui.render import draw_girl, draw_wrap
 from memory_run.ui.screens import button, draw_title_bg
+from memory_run.ui.map_layouts import normalized_layout, variant_for_map
+from memory_run.ui import redesign as R
 
 NODE_COLOR = {
     "start": CYAN,
@@ -200,6 +202,94 @@ def _draw_route(screen, rect, layer, t):
 
 
 # ---------------------------------------------------------------- 右列
+def _draw_route_v2(screen, rect, layer, t):
+    """入口右上预览：与正式地图共用五图归一化布局的缩小版。"""
+    data = layer if isinstance(layer, dict) else {}
+    layer_key = str(data.get("layer") or "runtime")
+    layer_cn = "运行时层" if layer_key == "runtime" else "应用层"
+    variant = variant_for_map(data)
+    theme = R.theme_for(layer_key)
+    primary = theme["primary"]
+    panel(screen, rect, (7, 10, 16), dim(primary, 0.35), 8)
+    bracket(screen, (rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2),
+            primary, L.sx(16), 2, 190)
+    # 保留精简入口既有的路线标题，层名与地图名单独靠右显示。
+    layer_title = "第一层路线" if layer_key == "runtime" else "第二层路线"
+    blit_text(screen, "ROUTE // %s" % layer_title,
+              (rect.x + L.sx(22), rect.y + L.sy(16)), L.ss(14), primary,
+              mono=True, bold=True)
+    blit_text(screen, "%s · %s" % (layer_cn, variant["name"]),
+              (rect.right - L.sx(22), rect.y + L.sy(16)), L.ss(14),
+              dim(primary, 0.88), bold=True, anchor="topright")
+    norm = normalized_layout(data)
+    if not norm:
+        blit_text(screen, "没有可加载的地图数据", (rect.centerx, rect.centery),
+                  L.ss(14), AMBER, anchor="center")
+        return
+    inner = pygame.Rect(rect.x + L.sx(42), rect.y + L.sy(74),
+                        rect.w - L.sx(84), rect.h - L.sy(132))
+    pos = {cid: (inner.x + nx * inner.w, inner.y + ny * inner.h)
+           for cid, (nx, ny) in norm.items()}
+
+    # 用与正式地图同样的弯曲连线，仅仅是缩小并收进预览框。
+    for idx, link in enumerate(data.get("links") or []):
+        a = pos.get(link.get("from"))
+        b = pos.get(link.get("to"))
+        if not a or not b:
+            continue
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        dist = max(1.0, math.hypot(dx, dy))
+        nx, ny = -dy / dist, dx / dist
+        amp = min(L.sx(10), max(L.sx(3), dist * 0.13)) * (1 if idx % 2 == 0 else -1)
+        c1 = (a[0] + dx * .28 + nx * amp, a[1] + dy * .28 + ny * amp)
+        c2 = (a[0] + dx * .72 - nx * amp * .72, a[1] + dy * .72 - ny * amp * .72)
+        pts = []
+        for j in range(21):
+            k = j / 20.0
+            mk = 1 - k
+            pts.append((mk ** 3 * a[0] + 3 * mk * mk * k * c1[0] + 3 * mk * k * k * c2[0] + k ** 3 * b[0],
+                        mk ** 3 * a[1] + 3 * mk * mk * k * c1[1] + 3 * mk * k * k * c2[1] + k ** 3 * b[1]))
+        col = dim(primary, 0.46 if link.get("kind") != "rung" else 0.28)
+        pygame.draw.lines(screen, col, False, pts, 1)
+
+    for commit in data.get("commits") or []:
+        cid = commit.get("id")
+        if cid not in pos:
+            continue
+        x, y = pos[cid]
+        kind = commit.get("type")
+        color = NODE_COLOR.get(kind, DIM)
+        hub = kind in ("start", "boss", "guardian")
+        r = L.sx(8 if hub else 5)
+        if cid == data.get("start"):
+            pulse = 0.5 + 0.5 * math.sin(t * 2.1)
+            glow(screen, x, y, L.sx(18) + pulse * L.sx(7), color, 0.22)
+            pygame.draw.circle(screen, with_alpha(color, 90), (int(x), int(y)),
+                               int(r + L.sx(4) + pulse * 3), 1)
+        pygame.draw.circle(screen, dim(color, 0.28), (int(x), int(y)), int(r))
+        pygame.draw.circle(screen, color, (int(x), int(y)), int(r),
+                           2 if hub else 1)
+        if hub:
+            pygame.draw.circle(screen, dim(color, 0.88), (int(x), int(y)),
+                               max(1, int(r - L.sx(3))))
+        if kind == "guardian":
+            blit_text(screen, "终点", (x, y - r - L.sy(10)), L.ss(11),
+                      dim(color, .95), bold=True, anchor="center")
+        elif kind == "start":
+            blit_text(screen, "起点", (x, y + r + L.sy(12)), L.ss(11),
+                      dim(color, .95), bold=True, anchor="center")
+
+    # 底部图例保留但压成极淡一行；主视觉交给路线形状。
+    legend = ["start", "battle", "event", "reward", "shop", "boss", "guardian"]
+    for i, kind in enumerate(legend):
+        colw = (rect.w - L.sx(72)) / float(len(legend))
+        cx = rect.x + L.sx(40) + i * colw
+        cy = rect.bottom - L.sy(28)
+        pygame.draw.circle(screen, NODE_COLOR[kind], (int(cx), int(cy)), L.sx(3), 1)
+        blit_text(screen, NODE_CN[kind], (cx + L.sx(11), cy), L.ss(10), DIM,
+                  anchor="midleft")
+
+
 def _draw_pilot(screen, rect, girl, t):
     """自机横幅：保留身份、台词和起始牌组；不再塞编成/结构/日志。"""
     panel(screen, rect, (8, 11, 17), dim(girl["color"], 0.34), 8)
@@ -316,7 +406,7 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
 
     # 右上：路线缩略图（11 rank × 3 lane）。
     route = pygame.Rect(L.sx(760), L.sy(96), L.sx(1052), L.sy(540))
-    _draw_route(screen, route, layer, t)
+    _draw_route_v2(screen, route, layer, t)
 
     # 右下：一条宽的自机横幅，取代原先两列「自机 + 编成」密集信息。
     _draw_pilot(screen, pygame.Rect(L.sx(760), L.sy(660), L.sx(1052),
