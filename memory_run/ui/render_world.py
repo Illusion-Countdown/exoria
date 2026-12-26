@@ -9,6 +9,7 @@ from . import final_boss_ui
 from . import application_ui
 from . import refstorm_ui
 from . import twin_cat_art
+from . import hardlink_ui
 from memory_run.ui import theme as T
 from memory_run.content.card_defs import (
     SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS, world_px,
@@ -244,10 +245,22 @@ class WorldMixin:
         if ref_layer:
             col = refstorm_ui.LINK_COLOR
         weak = e.kind == WEAK
-        if weak:
+        hovered = e is getattr(b, "hover_edge", None)
+        hardlink = e.kind == STRONG and functional is None
+        if hardlink:
+            # 正式硬链：双轨 + 导流箭头；终点箭头和锁/状态标记仍按下文补。
+            hardlink_ui.draw_hardlink(
+                surf, b, e, pts, col, ox=ox, oy=oy, hovered=hovered,
+                held=(e.src is b.player_node and e.kind == STRONG),
+                gate_locked=gate_locked, binding=bind, t_now=self.t)
+        elif weak:
+            if hovered:
+                hardlink_ui.draw_hover_aura(surf, pts, col, width=2)
             # 弱引用：稀疏短虚线 + 更暗的色
             self._pixel_dash(surf, dim(col, 0.50), pts, 5, 7, 2)
         else:
+            if hovered:
+                hardlink_ui.draw_hover_aura(surf, pts, col, width=3)
             # 强引用：像素虚线 + 方块流动点，与像素小怪统一
             held = e.src is b.player_node and e.kind == STRONG
             self._pixel_dash(surf, dim(col, 0.80), pts, 11, 7,
@@ -262,17 +275,19 @@ class WorldMixin:
                 py = pts[i][1] * (1 - t) + pts[i + 1][1] * t
                 pygame.draw.rect(surf, mix(col, WHITE, 0.55),
                                  (int(px) - 2, int(py) - 2, 5, 5))
-        # 箭头：实心小三角，不发光
-        ax, ay = pts[-1]
-        bx, by = pts[-2]
-        ang = math.atan2(ay - by, ax - bx)
-        tipx = e.dst.x + ox - math.cos(ang) * (e.dst.r + 4)
-        tipy = e.dst.y + oy - math.sin(ang) * (e.dst.r + 4)
-        left = (tipx - math.cos(ang - 0.55) * 9,
-                tipy - math.sin(ang - 0.55) * 9)
-        right = (tipx - math.cos(ang + 0.55) * 9,
-                 tipy - math.sin(ang + 0.55) * 9)
-        pygame.draw.polygon(surf, dim(col, 0.9), [(tipx, tipy), left, right])
+        if not hardlink:
+            # 旧弱引用/功能边箭头：实心小三角，不发光。
+            ax, ay = pts[-1]
+            bx, by = pts[-2]
+            ang = math.atan2(ay - by, ax - bx)
+            tipx = e.dst.x + ox - math.cos(ang) * (e.dst.r + 4)
+            tipy = e.dst.y + oy - math.sin(ang) * (e.dst.r + 4)
+            left = (tipx - math.cos(ang - 0.55) * 9,
+                    tipy - math.sin(ang - 0.55) * 9)
+            right = (tipx - math.cos(ang + 0.55) * 9,
+                     tipy - math.sin(ang + 0.55) * 9)
+            pygame.draw.polygon(surf, dim(col, 0.9),
+                                [(tipx, tipy), left, right])
         if gate_locked:
             # 锁边用金色虚线，并在中段挂一把小锁，和普通强引用区分。
             mx, my = pts[len(pts) // 2]
@@ -380,8 +395,7 @@ class WorldMixin:
                 pygame.draw.lines(surf, with_alpha(col, 220), False, pts, 3)
             count = 2 if card.key == "SLICE" else 1
             for e in b.edges_on_path(path)[:count]:
-                ep = [(x + ox, y + oy) for x, y in e.points(12)]
-                pygame.draw.lines(surf, with_alpha(GOLD, 210), False, ep, 5)
+                hardlink_ui.draw_target_overlay(surf, e, ox, oy)
         elif card.d["target"] == "area":
             radius = _AREA_RADII.get(card.key, world_px(150))
             pygame.draw.circle(surf, with_alpha(col, 70), (int(mx + ox), int(my + oy)),
