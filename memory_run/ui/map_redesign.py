@@ -14,6 +14,7 @@ from memory_run.ui.map_scene import (
     MapScene as _LegacyMapScene, TYPE_META, STATE_LABEL, node_preview_info,
 )
 from memory_run.ui import redesign as R
+from memory_run.ui.map_layouts import normalized_layout, variant_for_map
 
 
 _CENTERS = {
@@ -47,6 +48,7 @@ class MapSceneRedesign(_LegacyMapScene):
         self.pan_y = 0.0
         self.prep_rect = None
         self._theme = R.theme_for((map_state.data.get("layer") if map_state else "runtime"))
+        self.variant = variant_for_map(map_state.data if map_state else {})
         self._norm = {}
         super().__init__(map_state, enter_fn=enter_fn, leave_fn=leave_fn,
                          merge_fn=merge_fn, revert_fn=revert_fn,
@@ -62,23 +64,9 @@ class MapSceneRedesign(_LegacyMapScene):
         if not self.map or not self.map.commits:
             self._norm = {}
             return
-        layer = str(self.map.data.get("layer") or "runtime")
-        centers = _CENTERS.get(layer, _CENTERS["runtime"])
-        ranks = [int(c.get("rank", 0)) for c in self.map.commits.values()]
-        lo, hi = min(ranks), max(ranks)
-        span = max(1, hi - lo)
-        lanes = list(self.map.lanes) or ["L1"]
-        mid = (len(lanes) - 1) / 2.0
-        norm = {}
-        for cid, c in self.map.commits.items():
-            t = (int(c.get("rank", 0)) - lo) / float(span)
-            cy = _interp(centers, t)
-            lane = c.get("lane", lanes[0])
-            li = lanes.index(lane) if lane in lanes else int(mid)
-            off = (li - mid) * 0.070
-            nx = 0.045 + 0.91 * t + (li - mid) * 0.006
-            norm[cid] = (max(0.02, min(0.98, nx)), max(0.06, min(0.94, cy + off)))
-        self._norm = norm
+        # 入口预览与正式地图共用同一套五图布局；seed 决定 map_variant。
+        self.variant = variant_for_map(self.map.data)
+        self._norm = normalized_layout(self.map.data)
 
     def _view_rect(self):
         left = 550 if self.left_open else 110
@@ -681,6 +669,15 @@ class MapSceneRedesign(_LegacyMapScene):
         if self.right_open:
             self._draw_right_panel(screen)
         self._draw_tabs(screen)
+        chip = pygame.Rect(W // 2 - 186, 42, 372, 54)
+        R.draw_panel(screen, chip, self._theme["primary"], fill=(8, 20, 32),
+                     alpha=224, radius=20, width=1)
+        pygame.draw.circle(screen, self._theme["primary"],
+                           (chip.x + 24, chip.centery), 5)
+        layer_cn = "运行时层" if layer == "runtime" else "应用层"
+        blit_text(screen, "%s  ·  %s" % (self.variant.get("name", "地图"), layer_cn),
+                  (chip.centerx + 10, chip.centery), 19, (236, 248, 255),
+                  bold=True, anchor="center")
         self.prep_rect = self._calc_prep_rect()
         R.draw_prep_button(screen, self.prep_rect, self._theme)
         # 底部操作提示

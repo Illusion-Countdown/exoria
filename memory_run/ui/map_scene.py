@@ -17,6 +17,10 @@ from memory_run.platform import audio
 from memory_run.run.mapstate import (
     MERGE_COST, REVERT_COST, REWIND_LIMIT, JUMP_LIMIT,
 )
+from memory_run.content.level_catalog import (
+    BOSS_FALLBACK_LEVEL as _BOSS_FALLBACK_LEVEL,
+    BOSS_LEVEL_CODES as _BOSS_LEVEL_CODES,
+)
 
 
 # ------------------------------------------------------------------ 主题
@@ -96,13 +100,8 @@ def commit_display_name(commit):
     return "%s（%s）" % (prefix, raw)
 
 
-# 与 app.BOSS_LEVEL_CODES 保持一致：地图里的 boss 节点没有 level 字段，靠这个映射取关卡名/简介。
-_BOSS_LEVEL_CODES = {
-    "gc_core": "custom_01",
-    "refstorm": "rt_08_refstorm",
-    "runtime_layer_boss": "rt_07",
-}
-_BOSS_FALLBACK_LEVEL = "custom_01"
+# 与 App 共用 content.level_catalog 的 Boss 路由：地图 boss 节点没有 level 字段，
+# 靠同一映射取关卡名/简介，避免 UI 预览与实际入口漂移。
 
 
 def _clean_preview_text(value):

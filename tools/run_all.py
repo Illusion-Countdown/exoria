@@ -41,6 +41,7 @@ TESTS = [
     "entry_layout_test.py",
     "formal_prep_test.py",
     "title_scene_test.py",
+    "enemy_codex_test.py",
     "level_editor_2k_test.py",
     "custom_level_test.py",
     "custom_battle_levels_test.py",
@@ -74,8 +75,11 @@ TESTS = [
     "ui_redesign_test.py",
     "guardian_notice_test.py",
     "objective_test.py",
+    "objective_ui_test.py",
     "layer_battle_levels_test.py",
     "battle_settlement_test.py",
+    "map_variants_test.py",
+    "expanded_maps_test.py",
     "tooltip_test.py",
 ]
 

@@ -42,7 +42,7 @@
     {"id": "c8", "lane": "L3", "rank": 8, "role": "slot", "segment": 3},
     {"id": "c9", "lane": "L3", "rank": 9, "role": "slot", "segment": 3},
 
-    {"id": "g00", "lane": "L2", "rank": 10, "role": "guardian", "boss": "runtime_layer_boss", "buff_pool": "runtime"}
+    {"id": "g00", "lane": "L2", "rank": 10, "role": "guardian", "boss": "twin_cat", "buff_pool": "runtime"}
   ],
   "links": [
     {"from": "c00", "to": "a1", "kind": "path"},

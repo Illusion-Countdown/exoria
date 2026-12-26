@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""第一层路线：#128 收尾 + #239 e7 REFSTORM；5 普通战斗 / 梁文峰 / P1 债务回声。"""
+"""第一层路线：#128 收尾 + #239 e7 REFSTORM；5 普通战斗 / 双子守卫 / P1 债务回声。"""
 import copy
 import os
 import sys
@@ -36,7 +36,7 @@ def test_level_selection_and_boss_routes():
              if c.get("role") in ("boss", "guardian")}
     assert fixed["d4"]["boss"] == "gc_core"
     assert fixed["e7"]["boss"] == "refstorm"
-    assert fixed["g00"]["boss"] == "runtime_layer_boss"
+    assert fixed["g00"]["boss"] == "twin_cat"
 
     by = {lv["code"]: lv for lv in load_levels()}
     elite_hits = set()
@@ -66,6 +66,7 @@ def test_level_selection_and_boss_routes():
         return lv and lv.get("code")
     assert route({"type": "boss", "boss": "gc_core"}) == "custom_01"
     assert route({"type": "boss", "boss": "refstorm"}) == "rt_08_refstorm"
+    assert route({"type": "guardian", "boss": "twin_cat"}) == "twin_cat_guardian"
     assert route({"type": "guardian", "boss": "runtime_layer_boss"}) == "rt_07"
     assert route({"type": "boss", "boss": "not_a_real_boss"}) == "custom_01"
     assert route({"type": "boss", "boss": "auditor"}) == "custom_01"
@@ -74,7 +75,7 @@ def test_level_selection_and_boss_routes():
     assert by["rt_07"]["id"] == "final_boss_p1_mark"
     assert by["custom_01"]["boss"] is True
     assert any(n["kind"] == "GC_CORE" for n in by["custom_01"]["nodes"])
-    print("[ok] 五场战斗精英覆盖 / 纯普通关 / d4 GC_CORE / e7 REFSTORM / 梁文峰")
+    print("[ok] 五场战斗精英覆盖 / 纯普通关 / d4 GC_CORE / e7 REFSTORM / 第一层双子守卫")
 
 
 def test_e7_enters_refstorm_battle():
@@ -106,7 +107,13 @@ def test_e7_enters_refstorm_battle():
 def test_unvisited_marked_enemies_become_p1_echoes():
     app = App(fullscreen=False, headless=True)
     app.run = RunState(level=app.levels[0], deck_keys=["CUT"], seed=1)
-    assert app.start_map(mapgen.generate(0))
+    # 旧 25 节点兼容图的第一层 g00 已改为双子猫；这里保留原 5 场自定义战斗
+    # 的未访问标记敌人样本，临时使用第二层最终守卫 id 验证梁文峰 P1 债务回声。
+    legacy = mapgen.generate(0)
+    for commit in legacy["commits"]:
+        if commit.get("type") == "guardian":
+            commit["boss"] = "runtime_layer_boss"
+    assert app.start_map(legacy)
     state = app.map_state
     for cid in L2_ROUTE[1:]:
         assert state.arrive(cid), (cid, state.last_error)

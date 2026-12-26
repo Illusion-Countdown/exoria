@@ -2,7 +2,7 @@
 """战斗胜利后的独立结算界面：普通 / Boss 选牌 / 层守卫转层 / 终局。"""
 import pygame
 
-from memory_run.const import W, H, blit_text, text_w, get_font, panel, dim, mix, glow
+from memory_run.const import W, H, blit_text, text_w, get_font, panel, dim, mix, glow, GREEN
 from memory_run.core.cards import CARD_DEFS
 from memory_run.ui import redesign as R
 from memory_run.ui.tooltip import draw_tooltip, card_tooltip_data
@@ -89,8 +89,16 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
     blit_text(screen, settlement.get("title") or "战斗胜利", (x + 48, y + 108),
               52, (245, 251, 255), bold=True, anchor="midleft")
     mode = settlement.get("mode") or "ANNIHILATE"
-    blit_text(screen, "战斗形式  ·  %s / %s" % (mode, MODE_NAME.get(mode, mode)),
-              (x + 52, y + 165), 18, (157, 185, 204), anchor="midleft")
+    mode_txt = "战斗形式  ·  %s / %s" % (mode, MODE_NAME.get(mode, mode))
+    blit_text(screen, mode_txt, (x + 52, y + 165), 18,
+              (157, 185, 204), anchor="midleft")
+    if mode in ("TIMED_CLEAR", "BREAK_CORE", "TIMED_BREAK_CORE"):
+        outcome = {"TIMED_CLEAR": "限时清场完成",
+                   "BREAK_CORE": "核心击破完成",
+                   "TIMED_BREAK_CORE": "限时核心击破完成"}[mode]
+        blit_text(screen, "  ·  目标达成：" + outcome,
+                  (x + 52 + text_w(mode_txt, 18) + 14, y + 165), 18,
+                  GREEN, bold=True, anchor="midleft")
     # 右上角运行状态
     st = "HP %d / %d    碎片 %d" % (int(round(run.hp)), int(run.max_hp), int(run.shards))
     blit_text(screen, st, (x + w - 54, y + 62), 22, (215, 231, 243), mono=True,

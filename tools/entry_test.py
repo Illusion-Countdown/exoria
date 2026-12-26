@@ -29,10 +29,13 @@ def main():
         assert key in app.ui, "入口缺少按钮 %s" % key
     layer = app.entry_layer
     assert isinstance(layer, dict) and layer.get("commits"), "入口没有地图数据"
-    assert len(layer["commits"]) == 25, "第一层应为 25 个 commit"
-    assert layer["start"] == "c00" and layer["guardian"] == "g00"
+    assert len(layer["commits"]) == 30, "第一层应为 30 节点扩容新地图"
+    assert layer["start"].endswith("_c00_0") and layer["guardian"].endswith("_c14_0")
+    assert layer.get("columns") == 15 and layer.get("expanded") is True
     counts = composition(layer)
-    assert counts.get("battle", 0) >= 1 and counts.get("boss", 0) == 2
+    assert counts.get("battle") == 9 and counts.get("event") == 8
+    assert counts.get("shop") == 4 and counts.get("reward") == 5
+    assert counts.get("boss") == 2 and counts.get("guardian") == 1
 
     # 同 seed 同图
     seed = app.entry_seed
@@ -51,7 +54,8 @@ def main():
     assert app.start_formal_run()
     assert app.state == "map", "进入第一层后应停在 Git 地图"
     assert app.map_state is not None
-    assert app.map_state.head == "c00"
+    assert app.map_state.head == app.entry_layer["start"]
+    assert len(app.map_state.commits) == 30
     assert app.run is not None and app.run.deck.cards, "正式远征应有默认牌组"
     app.draw()
 
@@ -101,7 +105,7 @@ def check_continue_with_save():
             app2.state = "title"
             assert app2.continue_formal_run(), "继续上次远征失败"
             assert app2.state == "map", "继续后应回到地图"
-            assert app2.map_state.head == "c00"
+            assert app2.map_state.head == app2.map_state.start
             assert app2.girl_id == "claude", "继续后应恢复存档自机"
         finally:
             mapsave.SAVE_PATH = old_save

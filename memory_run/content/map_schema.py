@@ -22,6 +22,10 @@ LAYER_IDS = ("runtime", "application", "kernel")
 
 START_RANK = 0
 GUARDIAN_RANK = 10
+# 扩容地图（两层 × 5 张 × 30 节点）用 ``columns`` 声明显式列数：
+# 旧 25 节点地图没有该字段，继续沿用 rank 0..10；扩容地图 15 列即 rank 0..14。
+EXPANDED_COLUMNS = 15
+MAX_COLUMNS = 24
 # 1.20：每条路线恰好经过 2 个区 Boss（guardian 单独计）。
 MIN_BOSS_PER_PATH = 2
 MAX_BOSS_PER_PATH = 2
@@ -93,6 +97,14 @@ def validate_map(data):
             else:
                 seen_lanes.add(lane)
 
+    max_rank = GUARDIAN_RANK
+    columns = data.get("columns")
+    if columns is not None:
+        if not _is_int(columns) or columns < 2 or columns > MAX_COLUMNS:
+            errors.append("columns 必须是 2..%d 的整数" % MAX_COLUMNS)
+        else:
+            max_rank = columns - 1
+
     # ------------------------------------------------------------ commits
     commits = data.get("commits")
     by_id = {}
@@ -128,9 +140,9 @@ def validate_map(data):
                 errors.append("%s.lane 非法: %r" % (where, lane))
 
             rank = spec.get("rank")
-            if not _is_int(rank) or rank < START_RANK or rank > GUARDIAN_RANK:
+            if not _is_int(rank) or rank < START_RANK or rank > max_rank:
                 errors.append("%s.rank 必须是 %d..%d 的整数"
-                              % (where, START_RANK, GUARDIAN_RANK))
+                              % (where, START_RANK, max_rank))
 
             status = spec.get("status")
             if status is not None and status != PLACEHOLDER:
@@ -146,8 +158,8 @@ def validate_map(data):
                 if guardian_id is not None:
                     errors.append("只能有一个 guardian")
                 guardian_id = cid
-                if rank != GUARDIAN_RANK:
-                    errors.append("guardian 的 rank 必须是 %d" % GUARDIAN_RANK)
+                if rank != max_rank:
+                    errors.append("guardian 的 rank 必须是 %d" % max_rank)
 
             if status != PLACEHOLDER:
                 if ctype == "battle" and not _is_text(spec.get("level")):

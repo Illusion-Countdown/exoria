@@ -9,6 +9,7 @@ from . import final_boss_ui
 from . import application_ui
 from . import refstorm_ui
 from . import twin_cat_art
+from . import objective_ui
 from memory_run.ui import theme as T
 from memory_run.content.card_defs import (
     SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS, world_px,
@@ -72,6 +73,8 @@ class WorldMixin:
         self.draw_overdue_targets(surf, b, ox, oy, self.t)
         # REFSTORM 的引用锚/外溢预警/暴露窗口也压在节点之上。
         refstorm_ui.draw_world(surf, b, ox, oy, self.t)
+        # 限时/核心破坏目标：核心目标的四角框、血条、护盾与锁态。
+        objective_ui.draw_world(surf, b, ox, oy, self.t)
         # SPLITTER 分裂残骸：灰色展示树，不进入 graph
         debris = list(getattr(b, "split_debris", []))
         for i, d in enumerate(debris):

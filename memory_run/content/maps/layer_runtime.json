@@ -191,7 +191,7 @@
       "lane": "L2",
       "rank": 10,
       "type": "guardian",
-      "boss": "runtime_layer_boss",
+      "boss": "twin_cat",
       "buff_pool": "runtime"
     }
   ],

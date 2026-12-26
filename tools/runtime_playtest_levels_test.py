@@ -90,8 +90,8 @@ def main():
     assert sorted(c.get("level") for c in static_layer["commits"]
                   if c.get("type") == "battle") == sorted(map_battles)
 
-    # d4 走 GC_CORE 三塔，e7 走引用风暴（#239）；层 Boss 走梁文峰；
-    # 未知 id（含旧占位 auditor）仍回退 GC_CORE。
+    # d4 走 GC_CORE 三塔，e7 走引用风暴（#239）；第一层守卫走双子猫，
+    # 第二层最终守卫仍走梁文峰；未知 id（含旧占位 auditor）仍回退 GC_CORE。
     fake = SimpleNamespace(levels=levels)
     def route(commit):
         lv = App._level_for_commit(fake, commit)
@@ -99,6 +99,8 @@ def main():
     assert route({"type": "boss", "boss": "gc_core"}) == "custom_01"
     assert route({"type": "boss", "boss": "refstorm"}) == "rt_08_refstorm"
     assert route({"type": "boss", "boss": "auditor"}) == "custom_01"
+    assert route({"type": "guardian", "boss": "twin_cat"}) == \
+        "twin_cat_guardian"
     assert route({"type": "guardian", "boss": "runtime_layer_boss"}) == \
         "rt_07"
     assert route({"type": "boss", "boss": "not_a_real_boss"}) == \
