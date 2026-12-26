@@ -59,7 +59,7 @@ def main():
             data = copy.deepcopy(base)
             data["layer"] = layer
             data["map_variant"] = i
-            # 入口预览：真的走完整 draw_entry，不崩且同一布局。
+            # 入口仍能完整打开（现在只展示自机/主线，不再展示地图预览）。
             app.entry_seed = int(data.get("seed") or 1)
             app.entry_layer = data
             app.open_entry()
