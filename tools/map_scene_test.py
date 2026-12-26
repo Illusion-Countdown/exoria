@@ -172,7 +172,8 @@ def test_preview_content_names_and_summaries():
     boss = ms.node_preview_info(state.commits["d4"])
     assert boss["title"] == "自定义关卡 01 · 回收核心三塔", boss
     guardian = ms.node_preview_info(state.commits["g00"])
-    assert guardian["title"] == "最终 BOSS · 梁文峰", guardian
+    assert guardian["title"] == "第一层守卫 · ！？极其猫？！", guardian
+    assert ("关卡", "twin_cat_guardian") in guardian["facts"], guardian
     assert ms.node_preview_info(state.commits["c00"])["title"] == "起点"
     placeholder = ms.node_preview_info(state.commits["a3"])
     assert "占位" in placeholder["title"] and "暂未开放" in placeholder["summary"]

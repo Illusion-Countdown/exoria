@@ -1,0 +1,46 @@
+{
+  "code": "twin_cat_guardian",
+  "title": "TWIN CAT GUARDIAN · ！？极其猫？！",
+  "cn": "第一层守卫 · ！？极其猫？！",
+  "layer": "runtime",
+  "zone": 0,
+  "danger": 3,
+  "boss": true,
+  "type": "battle",
+  "shards": 0,
+  "intro": "第一层终点守卫 · 快慢双脑「！？极其猫？！」",
+  "hint": "剪断单侧路由会失衡，双断 ROUTER ✦ 令双子僵直易伤；倒地后 0.6 秒回卷，构建期可攻击存活者或剪重构连线。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "flash",
+      "kind": "TWIN_A",
+      "p": [
+        0.32,
+        0.45
+      ],
+      "name": "极其猫：flash",
+      "hp": 280
+    },
+    {
+      "id": "pro",
+      "kind": "TWIN_B",
+      "p": [
+        0.68,
+        0.45
+      ],
+      "name": "极其猫：pro",
+      "hp": 280
+    }
+  ],
+  "edges": [],
+  "extra_waves": []
+}

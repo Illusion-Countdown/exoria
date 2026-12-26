@@ -400,12 +400,12 @@ def check_refstorm_content():
              if c.get("role") in ("boss", "guardian")}
     assert fixed["d4"]["boss"] == "gc_core", fixed["d4"]
     assert fixed["e7"]["boss"] == "refstorm", fixed["e7"]
-    assert fixed["g00"]["boss"] == "runtime_layer_boss", fixed["g00"]
+    assert fixed["g00"]["boss"] == "twin_cat", fixed["g00"]
     assert mapgen.load_fallback()["commits"]
     fallback_by = {c["id"]: c for c in mapgen.load_fallback()["commits"]}
     assert fallback_by["e7"]["boss"] == "refstorm", fallback_by["e7"]
     assert fallback_by["d4"]["boss"] == "gc_core", fallback_by["d4"]
-    assert fallback_by["g00"]["boss"] == "runtime_layer_boss", fallback_by["g00"]
+    assert fallback_by["g00"]["boss"] == "twin_cat", fallback_by["g00"]
 
     from types import SimpleNamespace
     from memory_run.ui.app import BOSS_LEVEL_CODES, App
@@ -418,6 +418,7 @@ def check_refstorm_content():
 
     assert route({"type": "boss", "boss": "refstorm"}) == "rt_08_refstorm"
     assert route({"type": "boss", "boss": "gc_core"}) == "custom_01"
+    assert route({"type": "guardian", "boss": "twin_cat"}) == "twin_cat_guardian"
     assert route({"type": "guardian", "boss": "runtime_layer_boss"}) == "rt_07"
     for unknown in ("unknown_boss", "auditor"):
         assert route({"type": "boss", "boss": unknown}) == "custom_01", unknown
@@ -442,7 +443,7 @@ def check_refstorm_content():
     assert sum(1 for e in strong_in if e.src is b.root) == 1
     assert sum(1 for e in strong_in if e.src.data.get("ref_anchor")) == 2
     assert b.contract is None, b.contract
-    print("[ok] REFSTORM 仅内部使用：rt_08_refstorm 可加载，e7→refstorm 解析命中且初始 3 层/2 锚")
+    print("[ok] REFSTORM 仅内部使用：rt_08_refstorm 可加载，e7→refstorm 解析命中且初始 3 层/2 锚；第一层守卫走双子猫")
 
 
 def main():
