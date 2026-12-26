@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""正式入口的精简布局回归：保留决策信息，清掉重复的仪表盘/调试读数。"""
+"""正式入口布局回归：自机档案 / 主线简报 / 情报条，不再预览地图路线。"""
 import itertools
 import os
 import sys
@@ -49,14 +49,17 @@ def main():
     _surface, ui, seen = draw_and_capture(layer, has_save=False)
     assert set(ui) == {"reroll", "enter", "back"}, ui
     assert_clean_buttons(ui)
-    for kept in ("第一层", "运行时层", "法则：无人引用即消失。",
-                 "本局目标", "ROUTE // 第一层路线", "自机 // PILOT"):
+    for kept in ("正式远征", "第一层 · 运行时层", "法则：无人引用即消失。",
+                 "主线剧情 // 本局简报", "自机档案 // PILOT",
+                 "战斗特性 // KIT", "现在可以公布的情报:"):
         assert kept in seen, kept
-    # 这些是旧版的重复读数 / 调试日志，不再出现在正式入口。
-    for removed in ("CAMPAIGN // FORMAL ENTRY", "RUNTIME LAYER",
-                    "COMPOSITION // 本局编成", "STRUCTURE // 结构",
-                    "25 COMMITS · 3 LANES", "BOSS A", "第一段 · 3 rank"):
+    # 地图路线预览已从正式入口去掉（仍在正式地图 / map_variants_test 里）。
+    for removed in ("ROUTE // 第一层路线", "第一层路线", "本局目标",
+                    "自机 // PILOT", "COMPOSITION // 本局编成",
+                    "25 COMMITS · 3 LANES"):
         assert removed not in seen, removed
+    assert not any("ROUTE" in s or "路线" in s for s in seen)
+    assert not hasattr(entry, "_draw_route_v2")
     assert not any("mount content/" in s or "generate(" in s for s in seen)
     assert len(seen) < 40, len(seen)
 
@@ -65,11 +68,18 @@ def main():
         save_girl={"name": "DeepSeek"})
     assert set(ui) == {"reroll", "enter", "continue", "back"}, ui
     assert_clean_buttons(ui)
-    assert "本局目标" in seen
+    assert "主线剧情 // 本局简报" in seen
 
-    # 占位回退仍有明确提示（不再依赖被删掉的编成卡）。
+    # 占位回退仍有明确提示（入口不再画地图，所以移入种子卡片的注记）。
     _surface, ui, seen = draw_and_capture(layer, placeholder=True)
-    assert "地图数据回退为占位图" in seen
+    assert "占位地图 · 可重掷" in seen
+    assert "地图数据回退为占位图" not in seen
+
+    # layer 不再参与本页视觉：无 layer 时也能完整画出同一份入口。
+    _surface2, ui2, seen2 = draw_and_capture(None, has_save=False)
+    assert set(ui2) == {"reroll", "enter", "back"}
+    assert "主线剧情 // 本局简报" in seen2
+    assert "自机档案 // PILOT" in seen2
     print("ENTRY LAYOUT OK")
 
 
