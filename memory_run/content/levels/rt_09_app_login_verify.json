@@ -7,6 +7,10 @@
   "boss": false,
   "type": "battle",
   "shards": 0,
+  "status": "deprecated_playtest",
+  "formal_entry": false,
+  "replaced_by": [],
+  "status_note": "登录验证组已废弃，仅保留为历史自定义试玩与兼容回归，不接入正式地图。",
   "nodes": [
     {
       "id": "scope",

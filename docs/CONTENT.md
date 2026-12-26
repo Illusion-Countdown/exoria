@@ -199,20 +199,36 @@ memory_run/content/levels/*.json
   敌人带金色脉冲环和带底色的 `BOSS P1 标记` 牌签，顶部 HUD 显示
   `BOSS P1 MARKED xN`，并补齐 `mark_source`（默认 `custom_level`）、
   `clean`、`visited`、`origin_node_id`、`debt_type`、`echo_candidate` 字段。
-- 第一层路线（#128）：普通战斗节点使用 `custom_02 / custom_04 / custom_03 /
-  custom_05 / custom_07`。区 Boss 解析（#239）：`d4` 为 `gc_core` →
-  `custom_01`；`e7` 为 `refstorm` → `rt_08_refstorm`（引用风暴·溢出者）；
-  层 Boss `runtime_layer_boss` 走梁文峰（`rt_07`）。未知 boss id（含旧占位
-  `auditor`）仍回退 `gc_core` 的 `custom_01`。未访问战斗节点的 marked 敌人记
-  `unvisited`，战斗中伤害击杀的 marked 敌人清场后记 `damage_killed`，两者都会
-  进入 `run.final_debt` 并在梁文峰 P1 变成债务回声；CUT/GC 干净回收不记债。
-- v0.8 应用层试玩房间（#233）：`rt_08_app_popup_ad`（弹窗广告组：
-  `AD_SERVER + AD_LOADER + POPUP + REQUEST + WORKER`）与
-  `rt_09_app_login_verify`（登录验证组：
-  `AUTH_GATE + LOGIN + CAPTCHA + ENDPOINT`）。九个新 kind 全部可被编辑器
-  放置、保存、加载；关卡 JSON 只写节点、默认 HP 与普通 `STRONG` root
-  引用，`ad_feed` / `ad_close` / `session` / `verify` / `clause_anchor`
-  由 A 在战斗构建时自动补齐为 `WEAK` 功能边，不手写、不参与 refcount / GC。
+- 正式两层扩容地图（#290 / #300 / #301 / #312 / #333）：入口由
+  `content/expanded_maps.py` 生成第一层 5 张、第二层 5 张，每张 15 列 30 节点。
+  第一层 9 个普通战斗槽使用 `l1_01_c1l`、`l1_02_c2l`、`l1_03_c4u`、`l1_04_c5u`、
+  `l1_05_c7l`、`l1_06_c8l`、`l1_07_c10l`、`l1_08_c11l`、`l1_09_c13l`；第二层 8 个
+  普通战斗槽使用 `l2_01_c1l`、`l2_02_c4u`、`l2_03_c5l`、`l2_04_c8u`、`l2_05_c9u`、
+  `l2_06_c10u`、`l2_07_c12u`、`l2_08_c14l`。17 场正式战斗的槽位、目标模式与验收见
+  `tools/layer_battle_levels_test.py`。
+- 正式入口的弹窗广告组（#333）：第二层的 `l2_04_c8u`（弹窗风暴，`TIMED_CLEAR`）与
+  `l2_06_c10u`（关闭广告源，`TIMED_BREAK_CORE`）包含 `AD_SERVER / AD_LOADER / POPUP`；
+  每张第二层地图的 8 个战斗槽均会分到这两场，不再依赖旧试玩关或单独应用层入口。
+- 历史应用层试玩房间（#233）：`rt_08_app_popup_ad` 标记为
+  `status: "legacy_playtest"` / `formal_entry: false`，正式职责由 `l2_04_c8u` 与
+  `l2_06_c10u` 承接；`rt_09_app_login_verify` 标记为
+  `status: "deprecated_playtest"` / `formal_entry: false`，登录验证组已废弃。
+  两关只保留在自定义关卡列表与历史兼容回归，不进入任何正式地图池。
+- Boss 路由统一在 `content/level_catalog.py`：`d4` 的 `gc_core` → `custom_01`；
+  `e7` 的 `refstorm` → `rt_08_refstorm`（引用风暴·溢出者）；第一层守卫使用
+  `boss: "twin_cat"` → `twin_cat_guardian`（双子守卫「！？极其猫？！」）；
+  第二层守卫继续使用 `boss: "runtime_layer_boss"` → `rt_07`（梁文峰）。
+  未知 boss id（含旧占位 `auditor`）仍回退 `gc_core` 的 `custom_01`。
+  第一层 5 张扩容图、5 张骨架与旧 25 节点兼容图均已切到双子猫；第二层 5 张仍为梁文峰。
+- 双子守卫正式关 `twin_cat_guardian`（#312）：`ROOT scope` 位于上方，`TWIN_A` /
+  `TWIN_B` 分列左右作为初始位置；`TWIN_SYNC`（`ROUTER ✦`）只由战斗层生成，不写进
+  关卡 JSON。A 的本地展示关 `twin_cat_demo` 保留不动，不参与正式路由。
+- 梁文峰 P1 债务回声：未访问战斗节点的 marked 敌人记 `unvisited`，战斗中伤害击杀的
+  marked 敌人清场后记 `damage_killed`，两者都会进入 `run.final_debt` 并在梁文峰 P1
+  变成债务回声；CUT/GC 干净回收不记债。
+- v0.8 应用层九个 kind 仍可被公开编辑器放置、保存、加载；历史关与正式关的 JSON
+  只写节点、默认 HP 与普通 `STRONG` root 引用，`ad_feed` / `ad_close` 等功能边由
+  A 在战斗构建时自动补齐为 `WEAK`，不手写、不参与 refcount / GC。
 
 编辑器：
 
@@ -230,9 +246,10 @@ python tools/level_editor.py --check
   敌人（`Alt+1-9`，`Ctrl+1-9` 同效，也可直接点击）；`L` 进入 GATE 锁边
   模式，点击 GATE 的 STRONG 入边切换锁。
 - 游戏内编辑器通过背包选择当前全部 23 种敌人（8 列 × 3 行）；从选关界面进入，也可以
-  运行 `python run.py --editor`。
+  运行 `python run.py --editor`。背包不暴露 `TWIN_A` / `TWIN_B` / `TWIN_SYNC`；
+  载入 `twin_cat_demo` 或 `twin_cat_guardian` 时可直接查看并移动已配置的双子节点。
 
-`REFSTORM` / `REF_ANCHOR` 不开放给公开编辑器与 `KEEP_ENEMIES`；`rt_08_refstorm` 是运行时内部 Boss 关卡，由地图 `e7` 的 `refstorm` 解析进入，编辑器的敌人面板不会出现内部节点，普通自定义关卡也不能通过校验写入它们。
+`REFSTORM` / `REF_ANCHOR` 不开放给公开编辑器与 `KEEP_ENEMIES`；`rt_08_refstorm` 是运行时内部 Boss 关卡，由地图 `e7` 的 `refstorm` 解析进入。`TWIN_A` / `TWIN_B` 同样不属于 23 种公开敌人，仅 `twin_cat_demo`、`twin_cat_guardian` 两个白名单关卡可通过校验；`TWIN_SYNC` 任何关卡 JSON 都不能手写。普通自定义关卡写入这些内部节点都会被校验拒绝。
 
 ---
 

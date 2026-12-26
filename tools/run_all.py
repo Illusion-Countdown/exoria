@@ -80,6 +80,7 @@ TESTS = [
     "battle_settlement_test.py",
     "map_variants_test.py",
     "expanded_maps_test.py",
+    "formal_entry_integration_test.py",
     "tooltip_test.py",
 ]
 
