@@ -22,6 +22,7 @@
 | [DESIGN.md](DESIGN.md) | 原始设计稿与实现修订记录 |
 | [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md) | 插件系统设计（#120/#175）：4 名额、复制、触发、效果与套装合成 |
 | [previews/title_scene_dual/README.md](previews/title_scene_dual/README.md) | 标题场景双人占位 2K 预览与接口标注（#219） |
+| [previews/objective_ui_335/README.md](previews/objective_ui_335/README.md) | 战斗目标正式 HUD、核心目标标记与限时/核心破坏反馈 2K/1080p 预览（#335） |
 | [worldbuilding/RE-AI_设定总稿.docx](worldbuilding/RE-AI_设定总稿.docx) | 计算机世界五层、AI 娘自机、现有玩法的世界观解释 |
 | [design/FINAL_BOSS_P2_SWEEP.md](design/FINAL_BOSS_P2_SWEEP.md) | 最终 Boss P2 Sweep 遭遇、六技能占位表、标记挂载、Buff 与阶段过渡 |
 | [design/FINAL_BOSS_P3_COMPACT.md](design/FINAL_BOSS_P3_COMPACT.md) | 最终 Boss P3 Compact 遭遇、30% 锁定/回血、四标记受击与回收、十技能占位参数及调优表（数值暂定） |

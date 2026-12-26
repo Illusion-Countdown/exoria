@@ -45,6 +45,7 @@ from memory_run.ui.render import BattleRenderer
 from memory_run.ui.runtime_rooms import draw_runtime_session
 from memory_run.ui.shopui import draw_shop_v2
 from memory_run.ui.settlement_scene import draw_settlement
+from memory_run.ui import objective_ui
 from memory_run.ui.screens import (
     draw_title, draw_help, draw_pause, draw_end, button, draw_title_bg,
     draw_shop, draw_level_select, draw_card_select,
@@ -135,6 +136,7 @@ class App:
         self.settlement_cards = []
         self.settlement_picked = []
         self.death_reason = ""
+        self.last_failed_objective = None
         self._finished_handled = False
         self.help_from = "title"
         self.notice = ""
@@ -208,6 +210,7 @@ class App:
         self.state = "battle"
         self._finished_handled = False
         self.result = None
+        self.last_failed_objective = None
         self.safehouse = False
         self.card_press = None
         audio.play("gcstart", 0.7)
@@ -440,6 +443,8 @@ class App:
             self.end_run(True)
         else:
             self.death_reason = b.ending or "hp"
+            # 只留给重试页做目标失败文案；不改变 Battle 的结算或 REF 流程。
+            self.last_failed_objective = b.objective_state
             self.run.refs -= 1
             self.battle = None
             if self.run.refs <= 0:
@@ -2131,21 +2136,6 @@ class App:
     def draw_battle(self):
         mouse = self._mouse_pos()
         self.renderer.draw(self.screen, self.battle, mouse, 1 / 60)
-        obj = getattr(self.battle, "objective", None) or {}
-        mode = obj.get("mode", "ANNIHILATE")
-        if mode != "ANNIHILATE":
-            label = {"TIMED_CLEAR": "限时清场", "BREAK_CORE": "核心破坏",
-                     "TIMED_BREAK_CORE": "限时核心破坏"}.get(mode, mode)
-            if mode in ("TIMED_CLEAR", "TIMED_BREAK_CORE"):
-                left = max(0.0, float(obj.get("time_limit_s") or 0) - float(self.battle.time))
-                label += "  %02d:%02d" % (int(left) // 60, int(left) % 60)
-            if mode in ("BREAK_CORE", "TIMED_BREAK_CORE"):
-                label += "  ·  核心：" + "/".join(obj.get("core_targets") or [])
-            tw = text_w(label, 20, bold=True)
-            pr = pygame.Rect(W // 2 - tw // 2 - 30, 22, tw + 60, 52)
-            panel(self.screen, pr, (9, 20, 32), (67, 107, 132), 18, alpha=232)
-            blit_text(self.screen, label, (W // 2, pr.centery), 20,
-                      (238, 248, 255), bold=True, anchor="center")
         if self.notice_t > 0:
             tab = pygame.Rect(W // 2 - 180, 80, 360, 28)
             panel(self.screen, tab, (10, 14, 20), (50, 66, 82), 4, alpha=210)
@@ -2171,8 +2161,14 @@ class App:
         reason = {"hp": "进程崩溃", "render": "渲染崩溃", "timeout": "时间耗尽",
                   "necro": "内存崩坏", "alias": "别名池死亡",
                   "self": "自毁"}.get(self.death_reason, "进程终止")
-        blit_text(screen, reason, (W // 2, L.sy(240)), L.ss(42), RED, bold=True,
+        fail = objective_ui.outcome_model(
+            getattr(self, "last_failed_objective", None))
+        title_y = L.sy(225) if fail and fail.get("kind") == "timeout" else L.sy(240)
+        blit_text(screen, reason, (W // 2, title_y), L.ss(42), RED, bold=True,
                   anchor="center")
+        if fail and fail.get("kind") == "timeout":
+            blit_text(screen, fail["detail"], (W // 2, L.sy(263)),
+                      L.ss(14), AMBER, anchor="center")
         blit_text(screen, f"REF 快照回滚：剩余 {self.run.refs} 次",
                   (W // 2, L.sy(300)), L.ss(18), WHITE, anchor="center")
         blit_text(screen, "本次房间的坏死格和已用卡会重置；网格与模块保留。",
