@@ -22,6 +22,7 @@ from memory_run.const import (
     BLUE, dim, glow, with_alpha, blit_text, bracket, dashed_line, panel,
 )
 from memory_run.content import GIRL_BY_ID, GIRLS, DEFAULT_GIRL_ID
+from memory_run.content import expanded_maps
 from memory_run.content.mapgen import generate, load_fallback
 from memory_run.content.map_schema import MapError
 from memory_run.ui import layout as L
@@ -59,9 +60,9 @@ OBJECTIVE_SUB = "阵亡可回滚 3 次（REF）。"
 
 # ---------------------------------------------------------------- 数据
 def layer_for_seed(seed):
-    """按 seed 生成第一层；失败时回退 P0 占位图，保证入口永远能开。"""
+    """按 seed 生成第一层扩容地图（30 节点）；失败时回退旧 P0 占位图，保证入口永远能开。"""
     try:
-        return generate(seed), False
+        return expanded_maps.generate_default(seed, "runtime"), False
     except MapError:
         try:
             return load_fallback(), True

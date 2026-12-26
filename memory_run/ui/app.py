@@ -453,24 +453,22 @@ class App:
                 self.state = "retry"
 
     def _start_next_formal_layer(self):
-        """第一层守卫结算后进入第二层：同一 RunState，仅重置地图进度/行动次数。"""
-        from memory_run.content import mapgen
+        """第一层守卫结算后进入第二层：同一 RunState，换成第二层 30 节点新地图。"""
+        from memory_run.content import expanded_maps
         try:
-            data = copy.deepcopy(mapgen.generate(self.run.seed))
+            data = expanded_maps.generate_default(self.run.seed, "application")
         except Exception as exc:
             self.notice = "第二层地图生成失败：%s" % exc
             self.notice_t = 3.0
             return False
-        data["layer"] = "application"
-        data["id"] = str(data.get("id") or "layer_runtime") + "_application"
-        data["title"] = "第二层 · 应用/运行时混合层"
         self.map_layer_index = int(getattr(self, "map_layer_index", 0)) + 1
         self.settlement = None
         self.settlement_cards = []
         self.settlement_picked = []
         if not self.start_map(data):
             return False
-        self.notice = "进入第二层：应用/运行时混合层（HP 上限已提升）"
+        self.notice = "进入第二层：%s（HP 上限已提升）" % expanded_maps.map_name(
+            "application", data["map_key"])
         self.notice_t = 2.6
         audio.play("gcstart")
         return True
@@ -936,7 +934,7 @@ class App:
             self.notice = "无法进入地图"
             self.notice_t = 2.0
             return False
-        self.notice = "正式远征：种子 %s，从 c00 出发" % format_seed(self.entry_seed)
+        self.notice = "正式远征：种子 %s，从起点出发" % format_seed(self.entry_seed)
         self.notice_t = 2.6
         audio.play("gcstart")
         return True

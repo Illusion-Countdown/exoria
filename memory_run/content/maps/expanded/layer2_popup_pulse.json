@@ -1,0 +1,510 @@
+{
+  "schema": 1,
+  "id": "layer2_s3_popup_pulse",
+  "map_key": "popup_pulse",
+  "title": "应用/运行时混合层 · 弹窗脉冲",
+  "layer": "application",
+  "status": "runtime_skeleton",
+  "start": "03_c00_0",
+  "guardian": "03_c14_0",
+  "lanes": [
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5"
+  ],
+  "columns": 15,
+  "segments": [
+    {
+      "segment": 1,
+      "name": "Ⅰ 首记脉冲",
+      "ranks": [
+        1,
+        5
+      ]
+    },
+    {
+      "segment": 2,
+      "name": "Ⅱ 反向尖峰",
+      "ranks": [
+        7,
+        10
+      ]
+    },
+    {
+      "segment": 3,
+      "name": "Ⅲ 余波收尾",
+      "ranks": [
+        12,
+        13
+      ]
+    }
+  ],
+  "commits": [
+    {
+      "id": "03_c00_0",
+      "rank": 0,
+      "lane": "C1",
+      "y": 0.0,
+      "role": "start"
+    },
+    {
+      "id": "03_c01_0",
+      "rank": 1,
+      "lane": "C1",
+      "y": -0.7,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c01_1",
+      "rank": 1,
+      "lane": "C2",
+      "y": 0.7,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c02_0",
+      "rank": 2,
+      "lane": "C1",
+      "y": -0.6,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c02_1",
+      "rank": 2,
+      "lane": "C2",
+      "y": 0.6,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c03_0",
+      "rank": 3,
+      "lane": "C1",
+      "y": -2.8,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c03_1",
+      "rank": 3,
+      "lane": "C2",
+      "y": -1.6,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c03_2",
+      "rank": 3,
+      "lane": "C3",
+      "y": -0.4,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c03_3",
+      "rank": 3,
+      "lane": "C4",
+      "y": 0.8,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c04_0",
+      "rank": 4,
+      "lane": "C1",
+      "y": -0.5,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c04_1",
+      "rank": 4,
+      "lane": "C2",
+      "y": 0.7,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c05_0",
+      "rank": 5,
+      "lane": "C1",
+      "y": -0.7,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c05_1",
+      "rank": 5,
+      "lane": "C2",
+      "y": 0.5,
+      "role": "slot",
+      "segment": 1
+    },
+    {
+      "id": "03_c06_0",
+      "rank": 6,
+      "lane": "C1",
+      "y": 0.1,
+      "role": "boss",
+      "boss": "gc_core",
+      "buff_pool": "runtime"
+    },
+    {
+      "id": "03_c07_0",
+      "rank": 7,
+      "lane": "C1",
+      "y": -0.6,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c07_1",
+      "rank": 7,
+      "lane": "C2",
+      "y": 0.6,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c08_0",
+      "rank": 8,
+      "lane": "C1",
+      "y": -0.5,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c08_1",
+      "rank": 8,
+      "lane": "C2",
+      "y": 0.8,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c08_2",
+      "rank": 8,
+      "lane": "C3",
+      "y": 1.9,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c08_3",
+      "rank": 8,
+      "lane": "C4",
+      "y": 3.0,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c09_0",
+      "rank": 9,
+      "lane": "C1",
+      "y": -0.55,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c09_1",
+      "rank": 9,
+      "lane": "C2",
+      "y": 0.65,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c10_0",
+      "rank": 10,
+      "lane": "C1",
+      "y": -0.4,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c10_1",
+      "rank": 10,
+      "lane": "C2",
+      "y": 0.75,
+      "role": "slot",
+      "segment": 2
+    },
+    {
+      "id": "03_c11_0",
+      "rank": 11,
+      "lane": "C1",
+      "y": 0.15,
+      "role": "boss",
+      "boss": "refstorm",
+      "buff_pool": "runtime"
+    },
+    {
+      "id": "03_c12_0",
+      "rank": 12,
+      "lane": "C1",
+      "y": -0.6,
+      "role": "slot",
+      "segment": 3
+    },
+    {
+      "id": "03_c12_1",
+      "rank": 12,
+      "lane": "C2",
+      "y": 0.6,
+      "role": "slot",
+      "segment": 3
+    },
+    {
+      "id": "03_c13_0",
+      "rank": 13,
+      "lane": "C1",
+      "y": -0.5,
+      "role": "slot",
+      "segment": 3
+    },
+    {
+      "id": "03_c13_1",
+      "rank": 13,
+      "lane": "C2",
+      "y": 0.5,
+      "role": "slot",
+      "segment": 3
+    },
+    {
+      "id": "03_c14_0",
+      "rank": 14,
+      "lane": "C1",
+      "y": 0.0,
+      "role": "guardian",
+      "boss": "runtime_layer_boss",
+      "buff_pool": "runtime"
+    }
+  ],
+  "links": [
+    {
+      "from": "03_c00_0",
+      "to": "03_c01_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c00_0",
+      "to": "03_c01_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c01_0",
+      "to": "03_c02_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c01_0",
+      "to": "03_c02_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c01_1",
+      "to": "03_c02_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c02_0",
+      "to": "03_c03_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c02_0",
+      "to": "03_c03_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c02_0",
+      "to": "03_c03_2",
+      "kind": "path"
+    },
+    {
+      "from": "03_c02_1",
+      "to": "03_c03_2",
+      "kind": "path"
+    },
+    {
+      "from": "03_c02_1",
+      "to": "03_c03_3",
+      "kind": "path"
+    },
+    {
+      "from": "03_c03_0",
+      "to": "03_c04_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c03_1",
+      "to": "03_c04_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c03_2",
+      "to": "03_c04_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c03_2",
+      "to": "03_c04_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c03_3",
+      "to": "03_c04_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c04_0",
+      "to": "03_c05_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c04_0",
+      "to": "03_c05_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c04_1",
+      "to": "03_c05_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c05_0",
+      "to": "03_c06_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c05_1",
+      "to": "03_c06_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c06_0",
+      "to": "03_c07_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c06_0",
+      "to": "03_c07_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c07_0",
+      "to": "03_c08_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c07_0",
+      "to": "03_c08_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c07_1",
+      "to": "03_c08_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c07_1",
+      "to": "03_c08_2",
+      "kind": "path"
+    },
+    {
+      "from": "03_c07_1",
+      "to": "03_c08_3",
+      "kind": "path"
+    },
+    {
+      "from": "03_c08_0",
+      "to": "03_c09_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c08_1",
+      "to": "03_c09_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c08_1",
+      "to": "03_c09_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c08_2",
+      "to": "03_c09_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c08_3",
+      "to": "03_c09_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c09_0",
+      "to": "03_c10_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c09_1",
+      "to": "03_c10_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c09_1",
+      "to": "03_c10_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c10_0",
+      "to": "03_c11_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c10_1",
+      "to": "03_c11_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c11_0",
+      "to": "03_c12_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c11_0",
+      "to": "03_c12_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c12_0",
+      "to": "03_c13_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c12_0",
+      "to": "03_c13_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c12_1",
+      "to": "03_c13_1",
+      "kind": "path"
+    },
+    {
+      "from": "03_c13_0",
+      "to": "03_c14_0",
+      "kind": "path"
+    },
+    {
+      "from": "03_c13_1",
+      "to": "03_c14_0",
+      "kind": "path"
+    }
+  ]
+}

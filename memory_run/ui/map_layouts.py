@@ -128,6 +128,21 @@ def normalized_layout(map_data):
     ranks = [int(c.get("rank", 0) or 0) for c in commits]
     lo, hi = min(ranks), max(ranks)
     span = max(1, hi - lo)
+    # 30 节点扩容地图：设计骨架自带每列纵坐标 y 与显式列数 columns，
+    # 直接按画板坐标归一化（不再套用旧 25 节点 3 lane 弯带公式）。
+    if all(isinstance(c.get("y"), (int, float)) and not isinstance(c.get("y"), bool)
+           for c in commits):
+        ys = [float(c["y"]) for c in commits]
+        ylo, yhi = min(ys), max(ys)
+        yspan = max(1e-6, yhi - ylo)
+        norm = {}
+        for c, rank, y in zip(commits, ranks, ys):
+            t = (rank - lo) / float(span)
+            vy = (y - ylo) / yspan if yhi > ylo else 0.5
+            nx = 0.045 + 0.91 * t
+            ny = 0.07 + 0.86 * vy
+            norm[c.get("id")] = (max(0.02, min(0.98, nx)), max(0.05, min(0.95, ny)))
+        return norm
     norm = {}
     for c, rank in zip(commits, ranks):
         t = (rank - lo) / float(span)
