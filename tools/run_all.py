@@ -78,6 +78,7 @@ TESTS = [
     "layer_battle_levels_test.py",
     "battle_settlement_test.py",
     "map_variants_test.py",
+    "expanded_maps_test.py",
     "tooltip_test.py",
 ]
 

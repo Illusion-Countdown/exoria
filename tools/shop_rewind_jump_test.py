@@ -16,6 +16,7 @@ import pygame  # noqa: E402
 from memory_run.content.level_schema import load_levels  # noqa: E402
 from memory_run.content.map_schema import load_map_file  # noqa: E402
 from memory_run.content import mapgen  # noqa: E402
+from memory_run.content.shop_names import shop_name  # noqa: E402
 from memory_run.run import mapsave  # noqa: E402
 from memory_run.run import plugin_runtime as pr  # noqa: E402
 from memory_run.run.mapstate import MapState, REWIND_LIMIT, JUMP_LIMIT  # noqa: E402
@@ -245,17 +246,20 @@ def test_app_shop_ui_and_map_actions():
             app2 = App(fullscreen=False, headless=True)
             assert app2.reroll_entry(seed=1)
             assert app2.start_formal_run()
+            assert len(app2.map_state.commits) == 30
+            first = app2.map_state.reachable()[0]
+            assert app2.map_state.commit(first)["type"] == "event"
             app2.map_state.grant_rewind(1)
-            assert app2.map_state.arrive("a1")
+            assert app2.map_state.arrive(first)
             app2.run.shards = 7
             assert app2.map_complete()
             scene = ms.MapScene(app2.map_state,
                                 rewind_fn=lambda: True, jump_fn=lambda c: True)
-            assert "rewind" in [a[0] for a in scene._preview_actions("a1")]
+            assert "rewind" in [a[0] for a in scene._preview_actions(first)]
             assert app2.map_rewind()
             assert app2.map_state.head == app2.map_state.start
             assert app2.run.shards == 0 and app2.map_state.rewind_left == 0
-            assert app2.map_state.arrive("a1") and app2.map_complete()
+            assert app2.map_state.arrive(first) and app2.map_complete()
             app2.map_state.grant_jump(1)
             targets = [cid for cid in app2.map_state.commits
                        if app2.map_state.can_jump(cid)[0]]
@@ -272,15 +276,34 @@ def test_app_shop_ui_and_map_actions():
             assert app3.reroll_entry(seed=1)
             assert app3.start_formal_run()
             app3.run.shards = 12
-            assert app3.map_state.arrive("a1") and app3.map_complete()
-            assert app3.map_enter_node("a2"), "事件后的商店节点应能进入"
+            state3 = app3.map_state
+            parents = {state3.start: None}
+            queue = [state3.start]
+            while queue:
+                cur = queue.pop(0)
+                for child in state3._path_children(cur):
+                    if child not in parents:
+                        parents[child] = cur
+                        queue.append(child)
+            assert any(c["type"] == "shop" for c in state3.commits.values())
+            shop_cid = next(cid for cid in parents if state3.commit(cid)["type"] == "shop")
+            route = []
+            cur = shop_cid
+            while cur != state3.start:
+                route.append(cur)
+                cur = parents[cur]
+            route.reverse()
+            for cid in route[:-1]:
+                assert state3.arrive(cid) and app3.map_complete()
+            assert app3.map_enter_node(shop_cid), "路线上的商店节点应能进入"
             assert app3.state == "shop" and app3.shop_from == "map_shop"
             assert app3.shop_session is not None
-            assert app3.shop_session.name == "栈底黑市"
+            shop_ids = [cid for cid, c in state3.commits.items() if c["type"] == "shop"]
+            assert app3.shop_session.name == shop_name("runtime", shop_ids.index(shop_cid))
             assert len(app3.shop_items) == 4
             app3.handle_event(pygame.event.Event(pygame.KEYDOWN,
                                                  key=pygame.K_ESCAPE))
-            assert app3.state == "map" and "a2" in app3.map_state.cleared
+            assert app3.state == "map" and shop_cid in app3.map_state.cleared
         finally:
             mapsave.SAVE_PATH = old_save
             app_module.SAVE_PATH = old_app_save
