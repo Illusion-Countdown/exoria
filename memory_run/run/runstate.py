@@ -36,6 +36,11 @@ class RunState:
         self.hp = self.max_hp
         self.speed = GIRL_BASE_STATS["speed"]
         self.work_regen = GIRL_BASE_STATS["regen"]
+        # 第一层奖励带来的永久成长（全部随存档/快照保存）。
+        self.max_work_bonus = 0          # 「算力扩容」：work 上限加成
+        self.write_power_bonus = 0.0     # 「终末写入」：WRITE 基础伤害加成
+        self.write_damage_pct = 0.0      # 「写入增幅」：WRITE 伤害百分比加成
+        self.backpack_capacity = 0       # 「背包扩容」：背包格数
         self.refs = REF_START
         self.shards = 0
         self.score = 0

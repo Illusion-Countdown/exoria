@@ -68,9 +68,23 @@ def pool_event_ids():
             if event.get("in_pool", True)]
 
 
+def reward_segments(reward):
+    """奖励模板可出现的段位列表（1 前 / 2 中 / 3 后）。"""
+    raw = reward.get("segments")
+    if isinstance(raw, list):
+        return tuple(int(x) for x in raw if isinstance(x, int) and not isinstance(x, bool))
+    legacy = reward.get("segment")
+    return (int(legacy),) if isinstance(legacy, int) and not isinstance(legacy, bool) else ()
+
+
 def reward_ids(segment=None):
-    return [reward["id"] for reward in load_rewards()
-            if segment is None or int(reward.get("segment") or 0) == int(segment)]
+    """奖励模板 id；给了 segment 就只返回该段可出现的模板。"""
+    out = []
+    for reward in load_rewards():
+        if segment is not None and int(segment) not in reward_segments(reward):
+            continue
+        out.append(reward["id"])
+    return out
 
 
 def get_event(event_id):
@@ -80,10 +94,55 @@ def get_event(event_id):
     return None
 
 
+def parse_reward_ref(reward_id):
+    """拆分 ``<template_id>@<segment>``；旧的无后缀 id 返回 (id, None)。"""
+    if not isinstance(reward_id, str):
+        return None, None
+    if "@" not in reward_id:
+        return reward_id, None
+    base, _, raw = reward_id.rpartition("@")
+    if not base or not raw.isdigit():
+        return reward_id, None
+    return base, int(raw)
+
+
+def _resolve_stage_gains(reward, segment):
+    """按段位把 ``stage_values`` 落成具体 delta/count，返回独立副本。
+
+    前五个数值奖励关用一段三值数组保存前/中/后三档（前=100%、中=150%、
+    后=200% 的最终数值）；中段/后段专属奖励没有这个字段，原样返回。
+    """
+    out = copy.deepcopy(reward)
+    if segment is None:
+        return out
+    index = int(segment) - 1
+    if index < 0:
+        return out
+    for opt in out.get("options") or []:
+        for eff in (opt.get("gain") or []) + (opt.get("cost") or []):
+            values = eff.get("stage_values")
+            if isinstance(values, list) and values:
+                value = values[min(index, len(values) - 1)]
+                if "delta" in eff:
+                    eff["delta"] = value
+                elif "count" in eff:
+                    eff["count"] = value
+                del eff["stage_values"]
+    out["segment"] = int(segment)
+    return out
+
+
 def get_reward(reward_id):
+    """按 id 取奖励内容；``id@2`` / ``id@3`` 返回该段位解析后的数值副本。"""
+    base, segment = parse_reward_ref(reward_id)
     for reward in load_rewards():
-        if reward.get("id") == reward_id:
-            return reward
+        if reward.get("id") != base:
+            continue
+        if segment is None:
+            return copy.deepcopy(reward)
+        if segment not in reward_segments(reward):
+            return None
+        return _resolve_stage_gains(reward, segment)
     return None
 
 
@@ -114,9 +173,11 @@ def draw_layer_slots(slots, rng):
     """给地图内容槽抽具体内容。
 
     ``slots``：``[{"id", "type", "segment"}]``，只关心 event / reward。
-    - 事件：从 ``in_pool`` 的事件池整池打乱后按槽位顺序不放回发；15 个事件抽 6 个。
-    - 奖励：按槽位所在段匹配 ``segment``，同段打乱后分配（2 / 1 / 1）。
-    返回 ``{slot_id: {"event": id} | {"reward": id}}``。
+    - 事件：从 ``in_pool`` 的事件池整池打乱后按槽位顺序不放回发。
+    - 奖励：**按槽位所在段从该段可出现的模板里不放回抽**，赋值为
+      ``<template_id>@<segment>``；前五个数值成长模板在三段都可用并取各自
+      段位数值，三个中段专属只进 segment 2、两个后段专属只进 segment 3。
+    返回 ``{slot_id: {"event": id} | {"reward": "id@segment"}}``。
     """
     events = [event for event in load_events() if event.get("in_pool", True)]
     rewards = load_rewards()
@@ -131,16 +192,19 @@ def draw_layer_slots(slots, rng):
     for i, slot in enumerate(ev_slots):
         out[slot["id"]] = {"event": ev_ids[i % len(ev_ids)]}
 
-    by_seg = {}
-    for reward in rewards:
-        by_seg.setdefault(int(reward.get("segment") or 0), []).append(reward["id"])
     rw_slots = [slot for slot in ordered if slot.get("type") == "reward"]
     for seg in sorted(set(int(slot.get("segment") or 0) for slot in rw_slots)):
-        ids = list(by_seg.get(seg) or [reward["id"] for reward in rewards])
+        ids = [reward["id"] for reward in rewards if seg in reward_segments(reward)]
+        if not ids:
+            raise ContentError("第 %s 段没有可用的奖励模板" % seg)
         rng.shuffle(ids)
         seg_slots = [slot for slot in rw_slots if int(slot.get("segment") or 0) == seg]
+        if len(seg_slots) > len(ids):
+            raise ContentError(
+                "第 %s 段奖励槽 %d 个，可用模板只有 %d 个；请补充模板或减少槽位"
+                % (seg, len(seg_slots), len(ids)))
         for i, slot in enumerate(seg_slots):
-            out[slot["id"]] = {"reward": ids[i % len(ids)]}
+            out[slot["id"]] = {"reward": "%s@%d" % (ids[i], seg)}
     return out
 
 

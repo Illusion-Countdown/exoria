@@ -24,7 +24,8 @@ _RUN_FIELDS = (
     "tutorial", "seed", "girl_id", "max_hp", "hp", "speed", "work_regen",
     "refs", "shards", "score", "step", "bosses_cleared", "rooms_cleared",
     "perfects", "grid_bonus", "rd_choice", "ended", "victory",
-    "tutorial_done",
+    "tutorial_done", "max_work_bonus", "write_power_bonus",
+    "write_damage_pct", "backpack_capacity",
 )
 
 
@@ -118,6 +119,7 @@ def _card_to_dict(card):
         "up": bool(card.up),
         "rot": int(card.rot),
         "anchor": list(card.anchor) if card.anchor else None,
+        "work_discount": int(getattr(card, "work_discount", 0) or 0),
     }
 
 
@@ -135,6 +137,7 @@ def _deck_from_dict(data):
     for spec in data.get("cards", []):
         card = Card(spec["key"], bool(spec.get("up", False)))
         card.rot = int(spec.get("rot", 0))
+        card.work_discount = max(0, int(spec.get("work_discount", 0) or 0))
         anchor = spec.get("anchor")
         if anchor:
             if not deck.grid.place(card, int(anchor[0]), int(anchor[1]),
@@ -146,6 +149,7 @@ def _deck_from_dict(data):
     for spec in data.get("vault", []):
         card = Card(spec["key"], bool(spec.get("up", False)))
         card.rot = int(spec.get("rot", 0))
+        card.work_discount = max(0, int(spec.get("work_discount", 0) or 0))
         card.anchor = None
         deck.vault.append(card)
 

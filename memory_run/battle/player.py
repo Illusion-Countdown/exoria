@@ -556,7 +556,9 @@ class PlayerMixin:
         tx, ty = best.x, best.y
         self.bus.emit(events.BATTLE_WRITE, player=self.player_node,
                       start=(px, py), end=(tx, ty), target=best)
-        dmg = getattr(self, "power", 16.0) * self.damage_mult()
+        dmg = (getattr(self, "power", 16.0)
+               + float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)) * self.damage_mult()
+        dmg *= 1.0 + float(getattr(self.run, "write_damage_pct", 0.0) or 0.0) / 100.0
         if self.run.has("inline"):
             dmg *= 1.5
         if self.run.has("lossless") and self.quality() >= 75:

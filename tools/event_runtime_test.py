@@ -153,19 +153,26 @@ def test_engine():
             assert 1 <= r.hp <= r.max_hp and r.shards >= 0 and r.speed >= 40 and len(r.plugins) <= r.plugin_capacity
             n += 1
     assert n == 54
-    for rw in cp.load_rewards():
+    resolved_rewards = []
+    for raw in cp.load_rewards():
+        for seg in cp.reward_segments(raw):
+            resolved_rewards.append(cp.get_reward("%s@%d" % (raw["id"], seg)))
+    assert len(resolved_rewards) == 5 * 3 + 5
+    for rw in resolved_rewards:
         for i in range(len(rw["options"])):
             picks = [i] if rw["pick"] == 1 else [i, (i + 1) % len(rw["options"])]
-            r = RunState(seed=200 + i, deck_keys=["CUT"])
+            r = RunState(seed=200 + i, deck_keys=["CUT", "SWEEP", "ECC"])
             r.hp = 50
-            assert ee.apply_reward(r, rw, picks)["ok"], (rw["id"], picks)
-            assert r.shards == 0 and 1 <= r.hp <= r.max_hp and len(r.plugins) <= r.plugin_capacity
-    backup = cp.get_reward("reward_backup")
+            r.map = MapState(mapgen.generate(0))
+            res = ee.apply_reward(r, rw, picks)
+            assert res["ok"], (rw["id"], picks, res)
+            assert 1 <= r.hp <= r.max_hp and len(r.plugins) <= r.plugin_capacity and r.shards >= 0
+    backup = cp.get_reward("reward_final_plan@2")
     r = RunState(seed=8)
     before = snapshot(r)
     for bad_pick in ([0], [0, 0], [0, 1, 2], [99], ["no_such"]):
         assert not ee.apply_reward(r, backup, bad_pick)["ok"] and snapshot(r) == before
-    print("ENGINE OK：原子回滚、卡牌升级、插件授予/替换/热插拔/扩槽/存档、54 选项与 4 奖励全量结算")
+    print("ENGINE OK：原子回滚、卡牌升级、插件授予/替换/热插拔/扩槽/存档、54 选项与 20 份奖励变体全量结算")
 
 
 def test_pool_and_sessions():
@@ -187,11 +194,12 @@ def test_pool_and_sessions():
     before = snapshot(poor)
     assert not RuntimeSession("c1", "event", cp.get_event("EV_GATE_TWO_LOCKS")).choose(poor, 0) and snapshot(poor) == before
     assert not RuntimeSession("c2", "event", cp.get_event("EV_PAGE_FAULT")).choose(poor, 0) and snapshot(poor) == before
-    reward = RuntimeSession("a1", "reward", cp.get_reward("reward_last"))
+    reward = RuntimeSession("a1", "reward", cp.get_reward("reward_star_ring_workshop@2"))
     r = RunState(seed=44)
     before = snapshot(r)
-    assert reward.toggle_reward(0) and reward.toggle_reward(1) and reward.reward_ready
-    assert not reward.toggle_reward(2) and reward.confirm_reward(r) and r.plugins == ["PLG_FULL_POWER"]
+    assert reward.toggle_reward(1) and reward.reward_ready
+    assert reward.confirm_reward(r) and len(r.plugins) == 1
+    assert r.plugins[0] in {"PLG_INLINE_CACHE", "PLG_REDUNDANT_COPY", "PLG_PARITY_BIT"}
     assert not reward.confirm_reward(r)
     print("POOL/SESSION OK：18 事件进池、《歌词》已取消、预览不扣资源、确认只结算一次")
 
@@ -249,14 +257,15 @@ def test_ui():
 
         app3 = App(fullscreen=False, headless=True)
         app3.run = RunState(level=app3.levels[0], seed=7, deck_keys=["CUT"])
-        assert app3.start_map(map_with("reward", reward="reward_link")) and app3.map_enter_node(cid)
+        app3.run.hp = 40
+        assert app3.start_map(map_with("reward", reward="reward_echo_origin@2")) and app3.map_enter_node(cid)
         app3.draw()
         before = snapshot(app3.run)
         click(app3, app3.ui["options"][1])
         assert app3.runtime_session.reward_ready and snapshot(app3.run) == before
         app3.draw()
         click(app3, "confirm")
-        assert app3.runtime_session.phase == "feedback" and app3.run.plugins == ["PLG_CACHE_WARMUP"]
+        assert app3.runtime_session.phase == "feedback" and app3.run.hp == 53.0
         after3 = snapshot(app3.run)
         app3.draw()
         click(app3, "continue")

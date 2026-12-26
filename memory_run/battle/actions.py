@@ -5,7 +5,7 @@ from .deps import *
 
 class ActionsMixin:
     def card_work(self, card):
-        w = card.d["work"]
+        w = max(0, int(card.d["work"]) - int(getattr(card, "work_discount", 0) or 0))
         if card.key == "WEAK" and self.run.has("weak_net"):
             w = 0
         if card.up and card.key == "STEAL":
@@ -20,7 +20,8 @@ class ActionsMixin:
         if cost <= 0:
             return True
         # 工作内存上限保底 8 点，防止满网格把高费卡彻底锁死打不出去。
-        free = max(8, self.deck.grid.free_count())
+        free = max(8, self.deck.grid.free_count()) + int(
+            getattr(self.run, "max_work_bonus", 0) or 0)
         if self.work_used + cost > free + 0.001:
             self.nope("工作内存不足：修坏死格、删卡或等它恢复")
             return False

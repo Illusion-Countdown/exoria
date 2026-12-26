@@ -29,7 +29,7 @@
       "lane": "L1",
       "rank": 2,
       "type": "reward",
-      "reward": "reward_backup"
+      "reward": "reward_balance_matrix@1"
     },
     {
       "id": "a3",
@@ -66,21 +66,21 @@
       "lane": "L3",
       "rank": 1,
       "type": "event",
-      "event": "EV_RACE_WINDOW"
+      "event": "EV_EXPIRED_ROLLBACK"
     },
     {
       "id": "c2",
       "lane": "L3",
       "rank": 2,
       "type": "reward",
-      "reward": "reward_link"
+      "reward": "reward_final_plan@1"
     },
     {
       "id": "c3",
       "lane": "L3",
       "rank": 3,
       "type": "event",
-      "event": "EV_PAGE_FAULT"
+      "event": "EV_PLUGIN_EXPANSION"
     },
     {
       "id": "d4",
@@ -95,7 +95,7 @@
       "lane": "L1",
       "rank": 5,
       "type": "reward",
-      "reward": "reward_compile"
+      "reward": "reward_spirit_sanctum@2"
     },
     {
       "id": "a6",
@@ -125,7 +125,7 @@
       "lane": "L3",
       "rank": 5,
       "type": "event",
-      "event": "EV_EXPIRED_ROLLBACK"
+      "event": "EV_LAST_STACK_FRAME"
     },
     {
       "id": "c6",
@@ -169,14 +169,14 @@
       "lane": "L2",
       "rank": 9,
       "type": "event",
-      "event": "EV_LAST_STACK_FRAME"
+      "event": "EV_RACE_WINDOW"
     },
     {
       "id": "c8",
       "lane": "L3",
       "rank": 8,
       "type": "reward",
-      "reward": "reward_last"
+      "reward": "reward_final_plan@3"
     },
     {
       "id": "c9",

@@ -19,8 +19,14 @@ KNOWN_TYPES = (
     "max_hp", "hp", "speed", "shards", "card", "card_random", "upgrade_card",
     "repair_dead", "lose_card", "remove_card", "grant_plugin", "lose_plugin",
     "plugin_capacity", "necro",
+    # 第一层奖励关卡新增的效果类型
+    "work_cap", "work_regen_pct", "write_power", "write_damage_pct",
+    "memory_cells", "backpack_capacity", "card_draft", "card_work_discount",
+    "grant_set_piece", "uninstall_random_plugin", "rewind", "jump",
 )
-_SIGNED_INT_TYPES = ("max_hp", "hp", "speed", "shards", "plugin_capacity")
+_SIGNED_INT_TYPES = ("max_hp", "hp", "speed", "shards", "plugin_capacity",
+                     "work_cap", "write_power", "memory_cells",
+                     "backpack_capacity", "rewind", "jump")
 _COUNT_TYPES = ("card_random", "repair_dead", "lose_card", "necro", "remove_card")
 _CARD_TYPES = ("card", "remove_card")
 
@@ -40,10 +46,8 @@ def _clamp(value, low, high):
 def _max_hp(run, delta):
     old_max = float(run.max_hp)
     run.max_hp = max(MAX_HP_FLOOR, old_max + delta)
-    if delta > 0:
-        run.hp = min(float(run.hp) + delta, old_max)
-    else:
-        run.hp = min(float(run.hp), run.max_hp)
+    # 提高上限本身不回当前生命；需要同时回血的选项会再带一条 hp 效果。
+    run.hp = min(float(run.hp), run.max_hp)
     run.hp = _clamp(float(run.hp), HP_FLOOR, run.max_hp)
     return "生命上限 %+d（当前 %.0f/%.0f）" % (delta, run.hp, run.max_hp)
 
@@ -67,13 +71,15 @@ def _shards(run, delta):
     return "碎片 %+d（当前 %d）" % (delta, value)
 
 
-def _card(run, key):
+def _card(run, key, count=1):
     key = key or ""
+    count = max(1, int(count or 1))
     try:
-        run.deck.add(key)
+        for _ in range(count):
+            run.deck.add(key)
     except Exception as exc:
         raise EffectError("无法获得卡牌 %s: %s" % (key or "?", exc))
-    return "获得「%s」×1" % key
+    return "获得「%s」×%d" % (key, count)
 
 
 def _card_random(run, count):
@@ -235,12 +241,176 @@ def _necro(run, count):
     return "增加坏死格 %d/%d" % (added, count)
 
 
+# ---------------------------------------------------------------- 第一层奖励关卡效果
+def _work_cap(run, delta):
+    delta = int(delta)
+    run.max_work_bonus = max(0, int(getattr(run, "max_work_bonus", 0) or 0) + delta)
+    return "work 上限 %+d（当前加成 %+d）" % (delta, int(run.max_work_bonus))
+
+
+def _work_regen_pct(run, pct):
+    pct = int(pct)
+    if pct <= 0:
+        raise EffectError("work 恢复速度加成必须为正整数")
+    run.work_regen = float(run.work_regen) / (1.0 + pct / 100.0)
+    return "work 恢复速度 +%d%%（%.2f 秒/点）" % (pct, float(run.work_regen))
+
+
+def _write_power(run, delta):
+    delta = int(delta)
+    run.write_power_bonus = float(getattr(run, "write_power_bonus", 0.0) or 0.0) + delta
+    return "WRITE 基础伤害 %+d（当前 +%.0f）" % (delta, float(run.write_power_bonus))
+
+
+def _write_damage_pct(run, pct):
+    pct = int(pct)
+    if pct <= 0:
+        raise EffectError("WRITE 伤害加成必须为正整数")
+    run.write_damage_pct = float(getattr(run, "write_damage_pct", 0.0) or 0.0) + pct
+    return "WRITE 伤害 +%d%%（当前 +%.0f%%）" % (pct, float(run.write_damage_pct))
+
+
+def _backpack_capacity(run, delta):
+    delta = int(delta)
+    run.backpack_capacity = max(0, int(getattr(run, "backpack_capacity", 0) or 0) + delta)
+    return "背包扩容 %+d 格（当前 +%d 格）" % (delta, int(run.backpack_capacity))
+
+
+def _memory_cells(run, delta):
+    """给内存网格永久加格：优先整列/整行，找不到整除时取最接近的矩形。"""
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("内存扩容必须为正整数")
+    grid = run.deck.grid
+    w, h = int(grid.w), int(grid.h)
+    if delta % h == 0:
+        new_w, new_h = w + delta // h, h
+    elif delta % w == 0:
+        new_w, new_h = w, h + delta // w
+    else:
+        choices = []
+        for add in range(1, delta + 1):
+            choices.append((w + add, h, add * h))
+            choices.append((w, h + add, add * w))
+        choices = [item for item in choices if item[2] >= delta]
+        _w, _h, _added = min(choices, key=lambda item: item[2])
+        new_w, new_h = _w, _h
+    run._expand_to(new_w, new_h)
+    # 永久扩容要同时抬高插件缩格的基准，否则下一场战斗会被重新压回旧尺寸。
+    run.plugin_base_grid = (new_w, new_h)
+    return "内存格 +%d（网格 %d×%d）" % (delta, new_w, new_h)
+
+
+def _card_draft(run, eff):
+    """展示 N 张候选牌取若干张。当前按本局 RNG 自动抽取（交互选牌后续接入）。"""
+    from memory_run.core.cards import CARD_DEFS
+    show = max(1, int(eff.get("show", 4) or 4))
+    pick = max(1, int(eff.get("count", 1) or 1))
+    pick = min(pick, show)
+    upgraded = bool(eff.get("upgraded", False))
+    rarity = eff.get("rarity")
+    keys = [key for key, d in CARD_DEFS.items()
+            if rarity is None or int(d.get("rarity", 0)) >= int(rarity)]
+    if not keys:
+        raise EffectError("没有可展示的卡牌")
+    shown = run.rng.sample(keys, min(show, len(keys)))
+    chosen = run.rng.sample(shown, min(pick, len(shown)))
+    for key in chosen:
+        run.deck.add(key, up=upgraded)
+    tag = "++" if upgraded else ""
+    return "展示 %s，获选 %s" % (
+        "、".join(k + tag for k in shown),
+        "、".join(k + tag for k in chosen))
+
+
+def _card_work_discount(run, eff):
+    """让若干张已有牌的 work 消耗永久 −1。当前按本局 RNG 自动选牌。"""
+    count = max(1, int(eff.get("count", 1) or 1))
+    show = eff.get("show")
+    cards = [c for c in run.deck.cards
+             if int(c.d.get("work", 0)) - int(getattr(c, "work_discount", 0) or 0) > 0]
+    if not cards:
+        return "没有可减费的牌"
+    pool = list(cards)
+    if show:
+        pool = run.rng.sample(pool, min(int(show), len(pool)))
+    chosen = run.rng.sample(pool, min(count, len(pool)))
+    for card in chosen:
+        card.work_discount = int(getattr(card, "work_discount", 0) or 0) + 1
+    return "卡牌 work 消耗 −1：" + "、".join(
+        "%s%s" % (getattr(c, "key", "?"), "++" if getattr(c, "up", False) else "")
+        for c in chosen)
+
+
+def _grant_set_piece(run, count=1):
+    """获得尚未拥有的守护进程套装组件；集齐后回退为随机可用插件。"""
+    from memory_run.run import plugin_runtime as pr
+    cat = pr.load_plugin_catalog()
+    count = max(1, int(count or 1))
+    granted = []
+    for _ in range(count):
+        available = set(pr.available_plugin_ids(run, cat))
+        pieces = []
+        for sdef in cat.sets.values():
+            for pid in sdef.get("components") or []:
+                if pid in available and pid not in pieces:
+                    pieces.append(pid)
+        if pieces:
+            pid = run.rng.choice(sorted(pieces))
+        else:
+            others = sorted(pr.available_plugin_ids(run, cat, pool="runtime_plugin"))
+            if not others:
+                raise EffectError("没有可获得的插件")
+            pid = run.rng.choice(others)
+        result = pr.grant_plugin(run, plugin_id=pid, catalog=cat)
+        if not result.get("ok"):
+            raise EffectError(result.get("reason") or "套装组件授予失败")
+        granted.append(result.get("installed") or pid)
+    return "获得套装组件 " + "、".join(granted)
+
+
+def _uninstall_random_plugin(run, count=1):
+    from memory_run.run import plugin_runtime as pr
+    from memory_run.content import plugin_pool
+    count = max(1, int(count or 1))
+    picked = []
+    for _ in range(count):
+        options = [pid for pid in list(run.plugins or []) if pid not in picked]
+        if not options:
+            break
+        pid = run.rng.choice(options)
+        result = pr.uninstall_plugin(run, pid)
+        if not result.get("ok"):
+            raise EffectError(result.get("reason") or "插件卸下失败")
+        picked.append(pid)
+    if not picked:
+        return "没有可回收的插件"
+    return "无损卸下插件 " + "、".join(
+        "「%s」" % plugin_pool.plugin_name(pid) for pid in picked)
+
+
+def _map_inventory(run, kind, delta):
+    map_state = getattr(run, "map", None)
+    if map_state is None:
+        raise EffectError("当前没有地图，无法获得%s" % ("回溯" if kind == "rewind" else "跳跃"))
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("数量必须为正整数")
+    if kind == "rewind":
+        added = int(map_state.grant_rewind(delta))
+        label, held = "回溯", int(map_state.rewind_left)
+    else:
+        added = int(map_state.grant_jump(delta))
+        label, held = "跳跃", int(map_state.jump_left)
+    return "%s次数 %+d（当前 %d）" % (label, added, held)
+
+
 _APPLY = {
     "max_hp": lambda run, eff: _max_hp(run, int(eff.get("delta", 0))),
     "hp": lambda run, eff: _hp(run, int(eff.get("delta", 0))),
     "speed": lambda run, eff: _speed(run, int(eff.get("delta", 0))),
     "shards": lambda run, eff: _shards(run, int(eff.get("delta", 0))),
-    "card": lambda run, eff: _card(run, eff.get("key")),
+    "card": lambda run, eff: _card(run, eff.get("key"), eff.get("count", 1)),
     "card_random": lambda run, eff: _card_random(run, eff.get("count", 1)),
     "repair_dead": lambda run, eff: _repair_dead(run, eff.get("count", 1)),
     "lose_card": lambda run, eff: _lose_card(run, eff.get("count", 1)),
@@ -250,6 +420,18 @@ _APPLY = {
     "lose_plugin": lambda run, eff: _lose_plugin(run, eff.get("count", 1)),
     "plugin_capacity": lambda run, eff: _plugin_capacity(run, int(eff.get("delta", 0))),
     "necro": lambda run, eff: _necro(run, eff.get("count", 1)),
+    "work_cap": lambda run, eff: _work_cap(run, eff.get("delta", 0)),
+    "work_regen_pct": lambda run, eff: _work_regen_pct(run, eff.get("pct", 0)),
+    "write_power": lambda run, eff: _write_power(run, eff.get("delta", 0)),
+    "write_damage_pct": lambda run, eff: _write_damage_pct(run, eff.get("pct", 0)),
+    "memory_cells": lambda run, eff: _memory_cells(run, eff.get("delta", 0)),
+    "backpack_capacity": lambda run, eff: _backpack_capacity(run, eff.get("delta", 0)),
+    "card_draft": lambda run, eff: _card_draft(run, eff),
+    "card_work_discount": lambda run, eff: _card_work_discount(run, eff),
+    "grant_set_piece": lambda run, eff: _grant_set_piece(run, eff.get("count", 1)),
+    "uninstall_random_plugin": lambda run, eff: _uninstall_random_plugin(run, eff.get("count", 1)),
+    "rewind": lambda run, eff: _map_inventory(run, "rewind", eff.get("delta", 0)),
+    "jump": lambda run, eff: _map_inventory(run, "jump", eff.get("delta", 0)),
 }
 
 
@@ -271,6 +453,8 @@ def check_effects(effects):
         if kind in _SIGNED_INT_TYPES and not _is_int(eff.get("delta")):
             errors.append("%s 缺少整数 delta" % where)
         if kind in _COUNT_TYPES and "count" in eff and (not _is_int(eff.get("count")) or eff.get("count") < 1):
+            errors.append("%s count 必须是正整数" % where)
+        if kind == "card" and "count" in eff and (not _is_int(eff.get("count")) or eff.get("count") < 1):
             errors.append("%s count 必须是正整数" % where)
         if kind in _CARD_TYPES and (not isinstance(eff.get("key"), str) or not eff.get("key").strip()):
             errors.append("%s 缺少 key" % where)
@@ -294,6 +478,28 @@ def check_effects(effects):
                 errors.append("%s count 必须是正整数" % where)
             if eff.get("random") is not True:
                 errors.append("%s 只支持 random: true" % where)
+        if kind in ("work_regen_pct", "write_damage_pct"):
+            pct = eff.get("pct")
+            if not _is_int(pct) or pct <= 0:
+                errors.append("%s pct 必须是正整数" % where)
+        if kind in ("work_cap", "write_power", "memory_cells", "backpack_capacity", "rewind", "jump"):
+            if _is_int(eff.get("delta")) and eff["delta"] <= 0:
+                errors.append("%s delta 必须大于 0" % where)
+        if kind == "card_draft":
+            show, count = eff.get("show", 4), eff.get("count", 1)
+            if not _is_int(show) or not (1 <= show <= 8):
+                errors.append("%s show 必须是 1–8 的整数" % where)
+            if not _is_int(count) or count < 1 or (_is_int(show) and count > show):
+                errors.append("%s count 必须是 1–show 的整数" % where)
+            if "upgraded" in eff and not isinstance(eff.get("upgraded"), bool):
+                errors.append("%s upgraded 必须是布尔值" % where)
+            if "rarity" in eff and eff.get("rarity") is not None and (
+                    not _is_int(eff.get("rarity")) or not (0 <= eff.get("rarity") <= 2)):
+                errors.append("%s rarity 必须是 0–2 的整数" % where)
+        if kind in ("card_work_discount", "grant_set_piece", "uninstall_random_plugin"):
+            count = eff.get("count", 1)
+            if not _is_int(count) or count < 1:
+                errors.append("%s count 必须是正整数" % where)
     return errors
 
 
@@ -385,9 +591,14 @@ def _snapshot(run):
     snap = {"deck": copy.deepcopy(run.deck), "stats": copy.deepcopy(getattr(run, "stats", None)),
             "last_room": copy.deepcopy(getattr(run, "last_room", None))}
     for name in ("hp", "max_hp", "speed", "shards", "plugins", "plugin_capacity",
-                 "plugin_state"):
+                 "plugin_state", "work_regen", "plugin_base_grid",
+                 "max_work_bonus", "write_power_bonus", "write_damage_pct",
+                 "backpack_capacity"):
         if hasattr(run, name):
             snap[name] = copy.deepcopy(getattr(run, name))
+    map_state = getattr(run, "map", None)
+    if map_state is not None and hasattr(map_state, "rewind_left"):
+        snap["map_inventory"] = (int(map_state.rewind_left), int(map_state.jump_left))
     rng = getattr(run, "rng", None)
     if rng is not None and hasattr(rng, "getstate"):
         snap["rng_state"] = rng.getstate()
@@ -396,9 +607,14 @@ def _snapshot(run):
 
 def _restore(run, snap):
     for name in ("deck", "stats", "last_room", "hp", "max_hp", "speed", "shards",
-                 "plugins", "plugin_capacity", "plugin_state"):
+                 "plugins", "plugin_capacity", "plugin_state", "work_regen",
+                 "plugin_base_grid", "max_work_bonus", "write_power_bonus",
+                 "write_damage_pct", "backpack_capacity"):
         if name in snap:
             setattr(run, name, snap[name])
+    map_state = getattr(run, "map", None)
+    if map_state is not None and "map_inventory" in snap:
+        map_state.rewind_left, map_state.jump_left = snap["map_inventory"]
     rng = getattr(run, "rng", None)
     if rng is not None and "rng_state" in snap and hasattr(rng, "setstate"):
         rng.setstate(snap["rng_state"])
