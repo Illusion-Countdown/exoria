@@ -44,7 +44,7 @@ DEFAULT_HP = {
     "RUNNER": 36, "BRUTE": 140, "MARKSMAN": 68, "SHORT": 22,
     "SPLITTER": 120, "GATE": 135, "LOH": 380, "REFSTORM": 420,
     # #283 第一层双子守卫内部节点（仅 twin_cat_demo / 正式关卡使用）。
-    "TWIN_A": 280, "TWIN_B": 280,
+    "TWIN_A": 600, "TWIN_B": 600,
     # v0.8 应用层普通/精英（仅广告弹窗组进入正式关卡；其余保留代码兼容）
     "AD_SERVER": 200, "AD_LOADER": 55, "POPUP": 24,
     "AUTH_GATE": 160, "LOGIN": 50, "CAPTCHA": 60,

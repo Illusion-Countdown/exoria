@@ -12,7 +12,9 @@ from memory_run.const import (
 )
 
 # ---------------------------------------------------------------- 卡牌定义
-from memory_run.content.card_defs import CARD_DEFS, SHAPE_NAMES, RARITY_CN
+from memory_run.content.card_defs import (
+    CARD_DEFS, SHAPE_NAMES, RARITY_CN, card_effective_uses,
+)
 
 
 
@@ -145,9 +147,8 @@ class Grid:
 
 
 def card_max_uses(card):
-    """单场战斗可使用次数；和每房回收次数不是一回事。"""
-    d = card.d
-    return int(d.get("uses", 2))
+    """单场战斗可使用次数；统一 ++ 升级牌走 CARD_UPGRADES 覆盖。"""
+    return card_effective_uses(card)
 
 
 def memory_grid_size(base_w, base_h, target_area):

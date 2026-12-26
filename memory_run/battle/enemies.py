@@ -38,11 +38,36 @@ class EnemiesMixin:
         if self.wave_t <= 0:
             self.spawn_wave()
 
+    def enemy_hp_scale(self):
+        """普通战斗按地图深度（danger 1..9）线性提升敌人 HP（Boss 房与 danger=1 保持 1.0）。"""
+        room = getattr(self, "room", None) or {}
+        if room.get("boss"):
+            return 1.0
+        if "hp_scale" in room and room["hp_scale"] is not None:
+            return max(0.5, float(room["hp_scale"]))
+        rank = max(1, int(room.get("danger", 1)))
+        return 1.0 + max(0, rank - 1) * 0.12
+
+    def enemy_damage_scale(self):
+        """普通战斗按地图深度（danger 1..9）平滑提升敌人伤害（上限 1.50×，Boss 房独立数值）。"""
+        room = getattr(self, "room", None) or {}
+        if room.get("boss"):
+            return 1.0
+        if "damage_scale" in room and room["damage_scale"] is not None:
+            return max(0.5, float(room["damage_scale"]))
+        rank = max(1, int(room.get("danger", 1)))
+        return min(1.50, 1.0 + max(0, rank - 1) * 0.06)
+
     def _make_wave_node(self, spec, by_id):
         kind = spec["kind"]
         n = Node(kind, 0, 0, spec.get("name") or kind)
         hp = spec.get("hp")
-        n.hp = n.max_hp = float(hp if hp is not None else DEFAULT_HP.get(kind, 40))
+        base_hp = float(hp if hp is not None else DEFAULT_HP.get(kind, 40))
+        if (kind not in ("ROOT", "POPUP", "GC_CORE", "REFSTORM",
+                         "AUDITOR", "KERNEL", "TWIN_A", "TWIN_B", "TWIN_SYNC")
+                and not spec.get("boss")):
+            base_hp = float(round(base_hp * self.enemy_hp_scale()))
+        n.hp = n.max_hp = base_hp
         n.data.update({k: v for k, v in spec.items()
                        if k not in ("id", "kind", "p", "name", "hp")})
         n.data["_level_id"] = spec["id"]
@@ -170,8 +195,9 @@ class EnemiesMixin:
                 # P1 投影/扫描/召唤阶段只播演出，游标与回声不提前行动。
                 continue
             if self.timestop_t > 0:
-                # 全场时停：Boss 停 1.8 秒，其余敌人停满 3.5 秒
-                if not n.data.get("boss") or self.timestop_t > 1.7:
+                # 全场时停：普通/精英完全冻结；Boss 按 timestop_boss_cutoff 冻住（普通 1.8s / 升级 2.5s）。
+                cutoff = float(getattr(self, "timestop_boss_cutoff", 1.7))
+                if not n.data.get("boss") or self.timestop_t > cutoff:
                     continue
             if n.stun > 0:
                 continue
@@ -407,7 +433,7 @@ class EnemiesMixin:
             if n.data.get("enrage_t", 0.0) > 0:
                 sp *= 1.4
             if n.data.get("corrode_slow_t", 0.0) > 0:
-                sp *= 0.65
+                sp *= float(n.data.get("corrode_slow_mult", 0.65))
             n.x += dx / d * sp * dt
             n.y += dy / d * sp * dt
         n.x = clamp(n.x, PLAY.x + n.r, PLAY.right - n.r)
@@ -715,7 +741,7 @@ class EnemiesMixin:
         if n.data.get("enrage_t", 0.0) > 0:
             speed *= 1.4
         if n.data.get("corrode_slow_t", 0.0) > 0:
-            speed *= 0.65
+            speed *= float(n.data.get("corrode_slow_mult", 0.65))
         speed = wf(speed)
         keep = wf(keep)
         dx = self.player_node.x - n.x
@@ -731,9 +757,12 @@ class EnemiesMixin:
         n.y = clamp(n.y, PLAY.y + n.r, PLAY.bottom - n.r)
 
     def enemy_out_damage(self, n, amount):
+        out = float(amount)
+        if n is not None and not n.data.get("boss"):
+            out *= self.enemy_damage_scale()
         if n is not None and n.data.get("enrage_t", 0.0) > 0:
-            return amount * 1.2
-        return amount
+            out *= 1.2
+        return out
 
     def enemy_attack(self, n, dt, period, speed, dmg, color, necro=False):
         n.timers["atk"] = n.timers.get("atk", 0.0) - dt
@@ -751,7 +780,8 @@ class EnemiesMixin:
             dmg *= 0.65
         if n.data.get("enrage_t", 0.0) > 0:
             dmg *= 1.2
-        dmg *= 1.0 + max(0, rank - 3) * 0.04
+        if not n.data.get("boss"):
+            dmg *= self.enemy_damage_scale()
         ang0 = math.atan2(self.player_node.y - n.y, self.player_node.x - n.x)
         sp = wf(speed) * (0.65 if self.slow_t > 0 else 1.0) * 1.06
         for i in range(shots):
