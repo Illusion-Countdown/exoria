@@ -50,10 +50,13 @@ LAYERS = {
     },
 }
 
-# 退火搜索参数：按 seed 起跑，找到首个满足全部硬约束的布局即返回。
-_RESTARTS = 4
-_STEPS = 6000
-_PENALTY = 100000
+# 退火搜索参数：硬约束（配额 / 路线总量 / 第一列）优先；满足后再压低排布聚集度。
+# 软能量 = 相邻同型次数（战斗 ×5 权重，优先打散连续战斗） + 整列同型列数 × 120。
+_STEPS = 16000
+_HARD_PENALTY = 10000000
+_MONO_WEIGHT = 120
+_BATTLE_ADJ_WEIGHT = 5
+_START_TEMPERATURE = 3000.0
 _FALLBACK_SEED = 20261226
 
 
@@ -156,9 +159,29 @@ def _layout_problem(layer, key):
                 )
     first_rank = tuple(i for i, cid in enumerate(slots) if rank_of[cid].get("rank") == 1)
     bounds = tuple(info["ranges"][t] for t in TYPES)
+    # 路线相邻槽位权重：同一对槽位在多少条路线上首尾相接（用于打散连排）。
+    adj_weight = collections.defaultdict(int)
+    for route in routes:
+        for u, v in zip(route, route[1:]):
+            if u > v:
+                u, v = v, u
+            adj_weight[(u, v)] += 1
+    neighbours = [[] for _ in slots]
+    for (u, v), weight in sorted(adj_weight.items()):
+        neighbours[u].append((v, weight))
+        neighbours[v].append((u, weight))
+    # 同一列的槽位（宽度 ≥2 才可能整列同型）。
+    by_column = collections.defaultdict(list)
+    for i, cid in enumerate(slots):
+        by_column[int(rank_of[cid].get("rank", 0))].append(i)
+    slot_cols = []
+    for i, cid in enumerate(slots):
+        col = tuple(by_column[int(rank_of[cid].get("rank", 0))])
+        slot_cols.append(col if len(col) >= 2 else None)
     return {"slots": slots, "routes": tuple(routes), "symdiff": symdiff,
             "first_rank": first_rank, "bounds": bounds,
-            "quota": dict(info["quota"])}
+            "neighbours": tuple(tuple(n) for n in neighbours),
+            "slot_cols": tuple(slot_cols), "quota": dict(info["quota"])}
 
 
 def _violation(count, low, high):
@@ -170,12 +193,19 @@ def _violation(count, low, high):
 
 
 def _anneal_layout(problem, seed):
-    """带种子退火的随机类型布局；只接受使硬约束变好的交换，返回类型下标表或 None。"""
+    """带种子退火的随机类型布局。
+
+    硬约束：全局配额、每条路线各类区间、第一列只出战斗/事件。
+    软目标：减少路线上的同型相邻（战斗权重更高）与整列同型，避免战斗连排、
+    前半全是战斗后半全是商店/剧情。返回最优的类型下标表；无可行解返回 None。
+    """
     slots = problem["slots"]
     routes = problem["routes"]
     symdiff = problem["symdiff"]
     bounds = problem["bounds"]
     first = problem["first_rank"]
+    neighbours = problem["neighbours"]
+    slot_cols = problem["slot_cols"]
     quota = problem["quota"]
     size = len(slots)
     route_count = len(routes)
@@ -186,62 +216,116 @@ def _anneal_layout(problem, seed):
         raise MapError("类型配额之和 %d 与槽位数 %d 不一致" % (len(base), size))
     rng = random.Random(seed)
     indexes = tuple(range(size))
-    for _restart in range(_RESTARTS):
-        types = list(base)
-        rng.shuffle(types)
-        counts = [[0, 0, 0, 0] for _ in range(route_count)]
-        for ri, route in enumerate(routes):
+    types = list(base)
+    rng.shuffle(types)
+    counts = [[0, 0, 0, 0] for _ in range(route_count)]
+    for ri, route in enumerate(routes):
+        row = counts[ri]
+        for si in route:
+            row[types[si]] += 1
+    bad = 0
+    for ri in range(route_count):
+        row = counts[ri]
+        for ti in range(4):
+            bad += _violation(row[ti], bounds[ti][0], bounds[ti][1])
+    early = sum(1 for i in first if types[i] in (2, 3))
+
+    def type_weight(ti):
+        return _BATTLE_ADJ_WEIGHT if ti == 0 else 1
+
+    def is_mono(col):
+        if not col:
+            return 0
+        first_type = types[col[0]]
+        for si in col[1:]:
+            if types[si] != first_type:
+                return 0
+        return 1
+
+    mono = sum(is_mono(col) for col in slot_cols)
+    adj = 0
+    for si in range(size):
+        ti = types[si]
+        for other, weight in neighbours[si]:
+            if other > si and types[other] == ti:
+                adj += weight * type_weight(ti)
+    best_score = (bad + early) * _HARD_PENALTY + adj + _MONO_WEIGHT * mono
+    best = list(types)
+    for step in range(_STEPS):
+        i = rng.choice(indexes)
+        j = rng.choice(indexes)
+        a, b = types[i], types[j]
+        if a == b:
+            continue
+        delta = 0
+        only_i, only_j = symdiff[i * size + j]
+        for ri in only_i:
             row = counts[ri]
-            for si in route:
-                row[types[si]] += 1
-        bad = 0
-        for ri in range(route_count):
+            old = _violation(row[a], bounds[a][0], bounds[a][1]) + _violation(row[b], bounds[b][0], bounds[b][1])
+            new = _violation(row[a] - 1, bounds[a][0], bounds[a][1]) + _violation(row[b] + 1, bounds[b][0], bounds[b][1])
+            delta += new - old
+        for ri in only_j:
             row = counts[ri]
-            for ti in range(4):
-                bad += _violation(row[ti], bounds[ti][0], bounds[ti][1])
-        early = sum(1 for i in first if types[i] in (2, 3))
-        if bad == 0 and early == 0:
-            return types
-        for step in range(_STEPS):
-            i = rng.choice(indexes)
-            j = rng.choice(indexes)
-            a, b = types[i], types[j]
-            if a == b:
+            old = _violation(row[a], bounds[a][0], bounds[a][1]) + _violation(row[b], bounds[b][0], bounds[b][1])
+            new = _violation(row[a] + 1, bounds[a][0], bounds[a][1]) + _violation(row[b] - 1, bounds[b][0], bounds[b][1])
+            delta += new - old
+        d_early = 0
+        if i in first:
+            d_early += (1 if b in (2, 3) else 0) - (1 if a in (2, 3) else 0)
+        if j in first:
+            d_early += (1 if a in (2, 3) else 0) - (1 if b in (2, 3) else 0)
+        # 同型相邻的软能量变化（交换后 i 变成 b、j 变成 a）。
+        d_adj = 0
+        weight_a, weight_b = type_weight(a), type_weight(b)
+        for other, weight in neighbours[i]:
+            if other == j:
                 continue
-            delta = 0
-            only_i, only_j = symdiff[i * size + j]
+            other_type = types[other]
+            if other_type == a:
+                d_adj -= weight * weight_a
+            if other_type == b:
+                d_adj += weight * weight_b
+        for other, weight in neighbours[j]:
+            if other == i:
+                continue
+            other_type = types[other]
+            if other_type == b:
+                d_adj -= weight * weight_b
+            if other_type == a:
+                d_adj += weight * weight_a
+        col_i, col_j = slot_cols[i], slot_cols[j]
+        if col_i is col_j:
+            affected_cols = (col_i,) if col_i else ()
+        else:
+            affected_cols = tuple(c for c in (col_i, col_j) if c)
+        old_mono = sum(is_mono(col) for col in affected_cols)
+        types[i], types[j] = b, a
+        new_mono = sum(is_mono(col) for col in affected_cols)
+        types[i], types[j] = a, b
+        d_mono = new_mono - old_mono
+        d_score = (delta + d_early) * _HARD_PENALTY + d_adj + _MONO_WEIGHT * d_mono
+        frac = step / max(1, _STEPS - 1)
+        temperature = _START_TEMPERATURE * (1.0 - frac) ** 2 + 0.2
+        if d_score <= 0 or rng.random() < math.exp(-d_score / temperature):
+            types[i], types[j] = b, a
             for ri in only_i:
                 row = counts[ri]
-                old = _violation(row[a], bounds[a][0], bounds[a][1]) + _violation(row[b], bounds[b][0], bounds[b][1])
-                new = _violation(row[a] - 1, bounds[a][0], bounds[a][1]) + _violation(row[b] + 1, bounds[b][0], bounds[b][1])
-                delta += new - old
+                row[a] -= 1
+                row[b] += 1
             for ri in only_j:
                 row = counts[ri]
-                old = _violation(row[a], bounds[a][0], bounds[a][1]) + _violation(row[b], bounds[b][0], bounds[b][1])
-                new = _violation(row[a] + 1, bounds[a][0], bounds[a][1]) + _violation(row[b] - 1, bounds[b][0], bounds[b][1])
-                delta += new - old
-            d_early = 0
-            if i in first:
-                d_early += (1 if b in (2, 3) else 0) - (1 if a in (2, 3) else 0)
-            if j in first:
-                d_early += (1 if a in (2, 3) else 0) - (1 if b in (2, 3) else 0)
-            d_score = (delta + d_early) * _PENALTY
-            frac = step / max(1, _STEPS - 1)
-            temperature = 5.0 * _PENALTY * (1.0 - frac) ** 2 + 0.5
-            if d_score <= 0 or rng.random() < math.exp(-d_score / temperature):
-                types[i], types[j] = b, a
-                for ri in only_i:
-                    row = counts[ri]
-                    row[a] -= 1
-                    row[b] += 1
-                for ri in only_j:
-                    row = counts[ri]
-                    row[a] += 1
-                    row[b] -= 1
-                bad += delta
-                early += d_early
-                if bad == 0 and early == 0:
-                    return types
+                row[a] += 1
+                row[b] -= 1
+            bad += delta
+            early += d_early
+            adj += d_adj
+            mono += d_mono
+            score = (bad + early) * _HARD_PENALTY + adj + _MONO_WEIGHT * mono
+            if score < best_score:
+                best_score = score
+                best = list(types)
+    if best_score < _HARD_PENALTY:  # 仅当硬约束全部为 0
+        return best
     return None
 
 

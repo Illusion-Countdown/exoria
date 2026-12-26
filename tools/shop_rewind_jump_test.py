@@ -244,11 +244,11 @@ def test_app_shop_ui_and_map_actions():
 
             # App 地图回调：发库存 -> 完成 -> 回溯恢复；事件房 -> 跳跃。
             app2 = App(fullscreen=False, headless=True)
-            assert app2.reroll_entry(seed=1)
+            assert app2.reroll_entry(seed=0)
             assert app2.start_formal_run()
             assert len(app2.map_state.commits) == 30
-            first = app2.map_state.reachable()[0]
-            assert app2.map_state.commit(first)["type"] == "event"
+            first = next(cid for cid in app2.map_state.reachable()
+                         if app2.map_state.commit(cid)["type"] == "event")
             app2.map_state.grant_rewind(1)
             assert app2.map_state.arrive(first)
             app2.run.shards = 7
@@ -263,6 +263,15 @@ def test_app_shop_ui_and_map_actions():
             app2.map_state.grant_jump(1)
             targets = [cid for cid in app2.map_state.commits
                        if app2.map_state.can_jump(cid)[0]]
+            while not targets:
+                # 新地图按 seed 随机类型：若同 rank 兄弟节点不可跳，沿路再完成一个事件房。
+                next_events = [cid for cid in app2.map_state.reachable()
+                               if app2.map_state.commit(cid)["type"] == "event"]
+                assert next_events, "路线后续应仍有可跳跃的事件房"
+                nxt = next_events[0]
+                assert app2.map_state.arrive(nxt) and app2.map_complete()
+                targets = [cid for cid in app2.map_state.commits
+                           if app2.map_state.can_jump(cid)[0]]
             assert targets
             scene = ms.MapScene(app2.map_state,
                                 rewind_fn=lambda: True, jump_fn=lambda c: True)

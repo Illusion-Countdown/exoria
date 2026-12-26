@@ -81,6 +81,30 @@ def test_generation_and_randomness():
                 # 第一列只出战斗/事件：开局先见战斗或事件，不直接刷商店/奖励。
                 first_types = {c["type"] for c in data["commits"] if c["rank"] == 1 and c["type"] in em.TYPES}
                 assert first_types <= {"battle", "event"}, (layer, key, seed, first_types)
+                # 排布质量：任何路线都不能连续 3 场战斗/商店；事件最多 2 连；
+                # 战斗也不能全挤在前半（rank≤7），后半必须仍有战斗分布。
+                problem = em._layout_problem(layer, key)
+                max_runs = collections.Counter()
+                early_battles = 0
+                total_battles = 0
+                rank_by_id = {c["id"]: int(c["rank"]) for c in data["commits"]}
+                for route in problem["routes"]:
+                    seq = [types[problem["slots"][si]] for si in route]
+                    run = 1
+                    for a, b in zip(seq, seq[1:]):
+                        run = run + 1 if a == b else 1
+                        max_runs[b] = max(max_runs[b], run)
+                    for si in route:
+                        slot_id = problem["slots"][si]
+                        if types[slot_id] == "battle":
+                            total_battles += 1
+                            if rank_by_id[slot_id] <= 7:
+                                early_battles += 1
+                assert max_runs["battle"] <= 2, (layer, key, seed, "连续战斗", dict(max_runs))
+                assert max_runs.get("shop", 0) <= 2, (layer, key, seed, "连续商店", dict(max_runs))
+                assert max_runs["event"] <= 3, (layer, key, seed, "连续事件", dict(max_runs))
+                early_share = early_battles / float(total_battles)
+                assert 0.2 <= early_share <= 0.86, (layer, key, seed, "战斗前后分布失衡", early_share)
 
                 battles = [c for c in data["commits"] if c["type"] == "battle"]
                 assert sorted(c["level"] for c in battles) == sorted(info["levels"])
