@@ -1,0 +1,268 @@
+{
+  "code": "l2_01_c1l",
+  "title": "L2-1 · SURGE ASSAULT",
+  "cn": "L2-1 · 高压突击群",
+  "slot": "c1l",
+  "layer": "runtime",
+  "zone": 1,
+  "danger": 5,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "第二层开场即遭遇重装、疾行、分配者与自爆怪的协同突击！",
+  "hint": "标准歼灭：重装体与分配者均为双链/屏障保护，利用冲刺躲冲锋、引 BRUTE 撞墙打易伤。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "b1",
+      "kind": "BRUTE",
+      "p": [
+        0.34,
+        0.4
+      ],
+      "name": "BRUTE.01",
+      "hp": 145,
+      "barrier": true
+    },
+    {
+      "id": "al1",
+      "kind": "ALLOCATOR",
+      "p": [
+        0.66,
+        0.34
+      ],
+      "name": "ALLOCATOR.01",
+      "hp": 105,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.22,
+        0.54
+      ],
+      "name": "RUNNER.01",
+      "hp": 38
+    },
+    {
+      "id": "r2",
+      "kind": "RUNNER",
+      "p": [
+        0.78,
+        0.54
+      ],
+      "name": "RUNNER.02",
+      "hp": 38
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.28
+      ],
+      "name": "WARD.01",
+      "hp": 85
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.42,
+        0.6
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.58,
+        0.6
+      ],
+      "name": "SHORT.02",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "b1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "al1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "b1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "al1",
+      "STRONG"
+    ],
+    [
+      "b1",
+      "r1",
+      "STRONG"
+    ],
+    [
+      "al1",
+      "r2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 突击增援",
+      "wait": 0.9,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "b2",
+          "kind": "BRUTE",
+          "p": [
+            0.5,
+            0.4
+          ],
+          "name": "BRUTE.02",
+          "hp": 150,
+          "barrier": true
+        },
+        {
+          "id": "w2",
+          "kind": "WARD",
+          "p": [
+            0.3,
+            0.32
+          ],
+          "name": "WARD.02",
+          "hp": 90
+        },
+        {
+          "id": "mk1",
+          "kind": "MARKSMAN",
+          "p": [
+            0.72,
+            0.32
+          ],
+          "name": "MARKSMAN.01",
+          "hp": 70,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
+        },
+        {
+          "id": "r3",
+          "kind": "RUNNER",
+          "p": [
+            0.24,
+            0.54
+          ],
+          "name": "RUNNER.03",
+          "hp": 38
+        },
+        {
+          "id": "r4",
+          "kind": "RUNNER",
+          "p": [
+            0.76,
+            0.54
+          ],
+          "name": "RUNNER.04",
+          "hp": 38
+        },
+        {
+          "id": "s3",
+          "kind": "SHORT",
+          "p": [
+            0.38,
+            0.62
+          ],
+          "name": "SHORT.03",
+          "hp": 22
+        },
+        {
+          "id": "s4",
+          "kind": "SHORT",
+          "p": [
+            0.62,
+            0.62
+          ],
+          "name": "SHORT.04",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "b2",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "mk1",
+          "STRONG"
+        ],
+        [
+          "w2",
+          "b2",
+          "STRONG"
+        ],
+        [
+          "mk1",
+          "b2",
+          "STRONG"
+        ],
+        [
+          "w2",
+          "r3",
+          "STRONG"
+        ],
+        [
+          "mk1",
+          "r4",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

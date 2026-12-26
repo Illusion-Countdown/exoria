@@ -94,10 +94,10 @@ class StubFx:
 def test_card_faces_and_rarity():
     expected = {
         "RECHARGE": ((1, 2), 0, 2, 1),
-        "BIND": ((1, 2), 6, 2, 1),
-        "OVERDUE": ((1, 2), 5, 2, 1),
-        "FULL_GC": ((1, 2), 8, 2, 1),
-        "TIMESTOP": ((1, 2), 7, 2, 1),
+        "BIND": ((1, 2), 5, 2, 1),
+        "OVERDUE": ((1, 2), 4, 2, 1),
+        "FULL_GC": ((1, 2), 6, 2, 1),
+        "TIMESTOP": ((1, 2), 5, 2, 1),
     }
     surf = pygame.Surface((900, 500))
     surf.fill((10, 9, 8))
@@ -253,7 +253,7 @@ def test_timestop_overlay_and_frozen_projectiles():
     p = Projectile(n.x, n.y, 100.0, 0.0, ws(5), 5.0, (255, 0, 0))
     b.projectiles.append(p)
     assert b.apply_card(Card("TIMESTOP"), None)
-    assert b.timestop_t == 3.0
+    assert b.timestop_t == 3.5
     b.update_enemies(1.0)
     assert abs(n.x - (PLAY.x + ws(250))) < 1e-6
     b.update_projectiles(1.0)

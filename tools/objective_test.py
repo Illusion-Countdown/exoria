@@ -442,7 +442,7 @@ def test_gate_ad_server_auth_gate_preserved():
     bg.apply_damage(gate, 999.0)
     assert bg.state == "clear" and bg.by_id["k1"].alive and bg.by_id["k2"].alive
 
-    # AD_SERVER：保留条款与违约护盾机制，击杀即胜无需清 AD_LOADER/POPUP
+    # AD_SERVER：无服务条款，保留弹窗护盾与暴露易伤机制；击杀即胜无需清 AD_LOADER/POPUP
     ad_lv = _make_level(
         {"mode": "BREAK_CORE", "core_targets": ["AD_SERVER"]},
         [
@@ -453,8 +453,7 @@ def test_gate_ad_server_auth_gate_preserved():
     )
     ba = _start_battle(ad_lv)
     ads = ba.by_id["ads"]
-    assert ba.contract is not None and ba.contract["id"] == "popup_ad" and ba.contract["active"]
-    ba._breach_contract()
+    assert ba.contract is None
     shield0 = ads.data["shield_hp"]
     assert shield0 > 0
     hp_before = ads.hp
@@ -463,9 +462,8 @@ def test_gate_ad_server_auth_gate_preserved():
     ba.apply_damage(ads, 9999.0)
     assert ba.state == "clear"
     assert ba.by_id["adl"].alive and ba.by_id["pop"].alive
-    assert not ba.contract["active"]
 
-    # AUTH_GATE：保留登录条款锁定（targetable=False），破解/验证后暴露并击杀即胜
+    # AUTH_GATE：无服务条款锁定，击杀即胜无需清非核心
     auth_lv = _make_level(
         {"mode": "BREAK_CORE", "core_targets": ["AUTH_GATE"]},
         [
@@ -476,11 +474,7 @@ def test_gate_ad_server_auth_gate_preserved():
     )
     bu = _start_battle(auth_lv)
     ag = bu.by_id["ag"]
-    assert bu.contract is not None and bu.contract["id"] == "login_verify"
-    assert ag.targetable is False  # 保留条款锁定
-    assert bu.objective_state["core_remaining"][0]["targetable"] is False
-    bu._break_contract()
-    assert ag.targetable is True
+    assert bu.contract is None and ag.targetable is True
     bu.apply_damage(ag, 9999.0)
     assert bu.state == "clear"
     assert bu.by_id["lg"].alive and bu.by_id["cap"].alive
@@ -574,7 +568,7 @@ def test_objective_state_readonly_and_post_victory_halt():
     assert len(b.projectiles) == 0
     assert len(b.delayed_blasts) == 0
     assert len(b.extra_waves) == 0
-    assert not b.contract["active"]
+    assert b.contract is None
 
     hp_after_win = b.hp
     b.damage_player(50.0, force=True)

@@ -1,0 +1,269 @@
+{
+  "code": "l1_04_c5u",
+  "title": "L1-4 · GC PAUSE WINDOW",
+  "cn": "L1-4 · GC 暂停窗口",
+  "slot": "c5u",
+  "layer": "runtime",
+  "zone": 0,
+  "danger": 3,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_CLEAR",
+    "time_limit_s": 45
+  },
+  "intro": "STW 窗口仅剩 45 秒！双分配者互链支撑，找准弱点抢出级联回收。",
+  "hint": "限时清场（45s）：打破屏障或用直击/有损爆发拆掉主干，再一剪收割子树；别漏无边 SHORT。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "al1",
+      "kind": "ALLOCATOR",
+      "p": [
+        0.34,
+        0.28
+      ],
+      "name": "ALLOCATOR.01",
+      "hp": 95,
+      "barrier": true
+    },
+    {
+      "id": "al2",
+      "kind": "ALLOCATOR",
+      "p": [
+        0.66,
+        0.28
+      ],
+      "name": "ALLOCATOR.02",
+      "hp": 95,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "m1",
+      "kind": "MINION",
+      "p": [
+        0.22,
+        0.48
+      ],
+      "name": "MINION.01",
+      "hp": 36
+    },
+    {
+      "id": "m2",
+      "kind": "MINION",
+      "p": [
+        0.5,
+        0.44
+      ],
+      "name": "MINION.02",
+      "hp": 36
+    },
+    {
+      "id": "m3",
+      "kind": "MINION",
+      "p": [
+        0.78,
+        0.48
+      ],
+      "name": "MINION.03",
+      "hp": 36
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.34,
+        0.6
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.66,
+        0.6
+      ],
+      "name": "SHORT.02",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "al1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "al2",
+      "STRONG"
+    ],
+    [
+      "al1",
+      "m1",
+      "STRONG"
+    ],
+    [
+      "al1",
+      "m2",
+      "STRONG"
+    ],
+    [
+      "al2",
+      "m2",
+      "STRONG"
+    ],
+    [
+      "al2",
+      "m3",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 倒计时清扫",
+      "wait": 0.7,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "al3",
+          "kind": "ALLOCATOR",
+          "p": [
+            0.5,
+            0.28
+          ],
+          "name": "ALLOCATOR.03",
+          "hp": 100,
+          "barrier": true
+        },
+        {
+          "id": "r1",
+          "kind": "RUNNER",
+          "p": [
+            0.26,
+            0.44
+          ],
+          "name": "RUNNER.01",
+          "hp": 36
+        },
+        {
+          "id": "r2",
+          "kind": "RUNNER",
+          "p": [
+            0.74,
+            0.44
+          ],
+          "name": "RUNNER.02",
+          "hp": 36,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
+        },
+        {
+          "id": "m4",
+          "kind": "MINION",
+          "p": [
+            0.38,
+            0.5
+          ],
+          "name": "MINION.04",
+          "hp": 36
+        },
+        {
+          "id": "m5",
+          "kind": "MINION",
+          "p": [
+            0.62,
+            0.5
+          ],
+          "name": "MINION.05",
+          "hp": 36
+        },
+        {
+          "id": "s3",
+          "kind": "SHORT",
+          "p": [
+            0.3,
+            0.62
+          ],
+          "name": "SHORT.03",
+          "hp": 22
+        },
+        {
+          "id": "s4",
+          "kind": "SHORT",
+          "p": [
+            0.5,
+            0.64
+          ],
+          "name": "SHORT.04",
+          "hp": 22
+        },
+        {
+          "id": "s5",
+          "kind": "SHORT",
+          "p": [
+            0.7,
+            0.62
+          ],
+          "name": "SHORT.05",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "al3",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "r1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "r2",
+          "STRONG"
+        ],
+        [
+          "al3",
+          "m4",
+          "STRONG"
+        ],
+        [
+          "al3",
+          "m5",
+          "STRONG"
+        ],
+        [
+          "al3",
+          "r1",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

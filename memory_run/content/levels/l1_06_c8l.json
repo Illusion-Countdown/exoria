@@ -1,0 +1,261 @@
+{
+  "code": "l1_06_c8l",
+  "title": "L1-6 · ESCAPE CHASE",
+  "cn": "L1-6 · 逃逸引用追捕",
+  "slot": "c8l",
+  "layer": "runtime",
+  "zone": 1,
+  "danger": 4,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_CLEAR",
+    "time_limit_s": 40
+  },
+  "intro": "高速疾行体、远距狙击与强引用环联手逃逸，40 秒内全部拦截！",
+  "hint": "限时清场（40s）：按住鼠标中键减速方便精准剪边，按 E 冲刺可无伤穿过狙击激光。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.22,
+        0.42
+      ],
+      "name": "RUNNER.01",
+      "hp": 36
+    },
+    {
+      "id": "r2",
+      "kind": "RUNNER",
+      "p": [
+        0.78,
+        0.42
+      ],
+      "name": "RUNNER.02",
+      "hp": 36
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.34,
+        0.28
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 68,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "mk2",
+      "kind": "MARKSMAN",
+      "p": [
+        0.66,
+        0.28
+      ],
+      "name": "MARKSMAN.02",
+      "hp": 68
+    },
+    {
+      "id": "c1",
+      "kind": "CYCLER",
+      "p": [
+        0.38,
+        0.54
+      ],
+      "name": "CYCLER.A",
+      "hp": 75,
+      "partner": "c2"
+    },
+    {
+      "id": "c2",
+      "kind": "CYCLER",
+      "p": [
+        0.62,
+        0.54
+      ],
+      "name": "CYCLER.B",
+      "hp": 75,
+      "partner": "c1",
+      "barrier": true
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "mk1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "mk2",
+      "STRONG"
+    ],
+    [
+      "mk1",
+      "r1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "r1",
+      "STRONG"
+    ],
+    [
+      "mk2",
+      "r2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "r2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "c1",
+      "STRONG"
+    ],
+    [
+      "c1",
+      "c2",
+      "STRONG"
+    ],
+    [
+      "c2",
+      "c1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 高速追捕",
+      "wait": 0.6,
+      "spawn": "sequence",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "r3",
+          "kind": "RUNNER",
+          "p": [
+            0.2,
+            0.38
+          ],
+          "name": "RUNNER.03",
+          "hp": 38,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
+        },
+        {
+          "id": "r4",
+          "kind": "RUNNER",
+          "p": [
+            0.5,
+            0.34
+          ],
+          "name": "RUNNER.04",
+          "hp": 38,
+          "barrier": true
+        },
+        {
+          "id": "r5",
+          "kind": "RUNNER",
+          "p": [
+            0.8,
+            0.38
+          ],
+          "name": "RUNNER.05",
+          "hp": 38
+        },
+        {
+          "id": "mk3",
+          "kind": "MARKSMAN",
+          "p": [
+            0.28,
+            0.56
+          ],
+          "name": "MARKSMAN.03",
+          "hp": 68
+        },
+        {
+          "id": "mk4",
+          "kind": "MARKSMAN",
+          "p": [
+            0.72,
+            0.56
+          ],
+          "name": "MARKSMAN.04",
+          "hp": 68
+        },
+        {
+          "id": "s1",
+          "kind": "SHORT",
+          "p": [
+            0.5,
+            0.58
+          ],
+          "name": "SHORT.01",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "r3",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "r4",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "r5",
+          "STRONG"
+        ],
+        [
+          "r4",
+          "r3",
+          "STRONG"
+        ],
+        [
+          "r4",
+          "r5",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "mk3",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "mk4",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

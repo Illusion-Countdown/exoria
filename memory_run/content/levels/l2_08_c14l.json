@@ -1,0 +1,261 @@
+{
+  "code": "l2_08_c14l",
+  "title": "L2-8 · FINAL REVIEW BLOCK",
+  "cn": "L2-8 · 终审阻塞",
+  "slot": "c14l",
+  "layer": "runtime",
+  "zone": 2,
+  "danger": 9,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_BREAK_CORE",
+    "time_limit_s": 65,
+    "core_targets": [
+      "core_loh_1",
+      "core_loh_2",
+      "core_splitter"
+    ]
+  },
+  "intro": "二层压轴试炼！波 1 钉死大对象坐镇，击破即触发波 2 大对象+分裂母体双核心绝杀！",
+  "hint": "限时核心破坏（65s）：击破波 1 LOH 立即拉响波 2 增援；波 2 需击破 LOH 并清空 SPLITTER 整族才胜！",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "core_loh_1",
+      "kind": "LOH",
+      "p": [
+        0.5,
+        0.3
+      ],
+      "name": "CORE · LOH.01",
+      "hp": 280,
+      "core": "core_loh_1"
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.28,
+        0.34
+      ],
+      "name": "WARD.01",
+      "hp": 90
+    },
+    {
+      "id": "b1",
+      "kind": "BRUTE",
+      "p": [
+        0.72,
+        0.38
+      ],
+      "name": "BRUTE.01",
+      "hp": 150
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.22,
+        0.56
+      ],
+      "name": "MARKSMAN.01",
+      "hp": 72,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "mk2",
+      "kind": "MARKSMAN",
+      "p": [
+        0.78,
+        0.56
+      ],
+      "name": "MARKSMAN.02",
+      "hp": 72
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.4,
+        0.62
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.6,
+        0.62
+      ],
+      "name": "SHORT.02",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "core_loh_1",
+      "STRONG"
+    ],
+    [
+      "core_loh_1",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "core_loh_1",
+      "b1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "mk1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "mk2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 终审双核",
+      "wait": 0.7,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "core_loh_2",
+          "kind": "LOH",
+          "p": [
+            0.36,
+            0.32
+          ],
+          "name": "CORE · LOH.02",
+          "hp": 300,
+          "core": "core_loh_2"
+        },
+        {
+          "id": "core_splitter",
+          "kind": "SPLITTER",
+          "p": [
+            0.66,
+            0.32
+          ],
+          "name": "CORE · SPLITTER",
+          "hp": 125,
+          "core": "core_splitter",
+          "barrier": true
+        },
+        {
+          "id": "q1",
+          "kind": "QUANTIZER",
+          "p": [
+            0.5,
+            0.48
+          ],
+          "name": "QUANTIZER.01",
+          "hp": 120
+        },
+        {
+          "id": "r1",
+          "kind": "RUNNER",
+          "p": [
+            0.22,
+            0.56
+          ],
+          "name": "RUNNER.01",
+          "hp": 40
+        },
+        {
+          "id": "r2",
+          "kind": "RUNNER",
+          "p": [
+            0.78,
+            0.56
+          ],
+          "name": "RUNNER.02",
+          "hp": 40,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
+        },
+        {
+          "id": "s3",
+          "kind": "SHORT",
+          "p": [
+            0.42,
+            0.62
+          ],
+          "name": "SHORT.03",
+          "hp": 22
+        },
+        {
+          "id": "s4",
+          "kind": "SHORT",
+          "p": [
+            0.58,
+            0.62
+          ],
+          "name": "SHORT.04",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "core_loh_2",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "core_splitter",
+          "STRONG"
+        ],
+        [
+          "core_loh_2",
+          "q1",
+          "STRONG"
+        ],
+        [
+          "q1",
+          "core_splitter",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "r1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "r2",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

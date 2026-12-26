@@ -19,15 +19,15 @@ from memory_run.run.runstate import RunState
 EXPECTED_BASIC = {
     "CUT": ((1, 2), "edge", 2, 2, 0),
     "SWEEP": ((2, 1), "area", 4, 2, 1),
-    "SLICE": ((1, 2), "edge", 3, 1, 1),
-    "COMPRESS": ((1, 2), "self", 5, 2, 2),
+    "SLICE": ((1, 2), "edge", 3, 2, 1),
+    "COMPRESS": ((1, 2), "self", 3, 2, 2),
     "ECC": ((1, 1), "dead", 1, 2, 2),
     "LOSSY": ((1, 2), "area", 2, 1, 2),
     "HEAL": ((1, 2), "self", 2, 2, 1),
     "SHIELD": ((1, 1), "self", 2, 2, 1),
     "REGEN": ((1, 2), "self", 2, 1, 1),
     "STRIKE": ((1, 1), "node", 2, 2, 1),
-    "CORRODE": ((1, 2), "area", 4, 1, 2),
+    "CORRODE": ((1, 2), "area", 3, 2, 2),
 }
 SPECIAL = {"RECHARGE", "BIND", "OVERDUE", "FULL_GC", "TIMESTOP"}
 BASIC = set(EXPECTED_BASIC)

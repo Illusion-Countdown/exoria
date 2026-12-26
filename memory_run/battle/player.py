@@ -17,7 +17,7 @@ class PlayerMixin:
             if self.compress_t <= 0:
                 self.compress_t = 0.0
                 self.compress_up = False
-                self.work_used = max(0.0, self.work_used - 3.0)
+                self.work_used = max(0.0, self.work_used - 2.0)
         if self.slow_t > 0:
             self.slow_t -= dt
         if self.write_cd > 0:
@@ -131,11 +131,19 @@ class PlayerMixin:
                 n.data["cast_disable"] -= dt
             if n.data.get("enrage_t", 0) > 0:
                 n.data["enrage_t"] = max(0.0, n.data["enrage_t"] - dt)
+            if n.data.get("corrode_slow_t", 0) > 0:
+                n.data["corrode_slow_t"] = max(0.0, n.data["corrode_slow_t"] - dt)
 
     def update_zones(self, dt):
         for z in list(self.area_zones):
             z["t"] -= dt
             z["tick"] -= dt
+            # 腐蚀区附带持续 35% 减速，形成真实控场价值。
+            if z.get("kind") == "corrode":
+                for n in self.graph.hostiles():
+                    if n.alive and vdist(n.x, n.y, z["x"], z["y"]) <= z["radius"] + n.r * 0.5:
+                        n.data["corrode_slow_t"] = max(
+                            float(n.data.get("corrode_slow_t", 0.0)), 0.25)
             hits = []
             while z["tick"] < -1e-9 and z["t"] > -0.02:
                 z["tick"] += 0.5
@@ -152,13 +160,17 @@ class PlayerMixin:
     def update_delayed(self, dt):
         for b in list(self.delayed_blasts):
             target = b.get("target")
-            if target is not None and target.alive \
-                    and not b.get("twin_fixed"):
-                # 倒计时挂在敌人身上：爆炸中心跟随目标当前位置。
-                b["x"] = target.x
-                b["y"] = target.y
+            early_boom = False
+            if target is not None and not b.get("twin_fixed"):
+                if target.alive:
+                    # 倒计时挂在敌人身上：爆炸中心跟随目标当前位置。
+                    b["x"] = target.x
+                    b["y"] = target.y
+                elif b.get("kind") == "overdue":
+                    # 目标提前死亡：立刻原地引爆形成连携！
+                    early_boom = True
             b["t"] -= dt
-            if b["t"] <= 0:
+            if b["t"] <= 0 or early_boom:
                 hits = []
                 for n in list(self.graph.hostiles()):
                     if not n.alive:
@@ -427,7 +439,8 @@ class PlayerMixin:
             return
         if amount <= 0:
             return
-        if self.iframe > 0 and not force:
+        # 冲刺无敌帧与受击保护：仅不可躲避的机制惩罚（如条款违约）使用 force=True。
+        if not force and (self.dash_t > 0 or self.iframe > 0):
             return
         if hasattr(self, "plugin_dodge_chance"):
             dodge = self.plugin_dodge_chance()
@@ -475,7 +488,7 @@ class PlayerMixin:
             self.hp -= taken
             self.run.hp = max(0.0, self.hp)
             self.run.note_damage()
-            self.iframe = 0.7
+            self.iframe = 0.40
             self.hurt_flash = 1.0
             self.bus.emit(events.BATTLE_PLAYER_HURT, player=self.player_node,
                           dmg=taken, linked=bool(linked), share=share, mode="normal")
@@ -535,7 +548,10 @@ class PlayerMixin:
         if best is None:
             # 射程/瞄准锥内没有目标：不显示攻击，不播音效，也不进入冷却。
             return False
-        self.write_cd = getattr(self, "interval", 0.38)
+        cd = getattr(self, "interval", 0.38)
+        if self.compress_t > 0:
+            cd *= 0.8
+        self.write_cd = cd
         px, py = self.player_node.x, self.player_node.y
         tx, ty = best.x, best.y
         self.bus.emit(events.BATTLE_WRITE, player=self.player_node,

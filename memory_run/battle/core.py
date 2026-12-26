@@ -126,6 +126,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self._defer_clear = 0
         self._objective_core_total = 0
         self._marked_debt_pending = {}
+        self._marked_surviving_pending = {}
         self.necro_bomb_used = False
         self.dead_code_used = False
         self.exception_used = False
@@ -415,7 +416,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         q = self.quality()
         m = 1.0 + self.deck.quality_bonus(q)
         if self.compress_t > 0:
-            m += 0.40 if self.compress_up else 0.30
+            m += 0.40 if self.compress_up else 0.35
         per = 0.02 if self.run.has("cascade_bonus") else 0.01
         m += min(0.10, self.erase_streak * per)
         return min(2.0, m)
@@ -658,6 +659,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.ending = "clear"
         self.end_t = 1.8
         self.aim = None
+        # 核心破坏等模式胜利时，记录仍存活或未刷出的被标记敌人为跨战斗债务（#145）。
+        self._capture_surviving_marked_debts()
         self._halt_residual_combat(contract_state="victory")
         self.bus.emit(events.BATTLE_ROOM_CLEAR, player=self.player_node)
         self.plugin_hook("BATTLE_ROOM_CLEAR", {"hit": True})
@@ -672,6 +675,11 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.aim = None
         self._halt_residual_combat(contract_state=reason)
 
+    def _battle_debt_id(self):
+        map_state = getattr(self.run, "map", None)
+        return str(getattr(map_state, "head", None)
+                   or (self.room or {}).get("code") or "battle")
+
     def note_marked_damage_kill(self, n, source=None):
         """被标记敌人被伤害击杀时先记下，清场成功再写入跨战斗债务。"""
         if not n.data.get("marked"):
@@ -683,17 +691,43 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         n.data["clean"] = False
         n.data["visited"] = True
         n.data["debt_type"] = "damage_killed"
-        map_state = getattr(self.run, "map", None)
-        battle_id = (getattr(map_state, "head", None)
-                     or (self.room or {}).get("code") or "battle")
+        battle_id = self._battle_debt_id()
         level_node_id = str(n.data.get("_level_id") or n.uid)
-        node_id = marked_enemy_debt_id(str(battle_id), level_node_id)
+        node_id = marked_enemy_debt_id(battle_id, level_node_id)
         from memory_run.content.level_schema import enemy_group
         self._marked_debt_pending[node_id] = (
-            str(n.kind), enemy_group(n.kind) == "elite", str(battle_id))
+            str(n.kind), enemy_group(n.kind) == "elite", battle_id)
+
+    def _capture_surviving_marked_debts(self):
+        """胜利时（如核心破坏提前结束），把仍存活或未刷出的标记敌人记为未清理债务。"""
+        from memory_run.content.level_schema import enemy_group
+        battle_id = self._battle_debt_id()
+        for n in self.graph.nodes:
+            if not n.alive or not n.hostile or not n.data.get("marked"):
+                continue
+            level_node_id = str(n.data.get("_level_id") or n.uid)
+            node_id = marked_enemy_debt_id(battle_id, level_node_id)
+            if node_id not in self._marked_debt_pending:
+                self._marked_surviving_pending[node_id] = (
+                    str(n.kind), enemy_group(n.kind) == "elite", battle_id)
+        for wave in getattr(self, "extra_waves", ()) or ():
+            for spec in wave.get("nodes") or ():
+                if not isinstance(spec, dict) or not spec.get("marked"):
+                    continue
+                kind = str(spec.get("kind") or "")
+                level_node_id = str(spec.get("id") or kind)
+                node_id = marked_enemy_debt_id(battle_id, level_node_id)
+                if node_id not in self._marked_debt_pending:
+                    self._marked_surviving_pending[node_id] = (
+                        kind, enemy_group(kind) == "elite", battle_id)
 
     def _commit_marked_debts(self):
+        self._capture_surviving_marked_debts()
         for node_id, (kind, elite, battle_id) in self._marked_debt_pending.items():
             self.run.final_debt.record_damage_killed(
                 node_id, kind, elite=elite, battle_id=battle_id)
+        for node_id, (kind, elite, battle_id) in self._marked_surviving_pending.items():
+            self.run.final_debt.record_unvisited(
+                node_id, kind, elite=elite, battle_id=battle_id)
         self._marked_debt_pending.clear()
+        self._marked_surviving_pending.clear()

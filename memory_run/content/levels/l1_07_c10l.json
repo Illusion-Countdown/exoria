@@ -1,0 +1,163 @@
+{
+  "code": "l1_07_c10l",
+  "title": "L1-7 · PINPOINT LOH",
+  "cn": "L1-7 · 定点回收大对象",
+  "slot": "c10l",
+  "layer": "runtime",
+  "zone": 1,
+  "danger": 4,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "BREAK_CORE",
+    "core_targets": [
+      "core_loh"
+    ]
+  },
+  "intro": "大对象 LOH 用不可剪断的钉死强链拉住整队护卫——抓住环形弹幕后的过热易伤窗口集火核心！",
+  "hint": "核心破坏（核心：LOH）：LOH 不可 GC 且相连边不可剪；击破 LOH 立刻胜利，外围怪不用清完。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "core_loh",
+      "kind": "LOH",
+      "p": [
+        0.5,
+        0.32
+      ],
+      "name": "CORE · LOH",
+      "hp": 360,
+      "core": "core_loh"
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.3,
+        0.36
+      ],
+      "name": "WARD.01",
+      "hp": 85
+    },
+    {
+      "id": "w2",
+      "kind": "WARD",
+      "p": [
+        0.7,
+        0.36
+      ],
+      "name": "WARD.02",
+      "hp": 85
+    },
+    {
+      "id": "p1",
+      "kind": "PYLON",
+      "p": [
+        0.2,
+        0.54
+      ],
+      "name": "PYLON.01",
+      "hp": 100,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "p2",
+      "kind": "PYLON",
+      "p": [
+        0.8,
+        0.54
+      ],
+      "name": "PYLON.02",
+      "hp": 100
+    },
+    {
+      "id": "m1",
+      "kind": "MINION",
+      "p": [
+        0.38,
+        0.58
+      ],
+      "name": "MINION.01",
+      "hp": 36
+    },
+    {
+      "id": "m2",
+      "kind": "MINION",
+      "p": [
+        0.62,
+        0.58
+      ],
+      "name": "MINION.02",
+      "hp": 36
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.5,
+        0.62
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "core_loh",
+      "STRONG"
+    ],
+    [
+      "core_loh",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "core_loh",
+      "w2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "p2",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "w2",
+      "p2",
+      "STRONG"
+    ],
+    [
+      "core_loh",
+      "m1",
+      "STRONG"
+    ],
+    [
+      "core_loh",
+      "m2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

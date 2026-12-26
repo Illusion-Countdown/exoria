@@ -1,0 +1,147 @@
+{
+  "code": "l1_09_c13l",
+  "title": "L1-9 · SPLITTER PURGE",
+  "cn": "L1-9 · 清除分裂母体",
+  "slot": "c13l",
+  "layer": "runtime",
+  "zone": 1,
+  "danger": 5,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "BREAK_CORE",
+    "core_targets": [
+      "core_splitter"
+    ]
+  },
+  "intro": "巨型分裂母体被双分配者强链加固，裂变出的 2 只一代与 4 只二代全部清除才算胜利！",
+  "hint": "核心破坏（核心：SPLITTER 整族）：母体有双强链+屏障，裂变后善用横扫/AOE 快速清完 1+2+4 整族；非核心怪无需清完。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "core_splitter",
+      "kind": "SPLITTER",
+      "p": [
+        0.5,
+        0.3
+      ],
+      "name": "CORE · SPLITTER",
+      "hp": 130,
+      "core": "core_splitter",
+      "barrier": true,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "al1",
+      "kind": "ALLOCATOR",
+      "p": [
+        0.22,
+        0.36
+      ],
+      "name": "ALLOCATOR.01",
+      "hp": 100,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "al2",
+      "kind": "ALLOCATOR",
+      "p": [
+        0.78,
+        0.36
+      ],
+      "name": "ALLOCATOR.02",
+      "hp": 100
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.3,
+        0.58
+      ],
+      "name": "RUNNER.01",
+      "hp": 36
+    },
+    {
+      "id": "r2",
+      "kind": "RUNNER",
+      "p": [
+        0.7,
+        0.58
+      ],
+      "name": "RUNNER.02",
+      "hp": 36
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.5
+      ],
+      "name": "WARD.01",
+      "hp": 85
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.5,
+        0.64
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "core_splitter",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "core_splitter",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "al1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "al2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "al1",
+      "r1",
+      "STRONG"
+    ],
+    [
+      "al2",
+      "r2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

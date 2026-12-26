@@ -1,0 +1,258 @@
+{
+  "code": "l2_03_c5l",
+  "title": "L2-3 · QUANTIZED RUSH",
+  "cn": "L2-3 · 双环量化竞速",
+  "slot": "c5l",
+  "layer": "runtime",
+  "zone": 2,
+  "danger": 6,
+  "boss": false,
+  "type": "battle",
+  "shards": 0,
+  "objective": {
+    "mode": "TIMED_CLEAR",
+    "time_limit_s": 45
+  },
+  "intro": "量化者压榨画质，循环环与高速突击队全线压进，45 秒内必须清光两波！",
+  "hint": "限时清场（45s）：低画质虽增伤但有崩溃风险；善用横扫/定时爆破/化敌为友撕开强环。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "q1",
+      "kind": "QUANTIZER",
+      "p": [
+        0.5,
+        0.26
+      ],
+      "name": "QUANTIZER.01",
+      "hp": 120,
+      "marked": true,
+      "mark_source": "boss_scan",
+      "echo_candidate": true
+    },
+    {
+      "id": "c1",
+      "kind": "CYCLER",
+      "p": [
+        0.3,
+        0.4
+      ],
+      "name": "CYCLER.A",
+      "hp": 75,
+      "partner": "c2",
+      "barrier": true
+    },
+    {
+      "id": "c2",
+      "kind": "CYCLER",
+      "p": [
+        0.7,
+        0.4
+      ],
+      "name": "CYCLER.B",
+      "hp": 75,
+      "partner": "c1"
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.22,
+        0.56
+      ],
+      "name": "RUNNER.01",
+      "hp": 38
+    },
+    {
+      "id": "r2",
+      "kind": "RUNNER",
+      "p": [
+        0.78,
+        0.56
+      ],
+      "name": "RUNNER.02",
+      "hp": 38
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.42,
+        0.6
+      ],
+      "name": "SHORT.01",
+      "hp": 22
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.58,
+        0.6
+      ],
+      "name": "SHORT.02",
+      "hp": 22
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "q1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "c1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "c2",
+      "STRONG"
+    ],
+    [
+      "c1",
+      "c2",
+      "STRONG"
+    ],
+    [
+      "c2",
+      "c1",
+      "STRONG"
+    ],
+    [
+      "q1",
+      "r1",
+      "STRONG"
+    ],
+    [
+      "q1",
+      "r2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "WAVE 2 · 失控增压",
+      "wait": 0.7,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "b1",
+          "kind": "BRUTE",
+          "p": [
+            0.5,
+            0.42
+          ],
+          "name": "BRUTE.01",
+          "hp": 150,
+          "barrier": true
+        },
+        {
+          "id": "c3",
+          "kind": "CYCLER",
+          "p": [
+            0.28,
+            0.36
+          ],
+          "name": "CYCLER.C",
+          "hp": 75,
+          "partner": "c4"
+        },
+        {
+          "id": "c4",
+          "kind": "CYCLER",
+          "p": [
+            0.72,
+            0.36
+          ],
+          "name": "CYCLER.D",
+          "hp": 75,
+          "partner": "c3"
+        },
+        {
+          "id": "q2",
+          "kind": "QUANTIZER",
+          "p": [
+            0.5,
+            0.24
+          ],
+          "name": "QUANTIZER.02",
+          "hp": 120,
+          "marked": true,
+          "mark_source": "boss_scan",
+          "echo_candidate": true
+        },
+        {
+          "id": "s3",
+          "kind": "SHORT",
+          "p": [
+            0.32,
+            0.62
+          ],
+          "name": "SHORT.03",
+          "hp": 22
+        },
+        {
+          "id": "s4",
+          "kind": "SHORT",
+          "p": [
+            0.68,
+            0.62
+          ],
+          "name": "SHORT.04",
+          "hp": 22
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "b1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "q2",
+          "STRONG"
+        ],
+        [
+          "q2",
+          "b1",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "c3",
+          "STRONG"
+        ],
+        [
+          "c3",
+          "c4",
+          "STRONG"
+        ],
+        [
+          "c4",
+          "c3",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}

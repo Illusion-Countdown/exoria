@@ -316,16 +316,16 @@ def check_v08_application_enemies():
 
     b = create_battle(RunState(level=by["rt_08_app_popup_ad"],
                                deck_keys=["CUT"] * 4, seed=1))
-    assert b.contract and b.contract["active"], b.contract
-    assert b.contract["id"] == "popup_ad", b.contract["id"]
-    assert b.contract["source"].kind == "AD_SERVER", b.contract["source"].kind
+    # 服务条款已移除：广告弹窗组仅保留 ad_feed / ad_close 两条清晰功能边，不产生 contract 与 clause_anchor。
+    assert b.contract is None, b.contract
     placed_popup = next(n for n in b.graph.nodes
                         if n.alive and n.kind == "POPUP" and n.name == "POPUP.01")
     assert placed_popup.data.get("block_slot") is not None, placed_popup.data
-    for flag in ("ad_feed", "ad_close", "clause_anchor"):
+    for flag in ("ad_feed", "ad_close"):
         edges = [e for e in b.graph.edges if getattr(e, flag, False)]
         assert edges and all(e.kind == "WEAK" and getattr(e, "functional", False)
                              for e in edges), flag
+    assert not any(getattr(e, "clause_anchor", False) for e in b.graph.edges)
     for kind in expected_rooms["rt_08_app_popup_ad"]:
         node = next(n for n in b.graph.nodes if n.kind == kind and n.alive)
         assert any(e.kind == "STRONG" and e.src is b.root and e.dst is node
@@ -336,21 +336,11 @@ def check_v08_application_enemies():
                       "mvx": 0, "mvy": 0})
     assert 1 <= sum(1 for n in b.graph.nodes
                     if n.alive and n.kind == "POPUP") <= 2
-    assert b.contract["active"] and b.contract["id"] == "popup_ad"
+    assert b.contract is None
 
     b = create_battle(RunState(level=by["rt_09_app_login_verify"],
                                deck_keys=["CUT"] * 4, seed=1))
-    assert b.contract and b.contract["active"], b.contract
-    assert b.contract["id"] == "login_verify", b.contract["id"]
-    gate = next(n for n in b.graph.nodes if n.kind == "AUTH_GATE")
-    captcha = next(n for n in b.graph.nodes if n.kind == "CAPTCHA")
-    assert b.contract["source"] is gate
-    assert not gate.targetable, "未验证前 AUTH_GATE 不可选"
-    assert not captcha.targetable, "有会话保护时 CAPTCHA 不可选"
-    for flag in ("session", "verify", "clause_anchor"):
-        edges = [e for e in b.graph.edges if getattr(e, flag, False)]
-        assert edges and all(e.kind == "WEAK" and getattr(e, "functional", False)
-                             for e in edges), flag
+    assert b.contract is None, b.contract
     for kind in expected_rooms["rt_09_app_login_verify"]:
         node = next(n for n in b.graph.nodes if n.kind == kind and n.alive)
         assert any(e.kind == "STRONG" and e.src is b.root and e.dst is node
