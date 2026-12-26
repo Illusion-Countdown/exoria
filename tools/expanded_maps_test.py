@@ -163,6 +163,9 @@ def test_formal_flow_uses_expanded_maps():
     assert state.data["map_key"] == "switchback" and state.head == state.start
     assert sum(1 for c in state.commits.values() if c["type"] == "battle") == 9
     assert all(c["level"].startswith("l1_") for c in state.commits.values() if c["type"] == "battle")
+    first_guardian = state.commit(state.guardian)
+    assert first_guardian["boss"] == "twin_cat", first_guardian
+    assert app._level_for_commit(first_guardian)["code"] == "twin_cat_guardian"
     # 战斗 / 事件 / 奖励 / Boss / 守卫都能被正式流程解析到真实内容或关卡。
     from memory_run.content.level_schema import load_levels
     level_codes = {lv.get("code") for lv in load_levels()}
@@ -185,11 +188,16 @@ def test_formal_flow_uses_expanded_maps():
     battles2 = [c for c in second.commits.values() if c["type"] == "battle"]
     assert len(battles2) == 8 and all(c["level"].startswith("l2_") for c in battles2)
     assert len({c["level"] for c in battles2}) == 8
+    assert {"l2_04_c8u", "l2_06_c10u"} <= {c["level"] for c in battles2}
+    second_guardian = second.commit(second.guardian)
+    assert second_guardian["boss"] == "runtime_layer_boss", second_guardian
+    assert app._level_for_commit(second_guardian)["code"] == "rt_07"
     assert all(app._level_for_commit(c) is not None for c in second.commits.values()
                if c["type"] in ("battle", "boss", "guardian"))
     app.draw()
     assert normalized_layout(second.data) and len(normalized_layout(second.data)) == 30
-    print("[ok] 正式远征第一层/第二层：30 节点新地图、17 个正式关卡全部接入、实际画布可绘制")
+    print("[ok] 正式远征第一层/第二层：30 节点新地图、17 个正式关卡全部接入、"
+          "第一层双子猫/第二层梁文峰分流、实际画布可绘制")
 
 
 def main():

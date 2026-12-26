@@ -65,6 +65,7 @@ import json
 from pathlib import Path
 
 from memory_run.content import plugin_pool
+from memory_run.content.level_catalog import TWIN_CAT_GUARDIAN_CODE
 
 # ---------------------------------------------------------------- 常量
 LEVEL_DIR = Path(__file__).resolve().parent / "levels"
@@ -108,10 +109,10 @@ EDGE_TYPES = ("STRONG", "WEAK")
 RUNTIME_INTERNAL_KINDS = ("REFSTORM",)
 RUNTIME_INTERNAL_LEVEL_CODES = ("rt_08_refstorm",)
 
-# #283 第一层双子守卫：TWIN_SYNC 由战斗层生成，不进入关卡 JSON。
-# 公开编辑器不暴露这两个 kind；仅 twin_cat_demo（A 的本地展示关）可写。
+# #283/#312 第一层双子守卫：TWIN_SYNC 由战斗层生成，不进入关卡 JSON。
+# 公开编辑器不暴露这两个 kind；仅本地展示关与正式守卫关可写。
 TWIN_INTERNAL_KINDS = ("TWIN_A", "TWIN_B")
-TWIN_INTERNAL_LEVEL_CODES = ("twin_cat_demo",)
+TWIN_INTERNAL_LEVEL_CODES = ("twin_cat_demo", TWIN_CAT_GUARDIAN_CODE)
 
 # 敌人分组、中文名与编辑器默认半径。数值均为暂定值，后续按体验调整。
 # 半径沿用 battle/core.py 的 1920 设计基准（ws(...) 的入参），编辑器按

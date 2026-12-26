@@ -281,7 +281,7 @@
       "lane": "C1",
       "y": 0.55,
       "role": "guardian",
-      "boss": "runtime_layer_boss",
+      "boss": "twin_cat",
       "buff_pool": "runtime"
     }
   ],

@@ -18,6 +18,7 @@ from memory_run.content import (DEFAULT_GIRL_ID, GIRL_BY_ID, TUTORIAL_COUNT,
 from memory_run.content.level_schema import load_levels, enemy_group
 from memory_run.core.final_contract import marked_enemy_debt_id
 from memory_run.content.content_pools import get_event, get_reward
+from memory_run.content.level_catalog import BOSS_FALLBACK_LEVEL, BOSS_LEVEL_CODES
 from memory_run.ui import layout as L
 from memory_run.ui.battle_factory import create_battle
 from memory_run.run.runstate import DEFAULT_DECK, RunState
@@ -53,16 +54,8 @@ from memory_run.ui.screens import (
 
 TITLE = "悬垂：内存远征  DANGLING RUN"
 
-# 第一层地图的 boss id → 本地关卡。地图文件里不需要写 level；
-# d4 走 GC_CORE 三塔关（custom_01），e7 走引用风暴区 Boss（rt_08_refstorm），
-# 层 Boss 走梁文峰（rt_07）。未知 boss id（含旧占位 auditor）回退 GC_CORE，
-# 避免地图卡在缺关上。
-BOSS_LEVEL_CODES = {
-    "gc_core": "custom_01",
-    "refstorm": "rt_08_refstorm",
-    "runtime_layer_boss": "rt_07",
-}
-BOSS_FALLBACK_LEVEL = "custom_01"
+# BOSS_LEVEL_CODES / BOSS_FALLBACK_LEVEL 由 content.level_catalog 统一提供；
+# 保留本模块导入名 BOSS_LEVEL_CODES 供既有测试与调用方兼容。
 
 
 class App:

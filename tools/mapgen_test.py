@@ -39,7 +39,7 @@ def check_skeleton(skeleton):
     assert {c["id"] for c in fixed} == {"c00", "d4", "e7", "g00"}
     fixed_boss = {c["id"]: c.get("boss") for c in fixed}
     assert fixed_boss == {"c00": None, "d4": "gc_core", "e7": "refstorm",
-                          "g00": "runtime_layer_boss"}, fixed_boss
+                          "g00": "twin_cat"}, fixed_boss
 
     assert all("type" not in c for c in commits), "骨架里不允许出现 type"
     assert all("segment" in c for c in slots), "每个 slot 必须带 segment"
@@ -80,7 +80,7 @@ def check_generated(seed, data, skeleton, rules):
     by_id = {c["id"]: c for c in commits}
     assert by_id["d4"]["boss"] == "gc_core", by_id["d4"]
     assert by_id["e7"]["boss"] == "refstorm", by_id["e7"]
-    assert by_id["g00"]["boss"] == "runtime_layer_boss", by_id["g00"]
+    assert by_id["g00"]["boss"] == "twin_cat", by_id["g00"]
 
     # 类型配额：逐段与规则比对
     slots = [c for c in skeleton["commits"] if c.get("role") == "slot"]
@@ -133,7 +133,7 @@ def check_p0(path):
     p0_by = {c["id"]: c for c in data["commits"]}
     assert p0_by["d4"]["boss"] == "gc_core", p0_by["d4"]
     assert p0_by["e7"]["boss"] == "refstorm", p0_by["e7"]
-    assert p0_by["g00"]["boss"] == "runtime_layer_boss", p0_by["g00"]
+    assert p0_by["g00"]["boss"] == "twin_cat", p0_by["g00"]
     for commit in data["commits"]:
         if commit["type"] == "reward":
             assert commit.get("reward") in mapgen.content_pools.reward_ids()
