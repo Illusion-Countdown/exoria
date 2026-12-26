@@ -41,6 +41,7 @@ TESTS = [
     "entry_layout_test.py",
     "formal_prep_test.py",
     "title_scene_test.py",
+    "enemy_codex_test.py",
     "level_editor_2k_test.py",
     "custom_level_test.py",
     "custom_battle_levels_test.py",
