@@ -27,6 +27,7 @@ TESTS = [
     "twin_cat_ui_test.py",
     "application_enemies_test.py",
     "application_ui_test.py",
+    "ad_group_art_test.py",
     "refstorm_test.py",
     "refstorm_ui_test.py",
     "final_boss_interface_test.py",

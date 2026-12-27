@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#232 应用层 v0.8 B 侧：条款 HUD、弹窗遮挡、会话/验证与 9 类占位表现。"""
+"""应用层 B 侧：弹窗遮挡、状态文案与 3 类正式素材 / 其余 6 类占位回退。"""
 import os
 import sys
 
@@ -224,7 +224,13 @@ def test_login_lock_verify_and_art():
     b3.update(1 / 60, idle())
     labels = capture_world(b3)
     found = set(labels)
+    # AD_SERVER / AD_LOADER / POPUP 已由 #347 正式图集接管，不再画旧文字标签。
+    for kind in application_ui.AD_GROUP_KINDS:
+        assert application_ui.KIND_TAGS[kind] not in found, (
+            kind, labels)
     for kind in application_ui.APP_KINDS:
+        if kind in application_ui.AD_GROUP_KINDS:
+            continue
         assert application_ui.KIND_TAGS[kind] in found, (
             kind, application_ui.KIND_TAGS[kind], labels)
 
