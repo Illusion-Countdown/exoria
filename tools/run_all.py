@@ -59,6 +59,7 @@ TESTS = [
     "event_runtime_test.py",
     "first_layer_rewards_test.py",
     "reward_targets_test.py",
+    "reward_ui_350_test.py",
     "map_scene_test.py",
     "rooms_test.py",
     "audio_test.py",

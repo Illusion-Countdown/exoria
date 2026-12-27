@@ -12,6 +12,7 @@ from memory_run.const import (
 from memory_run.core.cards import CARD_DEFS
 from memory_run.content import plugin_pool
 from memory_run.run import event_effects
+from memory_run.ui import reward_gallery
 
 EVENT_COLOR = (110, 168, 232)
 REWARD_COLOR = (118, 198, 130)
@@ -33,6 +34,38 @@ def effect_text(eff):
     kind = eff.get("type")
     delta = int(eff.get("delta", 0) or 0)
     count = int(eff.get("count", 1) or 1)
+    if kind == "memory_cells":
+        return "内存格 +%d" % delta
+    if kind == "work_cap":
+        return "工作内存上限 +%d" % delta
+    if kind == "write_power":
+        return "写入基础伤害 +%d" % delta
+    if kind == "backpack_capacity":
+        return "存储扩容 +%d 格（每 2 格 +1 手牌上限）" % delta
+    if kind == "work_regen_pct":
+        return "工作内存恢复速度 +%d%%" % int(eff.get("pct", 0) or 0)
+    if kind == "write_damage_pct":
+        return "写入伤害 +%d%%" % int(eff.get("pct", 0) or 0)
+    if kind == "rewind":
+        return "回溯次数 +%d" % delta
+    if kind == "jump":
+        return "跳跃次数 +%d" % delta
+    if kind == "card_draft":
+        tier = eff.get("rarity")
+        tag = ("稀有牌" if tier == 2
+               else ("稀有度 ≥%s 的牌" % tier if tier is not None else "卡牌"))
+        show = max(1, int(eff.get("show", 4) or 4))
+        return "%s %d 选 %d%s" % (
+            tag, show, min(show, max(1, count)),
+            "（已升级）" if eff.get("upgraded") else "")
+    if kind == "card_work_discount":
+        show = eff.get("show")
+        where = "从 %d 张候选牌中" % int(show) if show else "自选"
+        return "%s选择 %d 张，工作内存消耗 −1" % (where, count)
+    if kind == "grant_set_piece":
+        return "自选 %d 枚套装组件（集齐后改选可用插件）" % count
+    if kind == "uninstall_random_plugin":
+        return "自选卸下 %d 枚已装插件（保留插件槽）" % count
     if kind == "hp":
         return "恢复 %d 点生命值" % delta if delta > 0 else "失去 %d 点生命值（最低剩 1 点）" % (-delta)
     if kind == "max_hp":
@@ -42,7 +75,7 @@ def effect_text(eff):
     if kind == "shards":
         return "获得碎片 ×%d" % delta if delta > 0 else "支付碎片 ×%d" % (-delta)
     if kind == "card":
-        return "获得「%s」×1" % _card_cn(eff.get("key"))
+        return "获得「%s」×%d" % (_card_cn(eff.get("key")), count)
     if kind == "card_random":
         return "随机获得 %d 张牌" % count
     if kind == "repair_dead":
@@ -53,7 +86,8 @@ def effect_text(eff):
         return "交出「%s」×%d" % (_card_cn(eff.get("key")), count)
     if kind == "upgrade_card":
         key = eff.get("key")
-        return "升级「%s」到 ++" % _card_cn(key) if key else "升级一张已有的牌"
+        return ("升级「%s」到 ++" % _card_cn(key) if key
+                else "自选 %d 张已有牌升级为 ++" % count)
     if kind == "grant_plugin":
         if eff.get("id"):
             return "获得插件「%s」" % plugin_pool.plugin_name(eff.get("id"))
@@ -80,6 +114,7 @@ def _localize_log(lines):
             text = text.replace("「%s」" % key, "「%s」" % _card_cn(key))
             text = text.replace(key, "「%s」" % _card_cn(key))
         text = text.replace("随机获得 「", "随机获得「")
+        text = text.replace("work", "工作内存").replace("WRITE", "写入")
         out.append(text)
     return out
 
@@ -179,6 +214,9 @@ def _option_card(screen, rect, label, cost, gain, accent, selected=False,
 # ---------------------------------------------------------------- 主入口
 def draw_runtime_session(screen, session, run, t=0.0):
     """绘制当前事件/奖励会话；返回 {"options": [...], "confirm": Rect, ...}。"""
+    if session.kind == "reward":
+        return reward_gallery.draw(screen, session, run, t,
+                                   effects_text, _localize_log)
     accent = EVENT_COLOR if session.kind == "event" else REWARD_COLOR
     _background(screen, t, accent)
     kind_label = "EVENT NODE  //  偶遇事件" if session.kind == "event" else "REWARD NODE  //  奖励房"
