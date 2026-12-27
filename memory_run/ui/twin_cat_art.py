@@ -23,7 +23,7 @@ from ..battle.twin_cat_boss import (
     TWIN_BASE_MAX_HP, TWIN_REVIVE_SCALES, TWIN_REWIND_S,
     TWIN_SIMULTANEOUS_S, TWIN_SINGLE_RECOVER_S, TWIN_SPLIT_REBUILD_S,
     TWIN_SPLIT_STUN_S, TWIN_SPLIT_VULN, TWIN_SYNCED_MULT,
-    TWIN_PRAISE_S, TWIN_PRAISE_PENALTY,
+    TWIN_FLASH_GUARD_MULT,
 )
 from .render_common import dashed_circle, wrap
 
@@ -698,6 +698,185 @@ def _draw_synergy_floor(surf, b, st, ox, oy, t, player):
         dashed_circle(surf, PRAISE_GOLD, cx, cy, rad * 0.68, 9, 6, 2, 140)
 
 
+# ---------------------------------------------------------------- #346 画质氛围
+def _draw_rage_floor(surf, st, ox, oy, t):
+    """低画质过拟合：两只猫脚下同步亮起紫红狂化圈（纯表现）。"""
+    tier = min(2, int(getattr(st, "rage_tier", 0) or 0))
+    if tier < 1:
+        return
+    pulse = 0.5 + 0.5 * math.sin(t * 7.0)
+    col = mix(PRO_COLOR, WARNING_RED, 0.62)
+    for n in (st.flash, st.pro):
+        if (n is None or not getattr(n, "alive", False)
+                or n.data.get("twin_downed")):
+            continue
+        x, y = n.x + ox, n.y + oy
+        art = _art_object(n.kind)
+        if art is not None:
+            img, _px, py = art
+            w, h = img.get_size()
+            rx = max(46.0, w * 0.43)
+            ry = max(12.0, h * 0.085)
+            cy = y + h - py - h * 0.09
+        else:
+            rx = max(44.0, float(n.r) * 1.35)
+            ry = max(11.0, rx * 0.25)
+            cy = y + float(n.r) * 0.9
+        glow(surf, x, cy, rx * 1.45, col, 0.08 + tier * 0.035)
+        pygame.draw.ellipse(surf, with_alpha(col, 32 + tier * 15),
+                            (int(x - rx), int(cy - ry),
+                             int(rx * 2), int(ry * 2)))
+        for k in range(tier + 1):
+            grow = 2.0 + k * 8.0 + pulse * 3.0
+            rr = pygame.Rect(int(x - rx - grow), int(cy - ry - grow * 0.3),
+                             int((rx + grow) * 2),
+                             int((ry + grow * 0.3) * 2))
+            pygame.draw.ellipse(surf, with_alpha(
+                mix(col, WHITE, 0.14 + 0.12 * k), 215 - k * 62),
+                rr, 2 + (1 if tier >= 2 else 0))
+        # 外沿短尖刺同步向外喷薄，让“狂化圈”不只是一层椭圆。
+        for i in range(10):
+            a = math.tau * i / 10.0 + 0.22 * math.sin(t * 2.4)
+            ux, uy = math.cos(a), math.sin(a)
+            x0 = x + ux * (rx + 4 + pulse * 2)
+            y0 = cy + uy * (ry + 4)
+            x1 = x + ux * (rx + 12 + 4 * pulse)
+            y1 = cy + uy * (ry + 12 + 4 * pulse)
+            pygame.draw.line(surf, with_alpha(col, 165 if tier >= 2 else 120),
+                             (x0, y0), (x1, y1), 2)
+
+
+def _draw_pull_lines(screen, b, st, ox, oy, t):
+    """胖猫引力牵引：几条很淡的移动虚线从玩家流向胖猫。"""
+    p = getattr(b, "player_node", None)
+    pro = st.pro
+    if p is None or pro is None or not getattr(pro, "alive", False):
+        return
+    x1, y1 = p.x + ox, p.y + oy
+    x2, y2 = pro.x + ox, pro.y + oy
+    dx, dy = x2 - x1, y2 - y1
+    dist = math.hypot(dx, dy)
+    if dist < 24.0:
+        return
+    ux, uy = dx / dist, dy / dist
+    nx, ny = -uy, ux
+    layer = pygame.Surface((W, H), pygame.SRCALPHA)
+    for i, off in enumerate((-30.0, 0.0, 30.0)):
+        sx, sy = x1 + nx * off, y1 + ny * off
+        ex, ey = x2 + nx * off * 0.32, y2 + ny * off * 0.32
+        lx, ly = ex - sx, ey - sy
+        ld = math.hypot(lx, ly)
+        if ld < 4:
+            continue
+        lx, ly = lx / ld, ly / ld
+        col = with_alpha(mix(PRO_COLOR, PRAISE_PINK, 0.45),
+                         108 if i == 1 else 74)
+        # 亮段朝胖猫方向流动；相位只跟 UI 时间，不写回战斗状态。
+        pos = (t * 132.0 + i * 11.0) % 27.0
+        while pos < ld:
+            end = min(ld, pos + 15.0)
+            pygame.draw.line(layer, col, (sx + lx * pos, sy + ly * pos),
+                             (sx + lx * end, sy + ly * end), 2)
+            pos += 27.0
+    screen.blit(layer, (0, 0))
+
+
+def _draw_collapse_overlay(screen, b, st, ox, oy, t):
+    """胖猫领域技：安全区外极淡粉紫暗幕，圈内清晰并呼吸描边。"""
+    cx, cy = st.collapse_x + ox, st.collapse_y + oy
+    rad = max(18.0, float(st.collapse_r or 0.0))
+    if rad <= 18.0:
+        return
+    outside = not bool(st.collapse_in_safe)
+    pulse = 0.5 + 0.5 * math.sin(t * 7.0)
+    # 只压暗安全区外；用 alpha=0 在独立层上挖出干净的安全区。
+    shade = pygame.Surface((W, H), pygame.SRCALPHA)
+    shade.fill((28, 10, 38, 44 if st.collapse_phase == "active" else 30))
+    for x in range(-H, W, 46):
+        pygame.draw.line(shade, (255, 160, 207, 20), (x, H), (x + H, 0), 1)
+    pygame.draw.circle(shade, (0, 0, 0, 0), (int(round(cx)), int(round(cy))),
+                       int(round(rad)))
+    screen.blit(shade, (0, 0))
+    # 圈内薄荷微光；轻微呼吸，不盖过弹道/血条。
+    safe = pygame.Surface((W, H), pygame.SRCALPHA)
+    pygame.draw.circle(safe, with_alpha(SAFE_GREEN, 15 + int(10 * pulse)),
+                       (int(round(cx)), int(round(cy))), int(round(rad)))
+    screen.blit(safe, (0, 0))
+    rim = pygame.Surface((W, H), pygame.SRCALPHA)
+    edge_col = mix(SAFE_GREEN, PRAISE_GOLD, 0.25 + 0.35 * pulse)
+    if outside:
+        edge_col = PRAISE_GOLD
+        # 圈外才加外扩脉冲；圈内只保留平静的薄荷/金色呼吸边。
+        pr = rad + 7 + 14 * pulse
+        pygame.draw.circle(rim, with_alpha(PRAISE_GOLD,
+                                           int(170 * (1.0 - pulse * 0.55))),
+                           (int(round(cx)), int(round(cy))), int(round(pr)), 3)
+    pygame.draw.circle(rim, with_alpha(edge_col, 230),
+                       (int(round(cx)), int(round(cy))), int(round(rad)), 4)
+    dashed_circle(rim, with_alpha(mix(SAFE_GREEN, WHITE, 0.2), 150),
+                  cx, cy, rad - 12, 12, 8, 2, 150)
+    if outside:
+        # 四向向内三角作为明显引导，不是可点击按钮/目标。
+        for a in (0.0, math.pi / 2.0, math.pi, math.pi * 1.5):
+            ux, uy = math.cos(a), math.sin(a)
+            tip = (cx + ux * (rad - 26), cy + uy * (rad - 26))
+            base = rad - 54
+            px, py = -uy * 11, ux * 11
+            pts = [(tip[0], tip[1]),
+                   (cx + ux * base - px, cy + uy * base - py),
+                   (cx + ux * base + px, cy + uy * base + py)]
+            pygame.draw.polygon(rim, with_alpha(PRAISE_GOLD, 220), pts)
+    screen.blit(rim, (0, 0))
+    if outside:
+        label = "进入安全区 / 剪 pro 链打断"
+        size = 21
+        tw = text_w(label, size)
+        box = pygame.Rect(int(cx - tw / 2 - 18), int(cy - 20),
+                          int(tw + 36), 40)
+        pygame.draw.rect(screen, (18, 12, 26), box, border_radius=8)
+        pygame.draw.rect(screen, with_alpha(PRAISE_GOLD, 190), box, 1,
+                         border_radius=8)
+        blit_text(screen, label, (cx, cy - 1), size, (255, 245, 221),
+                  bold=True, anchor="center", shadow=1)
+
+
+def _draw_quality_vignette(screen, b, q, t):
+    """低画质/归零掉血：只在屏幕最外缘叠粉紫或红紫扫描线暗角。"""
+    crash = float(getattr(b, "crash_t", 0.0) or 0.0) >= 0.8
+    if q >= 50.0 and not crash:
+        return
+    tier = 2 if (q < 25.0 or crash) else 1
+    color = (mix(WARNING_RED, PURPLE, 0.3) if crash
+             else mix(PRAISE_PINK, PRO_COLOR, 0.3))
+    edge = 132 if tier >= 2 else 104
+    max_a = 82 if tier >= 2 else 48
+    layer = pygame.Surface((W, H), pygame.SRCALPHA)
+    for i in range(0, edge, 2):
+        fall = (1.0 - i / float(edge)) ** 1.8
+        a = max(0, int(max_a * fall))
+        if a <= 0:
+            continue
+        col = with_alpha(color, a)
+        pygame.draw.line(layer, col, (0, i), (W, i), 1)
+        pygame.draw.line(layer, col, (0, H - 1 - i), (W, H - 1 - i), 1)
+        pygame.draw.line(layer, col, (i, 0), (i, H), 1)
+        pygame.draw.line(layer, col, (W - 1 - i, 0), (W - 1 - i, H), 1)
+    screen.blit(layer, (0, 0))
+
+
+def draw_screen_fx(screen, b, t_now=0.0, offset=(0, 0)):
+    """屏幕层的极其猫画质/安全区表现；必须画在 HUD 之前、世界之后。"""
+    st = _state(b)
+    if st is None or not getattr(st, "active", False):
+        return
+    ox, oy = offset
+    if st.collapse_active:
+        _draw_collapse_overlay(screen, b, st, ox, oy, t_now)
+    if st.pull_active:
+        _draw_pull_lines(screen, b, st, ox, oy, t_now)
+    _draw_quality_vignette(screen, b, float(b.quality()), t_now)
+
+
 def _draw_flash_telegraphs(surf, st, ox, oy, t):
     fn = st.flash
     if fn is None or not getattr(fn, "alive", False) or fn.data.get("twin_downed"):
@@ -1024,6 +1203,7 @@ def draw_world(surf, b, ox, oy, t_now=0.0):
     if st.flash is None or st.pro is None:
         return
     _draw_missing_links(surf, st, ox, oy)
+    _draw_rage_floor(surf, st, ox, oy, t_now)
     if st.synergy_active:
         _draw_synergy_floor(surf, b, st, ox, oy, t_now, b.player_node)
     _draw_flash_telegraphs(surf, st, ox, oy, t_now)
@@ -1110,7 +1290,8 @@ def _hud_state_text(st):
         return "内存分叉", AMBER
     state = st.link_state
     if state == "synced":
-        return "协同 ×%.2f" % TWIN_SYNCED_MULT, CYAN
+        return ("协同 ×%.2f · flash 护航 ×%.2f"
+                % (TWIN_SYNCED_MULT, TWIN_FLASH_GUARD_MULT)), CYAN
     if state == "desynced":
         if not st.head_flash_alive:
             return "失衡 · 幻觉 %.1fs" % max(0.0, st.head_flash_restore_t), AMBER
@@ -1127,6 +1308,74 @@ def _hud_state_text(st):
 def _status_badge(screen, x, y, text, color, anchor="topleft", size=13):
     return blit_text(screen, text, (x, y), size, color, anchor=anchor,
                      shadow=1, bold=True)
+
+
+def hud_status_parts(st):
+    """Boss 顶栏右侧徽标：状态 + 复活次数 + 真实画质污染/净化/亢奋。"""
+    state_text, state_col = _hud_state_text(st)
+    parts = [("%s   ·   复活 %d/2" % (state_text, int(st.revives_left)),
+              state_col)]
+    try:
+        penalty = max(0.0, float(getattr(st, "praise_penalty", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        penalty = 0.0
+    if penalty > 0.0:
+        parts.append(("   ·   画质污染 -%d（剪 pro 链净化）"
+                      % int(round(penalty)), PRAISE_PINK))
+    try:
+        immune = max(0.0, float(getattr(st, "quality_immune_t", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        immune = 0.0
+    if immune > 0.0:
+        parts.append(("   ·   画质净化 %.1fs" % immune, SAFE_GREEN))
+    if int(getattr(st, "rage_tier", 0) or 0) >= 1:
+        parts.append(("   ·   过拟合亢奋", WARNING_RED))
+    return parts
+
+
+def draw_quality_link(screen, b, x, y, w, h, q):
+    """给右上 QUAL 条叠脉冲外框与粉色污染斜线（#346）。"""
+    st = _state(b)
+    if st is None:
+        return
+    try:
+        penalty = max(0.0, float(getattr(st, "praise_penalty", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        penalty = 0.0
+    if not (getattr(st, "active", False) or penalty > 0.0):
+        return
+    t = float(getattr(b, "time", 0.0) or 0.0)
+    pulse = 0.5 + 0.5 * math.sin(t * 7.5)
+    immune = float(getattr(st, "quality_immune_t", 0.0) or 0.0)
+    if immune > 0.0 and penalty <= 0.0:
+        edge = mix(SAFE_GREEN, WHITE, 0.14 + 0.3 * pulse)
+    else:
+        edge = mix(PRAISE_PINK, PRAISE_GOLD, 0.25 + 0.45 * pulse)
+    rect = pygame.Rect(int(x) - 4, int(y) - 4, int(w) + 8, int(h) + 8)
+    pygame.draw.rect(screen, edge, rect, 2, border_radius=4)
+    if penalty > 0.0:
+        q0 = max(0.0, min(100.0, float(q)))
+        q1 = max(q0, min(100.0, q0 + penalty))
+        if q1 - q0 > 0.5:
+            seg = pygame.Rect(int(round(x + w * q0 / 100.0)), int(y),
+                              max(1, int(round(w * (q1 - q0) / 100.0))),
+                              int(h))
+            _hatch_rect(screen, seg, PRAISE_PINK, alpha=145, step=6,
+                        fill=(84, 23, 45, 105))
+            pygame.draw.rect(screen, PRAISE_GOLD, seg, 1)
+
+
+def draw_crash_bar_fx(screen, b, rects):
+    """crash_t >= 0.8s：给 HP / QUAL 条加同步红闪外框。"""
+    if float(getattr(b, "crash_t", 0.0) or 0.0) < 0.8:
+        return
+    t = float(getattr(b, "time", 0.0) or 0.0)
+    pulse = 0.5 + 0.5 * math.sin(t * 11.0)
+    col = mix(WARNING_RED, (255, 232, 212), 0.18 + 0.48 * pulse)
+    for x, y, w, h in rects:
+        pygame.draw.rect(screen, col, (int(x) - 4, int(y) - 4,
+                                       int(w) + 8, int(h) + 8), 2,
+                         border_radius=4)
 
 
 def _draw_hp_slot(screen, x, y, w, h, n, st, side, preview):
@@ -1205,13 +1454,11 @@ def draw_hud(screen, b, bx, bw):
     # 标题与状态徽标
     blit_text(screen, "！？极其猫？！", (bx, 151), 19, GOLD, bold=True,
               shadow=2)
-    state_text, state_col = _hud_state_text(st)
-    right = "%s   ·   复活 %d/2" % (state_text, int(st.revives_left))
-    if st.praise_t > 0.0:
-        right += "   ·   画质 -%d %.1fs" % (int(TWIN_PRAISE_PENALTY),
-                                         st.praise_t)
-    _status_badge(screen, bx + bw, 153, right, state_col,
-                  anchor="topright", size=13)
+    cur_x = bx + bw
+    for text, color in reversed(hud_status_parts(st)):
+        used = _status_badge(screen, cur_x, 153, text, color,
+                             anchor="topright", size=13)
+        cur_x = used.x
 
     preview = _fork_preview(st)
     rows = (("flash", st.flash, 180), ("pro", st.pro, 224))

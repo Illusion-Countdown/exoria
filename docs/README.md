@@ -21,6 +21,7 @@
 | [LABELS.md](LABELS.md) | Issue / PR 类型标签与五级优先级规则 |
 | [DESIGN.md](DESIGN.md) | 原始设计稿与实现修订记录 |
 | [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md) | 插件系统设计（#120/#175）：4 名额、复制、触发、效果与套装合成 |
+| [previews/twin_cat_quality_ui_346/README.md](previews/twin_cat_quality_ui_346/README.md) | 极其猫战画质污染/防侵蚀徽标、QUAL 联动、上下文坍缩安全区与低画质暗角 2K/1080p 预览（#346） |
 | [previews/title_scene_dual/README.md](previews/title_scene_dual/README.md) | 标题场景双人占位 2K 预览与接口标注（#219） |
 | [previews/objective_ui_335/README.md](previews/objective_ui_335/README.md) | 战斗目标正式 HUD、核心目标标记与限时/核心破坏反馈 2K/1080p 预览（#335） |
 | [previews/ad_group_art_332/README.md](previews/ad_group_art_332/README.md) | 弹窗广告组 3 kind 正式图集接入、六帧状态与真实 L2-4 2K/1080p 预览（#332） |
