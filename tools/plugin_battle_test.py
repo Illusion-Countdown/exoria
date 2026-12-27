@@ -171,11 +171,11 @@ def test_capacity_clamps_and_boss_recalc():
     _install(run, "PLG_FULL_POWER", "PLG_MEMORY_COMPRESS")
     b = _playing(run)
     assert b.hand_limit == 2 and b.hand.total() == 2
-    assert (b.deck.grid.w, b.deck.grid.h) == (4, 2)
+    assert (b.deck.grid.w, b.deck.grid.h) == (5, 2)
     assert len(b.deck.cards) == 24
     assert all(
         (not c.anchor) or (c.anchor[0] + c.shape[1] <= 2
-                           and c.anchor[1] + c.shape[0] <= 4)
+                           and c.anchor[1] + c.shape[0] <= 5)
         for c in b.deck.cards)
 
     run.bosses_cleared = 1

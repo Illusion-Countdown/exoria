@@ -80,6 +80,29 @@ class ShopSession:
     REFRESH_COST = 1
     REWIND_PRICE = 2
     JUMP_PRICE = 3
+    MEM_EXPAND_LIMIT = 4
+    MEM_EXPAND_BASE_PRICE = 5
+    MEM_EXPAND_STEP_PRICE = 2
+    TUNING_SPECS = (
+        {"key": "memory", "name": "页框扩容", "en": "ALLOC PAGE",
+         "base_price": 5, "step_price": 2, "limit": 4,
+         "desc": "永久扩充一行或一列内存格（上限 7×7），提高容牌与工作上限。"},
+        {"key": "max_hp", "name": "进程生命扩容", "en": "HEAP GUARD",
+         "base_price": 4, "step_price": 2, "limit": 5,
+         "desc": "生命上限永久 +12，并立即回复 12 点生命。"},
+        {"key": "work_cap", "name": "算力上限扩容", "en": "WORK CAP",
+         "base_price": 5, "step_price": 2, "limit": 5,
+         "desc": "战斗工作内存上限永久 +2，连续出牌更充裕。"},
+        {"key": "work_regen", "name": "总线恢复提速", "en": "BUS CLOCK",
+         "base_price": 5, "step_price": 2, "limit": 5,
+         "desc": "工作内存恢复速度永久 +18%（下限 2.0 秒/点）。"},
+        {"key": "write_power", "name": "写入总线超频", "en": "WRITE BUS",
+         "base_price": 5, "step_price": 2, "limit": 5,
+         "desc": "右键 WRITE 基础伤害永久 +2，补伤与破盾更高效。"},
+        {"key": "speed", "name": "线程调度提速", "en": "SCHED SPEED",
+         "base_price": 4, "step_price": 2, "limit": 4,
+         "desc": "基础移动速度永久 +12，走位躲弹更顺手。"},
+    )
     TYPE_WEIGHTS_BY_SEGMENT = {
         1: (("card", 55), ("plugin", 15), ("rewind", 15), ("jump", 15)),
         2: (("card", 45), ("plugin", 25), ("rewind", 15), ("jump", 15)),
@@ -307,6 +330,8 @@ class ShopSession:
         ok, msg = self.run.buy_shop_item(item, replace_id=replace_id)
         if ok:
             self.items[index] = None
+            if kind == "plugin":
+                self.reprice_stock()
             try:
                 from memory_run.run import plugin_runtime as pr
                 pr.dispatch_hook(self.run, "SHOP_PURCHASED", {
@@ -316,6 +341,24 @@ class ShopSession:
             except Exception:
                 pass
         return ok, msg
+
+    def reprice_stock(self):
+        """购买折扣插件（如商店会员）后，立即重算货架上剩余商品的价格。"""
+        from memory_run.content import plugin_pool
+        for item in self.items:
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("kind")
+            if kind == "card":
+                d = CARD_DEFS.get(item.get("key"))
+                if d:
+                    base = 2 + int(d["rarity"]) * 2 + (1 if d.get("category") == "special" else 0)
+                    item["price"] = self.run._shop_price(base)
+            elif kind == "plugin":
+                pdef = plugin_pool.get_plugin(item.get("id"))
+                if pdef:
+                    base = plugin_pool.plugin_price_base(pdef)
+                    item["price"] = self.run._shop_price(base)
 
     def repair_price(self):
         return self.run._shop_price(2)
@@ -331,6 +374,136 @@ class ShopSession:
         if done <= 0:
             return False, "修复失败"
         return True, "已修复 1 个坏死格（剩余坏死格 %d）" % len(self.run.deck.grid.dead)
+
+    def mem_expand_used(self):
+        ups = getattr(self.run, "stat_upgrades", None)
+        if isinstance(ups, dict) and "memory" in ups:
+            return max(0, int(ups.get("memory", 0) or 0))
+        return max(0, int(getattr(self.run, "shop_mem_expands", 0) or 0))
+
+    def mem_expand_price(self):
+        used = self.mem_expand_used()
+        base = self.MEM_EXPAND_BASE_PRICE + self.MEM_EXPAND_STEP_PRICE * used
+        return self.run._shop_price(base)
+
+    def can_expand_memory(self):
+        used = self.mem_expand_used()
+        if used >= self.MEM_EXPAND_LIMIT:
+            return False, "本局商店内存扩容额度已用完（%d/%d）" % (used, self.MEM_EXPAND_LIMIT)
+        nw, nh, added = self.run.next_memory_step()
+        if added <= 0:
+            return False, "内存网格已达上限 7×7"
+        price = self.mem_expand_price()
+        if self.run.shards < price:
+            return False, "碎片不足：页框扩容至 %d×%d 需要 %d 碎片" % (nw, nh, price)
+        return True, ""
+
+    def expand_memory(self):
+        """商店常驻页框扩容服务：永久扩充一行或一列内存网格。"""
+        return self.buy_tuning("memory")
+
+    def _tuning_counts(self):
+        ups = getattr(self.run, "stat_upgrades", None)
+        if not isinstance(ups, dict):
+            ups = {}
+            self.run.stat_upgrades = ups
+        if "memory" not in ups and int(getattr(self.run, "shop_mem_expands", 0) or 0) > 0:
+            ups["memory"] = int(self.run.shop_mem_expands)
+        return ups
+
+    def tuning_entries(self):
+        """返回商店「系统调优」6 项基础数值强化的实时状态列表。"""
+        ups = self._tuning_counts()
+        r = self.run
+        out = []
+        for spec in self.TUNING_SPECS:
+            key = spec["key"]
+            used = max(0, int(ups.get(key, 0) or 0))
+            limit = int(spec["limit"])
+            price = r._shop_price(spec["base_price"] + spec["step_price"] * used)
+            maxed = used >= limit
+            preview = ""
+            if key == "memory":
+                gw, gh = int(r.deck.grid.w), int(r.deck.grid.h)
+                nw, nh, added = r.next_memory_step()
+                if added <= 0:
+                    maxed = True
+                    preview = "当前 %d×%d（已达上限）" % (gw, gh)
+                else:
+                    preview = "%d×%d → %d×%d（+%d 格）" % (gw, gh, nw, nh, added)
+            elif key == "max_hp":
+                preview = "HP上限 %d → %d（并回血 +12）" % (int(r.max_hp), int(r.max_hp) + 12)
+            elif key == "work_cap":
+                cur_b = int(getattr(r, "max_work_bonus", 0) or 0)
+                preview = "WORK 加成 +%d → +%d" % (cur_b, cur_b + 2)
+            elif key == "work_regen":
+                cur_reg = float(r.work_regen)
+                nxt_reg = max(2.0, cur_reg / 1.18)
+                if cur_reg <= 2.001:
+                    maxed = True
+                    preview = "%.2f 秒/点（已达最快下限）" % cur_reg
+                else:
+                    preview = "%.2f → %.2f 秒/点" % (cur_reg, nxt_reg)
+            elif key == "write_power":
+                cur_wp = 11.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0)
+                preview = "WRITE 伤害 %.0f → %.0f" % (cur_wp, cur_wp + 2.0)
+            elif key == "speed":
+                preview = "移速 %.0f → %.0f" % (float(r.speed), float(r.speed) + 12.0)
+            can = (not maxed) and (r.shards >= price)
+            out.append({
+                "key": key, "name": spec["name"], "en": spec["en"],
+                "desc": spec["desc"], "used": used, "limit": limit,
+                "price": price, "maxed": maxed, "can": can, "preview": preview,
+            })
+        return out
+
+    def buy_tuning(self, key):
+        """购买一项系统调优基础属性强化。"""
+        entry = next((e for e in self.tuning_entries() if e["key"] == key), None)
+        if entry is None:
+            return False, "未知的强化项目"
+        if entry["maxed"]:
+            return False, "「%s」已达强化上限" % entry["name"]
+        price = int(entry["price"])
+        if self.run.shards < price:
+            return False, "碎片不足：「%s」需要 %d 碎片" % (entry["name"], price)
+        r = self.run
+        msg = ""
+        if key == "memory":
+            (ow, oh), (nw, nh), added = r.expand_memory_step()
+            if added <= 0:
+                return False, "内存网格已达上限 7×7"
+            msg = "内存已扩容：%d×%d → %d×%d（+%d 格）" % (ow, oh, nw, nh, added)
+        elif key == "max_hp":
+            r.max_hp = int(r.max_hp) + 12
+            r.hp = min(float(r.max_hp), float(r.hp) + 12.0)
+            msg = "生命上限 +12（当前 %.0f/%d）" % (r.hp, int(r.max_hp))
+        elif key == "work_cap":
+            r.max_work_bonus = max(0, int(getattr(r, "max_work_bonus", 0) or 0) + 2)
+            msg = "WORK 上限永久 +2（当前加成 +%d）" % int(r.max_work_bonus)
+        elif key == "work_regen":
+            r.work_regen = max(2.0, float(r.work_regen) / 1.18)
+            msg = "WORK 恢复提速 +18%%（当前 %.2f 秒/点）" % float(r.work_regen)
+        elif key == "write_power":
+            r.write_power_bonus = float(getattr(r, "write_power_bonus", 0.0) or 0.0) + 2.0
+            msg = "WRITE 基础伤害 +2（当前加成 +%.0f）" % float(r.write_power_bonus)
+        elif key == "speed":
+            r.speed = float(r.speed) + 12.0
+            msg = "基础移速 +12（当前 %.0f）" % float(r.speed)
+        r.shards -= price
+        ups = self._tuning_counts()
+        ups[key] = int(ups.get(key, 0) or 0) + 1
+        if key == "memory":
+            r.shop_mem_expands = ups["memory"]
+        try:
+            from memory_run.run import plugin_runtime as pr
+            pr.dispatch_hook(r, "SHOP_PURCHASED", {
+                "kind": "tuning_" + key, "price": price,
+                "layer": self.layer,
+            })
+        except Exception:
+            pass
+        return True, msg
 
     def sell_card(self, card):
         """商店卡牌回收服务：卖掉已有卡牌换取碎片，至少保留 1 张牌。"""

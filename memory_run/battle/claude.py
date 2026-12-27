@@ -84,9 +84,10 @@ class ClaudeBattle(Battle):
         return True
 
     def roll(self):
+        cap = self.work_cap() if hasattr(self, "work_cap") else self.deck.grid.free_count()
         count = sum(
             self.usable(c)
-            and self.card_work(c) + self.work_used <= self.deck.grid.free_count()
+            and self.card_work(c) + self.work_used <= cap
             for c in self.hand.slots)
         length = 3 if (self.completed == 0 or count <= 1
                        or self.ink.random() < 0.30) else 4
@@ -256,8 +257,8 @@ class ClaudeBattle(Battle):
         # 续写副本享 -1 工作内存减免（最低 0），让连招收益在整场战斗中真正流畅可用。
         echo_cost = max(0, self.card_work(card) - 1)
         if echo_cost > 0:
-            free = max(8, self.deck.grid.free_count()) + int(
-                getattr(self.run, "max_work_bonus", 0) or 0)
+            free = self.work_cap() if hasattr(self, "work_cap") else (
+                max(8, self.deck.grid.free_count()) + int(getattr(self.run, "max_work_bonus", 0) or 0))
             if self.work_used + echo_cost > free + 0.001:
                 self.nope("工作内存不足：修坏死格、删卡或等它恢复")
                 return False

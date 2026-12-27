@@ -359,6 +359,7 @@ class MapSceneRedesign(_LegacyMapScene):
         th = self._theme
         primary, second = th["primary"], th["secondary"]
         links = list(self.map._links())
+        reachable_set = set(self.map.reachable())
         # 底层 glow 边
         for idx, link in enumerate(links):
             a, b = link.get("from"), link.get("to")
@@ -373,11 +374,27 @@ class MapSceneRedesign(_LegacyMapScene):
             if a not in self._norm or b not in self._norm:
                 continue
             active = (a in self.map.cleared and b in self.map.cleared)
+            next_edge = (a == self.map.head and b in reachable_set)
             pts = self._curve(a, b, idx)
             kind = link.get("kind")
             if active:
                 pygame.draw.aalines(screen, second, False, pts)
                 pygame.draw.lines(screen, second, False, pts, max(2, int(round(3 * self.zoom))))
+            elif next_edge:
+                pygame.draw.aalines(screen, primary, False, pts)
+                pygame.draw.lines(screen, dim(primary, 0.78), False, pts,
+                                  max(2, int(round(2.4 * self.zoom))))
+                if len(pts) >= 2:
+                    frac = (float(getattr(self, "t", 0.0) or 0.0) * 0.58 + idx * 0.17) % 1.0
+                    pos_f = frac * (len(pts) - 1)
+                    i0 = int(pos_f)
+                    i1 = min(len(pts) - 1, i0 + 1)
+                    k = pos_f - i0
+                    px = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * k
+                    py = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * k
+                    glow(screen, int(px), int(py), max(10, int(18 * self.zoom)), primary, 0.55)
+                    pygame.draw.circle(screen, (240, 252, 255), (int(px), int(py)),
+                                       max(3, int(round(4.5 * self.zoom))))
             else:
                 col = dim(primary, .28 if kind == "path" else .20)
                 pygame.draw.lines(screen, col, False, pts, max(1, int(round(1.5 * self.zoom))))

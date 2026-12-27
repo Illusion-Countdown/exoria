@@ -31,9 +31,13 @@ class AppOverlayMixin:
         return False
 
     def _manual_observe_run(self):
-        """按当前运行状态自动收录已接触到的全局机制（插件/回溯/跳跃）。"""
-        if self.run is not None and getattr(self.run, "plugins", None):
-            self.unlock_manual("PLUGINS_SETS")
+        """按当前运行状态自动收录已接触到的全局机制（插件/回溯/跳跃/内存扩容）。"""
+        if self.run is not None:
+            if getattr(self.run, "plugins", None):
+                self.unlock_manual("PLUGINS_SETS")
+            deck = getattr(self.run, "deck", None)
+            if deck is not None and deck.grid.w * deck.grid.h > 20:
+                self.unlock_manual("MEMORY_EXPANSION")
         if self.map_state is not None:
             if (int(getattr(self.map_state, "rewind_left", 0) or 0) > 0
                     or int(getattr(self.map_state, "jump_left", 0) or 0) > 0):
@@ -229,10 +233,10 @@ class AppOverlayMixin:
             if ev.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
                 audio.play("ui")
                 self.close_codex()
-            elif ev.key == pygame.K_UP:
+            elif ev.key in (pygame.K_UP, pygame.K_w):
                 audio.play("select")
                 self.codex_move(-1)
-            elif ev.key == pygame.K_DOWN:
+            elif ev.key in (pygame.K_DOWN, pygame.K_s):
                 audio.play("select")
                 self.codex_move(1)
             elif ev.key == pygame.K_HOME:
@@ -298,7 +302,9 @@ class AppOverlayMixin:
         pr = self._global_pause_rect()
         if pr is None:
             return
-        if self.state == "shop" and (self.shop_sell_open or self.shop_replace_item is not None):
+        if self.state == "shop" and (
+                self.shop_sell_open or self.shop_replace_item is not None
+                or getattr(self, "shop_tuning_open", False)):
             return
         hov = pr.collidepoint(self._mouse_pos())
         fill = (24, 34, 48) if hov else (10, 16, 24)
@@ -336,6 +342,10 @@ class AppOverlayMixin:
                     self.notice = "当前远征进度已自动保存"
                     self.notice_t = 2.6
                 self.guardian_prompt = None
+                self.shop_tuning_open = False
+                self.shop_sell_open = False
+                self.shop_replace_item = None
+                self.battle = None
                 self.state = "title"
             elif k == "abandon":
                 self.run.refs = 0

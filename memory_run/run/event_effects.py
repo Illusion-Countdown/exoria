@@ -262,8 +262,8 @@ def _work_regen_pct(run, pct):
     pct = int(pct)
     if pct <= 0:
         raise EffectError("work 恢复速度加成必须为正整数")
-    # 设下限 1.2s/点，防止多次叠加导致工作内存恢复失控。
-    run.work_regen = max(1.2, float(run.work_regen) / (1.0 + pct / 100.0))
+    # 设下限 2.0s/点，防止多次叠加导致工作内存恢复过快而失控。
+    run.work_regen = max(2.0, float(run.work_regen) / (1.0 + pct / 100.0))
     return "work 恢复速度 +%d%%（%.2f 秒/点）" % (pct, float(run.work_regen))
 
 
@@ -290,28 +290,38 @@ def _backpack_capacity(run, delta):
 
 
 def _memory_cells(run, delta):
-    """给内存网格永久加格：优先整列/整行，找不到整除时取最接近的矩形。"""
+    """给内存网格永久加格：优先扩展较短边保持方正，上限 7×7（49 格）；满格时自动折算为碎片与算力。"""
     delta = int(delta)
     if delta <= 0:
         raise EffectError("内存扩容必须为正整数")
     grid = run.deck.grid
     w, h = int(grid.w), int(grid.h)
-    if delta % h == 0:
-        new_w, new_h = w + delta // h, h
-    elif delta % w == 0:
-        new_w, new_h = w, h + delta // w
+    max_side = 7
+    if w >= max_side and h >= max_side:
+        bonus_shards = max(2, delta)
+        run.shards = int(run.shards) + bonus_shards
+        run.max_work_bonus = max(0, int(getattr(run, "max_work_bonus", 0) or 0) + 1)
+        return "内存已达上限 7×7，折算碎片 +%d 与 work 上限 +1" % bonus_shards
+    cur = w * h
+    target = min(max_side * max_side, cur + delta)
+    candidates = []
+    for nw in range(w, max_side + 1):
+        for nh in range(h, max_side + 1):
+            if nw == w and nh == h:
+                continue
+            area = nw * nh
+            if area >= target:
+                # 优先满足目标格数中面积最紧凑、且长宽最方正（偏向宽>=高）的网格
+                candidates.append((area, abs(nw - nh), 0 if nw >= nh else 1, nw, nh))
+    if candidates:
+        _area, _diff, _bias, new_w, new_h = min(candidates)
     else:
-        choices = []
-        for add in range(1, delta + 1):
-            choices.append((w + add, h, add * h))
-            choices.append((w, h + add, add * w))
-        choices = [item for item in choices if item[2] >= delta]
-        _w, _h, _added = min(choices, key=lambda item: item[2])
-        new_w, new_h = _w, _h
+        new_w, new_h = max_side, max_side
+    added = new_w * new_h - cur
     run._expand_to(new_w, new_h)
     # 永久扩容要同时抬高插件缩格的基准，否则下一场战斗会被重新压回旧尺寸。
     run.plugin_base_grid = (new_w, new_h)
-    return "内存格 +%d（网格 %d×%d）" % (delta, new_w, new_h)
+    return "内存扩容 +%d 格（%d×%d → %d×%d）" % (added, w, h, new_w, new_h)
 
 
 def _card_draft(run, eff):

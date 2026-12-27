@@ -13,7 +13,7 @@ from memory_run.const import clamp
 
 MAX_HP = 80
 REF_START = 3
-EXPANSIONS = [(4, 4), (5, 5), (6, 6), (6, 7), (7, 7), (7, 7)]
+EXPANSIONS = [(5, 4), (5, 5), (6, 5), (6, 6), (7, 6), (7, 7)]
 DEFAULT_DECK = ("CUT", "STRIKE", "SHIELD")
 
 
@@ -42,6 +42,8 @@ class RunState:
         self.write_damage_pct = 0.0      # 「写入增幅」：WRITE 伤害百分比加成
         self.backpack_capacity = 0       # 「背包扩容」：背包格数
         self.hand_limit_bonus = 0        # 「线程派生」等永久手牌上限加成（基础 3，总计最多 5）
+        self.shop_mem_expands = 0        # 商店页框扩容已购买次数（兼容字段）
+        self.stat_upgrades = {}          # 商店系统调优已购买次数 {key: count}
         self.refs = REF_START
         self.shards = 0
         self.score = 0
@@ -240,6 +242,31 @@ class RunState:
         for card in list(self.deck.vault):
             if self.deck.grid.auto_place(card):
                 self.deck.vault.remove(card)
+
+    def next_memory_step(self):
+        """预览下一次 +1 行/列 内存扩容后的目标尺寸（优先扩展较短边，上限 7×7）。"""
+        g = self.deck.grid
+        w, h = int(g.w), int(g.h)
+        if w >= 7 and h >= 7:
+            return (w, h, 0)
+        if w <= h and w < 7:
+            nw, nh = w + 1, h
+        elif h < 7:
+            nw, nh = w, h + 1
+        else:
+            nw, nh = min(7, w + 1), h
+        return (nw, nh, nw * nh - w * h)
+
+    def expand_memory_step(self):
+        """永久扩展一行或一列内存格（上限 7×7），同步更新插件基准网格。"""
+        g = self.deck.grid
+        ow, oh = int(g.w), int(g.h)
+        nw, nh, added = self.next_memory_step()
+        if added <= 0:
+            return ((ow, oh), (ow, oh), 0)
+        self._expand_to(nw, nh)
+        self.plugin_base_grid = (nw, nh)
+        return ((ow, oh), (nw, nh), added)
 
     # ------------------------------------------------------------ 画质
     def set_rd(self, idx):

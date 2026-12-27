@@ -78,6 +78,20 @@ class HudMixin:
         self.draw_hint(screen, b, mouse)
         self.draw_last_cast(screen, b)
         self.draw_banner(screen, b)
+        # 低血量危险心跳边晕（<= 30% HP 时柔和红边脉冲提示，不遮挡战场中央）
+        if b.state == "playing" and b.max_hp > 0 and (b.hp / float(b.max_hp)) <= 0.30:
+            danger = 1.0 - max(0.0, b.hp / float(b.max_hp)) / 0.30
+            pulse = 0.45 + 0.55 * abs(math.sin(float(getattr(self, "t", 0.0) or 0.0) * 4.2))
+            alpha = int(clamp(28 + 56 * danger * pulse, 18, 88))
+            band = 24
+            top_s = pygame.Surface((W, band), pygame.SRCALPHA)
+            top_s.fill((220, 42, 56, alpha))
+            screen.blit(top_s, (0, 0))
+            screen.blit(top_s, (0, H - band))
+            side_s = pygame.Surface((band, H - band * 2), pygame.SRCALPHA)
+            side_s.fill((220, 42, 56, alpha))
+            screen.blit(side_s, (0, band))
+            screen.blit(side_s, (W - band, band))
         if getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
             gr = pygame.Rect(45, 588, 396, 158)
             T.panel_block(screen, gr, (8, 16, 26, 206), T.UI_CYAN)
@@ -135,8 +149,8 @@ class HudMixin:
             T.txt_px(screen, "BOSS P1 MARKED x%d" % marked,
                      (px, 100), 11, GOLD, mono=True, bloom=0.35)
 
-        # 右上：HP / WORK / QUAL / REF
-        free = max(1, b.deck.grid.free_count())
+        # 右上：HP / WORK / QUAL / REF（WORK 上限与实际出牌判定同源，含算力扩容加成）
+        free = max(1, b.work_cap() if hasattr(b, "work_cap") else b.deck.grid.free_count())
         q = b.quality()
         qcol = T.UI_GREEN if q >= 75 else (T.UI_AMBER if q >= 50 else T.UI_RED)
         hp_col = T.UI_RED if b.hp < b.max_hp * 0.35 else (255, 120, 74)
@@ -225,8 +239,11 @@ class HudMixin:
               T.UI_AMBER_M, mono=True, anchor="topright")
         self.mini_grid(screen, pygame.Rect(x + 19, y + 45, w - 39, 189),
                        b.deck.grid, b.work_used)
-        free = max(1, b.deck.grid.free_count())
+        free = max(1, b.work_cap() if hasattr(b, "work_cap") else b.deck.grid.free_count())
+        work_bonus = int(getattr(b.run, "max_work_bonus", 0) or 0)
         work_label = f"WORK {int(b.work_used)}/{free}"
+        if work_bonus > 0:
+            work_label += f" (+{work_bonus})"
         if b.recharge_t > 0:
             work_label += " ×4"
         T.txt(screen, work_label, (x + 19, y + 253), 13,

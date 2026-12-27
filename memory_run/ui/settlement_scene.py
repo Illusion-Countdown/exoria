@@ -20,13 +20,13 @@ def _rarity_cn(v):
     return ("基础", "进阶", "稀有", "史诗")[max(0, min(3, int(v or 0)))]
 
 
-def _draw_card(screen, rect, key, selected, pick_index=None):
+def _draw_card(screen, rect, key, selected, pick_index=None, hover=False):
     d = CARD_DEFS.get(key, {})
     col = tuple(d.get("color", (160, 200, 220))[:3])
-    fill = mix((9, 19, 32), col, .16 if selected else .09)
-    line = col if selected else mix((38, 62, 80), col, .48)
+    fill = mix((9, 19, 32), col, .18 if selected else (.14 if hover else .09))
+    line = col if (selected or hover) else mix((38, 62, 80), col, .48)
     R.draw_panel(screen, rect, line, fill=fill, alpha=252, radius=22,
-                 width=4 if selected else 2)
+                 width=4 if selected else (3 if hover else 2))
     pygame.draw.line(screen, col, (rect.x + 4, rect.y + 4), (rect.right - 4, rect.y + 4), 4)
     blit_text(screen, "CARD  ·  %s" % _rarity_cn(d.get("rarity", 0)),
               (rect.x + 24, rect.y + 38), 12, dim(col, .92), mono=True, anchor="midleft")
@@ -124,8 +124,10 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
             blit_text(screen, value, (cr.x + 22, cr.y + 51), 25, col, bold=True,
                       mono=True, anchor="midleft")
             cx += 370
-        blit_text(screen, "从以下候选牌中任选 2 张（已选 %d / 2）" % len(picked),
-                  (x + 54, y + 344), 20, (184, 207, 223), anchor="midleft")
+        need_pick = int(settlement.get("card_pick") or 2)
+        blit_text(screen, "从以下候选牌中任选 %d 张（已选 %d / %d · 选中后进入仓库，可在整备界面拖入内存网格）" % (
+            need_pick, len(picked), need_pick),
+                  (x + 54, y + 344), 19, (184, 207, 223), anchor="midleft")
         cards = list(choices[:5])
         if cards:
             cw, ch, gap = 368, 388, 26
@@ -136,7 +138,8 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
                 cr = pygame.Rect(start_x + i * (cw + gap), cy, cw, ch)
                 ui["cards"][i] = cr
                 pick_i = picked.index(i) + 1 if i in picked else None
-                _draw_card(screen, cr, key, i in picked, pick_i)
+                hov = mouse is not None and cr.collidepoint(mouse)
+                _draw_card(screen, cr, key, i in picked, pick_i, hover=hov)
         else:
             blit_text(screen, "本层卡池暂无可选卡牌", (x + w / 2, y + 560), 26,
                       (173, 197, 215), anchor="center")

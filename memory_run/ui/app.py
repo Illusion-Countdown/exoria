@@ -138,6 +138,7 @@ class App(AppOverlayMixin):
         self.shop_replace_item = None
         self.shop_sell_open = False
         self.shop_sell_page = 0
+        self.shop_tuning_open = False
         self.prep_context = "initial"
         self.settlement = None
         self.settlement_cards = []
@@ -395,6 +396,7 @@ class App(AppOverlayMixin):
         self.shop_replace_item = None
         self.shop_sell_open = False
         self.shop_sell_page = 0
+        self.shop_tuning_open = False
         self.guardian_prompt = None
         self._guardian_ack = set()
         self.state = "map"
@@ -635,6 +637,7 @@ class App(AppOverlayMixin):
         self.shop_replace_item = None
         self.shop_sell_open = False
         self.shop_sell_page = 0
+        self.shop_tuning_open = False
         self.save_map_session()
         self.notice = "已回溯并撤销上一房间结算"
         self.notice_t = 2.0
@@ -701,6 +704,7 @@ class App(AppOverlayMixin):
         self.shop_replace_item = None
         self.shop_sell_open = False
         self.shop_sell_page = 0
+        self.shop_tuning_open = False
         self.map_layer_index = int(session.get("layer_index", 0))
         self.state = "map"
         self.unlock_manual("MAP_GIT_NAV")
@@ -957,7 +961,7 @@ class App(AppOverlayMixin):
             self.ev_guardian_prompt(ev)
             return
         if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_h
-                and self.state in ("title", "map", "battle", "deck", "shop", "runtime_room", "pause")
+                and self.state in ("title", "map", "battle", "deck", "shop", "runtime_room", "settlement", "pause")
                 and not self.headless):
             audio.play("ui")
             self.open_manual(self.state)
@@ -1021,9 +1025,29 @@ class App(AppOverlayMixin):
                 sd = self.settlement
                 if sd.get("kind") == "boss":
                     if len(self.settlement_picked) >= int(sd.get("card_pick", 2) or 0):
+                        audio.play("select")
                         self._finish_settlement()
+                    else:
+                        audio.play("deny")
                 else:
+                    audio.play("select")
                     self._finish_settlement()
+                return
+            if self.settlement.get("kind") == "boss":
+                key_idx = {
+                    pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3, pygame.K_5: 4,
+                    pygame.K_KP1: 0, pygame.K_KP2: 1, pygame.K_KP3: 2, pygame.K_KP4: 3, pygame.K_KP5: 4,
+                }.get(ev.key)
+                if key_idx is not None and key_idx < len(self.settlement_cards):
+                    need = int(self.settlement.get("card_pick", 2) or 0)
+                    if key_idx in self.settlement_picked:
+                        self.settlement_picked.remove(key_idx)
+                        audio.play("select")
+                    elif len(self.settlement_picked) < need:
+                        self.settlement_picked.append(key_idx)
+                        audio.play("select")
+                    else:
+                        audio.play("deny")
             return
         if ev.type != pygame.MOUSEBUTTONDOWN or ev.button != 1:
             return
@@ -1032,11 +1056,12 @@ class App(AppOverlayMixin):
                 need = int(self.settlement.get("card_pick", 2) or 0)
                 if idx in self.settlement_picked:
                     self.settlement_picked.remove(idx)
+                    audio.play("select")
                 elif len(self.settlement_picked) < need:
                     self.settlement_picked.append(idx)
+                    audio.play("select")
                 else:
                     audio.play("deny")
-                audio.play("select")
                 return
         confirm = self.ui.get("confirm")
         if confirm is not None and confirm.collidepoint(ev.pos):
@@ -1270,6 +1295,13 @@ class App(AppOverlayMixin):
                     self.card_counts[key] -= 1
 
     def ev_deck(self, ev):
+        if ev.type == pygame.MOUSEWHEEL:
+            if (isinstance(self.editor, WarehouseScene)
+                    and self.editor.held is None
+                    and self.editor._warehouse_rect.collidepoint(self._mouse_pos())):
+                if self.editor.scroll_vault(-1 if ev.y > 0 else 1):
+                    audio.play("ui")
+            return
         if ev.type == pygame.MOUSEMOTION:
             if hasattr(self.editor, "mouse_move"):
                 self.editor.mouse_move(ev.pos)
@@ -1339,6 +1371,10 @@ class App(AppOverlayMixin):
                 self._leave_deck()
                 return
             self.editor.click(ev.pos, 1)
+            if getattr(self.editor, "last_sell_ok", False):
+                audio.play("place")
+                if self.map_state is not None:
+                    self.save_map_session()
             if getattr(self.editor, "last_sell_ok", False):
                 audio.play("place")
                 if self.map_state is not None:
@@ -1460,6 +1496,7 @@ class App(AppOverlayMixin):
         self.shop_replace_item = None
         self.shop_sell_open = False
         self.shop_sell_page = 0
+        self.shop_tuning_open = False
         self.shop_session = None
         self.shop_items = []
         self.state = "map"
@@ -1470,7 +1507,9 @@ class App(AppOverlayMixin):
             return False
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             audio.play("ui")
-            if self.shop_sell_open:
+            if self.shop_tuning_open:
+                self.shop_tuning_open = False
+            elif self.shop_sell_open:
                 self.shop_sell_open = False
             elif self.shop_replace_item is not None:
                 self.shop_replace_item = None
@@ -1480,6 +1519,22 @@ class App(AppOverlayMixin):
         if not (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1):
             return True
         k = self._hit(ev.pos)
+        if self.shop_tuning_open:
+            if k == "tuning_close":
+                audio.play("ui")
+                self.shop_tuning_open = False
+                return True
+            if isinstance(k, str) and k.startswith("tuning_"):
+                tkey = k[len("tuning_"):]
+                ok, msg = session.buy_tuning(tkey)
+                self.notice = msg
+                self.notice_t = 2.2
+                audio.play("place" if ok else "deny")
+                if ok:
+                    if tkey == "memory":
+                        self.unlock_manual("MEMORY_EXPANSION")
+                    self._after_shop_change()
+            return True
         if self.shop_sell_open:
             if k == "sell_close":
                 audio.play("ui")
@@ -1552,6 +1607,19 @@ class App(AppOverlayMixin):
             self.notice_t = 2.0
             audio.play("place" if ok else "deny")
             if ok:
+                self._after_shop_change()
+            return True
+        if k == "tuning_open":
+            self.shop_tuning_open = True
+            audio.play("ui")
+            return True
+        if k == "expand_memory":
+            ok, msg = session.expand_memory()
+            self.notice = msg
+            self.notice_t = 2.2
+            audio.play("place" if ok else "deny")
+            if ok:
+                self.unlock_manual("MEMORY_EXPANSION")
                 self._after_shop_change()
             return True
         if k == "refresh":
@@ -1630,7 +1698,17 @@ class App(AppOverlayMixin):
         return True
 
     def _leave_deck(self):
-        """整备界面的返回/ESC：按打开来源回到对应界面。"""
+        """整备界面的返回/ESC：统一校验网格合法性，按打开来源回到对应界面。"""
+        if self.prep_context in ("map", "map_initial", "postreward", "reward") and self.run is not None:
+            d = self.run.deck
+            if d.grid.free_count() < 1:
+                audio.play("deny")
+                self.editor.say("网格已经塞满：请至少留 1 个空闲格作为工作内存。")
+                return
+            if not any(c.anchor for c in d.cards):
+                audio.play("deny")
+                self.editor.say("内存网格为空：请至少装配 1 张卡牌再离开整备。")
+                return
         if self.prep_context == "reward":
             self.return_to_reward()
         elif self.prep_context == "postreward":
@@ -1639,6 +1717,8 @@ class App(AppOverlayMixin):
             self.prep_context = "initial"
             self.safehouse = False
             self.state = "map"
+            if self.map_state is not None:
+                self.save_map_session()
         else:
             self.state = "title"
 
@@ -1894,8 +1974,16 @@ class App(AppOverlayMixin):
                     self.screen, self.run, self.shop_session,
                     replace_item=self.shop_replace_item,
                     sell_open=self.shop_sell_open,
-                    sell_page=self.shop_sell_page)
-                if self.shop_sell_open:
+                    sell_page=self.shop_sell_page,
+                    tuning_open=self.shop_tuning_open,
+                    mouse=self._mouse_pos())
+                if self.shop_tuning_open:
+                    self.ui = {}
+                    for tkey, r in raw.get("tuning_items") or []:
+                        self.ui["tuning_" + tkey] = r
+                    if raw.get("tuning_close") is not None:
+                        self.ui["tuning_close"] = raw["tuning_close"]
+                elif self.shop_sell_open:
                     self.ui = {}
                     for ci, r in raw.get("sell_cards") or []:
                         self.ui["sell_card_%d" % ci] = r
@@ -1914,6 +2002,7 @@ class App(AppOverlayMixin):
                         "refresh": raw["refresh"],
                         "sell_open": raw["sell_open"],
                         "repair_dead": raw["repair_dead"],
+                        "tuning_open": raw["tuning_open"],
                     }
                     for i, r in enumerate(raw["items"]):
                         if r is not None:
@@ -1939,7 +2028,8 @@ class App(AppOverlayMixin):
                 draw_shop_v2(self.screen, self.run, self.shop_session,
                              replace_item=self.shop_replace_item,
                              sell_open=self.shop_sell_open,
-                             sell_page=self.shop_sell_page)
+                             sell_page=self.shop_sell_page,
+                             tuning_open=self.shop_tuning_open)
             elif self.battle is not None:
                 self.draw_battle()
             else:
@@ -2282,9 +2372,17 @@ class App(AppOverlayMixin):
 
     def draw_notice(self):
         if self.notice_t > 0 and self.notice:
-            panel(self.screen, pygame.Rect(W // 2 - 300, H - 44, 600, 30),
-                  (10, 14, 20), (50, 66, 82), 4, alpha=220)
-            blit_text(self.screen, self.notice, (W // 2, H - 29), 13, WHITE,
+            # 按场景避让底部快捷键提示栏与顶部标题栏，彻底消除文字重叠
+            if self.state == "battle":
+                cy = 122
+            elif self.state == "shop":
+                cy = H - 72
+            else:
+                cy = 134
+            tw = max(340, min(920, int(text_w(self.notice, 14)) + 48))
+            rect = pygame.Rect(W // 2 - tw // 2, cy - 17, tw, 34)
+            panel(self.screen, rect, (10, 16, 24), (72, 134, 168), 10, alpha=232)
+            blit_text(self.screen, self.notice, rect.center, 14, WHITE,
                       anchor="center")
 
     # ================================================================ 杂项

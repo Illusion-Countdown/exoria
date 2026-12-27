@@ -124,6 +124,22 @@
             }
           ],
           "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "页框扩容",
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 3,
+              "stage_values": [
+                3,
+                4,
+                5
+              ]
+            }
+          ],
+          "cost": []
         }
       ]
     },
@@ -327,6 +343,22 @@
             {
               "type": "backpack_capacity",
               "delta": 2
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "内存扩容",
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 4,
+              "stage_values": [
+                4,
+                5,
+                6
+              ]
             }
           ],
           "cost": []
@@ -613,6 +645,17 @@
             {
               "type": "hp",
               "delta": 24
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "大页扩容",
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 6
             }
           ],
           "cost": []

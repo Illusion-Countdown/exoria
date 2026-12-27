@@ -26,6 +26,7 @@ _RUN_FIELDS = (
     "perfects", "grid_bonus", "rd_choice", "ended", "victory",
     "tutorial_done", "max_work_bonus", "write_power_bonus",
     "write_damage_pct", "backpack_capacity", "hand_limit_bonus",
+    "shop_mem_expands", "stat_upgrades",
 )
 
 

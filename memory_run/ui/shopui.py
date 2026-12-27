@@ -119,7 +119,7 @@ def _item_view(session, item):
     return col, name, sub, desc, tag, price, can, held, limit, full
 
 
-def _draw_item(screen, run, session, index, item):
+def _draw_item(screen, run, session, index, item, mouse=None):
     r = pygame.Rect(
         L.sx(94) + (index % 2) * (L.sx(820) + L.sx(56)),
         L.sy(223) + (index // 2) * (L.sy(322) + L.sy(28)),
@@ -129,8 +129,10 @@ def _draw_item(screen, run, session, index, item):
         return None
     col, name, sub, desc, tag, price, can, held, limit, full = _item_view(
         session, item)
-    pygame.draw.rect(screen, (10, 9, 7), r)
-    pygame.draw.rect(screen, dim(col, 0.85 if can else 0.4), r, 1)
+    hov = mouse is not None and r.collidepoint(mouse)
+    pygame.draw.rect(screen, (15, 13, 10) if (hov and can) else (10, 9, 7), r)
+    pygame.draw.rect(screen, col if (hov and can) else dim(col, 0.85 if can else 0.4),
+                     r, 2 if (hov and can) else 1)
     pygame.draw.rect(screen, dim(col, 0.9 if can else 0.45),
                      (r.x + 1, r.y + 1, r.w - 2, L.ss(4)))
     T.corners(screen, r, dim(col, 0.9 if can else 0.4), L.ss(19), 2)
@@ -163,8 +165,10 @@ def _draw_item(screen, run, session, index, item):
         _draw_action_glyph(screen, r, col, item["kind"])
     br = pygame.Rect(r.x + L.sx(24), r.bottom - L.sy(70),
                      r.w - L.sx(48), L.sy(48))
-    screen.fill((14, 12, 8) if can else (10, 10, 10), br)
-    pygame.draw.rect(screen, dim(col, 0.9 if can else 0.35), br, 1)
+    bhov = mouse is not None and br.collidepoint(mouse)
+    screen.fill(((24, 21, 14) if bhov else (14, 12, 8)) if can else (10, 10, 10), br)
+    pygame.draw.rect(screen, col if (bhov and can) else dim(col, 0.9 if can else 0.35),
+                     br, 2 if (bhov and can) else 1)
     pygame.draw.line(screen, col if can else DIM2, (br.x, br.y),
                      (br.x + 7, br.y), 2)
     label = "购买  %d 碎片" % price
@@ -178,7 +182,7 @@ def _draw_item(screen, run, session, index, item):
 
 
 def draw_shop_v2(screen, run, session, replace_item=None,
-                 sell_open=False, sell_page=0):
+                 sell_open=False, sell_page=0, tuning_open=False, mouse=None):
     screen.fill((9, 8, 6))
     draw_title_bg(screen, 0.7)
     frame = pygame.Rect(L.sx(58), L.sy(58), W - L.sx(115), H - L.sy(115))
@@ -204,54 +208,139 @@ def draw_shop_v2(screen, run, session, replace_item=None,
     back = _tbutton(screen, (L.sx(1560), L.sy(101), L.sx(204), L.sy(48)),
                     "返回  ESC", DIM, L.ss(16))
     item_rects = []
+    modal_active = bool(tuning_open or sell_open or replace_item is not None)
+    bg_mouse = None if modal_active else mouse
     for i in range(session.SLOT_COUNT):
-        item_rects.append(_draw_item(screen, run, session, i, session.items[i]))
+        item_rects.append(_draw_item(screen, run, session, i, session.items[i], mouse=bg_mouse))
 
-    # 底部功能栏：刷新 / 回收手牌 / 修复坏死格
+    # 底部功能栏：刷新 / 回收手牌 / 修复坏死格 / 内存页框扩容
     bar_y = L.sy(915)
     bar_h = L.sy(52)
+    bar_gap = L.sx(18)
+    bx0 = L.sx(94)
+    w_ref, w_sell, w_rep, w_mem = L.sx(418), L.sx(390), L.sx(396), L.sx(438)
+
     can_refresh, _reason = session.can_refresh()
-    refresh_rect = pygame.Rect(L.sx(94), bar_y, L.sx(580), bar_h)
+    refresh_rect = pygame.Rect(bx0, bar_y, w_ref, bar_h)
     rcol = GOLD if can_refresh else DIM2
     pygame.draw.rect(screen, (22, 20, 14) if can_refresh else (11, 11, 11),
                      refresh_rect, border_radius=L.ss(10))
     pygame.draw.rect(screen, dim(rcol, 0.85), refresh_rect, 1,
                      border_radius=L.ss(10))
-    rtext = ("刷新次数已用完（0/4）" if session.refresh_left <= 0
-             else "刷新商品  ◆1 碎片  ·  剩余 %d/4 次" % session.refresh_left)
-    blit_text(screen, rtext, refresh_rect.center, L.ss(16),
+    rtext = ("刷新已用完（0/4）" if session.refresh_left <= 0
+             else "刷新商品 ◆1 · 剩 %d/4" % session.refresh_left)
+    blit_text(screen, rtext, refresh_rect.center, L.ss(15),
               WHITE if can_refresh else DIM2, anchor="center")
 
     can_sell = len(getattr(run.deck, "cards", ())) > 1
-    sell_rect = pygame.Rect(L.sx(702), bar_y, L.sx(486), bar_h)
+    sell_rect = pygame.Rect(refresh_rect.right + bar_gap, bar_y, w_sell, bar_h)
     scol = CYAN if can_sell else DIM2
     pygame.draw.rect(screen, (14, 22, 26) if can_sell else (11, 11, 11),
                      sell_rect, border_radius=L.ss(10))
     pygame.draw.rect(screen, dim(scol, 0.85), sell_rect, 1,
                      border_radius=L.ss(10))
-    stext = "回收已有手牌（换碎片 · %d 张）" % len(getattr(run.deck, "cards", ()))
-    blit_text(screen, stext, sell_rect.center, L.ss(16),
+    stext = "回收手牌换碎片（%d 张）" % len(getattr(run.deck, "cards", ()))
+    blit_text(screen, stext, sell_rect.center, L.ss(15),
               WHITE if can_sell else DIM2, anchor="center")
 
     dead_n = len(getattr(run.deck.grid, "dead", ()))
     rep_price = session.repair_price() if hasattr(session, "repair_price") else 2
     can_rep = dead_n > 0 and run.shards >= rep_price
-    repair_rect = pygame.Rect(L.sx(1216), bar_y, L.sx(574), bar_h)
+    repair_rect = pygame.Rect(sell_rect.right + bar_gap, bar_y, w_rep, bar_h)
     rep_col = GREEN if can_rep else DIM2
     pygame.draw.rect(screen, (12, 22, 16) if can_rep else (11, 11, 11),
                      repair_rect, border_radius=L.ss(10))
     pygame.draw.rect(screen, dim(rep_col, 0.85), repair_rect, 1,
                      border_radius=L.ss(10))
-    rep_txt = ("修复坏死格  ◆%d 碎片  ·  剩余 %d 格" % (rep_price, dead_n)
-               if dead_n > 0 else "内存完好 · 当前无坏死格")
-    blit_text(screen, rep_txt, repair_rect.center, L.ss(16),
+    rep_txt = ("修复坏死格 ◆%d · 剩 %d" % (rep_price, dead_n)
+               if dead_n > 0 else "内存完好 · 无坏死格")
+    blit_text(screen, rep_txt, repair_rect.center, L.ss(15),
               WHITE if can_rep else DIM2, anchor="center")
+
+    gw, gh = int(run.deck.grid.w), int(run.deck.grid.h)
+    entries = session.tuning_entries() if hasattr(session, "tuning_entries") else []
+    can_tune = any(e["can"] for e in entries)
+    mem_rect = pygame.Rect(repair_rect.right + bar_gap, bar_y, w_mem, bar_h)
+    mcol = PURPLE if can_tune else CYAN
+    pygame.draw.rect(screen, (22, 14, 28) if can_tune else (14, 18, 24),
+                     mem_rect, border_radius=L.ss(10))
+    pygame.draw.rect(screen, dim(mcol, 0.88), mem_rect, 1,
+                     border_radius=L.ss(10))
+    mem_txt = "系统调优 · 扩容/属性（%d×%d）" % (gw, gh)
+    blit_text(screen, mem_txt, mem_rect.center, L.ss(15),
+              WHITE, bold=True, anchor="center")
 
     out = {"items": item_rects, "back": back, "refresh": refresh_rect,
            "sell_open": sell_rect, "repair_dead": repair_rect,
+           "tuning_open": mem_rect, "expand_memory": mem_rect,
+           "tuning_items": [], "tuning_close": None,
            "replace": [], "replace_cancel": None,
            "sell_cards": [], "sell_close": None,
            "sell_prev": None, "sell_next": None}
+
+    if tuning_open:
+        overlay = pygame.Surface((W, H), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 200))
+        screen.blit(overlay, (0, 0))
+        panel = pygame.Rect(W // 2 - L.sx(620), L.sy(105),
+                            L.sx(1240), L.sy(800))
+        T.panel_block(screen, panel, (11, 13, 19, 252), PURPLE)
+        T.txt_px(screen, "> SYSTEM TUNING // BASELINE UPGRADES",
+                 (panel.x + L.sx(36), panel.y + L.sy(20)), L.ss(11), PURPLE)
+        blit_text(screen, "系统调优 · 内存扩容与基础属性强化",
+                  (panel.x + L.sx(36), panel.y + L.sy(44)), L.ss(28), WHITE,
+                  bold=True)
+        tip = ("随时可用碎片定向强化基础面板与内存容量（享商店会员折扣） · 当前碎片 ◆%d"
+               % int(run.shards))
+        blit_text(screen, tip, (panel.x + L.sx(36), panel.y + L.sy(90)),
+                  L.ss(15), DIM)
+        col_w = (panel.w - L.sx(96)) // 2
+        row_h = L.sy(182)
+        t_colors = {
+            "memory": PURPLE, "max_hp": GREEN, "work_cap": CYAN,
+            "work_regen": CYAN, "write_power": GOLD, "speed": AMBER,
+        }
+        for i, ent in enumerate(entries):
+            ci, ri = i % 2, i // 2
+            cr = pygame.Rect(
+                panel.x + L.sx(36) + ci * (col_w + L.sx(24)),
+                panel.y + L.sy(132) + ri * (row_h + L.sy(16)),
+                col_w, row_h,
+            )
+            col = t_colors.get(ent["key"], CYAN)
+            can = bool(ent["can"])
+            hov = mouse is not None and cr.collidepoint(mouse)
+            pygame.draw.rect(screen, ((24, 27, 36) if hov else (16, 18, 24)) if can else (11, 12, 14),
+                             cr, border_radius=L.ss(10))
+            pygame.draw.rect(screen, col if (hov and can) else dim(col, 0.88 if can else 0.35),
+                             cr, 2 if (hov and can) else 1, border_radius=L.ss(10))
+            pygame.draw.rect(screen, col if can else DIM2,
+                             (cr.x + 1, cr.y + 1, cr.w - 2, L.ss(4)))
+            blit_text(screen, "%s  (%d/%d)" % (ent["name"], ent["used"], ent["limit"]),
+                      (cr.x + L.sx(20), cr.y + L.sy(18)), L.ss(22),
+                      WHITE if not ent["maxed"] else DIM, bold=True)
+            blit_text(screen, ent["preview"],
+                      (cr.x + L.sx(20), cr.y + L.sy(54)), L.ss(15),
+                      col if not ent["maxed"] else DIM2, mono=True, bold=True)
+            draw_wrap(screen, ent["desc"], (cr.x + L.sx(20), cr.y + L.sy(86)),
+                      L.ss(13), DIM, cr.w - L.sx(180), L.ss(19))
+            pbox = pygame.Rect(cr.right - L.sx(144), cr.centery - L.sy(24),
+                               L.sx(124), L.sy(48))
+            pygame.draw.rect(screen, (22, 18, 12) if can else (12, 12, 12),
+                             pbox, border_radius=L.ss(8))
+            pygame.draw.rect(screen, GOLD if can else DIM2,
+                             pbox, 1, border_radius=L.ss(8))
+            plabel = "已满级" if ent["maxed"] else "强化 ◆%d" % int(ent["price"])
+            blit_text(screen, plabel, pbox.center, L.ss(15),
+                      GOLD if can else DIM2, bold=True, anchor="center")
+            out["tuning_items"].append((ent["key"], cr))
+        close_r = pygame.Rect(panel.right - L.sx(240), panel.bottom - L.sy(64),
+                              L.sx(204), L.sy(44))
+        pygame.draw.rect(screen, (18, 16, 26), close_r, border_radius=L.ss(8))
+        pygame.draw.rect(screen, dim(PURPLE, 0.85), close_r, 1, border_radius=L.ss(8))
+        blit_text(screen, "完成  ESC", close_r.center, L.ss(16), WHITE, anchor="center")
+        out["tuning_close"] = close_r
+        return out
 
     if sell_open:
         overlay = pygame.Surface((W, H), pygame.SRCALPHA)
@@ -287,10 +376,11 @@ def draw_shop_v2(screen, run, session, replace_item=None,
             )
             col = card.color
             price = run.card_sell_price(card)
-            pygame.draw.rect(screen, (15, 19, 24) if can_sell_any else (12, 13, 15),
+            hov = mouse is not None and cr.collidepoint(mouse)
+            pygame.draw.rect(screen, ((22, 29, 38) if hov else (15, 19, 24)) if can_sell_any else (12, 13, 15),
                              cr, border_radius=L.ss(8))
-            pygame.draw.rect(screen, dim(col, 0.85 if can_sell_any else 0.35),
-                             cr, 1, border_radius=L.ss(8))
+            pygame.draw.rect(screen, col if (hov and can_sell_any) else dim(col, 0.85 if can_sell_any else 0.35),
+                             cr, 2 if (hov and can_sell_any) else 1, border_radius=L.ss(8))
             pygame.draw.rect(screen, col if can_sell_any else DIM2,
                              (cr.x + 1, cr.y + 8, L.ss(4), cr.h - 16))
             where_tag = "仓库" if id(card) in vault_ids else "已装配"

@@ -50,7 +50,7 @@ class HandMixin:
         return self._hand_anim_state
 
     def _render_card_surface(self, idx, card, selected, hover, blocked,
-                             lock_flash, restore_k, now):
+                             lock_flash, restore_k, now, need_work=0):
         """把单张手牌绘制到带透明边距的离屏 Surface，便于平滑旋转与叠放投影。"""
         pad_x, pad_top, pad_bot = 22, 34, 24
         sw = CARD_W + pad_x * 2
@@ -70,10 +70,31 @@ class HandMixin:
         else:
             T.card_face(surf, rect, card, selected=selected, hover=hover,
                         text_scale=1.25)
-            if selected:
+            if selected and need_work <= 0:
+                pulse = 0.65 + 0.35 * math.sin(now * 4.5)
+                glow_col = (
+                    min(255, int(T.UI_CYAN[0] * pulse + 40)),
+                    min(255, int(T.UI_CYAN[1] * pulse + 20)),
+                    min(255, int(T.UI_CYAN[2] * pulse + 20)),
+                )
+                pygame.draw.line(surf, glow_col, (rect.x + 8, rect.y + 1),
+                                 (rect.right - 8, rect.y + 1), 2)
+                T.txt_px(surf, "READY // SELECTED",
+                         (rect.centerx, rect.y - 8), 8, T.UI_AMBER,
+                         anchor="midbottom", mono=True, bloom=0.3)
+            elif selected:
                 T.txt_px(surf, "SELECTED",
                          (rect.centerx, rect.y - 8), 8, T.UI_AMBER,
                          anchor="midbottom", mono=True, bloom=0.3)
+            if need_work > 0:
+                veil = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+                veil.fill((6, 8, 12, 104))
+                surf.blit(veil, rect.topleft)
+                badge = pygame.Rect(rect.right - 104, rect.bottom - 30, 94, 22)
+                pygame.draw.rect(surf, (38, 14, 16, 232), badge, border_radius=4)
+                pygame.draw.rect(surf, T.UI_RED, badge, 1, border_radius=4)
+                T.txt(surf, "缺 %d WORK" % int(need_work), badge.center, 11,
+                      (255, 166, 154), anchor="center")
             # 槽位编号徽章（嵌在卡面左上缘）
             bx, by = rect.x + 20, rect.y - 14
             pygame.draw.rect(surf, (9, 8, 6, 235), (bx - 13, by - 11, 26, 22), border_radius=4)
@@ -164,6 +185,9 @@ class HandMixin:
             entries,
             key=lambda it: (2 if it[6] else (1 if it[7] else 0), it[0]),
         )
+        free_cap = b.work_cap() if hasattr(b, "work_cap") else (
+            max(8, b.deck.grid.free_count()) + int(getattr(b.run, "max_work_bonus", 0) or 0))
+        avail_work = max(0.0, float(free_cap) - float(getattr(b, "work_used", 0.0) or 0.0))
         for idx, card, cx, top_y, angle, scale, selected, hover in ordered:
             is_blocked = idx in blocked
             lock_flash = 0.0
@@ -176,13 +200,24 @@ class HandMixin:
                 if 0.0 <= age < 0.55:
                     restore_k = 1.0 - age / 0.55
 
+            need_work = 0
+            if card is not None and not is_blocked:
+                try:
+                    cost = float(b.card_work(card))
+                    if cost > avail_work + 1e-4:
+                        need_work = max(1, int(math.ceil(cost - avail_work - 1e-6)))
+                except Exception:
+                    need_work = 0
+
             surf = self._render_card_surface(
-                idx, card, selected, hover, is_blocked, lock_flash, restore_k, now)
+                idx, card, selected, hover, is_blocked, lock_flash, restore_k, now,
+                need_work=need_work)
             if abs(angle) > 0.15 or abs(scale - 1.0) > 0.005:
                 rot_surf = pygame.transform.rotozoom(surf, angle, scale)
             else:
                 rot_surf = surf
-            cy = top_y + CARD_H / 2.0
+            bob = math.sin(now * 3.0) * 2.5 if (selected and need_work <= 0) else 0.0
+            cy = top_y + CARD_H / 2.0 + bob
             dst_rect = rot_surf.get_rect(center=(int(round(cx)), int(round(cy))))
             screen.blit(rot_surf, dst_rect.topleft)
 

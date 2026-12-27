@@ -164,10 +164,107 @@ def test_plugin_run_hooks_and_layer2_content():
     print("[ok] 运行层插件钩子实装、第二层专属事件/奖励/惩罚房与窗口缩放动效")
 
 
+def test_round2_memory_regen_and_tuning():
+    from memory_run.run import event_effects as ee, mapsave
+    from memory_run.run.runstate import RunState
+    from memory_run.run.shop import ShopSession
+    # 1. 新开局基础数值：5×4 (20格) 内存 + 9.0s/点 较慢工作内存恢复
+    r = RunState(seed=19)
+    assert (r.deck.grid.w, r.deck.grid.h) == (5, 4)
+    assert abs(float(r.work_regen) - 9.0) < 1e-9
+    # 2. _memory_cells 均衡扩容至 7×7 上限，满格后优雅折算不报错
+    ok, _msgs = ee.apply_effects(r, [{"type": "memory_cells", "delta": 5}])
+    assert ok and (r.deck.grid.w, r.deck.grid.h) == (5, 5)
+    for _ in range(8):
+        ok, _msgs = ee.apply_effects(r, [{"type": "memory_cells", "delta": 6}])
+        assert ok
+    assert (r.deck.grid.w, r.deck.grid.h) == (7, 7)
+    sh_before = r.shards
+    ok, _msgs = ee.apply_effects(r, [{"type": "memory_cells", "delta": 4}])
+    assert ok and r.shards == sh_before + 4
+    # 3. 商店「系统调优」6 项基础属性强化 + 存档往返 + UI 弹窗交互
+    app = App(fullscreen=False, headless=True)
+    assert app.reroll_entry(seed=11) and app.start_formal_run()
+    app.run.shards = 60
+    app.enter_shop("map_shop")
+    app.draw()
+    assert "tuning_open" in app.ui
+    click(app, app.ui["tuning_open"].center)
+    assert app.shop_tuning_open
+    app.draw()
+    for tkey in ("memory", "max_hp", "work_cap", "work_regen", "write_power", "speed"):
+        assert ("tuning_" + tkey) in app.ui
+    click(app, app.ui["tuning_memory"].center)
+    assert (app.run.deck.grid.w, app.run.deck.grid.h) == (5, 5)
+    assert app.manual.is_unlocked("MEMORY_EXPANSION")
+    click(app, app.ui["tuning_max_hp"].center)
+    assert app.run.max_hp == 92
+    click(app, app.ui["tuning_work_regen"].center)
+    assert app.run.work_regen < 9.0
+    click(app, app.ui["tuning_write_power"].center)
+    assert app.run.write_power_bonus == 2.0
+    snap = mapsave.capture_run(app.run)
+    r2 = RunState(seed=1, deck_keys=[])
+    mapsave.restore_run(r2, snap)
+    assert r2.stat_upgrades.get("memory") == 1 and r2.stat_upgrades.get("max_hp") == 1
+    # 4. 整备界面保持纯手动拼图（无一键整理按钮）
+    app.shop_tuning_open = False
+    app.state = "map"
+    app.open_map_prep()
+    app.draw()
+    assert "auto" not in app.ui
+    print("[ok] Round 2：5×4 内存起步、9.0s 工作恢复、商店系统调优 6 项强化、均衡扩容上限与手动整备")
+
+
+def test_round3_and_round4_consistency_fixes():
+    from memory_run.run.runstate import RunState
+    from memory_run.run.shop import ShopSession
+    # 1. Battle work_cap 与 max_work_bonus 同源，HUD 显示不失真
+    app = App(fullscreen=False, headless=True)
+    assert app.reroll_entry(seed=13) and app.start_formal_run()
+    app.run.max_work_bonus = 4
+    app.start_battle()
+    assert app.battle.work_cap() == max(8, app.battle.deck.grid.free_count()) + 4
+    app.draw()
+    # 2. 仓库超过 9 张牌分页展示 + ESC 离开整备统一校验空网格
+    app.state = "map"
+    app.open_map_prep()
+    for _ in range(12):
+        app.run.deck.add("HEAL", auto=False)
+    app.draw()
+    wh = app.editor
+    assert len(wh._vault_slots) == 9 and wh._vault_next_rect is not None
+    assert wh.scroll_vault(1)
+    app.draw()
+    assert len(wh._vault_slots) == 3
+    # 清空网格后按 ESC 不能绕过校验直接回到地图
+    for c in list(app.run.deck.grid.all_cards()):
+        app.run.deck.grid.remove(c)
+        if c not in app.run.deck.vault:
+            app.run.deck.vault.append(c)
+    app.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE}))
+    assert app.state == "deck", "空网格按 ESC 必须与点击返回一致被拦截"
+    # 3. 商店购买 PLG_SHOP_MEMBER 后，当前货架剩余商品实时重算折后价
+    r = RunState(seed=9)
+    r.shards = 40
+    s = ShopSession(r, layer="runtime")
+    s.items = [
+        {"kind": "plugin", "id": "PLG_SHOP_MEMBER", "price": 9, "rarity": 2,
+         "name": "商店会员", "desc": "打折", "layer": "runtime"},
+        {"kind": "card", "key": "OVERDUE", "price": 7},
+        None, None,
+    ]
+    ok, _msg = s.buy(0)
+    assert ok and s.items[1]["price"] == 5, s.items[1]
+    print("[ok] Round 3 & 4：WORK 上限同源、仓库分页、ESC 统一校验与商店会员实时折价")
+
+
 def main():
     test_manual_progressive_unlock_and_persistence()
     test_warehouse_sell_and_5card_fan_hand()
     test_plugin_run_hooks_and_layer2_content()
+    test_round2_memory_regen_and_tuning()
+    test_round3_and_round4_consistency_fixes()
     pygame.quit()
     print("OVERHAUL REGRESSION OK")
     return 0

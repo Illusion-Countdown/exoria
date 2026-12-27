@@ -369,8 +369,8 @@
           "label": "交纳审计费换取官方扩容",
           "requires": [],
           "cost": [{"type": "shards", "delta": -7}],
-          "gain": [{"type": "memory_cells", "delta": 3}],
-          "feedback": "盖完章后，系统正式给我划拨了 3 格新的连续内存空间。"
+          "gain": [{"type": "memory_cells", "delta": 5}],
+          "feedback": "盖完章后，系统正式给我划拨了 5 格新的连续内存空间。"
         },
         {
           "id": "opt_2",
@@ -407,8 +407,8 @@
           "label": "接管空置节点的内存页",
           "requires": [],
           "cost": [{"type": "hp", "delta": -6}],
-          "gain": [{"type": "memory_cells", "delta": 2}, {"type": "work_cap", "delta": 2}],
-          "feedback": "清理僵尸句柄消耗了不少体力，但内存格和工作上限都实打实扩了一圈。"
+          "gain": [{"type": "memory_cells", "delta": 4}, {"type": "work_cap", "delta": 2}],
+          "feedback": "清理僵尸句柄消耗了不少体力，但内存格和工作上限都实打实扩了一大圈。"
         },
         {
           "id": "opt_2",
@@ -445,8 +445,8 @@
           "label": "接入连接池做一次深度同步",
           "requires": [{"type": "hp_pct_gte", "value": 50}],
           "cost": [],
-          "gain": [{"type": "backpack_capacity", "delta": 2}, {"type": "repair_dead", "count": 2}],
-          "feedback": "平稳的心跳抚平了两格坏页，还顺带拓展了 2 格存储空间。"
+          "gain": [{"type": "memory_cells", "delta": 4}, {"type": "backpack_capacity", "delta": 2}, {"type": "repair_dead", "count": 2}],
+          "feedback": "平稳的心跳抚平了两格坏页，还顺带拓展了 4 格内存网格与 2 格存储空间。"
         },
         {
           "id": "opt_2",
@@ -614,8 +614,8 @@
           "label": "凭完备牌组领取终局补给",
           "requires": [{"type": "deck_size_gte", "value": 6}],
           "cost": [],
-          "gain": [{"type": "card_random_upgraded", "count": 1}, {"type": "work_cap", "delta": 3}],
-          "feedback": "牌组架构通过终局体检，检查台签发了一张随机 ++ 牌并抬高了工作内存上限。"
+          "gain": [{"type": "memory_cells", "delta": 5}, {"type": "card_random_upgraded", "count": 1}, {"type": "work_cap", "delta": 3}],
+          "feedback": "牌组架构通过终局体检，检查台签发了一张随机 ++ 牌，并同步扩充了 5 格内存与工作上限。"
         }
       ]
     }

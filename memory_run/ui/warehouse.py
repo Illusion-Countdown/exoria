@@ -78,6 +78,9 @@ class WarehouseScene:
         self.last_merge_ok = False
         self.last_sell_ok = False
         self._sell_rect = pygame.Rect(1420, 178, 300, 62)
+        self.vault_page = 0
+        self._vault_prev_rect = None
+        self._vault_next_rect = None
 
     def mouse_move(self, pos):
         self.mouse = pos
@@ -172,6 +175,16 @@ class WarehouseScene:
                 return card
         return None
 
+    def scroll_vault(self, delta):
+        """切换仓库分页（每页 9 张），避免超过 9 张牌时后续卡牌不可见。"""
+        vault = list(self.run.deck.vault)
+        pages = max(1, (len(vault) + 8) // 9)
+        nxt = max(0, min(pages - 1, int(self.vault_page) + int(delta)))
+        if nxt != self.vault_page:
+            self.vault_page = nxt
+            return True
+        return False
+
     def click(self, pos, button=1):
         self.mouse = pos
         self.last_sell_ok = False
@@ -182,6 +195,12 @@ class WarehouseScene:
                 self._origin = None
             return
         if button == 3:
+            return
+        if self._vault_prev_rect is not None and self._vault_prev_rect.collidepoint(pos):
+            self.scroll_vault(-1)
+            return
+        if self._vault_next_rect is not None and self._vault_next_rect.collidepoint(pos):
+            self.scroll_vault(1)
             return
         if self._sell_rect.collidepoint(pos):
             self.sell_selected()
@@ -362,12 +381,13 @@ class WarehouseScene:
         col = tuple(d.get("color", (140, 190, 210))[:3])
         is_up = bool(getattr(card, "up", False))
         merge_hint = self._can_merge(card, self.held)
+        idle_merge = (not is_up) and (self.held is None) and (card.key in getattr(self, "_mergeable_keys", ()))
         name = (d.get("cn") or card.key) + ("++" if is_up else "")
         en = (d.get("en") or card.key) + ("++" if is_up else "")
         work = self._effective_work(card)
         gold = (255, 214, 112)
-        fill = mix((8, 17, 27), gold if merge_hint else col, .24 if (is_up or merge_hint) else .18)
-        line = gold if (is_up or merge_hint) else mix((30, 50, 60), col, .62)
+        fill = mix((8, 17, 27), gold if merge_hint else col, .26 if (is_up or merge_hint) else .18)
+        line = gold if (is_up or merge_hint or idle_merge) else mix((30, 50, 60), col, .62)
         panel(screen, rect, fill=fill, line=line, radius=10,
               width=3 if (is_up or merge_hint) else 2, alpha=255)
         pygame.draw.line(screen, gold if (is_up or merge_hint) else col,
@@ -377,8 +397,9 @@ class WarehouseScene:
             blit_text(screen, en, (rect.x + 14, rect.y + 20), 10, dim(gold if is_up else col, .92), mono=True, anchor="midleft")
             blit_text(screen, name, (rect.x + 14, rect.y + 43), 21 if is_up else 23,
                       gold if is_up else (240, 249, 252), bold=True, anchor="midleft")
-            blit_text(screen, "松手合++" if merge_hint else ("W%d" % work),
-                      (rect.right - 12, rect.bottom - 14), 10, gold if merge_hint else col,
+            badge = "松手合++" if merge_hint else ("可合++" if idle_merge else ("W%d" % work))
+            blit_text(screen, badge,
+                      (rect.right - 12, rect.bottom - 14), 10, gold if (merge_hint or idle_merge) else col,
                       bold=True, mono=True, anchor="midright")
             return
         if len(name) >= 4:
@@ -392,8 +413,9 @@ class WarehouseScene:
         blit_text(screen, name, (cx, (rect.y + rect.bottom) / 2 - 1), nm_size,
                   gold if is_up else (242, 249, 252), bold=True, anchor="center")
         if rect.h >= 110:
-            blit_text(screen, "合++" if merge_hint else ("W%d" % work),
-                      (cx, rect.bottom - 17), 10, gold if merge_hint else col, bold=True,
+            badge = "合++" if merge_hint else ("可合++" if idle_merge else ("W%d" % work))
+            blit_text(screen, badge,
+                      (cx, rect.bottom - 17), 10, gold if (merge_hint or idle_merge) else col, bold=True,
                       mono=True, anchor="center")
 
     def _draw_memory(self, screen, theme):
@@ -443,6 +465,8 @@ class WarehouseScene:
                     cx, cy = box.center
                     pygame.draw.line(screen, (51, 92, 108), (cx - 6, cy), (cx + 6, cy), 2)
                     pygame.draw.line(screen, (51, 92, 108), (cx, cy - 6), (cx, cy + 6), 2)
+        # 实时可合成键集合（即使未拖拽也能高亮提示哪些卡可免费合 ++）
+        self._mergeable_keys = {a.key for a, _b in self.mergeable_pairs()}
         # 已放卡牌
         self._grid_card_rects = []
         for card in g.all_cards():
@@ -577,24 +601,56 @@ class WarehouseScene:
         gx, gy, gap = x + 36, y + 150, 18
         tw, th = 362, 208
         self._vault_slots = []
+        self._vault_prev_rect = None
+        self._vault_next_rect = None
+        per_page = 9
+        pages = max(1, (len(vault) + per_page - 1) // per_page)
+        self.vault_page = max(0, min(pages - 1, int(self.vault_page)))
+        if pages > 1:
+            p_prev = pygame.Rect(x + w - 708, y + 66, 72, 38)
+            p_next = pygame.Rect(x + w - 564, y + 66, 72, 38)
+            self._vault_prev_rect = p_prev
+            self._vault_next_rect = p_next
+            can_prev = self.vault_page > 0
+            can_next = self.vault_page + 1 < pages
+            panel(screen, p_prev, fill=(10, 20, 32), line=primary if can_prev else (52, 68, 82),
+                  radius=10, width=2 if can_prev else 1, alpha=230)
+            pcol_l = (240, 248, 255) if can_prev else (96, 114, 128)
+            pygame.draw.polygon(screen, pcol_l, [
+                (p_prev.centerx - 7, p_prev.centery),
+                (p_prev.centerx + 5, p_prev.centery - 7),
+                (p_prev.centerx + 5, p_prev.centery + 7),
+            ])
+            blit_text(screen, "%d/%d" % (self.vault_page + 1, pages),
+                      (x + w - 600, y + 85), 14, primary, mono=True, bold=True, anchor="center")
+            panel(screen, p_next, fill=(10, 20, 32), line=primary if can_next else (52, 68, 82),
+                  radius=10, width=2 if can_next else 1, alpha=230)
+            pcol_r = (240, 248, 255) if can_next else (96, 114, 128)
+            pygame.draw.polygon(screen, pcol_r, [
+                (p_next.centerx + 7, p_next.centery),
+                (p_next.centerx - 5, p_next.centery - 7),
+                (p_next.centerx - 5, p_next.centery + 7),
+            ])
         if not vault:
             blit_text(screen, "仓库为空：当前所有卡牌都已放入内存网格。", (x + w / 2, y + 430), 24,
                       (143, 170, 187), anchor="center")
-        # 当前选中（默认第一张）
+        start = self.vault_page * per_page
+        shown_vault = vault[start:start + per_page]
+        # 当前选中（优先保留当前选中，否则取本页第一张）
         current = None
         for c in vault:
             if c.uid == self.selected_uid:
                 current = c
                 break
-        if current is None and vault:
-            current = vault[0]
+        if current is None and shown_vault:
+            current = shown_vault[0]
             self.selected_uid = current.uid
-        for i, card in enumerate(vault[:9]):
+        for i, card in enumerate(shown_vault):
             ex = gx + (i % 3) * (tw + gap)
             ey = gy + (i // 3) * (th + gap)
             tr = pygame.Rect(ex, ey, tw, th)
             self._vault_slots.append((tr, card))
-            self._vault_tile(screen, tr, card, i, card is current)
+            self._vault_tile(screen, tr, card, start + i, card is current)
         # 详情
         dx, dy, dw, dh = x + 36, y + h - 302, w - 72, 266
         if current is not None:
@@ -647,6 +703,7 @@ class WarehouseScene:
         col = tuple(d.get("color", (150, 190, 210))[:3])
         is_up = bool(getattr(card, "up", False))
         merge_hint = self._can_merge(card, self.held)
+        idle_merge = (not is_up) and (self.held is None) and (card.key in getattr(self, "_mergeable_keys", ()))
         gold = (255, 214, 112)
         accent = gold if (is_up or merge_hint) else col
         fill = mix((9, 20, 32), accent, .16 if (is_up or merge_hint) else .10)
@@ -654,11 +711,12 @@ class WarehouseScene:
             for k in range(2):
                 pygame.draw.rect(screen, mix((25, 20, 46), accent, .46),
                                  rect.inflate(5 + k * 2, 5 + k * 2), 1, border_radius=20)
-        panel(screen, rect, fill=fill, line=accent if (selected or is_up or merge_hint) else mix((37, 54, 70), col, .48),
+        panel(screen, rect, fill=fill, line=accent if (selected or is_up or merge_hint) else (gold if idle_merge else mix((37, 54, 70), col, .48)),
               radius=18, width=3 if (selected or merge_hint) else 2, alpha=255)
         pygame.draw.line(screen, accent, (rect.x + 3, rect.y + 3), (rect.right - 3, rect.y + 3), 3)
-        blit_text(screen, "松手合成 ++" if merge_hint else ("CARD  %02d" % (idx + 1)),
-                  (rect.x + 20, rect.y + 26), 11, gold if merge_hint else dim(accent, .86),
+        tag_txt = "松手合成 ++" if merge_hint else ("可合成 ++" if idle_merge else ("CARD  %02d" % (idx + 1)))
+        blit_text(screen, tag_txt,
+                  (rect.x + 20, rect.y + 26), 11, gold if (merge_hint or idle_merge) else dim(accent, .86),
                   bold=True, mono=True, anchor="midleft")
         sw, sh = card.shape
         cs, cg = 14, 4
@@ -752,15 +810,34 @@ class WarehouseScene:
             person = pygame.transform.smoothscale(pet, (target_w, target_h))
             self._pet_scaled_cache[pkey] = person
         px = cx - target_w // 2
-        py = foot_y - target_h + 26
+        py = foot_y - target_h - 14
         # 柔光背光
         screen.blit(person, (px, py))
-        blit_text(screen, self.girl_id.upper(), (cx, y + h - 196), 29, (239, 248, 255), bold=True,
+        blit_text(screen, self.girl_id.upper(), (cx, y + h - 252), 28, (239, 248, 255), bold=True,
                   mono=True, anchor="center")
-        cn = "深蓝鲸  ·  玩家角色模型（Chibi）" if self.girl_id.lower() in ("deepseek", "dsh") else "玩家角色模型 · Chibi"
-        blit_text(screen, cn, (cx, y + h - 160), 16, (181, 204, 222), anchor="center")
-        blit_text(screen, "拖动旋转  ·  滚轮缩放  ·  双击复位", (cx, y + h - 124), 13,
-                  mix((90, 120, 140), primary, .28), anchor="center")
+        # 实时进程核心参数卡（替换旧版无效旋转占位文案）
+        r = self.run
+        sbox = pygame.Rect(x + 28, y + h - 220, w - 56, 194)
+        panel(screen, sbox, fill=(8, 17, 29), line=mix((32, 56, 76), primary, 0.45),
+              radius=16, width=1, alpha=235)
+        blit_text(screen, "SYSTEM STATS  //  实时基础属性",
+                  (sbox.x + 18, sbox.y + 20), 11, primary, mono=True, bold=True, anchor="midleft")
+        free_work = max(8, r.deck.grid.free_count()) + int(getattr(r, "max_work_bonus", 0) or 0)
+        wp = 11.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0)
+        wp_pct = float(getattr(r, "write_damage_pct", 0.0) or 0.0)
+        wp_eff = wp * (1.0 + wp_pct / 100.0)
+        hand_lim = min(5, 3 + min(2, int(getattr(r, "backpack_capacity", 0) or 0) // 2)
+                       + int(getattr(r, "hand_limit_bonus", 0) or 0))
+        rows = [
+            ("生命 HP", "%.0f / %d" % (r.hp, int(r.max_hp)), theme["green"]),
+            ("工作内存", "上限 %d  ·  %.1fs/点" % (free_work, float(r.work_regen)), primary),
+            ("WRITE 伤害", "%.0f（基础 %.0f）" % (wp_eff, wp), (255, 214, 112)),
+            ("移速 / 手牌", "%.0f  ·  手牌上限 %d" % (float(r.speed), hand_lim), (196, 173, 255)),
+        ]
+        for idx_r, (k_txt, v_txt, v_col) in enumerate(rows):
+            ry = sbox.y + 52 + idx_r * 34
+            blit_text(screen, k_txt, (sbox.x + 18, ry), 14, (152, 178, 198), anchor="midleft")
+            blit_text(screen, v_txt, (sbox.right - 18, ry), 14, v_col, bold=True, mono=True, anchor="midright")
         return
 
     def _draw_buttons(self, screen, theme):
@@ -905,8 +982,6 @@ class WarehouseScene:
                       bold=True, anchor="center")
             blit_text(screen, "%d×%d · R旋转" % (cw, ch), (pr.centerx, pr.centery + 15), 11,
                       dim(col, 0.95), mono=True, anchor="center")
-        if self._msg:
-            blit_text(screen, self._msg, (W // 2, H - 82), 16, theme["amber"], anchor="center")
         if tip is not None and tip_data is not None:
             self._last_tooltip = tip_data
             self._last_tooltip_rect = draw_tooltip(screen, tip, tip_data)

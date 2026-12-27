@@ -42,7 +42,7 @@
           "id": "opt_1",
           "label": "页框扩量",
           "gain": [
-            {"type": "memory_cells", "delta": 2, "stage_values": [2, 3, 4]}
+            {"type": "memory_cells", "delta": 4, "stage_values": [4, 5, 6]}
           ],
           "cost": []
         },
@@ -101,6 +101,14 @@
           "label": "稀有配额",
           "gain": [
             {"type": "card_draft", "show": 3, "count": 1, "rarity": 2, "stage_values": [1, 2, 2]}
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "页框扩容",
+          "gain": [
+            {"type": "memory_cells", "delta": 4, "stage_values": [4, 5, 6]}
           ],
           "cost": []
         }
@@ -249,6 +257,15 @@
           "label": "熔断降级",
           "gain": [
             {"type": "card", "key": "SHIELD", "count": 3}
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "弹性内存扩容",
+          "gain": [
+            {"type": "memory_cells", "delta": 6},
+            {"type": "work_cap", "delta": 2}
           ],
           "cost": []
         }

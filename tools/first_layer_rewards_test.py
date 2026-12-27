@@ -115,10 +115,10 @@ def test_effects_and_rules():
     r = _run(); r.hp = r.max_hp
     assert ee.apply_effects(r, [{"type": "hp", "delta": 999}])[1] == []
     assert r.hp == r.max_hp
-    # 内存 +5（4×4 → 6×4）、插件容量、work 回复、WRITE 加成
+    # 内存 +5（5×4 → 5×5）、插件容量、work 回复、WRITE 加成
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_heaven_forge@2"), [0, 2])["ok"]
-    assert r.deck.grid.w * r.deck.grid.h >= 16 + 5
+    assert r.deck.grid.w * r.deck.grid.h >= 20 + 5
     assert r.plugin_base_grid == (r.deck.grid.w, r.deck.grid.h) and any(c.up for c in r.deck.cards)
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_star_ring_workshop@2"), [0])["ok"]
@@ -128,7 +128,7 @@ def test_effects_and_rules():
     assert r.write_power_bonus == 9.0 and r.plugin_capacity == 5
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_spirit_sanctum@2"), [3])["ok"]
-    assert abs(r.work_regen - 6.0 / 1.25) < 1e-9
+    assert abs(r.work_regen - 9.0 / 1.25) < 1e-9
     # 插件 / 卡牌 / 回溯 / 跳跃
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_star_ring_workshop@2"), [1])["ok"]

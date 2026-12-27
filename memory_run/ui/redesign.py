@@ -137,6 +137,9 @@ def draw_hud(screen, run=None, map_state=None, layer="runtime"):
     items = [("碎片", str(shards), "shards", jade, 214),
              ("回溯", "%d / 3" % rewind, "rewind", violet, 238),
              ("跳跃", "%d / 2" % jump, "jump", gold, 226)]
+    if run is not None and getattr(run, "deck", None) is not None:
+        g = run.deck.grid
+        items.append(("内存", "%d×%d" % (int(g.w), int(g.h)), "memory", th["primary"], 224))
     x = 58
     for label, value, kind, col, w in items:
         rect = pygame.Rect(x, 42, w, 82)
@@ -152,6 +155,13 @@ def draw_hud(screen, run=None, map_state=None, layer="runtime"):
                             math.radians(130), math.radians(420), 4)
             pygame.draw.polygon(screen, col, [(cx + 12, cy - 11), (cx + 18, cy + 2),
                                                (cx + 4, cy - 2)])
+        elif kind == "memory":
+            # 2×2 微型页框图标
+            for rr in range(2):
+                for cc in range(2):
+                    bx = cx - 10 + cc * 11
+                    by = cy - 10 + rr * 11
+                    pygame.draw.rect(screen, col, (bx, by, 8, 8), 1, border_radius=2)
         else:
             pygame.draw.line(screen, col, (cx - 12, cy), (cx + 10, cy), 4)
             pygame.draw.polygon(screen, col, [(cx + 13, cy), (cx + 1, cy - 10),

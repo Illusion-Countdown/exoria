@@ -23,13 +23,16 @@ class ActionsMixin:
                 "card_work_cost", float(w), {"card_key": card.key})
         return max(0, int(round(w)))
 
+    def work_cap(self):
+        """战斗内有效工作内存上限（保底 8 点 + 永久算力扩容加成）。"""
+        return max(8, self.deck.grid.free_count()) + int(
+            getattr(self.run, "max_work_bonus", 0) or 0)
+
     def spend_work(self, card):
         cost = self.card_work(card)
         if cost <= 0:
             return True
-        # 工作内存上限保底 8 点，防止满网格把高费卡彻底锁死打不出去。
-        free = max(8, self.deck.grid.free_count()) + int(
-            getattr(self.run, "max_work_bonus", 0) or 0)
+        free = self.work_cap()
         if self.work_used + cost > free + 0.001:
             self.nope("工作内存不足：修坏死格、删卡或等它恢复")
             return False

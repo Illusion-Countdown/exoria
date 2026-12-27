@@ -66,9 +66,9 @@ class Card:
 
 
 class Grid:
-    """4×4 起步的内存网格，坏死格永久占位。"""
+    """5×4 起步的内存网格（20 格，可扩容至 7×7），坏死格永久占位。"""
 
-    def __init__(self, w=4, h=4):
+    def __init__(self, w=5, h=4):
         self.w = w
         self.h = h
         self.dead = set()          # (row, col)
@@ -173,7 +173,7 @@ class Deck:
     """网格 + 仓库（放不进网格的卡）。"""
 
     def __init__(self):
-        self.grid = Grid(4, 4)
+        self.grid = Grid(5, 4)
         self.cards = []
         self.vault = []
         self.rd_cap = 100
