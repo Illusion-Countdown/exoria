@@ -103,7 +103,7 @@ def test_initial_hud_and_links():
     reset(b)
     _screen, seen = hud_texts(b)
     assert contains(seen, "！？极其猫？！", "协同 ×0.75", "复活 2/2"), seen
-    assert contains(seen, "极其猫：flash", "极其猫：pro", "280 / 280"), seen
+    assert contains(seen, "极其猫：flash", "极其猫：pro", "600 / 600"), seen
 
     surf = pygame.Surface((W, H), pygame.SRCALPHA)
     for e in (st.edge_flash, st.edge_pro):
@@ -153,12 +153,12 @@ def test_downed_build_and_fork_preview():
     b = make_battle()
     st = b.twin_state
     twin_cat_art.reset_ui_state(b)
-    st.pro.hp = 280.0
+    st.pro.hp = 600.0
     st.flash.hp = 20.0
-    b.apply_damage(st.flash, 999.0, source="test")
+    b.apply_damage(st.flash, 9999.0, source="test")
     _screen, hud = hud_texts(b)
-    assert contains(hud, "内存分叉", "分叉预告", "新上限 182",
-                    "flash 复活 168", "pro 存活 182 + 护盾 45"), hud
+    assert contains(hud, "内存分叉", "分叉预告", "新上限 390",
+                    "flash 复活 360", "pro 存活 390 + 护盾 45"), hud
     _surf, seen = world_texts(b)
     assert contains(seen, "内存回卷 0.6s"), seen
 
@@ -178,15 +178,15 @@ def test_downed_build_and_fork_preview():
     assert st.downed_who is None and st.revive_tier == 1
 
     _screen, hud = hud_texts(b)
-    assert contains(hud, "协同 ×0.75", "复活 1/2", "168 / 182",
-                    "182 / 182", "护盾 45"), hud
+    assert contains(hud, "协同 ×0.75", "复活 1/2", "360 / 390",
+                    "390 / 390", "护盾 45"), hud
     assert st.pro.data.get("shield_hp", 0.0) == 45.0
 
     # 存活者为 flash、被拉出圈外：计时暂停，用琥珀提示。
     p = make_battle()
     pst = p.twin_state
     twin_cat_art.reset_ui_state(p)
-    p.apply_damage(pst.pro, 999.0, source="test")
+    p.apply_damage(pst.pro, 9999.0, source="test")
     p.twin_update(0.6)
     pst.flash.x -= ws(300)
     p.twin_update(0.01)
@@ -324,7 +324,7 @@ def test_dialogue_edges():
     b4 = make_battle()
     twin_cat_art.reset_ui_state(b4)
     world_texts(b4, 0.0)
-    b4.apply_damage(b4.twin_state.flash, 999.0, source="test")
+    b4.apply_damage(b4.twin_state.flash, 9999.0, source="test")
     b4.twin_update(0.6)
     _s, seen = world_texts(b4, 0.1)
     assert contains(seen, "正在为你重新思考搭档"), seen
@@ -337,8 +337,8 @@ def test_dialogue_edges():
     b5 = make_battle()
     twin_cat_art.reset_ui_state(b5)
     world_texts(b5, 0.0)
-    b5.apply_damage(b5.twin_state.flash, 999.0, source="test")
-    b5.apply_damage(b5.twin_state.pro, 999.0, source="test")
+    b5.apply_damage(b5.twin_state.flash, 9999.0, source="test")
+    b5.apply_damage(b5.twin_state.pro, 9999.0, source="test")
     _s, seen = world_texts(b5, 0.2)
     assert contains(seen, "完整击杀"), seen
     assert contains(seen, "对话已重置", "这……极其……不可思议"), seen
@@ -358,8 +358,8 @@ def test_renderer_integration_and_bullets():
 
     # 结束状态不再画双血条，但击杀演出仍能在记忆里收尾。
     st = b.twin_state
-    b.apply_damage(st.flash, 999.0, source="test")
-    b.apply_damage(st.pro, 999.0, source="test")
+    b.apply_damage(st.flash, 9999.0, source="test")
+    b.apply_damage(st.pro, 9999.0, source="test")
     _screen, seen = hud_texts(b)
     assert "！？极其猫？！" not in seen
     print("[ok] BattleRenderer 集成、1080p 整体缩放与空 HUD 寿命")

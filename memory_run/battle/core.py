@@ -58,6 +58,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.final_state = FinalBossState()
         self.twin_state = TwinBossState()
         self.twin_praise_t = 0.0
+        self.twin_praise_penalty = 0.0
         self.final_cut_grants = set()   # 已发放过的阶段标签
         self.final_cut_pending = 0      # 手牌满时等待空槽的应急单剪
         self.player_stun = 0.0
@@ -87,6 +88,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.quality_penalty = 0.0
         self.quality_drain = 0.0
         self.crash_t = 0.0
+        self.crash_tick_t = 0.0
+        self.crash_warned = False
         self.redundancy_t = 0.0
         self.compress_t = 0.0
         self.compress_up = False
@@ -107,12 +110,14 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.deepseek_whale_charging = False
         self.deepseek_whale_target = None
         self.recharge_t = 0.0
+        self.recharge_mult = 4.0
         self.player_shield = 0.0
         self.player_shield_t = 0.0
         self.regen_t = 0.0
         self.regen_rate = 0.0
         self.regen_tick = 0.0
         self.timestop_t = 0.0
+        self.timestop_boss_cutoff = 1.5
         self.area_zones = []
         self.delayed_blasts = []
         self.slow_t = 0.0
@@ -211,8 +216,13 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             kind = spec["kind"]
             n = Node(kind, 0, 0, spec.get("name") or kind)
             hp = spec.get("hp")
-            n.hp = n.max_hp = float(hp if hp is not None else
-                                     DEFAULT_HP.get(kind, 40))
+            base_hp = float(hp if hp is not None else
+                            DEFAULT_HP.get(kind, 40))
+            if (kind not in ("ROOT", "POPUP", "GC_CORE", "REFSTORM",
+                             "AUDITOR", "KERNEL", "TWIN_A", "TWIN_B", "TWIN_SYNC")
+                    and not spec.get("boss")):
+                base_hp = float(round(base_hp * self.enemy_hp_scale()))
+            n.hp = n.max_hp = base_hp
             n.data.update({k: v for k, v in spec.items()
                            if k not in ("id", "kind", "p", "name", "hp")})
             n.data["_level_id"] = spec["id"]
@@ -403,7 +413,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
     def quality(self):
         q = self.run.quality(self.work_used) - self.quality_drain - self.quality_penalty
         if getattr(self, "twin_praise_t", 0.0) > 0.0:
-            q -= 20.0
+            pen = float(getattr(self, "twin_praise_penalty", 0.0) or 0.0)
+            q -= pen if pen > 0.0 else 20.0
         if getattr(self, "redundancy_t", 0) > 0:
             q = max(q, 50.0)
         return clamp(q, 0.0, 100.0)
@@ -416,7 +427,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         q = self.quality()
         m = 1.0 + self.deck.quality_bonus(q)
         if self.compress_t > 0:
-            m += 0.40 if self.compress_up else 0.35
+            m += 0.45 if self.compress_up else 0.35
         per = 0.02 if self.run.has("cascade_bonus") else 0.01
         m += min(0.10, self.erase_streak * per)
         return min(2.0, m)
