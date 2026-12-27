@@ -114,12 +114,12 @@ def _clean_preview_text(value):
 
 @lru_cache(maxsize=1)
 def _preview_tables():
-    """一次性读入事件、奖励、关卡表，供 hover / 右侧预览显示真实名称与概况。"""
+    """一次性读入事件、奖励、惩罚、关卡表，供 hover / 右侧预览显示真实名称与概况。"""
     events, rewards, levels = {}, {}, {}
     try:
         from memory_run.content import content_pools
-        events = {str(e.get("id")): e for e in content_pools.load_events()}
-        rewards = {str(r.get("id")): r for r in content_pools.load_rewards()}
+        events = {str(e.get("id")): e for e in content_pools.load_events(layer="all")}
+        rewards = {str(r.get("id")): r for r in content_pools.load_rewards(layer="all")}
     except Exception:
         pass
     try:
@@ -204,6 +204,15 @@ def node_preview_info(commit):
             if level.get("danger") is not None:
                 facts.append(("危险度", str(level.get("danger"))))
             return {"title": title, "summary": summary, "facts": facts}
+    elif kind == "punishment":
+        from memory_run.content import content_pools
+        pun = content_pools.get_punishment(str(commit.get("punishment") or ""))
+        if pun:
+            title = _clean_preview_text(pun.get("title")) or fallback
+            summary = _clean_preview_text(pun.get("body") or type_desc)
+            opts = pun.get("options") or []
+            facts = [("类型", "系统惩罚"), ("选项", "%d 项代价择一" % len(opts))] if opts else [("类型", "系统惩罚")]
+            return {"title": title, "summary": summary or type_desc, "facts": facts}
     elif kind == "start":
         return {"title": "起点", "summary": "从 HEAD 出发，选择一条前进路线。",
                 "facts": []}

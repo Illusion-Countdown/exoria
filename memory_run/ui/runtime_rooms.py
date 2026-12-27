@@ -16,6 +16,7 @@ from memory_run.ui import reward_gallery
 
 EVENT_COLOR = (110, 168, 232)
 REWARD_COLOR = (118, 198, 130)
+PUNISH_COLOR = (238, 102, 118)
 BG = (7, 9, 13)
 PANEL_BG = (11, 15, 21)
 PANEL_LINE = (42, 52, 66)
@@ -69,6 +70,8 @@ def effect_text(eff):
     if kind == "hp":
         return "恢复 %d 点生命值" % delta if delta > 0 else "失去 %d 点生命值（最低剩 1 点）" % (-delta)
     if kind == "max_hp":
+        if delta > 0 and eff.get("heal_same"):
+            return "生命上限 +%d，并回复等量生命值" % delta
         return "生命上限 +%d" % delta if delta > 0 else "生命上限 -%d" % (-delta)
     if kind == "speed":
         return "移速 +%d" % delta if delta > 0 else "移速 -%d" % (-delta)
@@ -78,12 +81,27 @@ def effect_text(eff):
         return "获得「%s」×%d" % (_card_cn(eff.get("key")), count)
     if kind == "card_random":
         return "随机获得 %d 张牌" % count
+    if kind == "card_random_upgraded":
+        return "随机获得 %d 张 ++ 牌" % count
     if kind == "repair_dead":
         return "修复 %d 个坏死格" % count
     if kind == "lose_card":
-        return "随机收回 %d 张牌" % count if count > 1 else "随机收回一张牌"
+        return "随机失去 %d 张牌" % count if count > 1 else "随机失去 1 张牌"
     if kind == "remove_card":
         return "交出「%s」×%d" % (_card_cn(eff.get("key")), count)
+    if kind == "remove_rarity_card":
+        return "交出 %d 张稀有牌" % count
+    if kind == "remove_upgraded_card":
+        return "交出 %d 张 ++ 牌" % count
+    if kind == "uninstall_plugin":
+        return "自选交出 %d 枚已装插件" % count
+    if kind == "plugin_draft":
+        show = max(1, int(eff.get("show", 3) or 3))
+        return "从 %d 枚未拥有插件中自选 %d 枚" % (show, min(show, max(1, count)))
+    if kind == "hand_limit":
+        return "手牌上限 +%d（永久，最多 5）" % delta
+    if kind == "copy_card":
+        return "复制牌组中任意 %d 张牌（保留 ++）" % count
     if kind == "upgrade_card":
         key = eff.get("key")
         return ("升级「%s」到 ++" % _card_cn(key) if key
@@ -92,8 +110,10 @@ def effect_text(eff):
         if eff.get("id"):
             return "获得插件「%s」" % plugin_pool.plugin_name(eff.get("id"))
         return "随机获得一个插件"
+    if kind == "lose_plugin":
+        return "随机失去 %d 枚已装插件" % count
     if kind == "plugin_capacity":
-        return "插件名额 +%d" % delta if delta > 0 else "插件名额 -%d" % (-delta)
+        return "插件容量 +%d" % delta if delta > 0 else "插件容量 -%d" % (-delta)
     if kind == "necro":
         return "增加 %d 个坏死格" % count
     return str(kind)
@@ -102,6 +122,12 @@ def effect_text(eff):
 def effects_text(effects, empty="无"):
     texts = [effect_text(eff) for eff in (effects or [])]
     return "、".join(texts) if texts else empty
+
+
+def option_cost_text(opt, empty="无"):
+    parts = [event_effects.require_text(req) for req in (opt.get("requires") or [])]
+    parts.extend(effect_text(eff) for eff in (opt.get("cost") or []))
+    return "；".join(parts) if parts else empty
 
 
 def _localize_log(lines):
@@ -187,39 +213,46 @@ def _status(screen, run):
 
 
 def _option_card(screen, rect, label, cost, gain, accent, selected=False,
-                 unavailable=False, show_cost=True):
+                 unavailable=False, show_cost=True, cost_str=None, reason=""):
     r = pygame.Rect(rect)
-    fill = (19, 34, 38) if selected else (15, 20, 28)
+    fill = (19, 34, 38) if selected else ((12, 15, 20) if unavailable else (15, 20, 28))
     pygame.draw.rect(screen, fill, r, border_radius=14)
-    pygame.draw.rect(screen, accent if not unavailable else (70, 78, 92), r,
+    pygame.draw.rect(screen, accent if not unavailable else (62, 70, 84), r,
                      3 if selected else 2, border_radius=14)
-    blit_text(screen, label, (r.x + 24, r.y + (15 if show_cost else 22)), 25,
+    blit_text(screen, label, (r.x + 24, r.y + (14 if show_cost else 22)), 24,
               WHITE if not unavailable else DIM, bold=True)
     if show_cost:
-        blit_text(screen, "代价：" + effects_text(cost), (r.x + 24, r.y + 57), 18,
-                  COST_COLOR if not unavailable else DIM)
-        gain_y = r.y + 85
+        c_text = cost_str if cost_str is not None else effects_text(cost)
+        c_lines = _wrap("代价/条件：" + c_text, 17, r.w - 48)
+        blit_text(screen, c_lines[0], (r.x + 24, r.y + 52), 17,
+                  COST_COLOR if not unavailable else (130, 118, 126))
+        gain_y = r.y + 82
     else:
         gain_y = r.y + 72
-    blit_text(screen, "收益：" + effects_text(gain), (r.x + 24, gain_y), 18,
+    g_lines = _wrap("收益：" + effects_text(gain), 17, r.w - 48)
+    blit_text(screen, g_lines[0], (r.x + 24, gain_y), 17,
               GAIN_COLOR if not unavailable else DIM)
     if selected:
-        blit_text(screen, "已选", (r.right - 22, r.y + 18), 16, accent,
+        blit_text(screen, "已选", (r.right - 22, r.y + 16), 16, accent,
                   anchor="topright", bold=True)
     elif unavailable:
-        blit_text(screen, "当前无法支付", (r.right - 22, r.y + 18), 16, COST_COLOR,
+        badge_txt = reason if reason and len(reason) <= 18 else "条件未满足"
+        blit_text(screen, badge_txt, (r.right - 22, r.y + 16), 15, COST_COLOR,
                   anchor="topright")
 
 
 # ---------------------------------------------------------------- 主入口
 def draw_runtime_session(screen, session, run, t=0.0):
-    """绘制当前事件/奖励会话；返回 {"options": [...], "confirm": Rect, ...}。"""
-    if session.kind == "reward":
+    """绘制当前事件/奖励/惩罚会话；返回 {"options": [...], "confirm": Rect, ...}。"""
+    if session.kind == "reward" or getattr(session, "picker", None) is not None:
         return reward_gallery.draw(screen, session, run, t,
                                    effects_text, _localize_log)
-    accent = EVENT_COLOR if session.kind == "event" else REWARD_COLOR
+    accent = (PUNISH_COLOR if session.kind == "punishment"
+              else (EVENT_COLOR if session.kind == "event" else REWARD_COLOR))
     _background(screen, t, accent)
-    kind_label = "EVENT NODE  //  偶遇事件" if session.kind == "event" else "REWARD NODE  //  奖励房"
+    kind_label = ("PUNISHMENT NODE  //  惩罚节点" if session.kind == "punishment"
+                  else ("EVENT NODE  //  偶遇事件" if session.kind == "event"
+                        else "REWARD NODE  //  奖励房"))
     blit_text(screen, kind_label, (150, 96), 22, accent, bold=True, mono=False)
     blit_text(screen, session.title, (150, 126), 46, WHITE, bold=True)
     _status(screen, run)
@@ -295,32 +328,71 @@ def draw_runtime_session(screen, session, run, t=0.0):
             cont = pygame.Rect(rx, right.bottom - 150, rw, 84)
             _button(screen, cont, "继续前进", accent, size=27)
             ui["continue"] = cont
+    elif session.kind == "punishment":
+        if session.phase == "choose":
+            blit_text(screen, "选择你要承担的惩罚", (rx, right.y + 38), 28, accent, bold=True)
+            y = right.y + 100
+            for i, opt in enumerate(session.options):
+                rect = pygame.Rect(rx, y, rw, 134)
+                errors = event_effects.check_option(run, opt)
+                _option_card(screen, rect, opt.get("label", "?"), opt.get("cost") or [],
+                             opt.get("gain") or [], accent,
+                             selected=False, unavailable=bool(errors),
+                             cost_str=option_cost_text(opt),
+                             reason=(errors[0] if errors else ""))
+                ui["options"].append(rect)
+                y += 152
+            blit_text(screen, "必须承担一项代价后才能继续前进。", (rx, right.bottom - 92),
+                      19, DIM)
+        elif session.phase == "intro":
+            blit_text(screen, "系统惩罚", (rx, right.y + 38), 28, accent, bold=True)
+            effs = list(session.content.get("cost") or session.content.get("effects") or [])
+            _paragraphs(screen, ["代价：" + effects_text(effs)], rx, right.y + 120,
+                        rw, size=25, color=COST_COLOR, line_h=42, gap=14)
+            confirm = pygame.Rect(rx, right.bottom - 140, rw, 76)
+            _button(screen, confirm, "接受惩罚", accent, size=27)
+            ui["confirm"] = confirm
+        else:
+            blit_text(screen, "惩罚已生效", (rx, right.y + 38), 28, accent, bold=True)
+            feedback = ""
+            if isinstance(session.selected, int) and 0 <= session.selected < len(session.options):
+                feedback = session.options[session.selected].get("feedback", "")
+            log_lines = _localize_log((session.result or {}).get("log") or [])
+            body_out = [feedback] if feedback else []
+            body_out.extend(log_lines)
+            _paragraphs(screen, body_out or ["已记录。"], rx, right.y + 118, rw,
+                        size=24, color=WHITE, line_h=42, gap=14)
+            cont = pygame.Rect(rx, right.bottom - 130, rw, 72)
+            _button(screen, cont, "继续", accent, size=26)
+            ui["continue"] = cont
     else:
         if session.phase == "choose":
             blit_text(screen, "你要怎么做？", (rx, right.y + 38), 28, WHITE, bold=True)
             y = right.y + 100
             for i, opt in enumerate(session.options):
-                rect = pygame.Rect(rx, y, rw, 124)
+                rect = pygame.Rect(rx, y, rw, 134)
                 errors = event_effects.check_option(run, opt)
                 _option_card(screen, rect, opt.get("label", "?"), opt.get("cost") or [],
                              opt.get("gain") or [], accent,
-                             selected=False, unavailable=bool(errors))
+                             selected=False, unavailable=bool(errors),
+                             cost_str=option_cost_text(opt),
+                             reason=(errors[0] if errors else ""))
                 ui["options"].append(rect)
-                y += 142
+                y += 152
             blit_text(screen, "先点选项查看代价与收益，再确认。", (rx, right.bottom - 92),
                       19, DIM)
         elif session.phase == "preview":
             preview = session.preview() or {}
             blit_text(screen, "确认选择", (rx, right.y + 38), 28, accent, bold=True)
             blit_text(screen, preview.get("label", ""), (rx, right.y + 96), 30, WHITE, bold=True)
-            y = right.y + 192
-            blit_text(screen, "选择前 · 代价", (rx, y), 21, COST_COLOR, bold=True)
-            y = _paragraphs(screen, [effects_text(preview.get("cost"))], rx + 20, y + 42,
-                            rw - 40, size=25, color=WHITE, line_h=42, gap=8)
-            y += 52
+            y = right.y + 184
+            blit_text(screen, "选择前 · 代价 / 条件", (rx, y), 21, COST_COLOR, bold=True)
+            y = _paragraphs(screen, [option_cost_text(preview)], rx + 20, y + 40,
+                            rw - 40, size=24, color=WHITE, line_h=40, gap=8)
+            y += 42
             blit_text(screen, "选择前 · 收益", (rx, y), 21, GAIN_COLOR, bold=True)
-            _paragraphs(screen, [effects_text(preview.get("gain"))], rx + 20, y + 42,
-                        rw - 40, size=25, color=WHITE, line_h=42, gap=8)
+            _paragraphs(screen, [effects_text(preview.get("gain"))], rx + 20, y + 40,
+                        rw - 40, size=24, color=WHITE, line_h=40, gap=8)
             blit_text(screen, "确认后立即结算，不能撤销。", (rx, right.y + 760), 20, DIM)
             confirm = pygame.Rect(rx, right.bottom - 220, rw, 76)
             _button(screen, confirm, "确认选择", accent, size=27)

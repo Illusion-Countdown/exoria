@@ -17,7 +17,7 @@ class RuntimeSessionError(ValueError):
 
 class RuntimeSession:
     def __init__(self, commit_id, kind, content, complete_node=True, exit_event=False):
-        if kind not in ("event", "reward"):
+        if kind not in ("event", "reward", "punishment"):
             raise RuntimeSessionError("未知房间类型: %r" % kind)
         if not isinstance(content, dict):
             raise RuntimeSessionError("房间缺少内容")
@@ -26,12 +26,14 @@ class RuntimeSession:
         self.content = content
         self.complete_node = bool(complete_node)
         self.exit_event = bool(exit_event)
-        self.selected = None                  # 事件：选项下标；奖励：下标列表
+        self.selected = None                  # 事件/惩罚：选项下标；奖励：下标列表
         self.result = None
         self.error = ""
         if kind == "reward":
             self.phase = "choose"
             self.selected = []
+        elif kind == "punishment":
+            self.phase = "choose" if content.get("options") else "intro"
         elif content.get("structure") == "linear":
             self.phase = "intro"
         else:
@@ -75,6 +77,26 @@ class RuntimeSession:
             return True
         return False
 
+    def _emit_event_finished(self, run):
+        """触发插件事件完成钩子（如 PLG_RECEIPT 事件回执、PLG_EVENT_DIVIDEND），仅结算后执行一次。"""
+        if self.kind != "event" or self.selected is None:
+            return
+        try:
+            from memory_run.run import plugin_runtime as pr
+            opt = self.options[self.selected]
+            cost_hp = sum(
+                max(0, -int(e.get("delta", 0) or 0))
+                for e in (opt.get("cost") or [])
+                if e.get("type") == "hp" and int(e.get("delta", 0) or 0) < 0
+            )
+            pr.dispatch_hook(run, "MAP_EVENT_FINISHED", {
+                "event_id": self.content.get("id", ""),
+                "commit_id": self.commit_id,
+                "cost_hp": cost_hp,
+            })
+        except Exception:
+            pass
+
     def confirm_event(self, run):
         """确认所选事件选项：原子结算；成功后进入只显示该分支反馈的阶段。"""
         if self.kind != "event" or self.phase != "preview" or self.selected is None:
@@ -84,6 +106,45 @@ class RuntimeSession:
         self.result = result
         if not result.get("ok"):
             self.error = "；".join(result.get("errors") or ["结算失败"])
+            return False
+        self.error = ""
+        self.phase = "feedback"
+        self._emit_event_finished(run)
+        return True
+
+    # ------------------------------------------------------------ 惩罚房
+    def choose_punishment(self, run, index):
+        """选择惩罚房的一项代价并直接结算（所有选项均保证可承受，失败会回退）。"""
+        if self.kind != "punishment" or self.phase != "choose":
+            return False
+        if isinstance(index, bool) or not isinstance(index, int) or \
+                index < 0 or index >= len(self.options):
+            self.error = "选项不存在"
+            return False
+        option = self.options[index]
+        errors = event_effects.check_option(run, option)
+        if errors:
+            self.error = errors[0]
+            return False
+        result = event_effects.apply_option(run, option)
+        self.result = result
+        if not result.get("ok"):
+            self.error = "；".join(result.get("errors") or ["惩罚结算失败"])
+            return False
+        self.selected = index
+        self.error = ""
+        self.phase = "feedback"
+        return True
+
+    def confirm_punishment(self, run):
+        """无选项的强制惩罚房直接执行惩罚效果并进入反馈。"""
+        if self.kind != "punishment" or self.phase != "intro":
+            return False
+        effects = list(self.content.get("cost") or self.content.get("effects") or [])
+        log, errors = event_effects.apply_effects(run, effects)
+        self.result = {"ok": not errors, "log": log, "errors": errors}
+        if errors:
+            self.error = "；".join(errors)
             return False
         self.error = ""
         self.phase = "feedback"
@@ -139,7 +200,7 @@ class RuntimeSession:
     # ------------------------------------------------------------ 收尾
     @property
     def can_finish(self):
-        if self.kind == "reward":
+        if self.kind in ("reward", "punishment"):
             return self.phase == "feedback"
         if self.content.get("structure") == "linear":
             return self.phase == "after"
@@ -151,5 +212,10 @@ class RuntimeSession:
         if idx is None or not isinstance(idx, int) or idx < 0 or idx >= len(self.options):
             return None
         opt = self.options[idx]
-        return {"label": opt.get("label", ""), "cost": list(opt.get("cost") or []),
-                "gain": list(opt.get("gain") or []), "feedback": opt.get("feedback", "")}
+        return {
+            "label": opt.get("label", ""),
+            "requires": list(opt.get("requires") or []),
+            "cost": list(opt.get("cost") or []),
+            "gain": list(opt.get("gain") or []),
+            "feedback": opt.get("feedback", ""),
+        }

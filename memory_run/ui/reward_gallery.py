@@ -24,13 +24,14 @@ def category(kind):
         return kind, CARD_DEFS[kind]["color"]
     if kind in ("hp", "max_hp", "repair_dead"):
         return "RESTORE", ROSE
-    if kind in ("card_draft", "card", "card_random", "upgrade_card"):
+    if kind in ("card_draft", "card", "card_random", "card_random_upgraded",
+                "upgrade_card", "copy_card", "remove_rarity_card", "remove_upgraded_card"):
         return "DECK", LILAC
-    if kind in ("card_work_discount", "work_regen_pct", "work_cap", "speed"):
+    if kind in ("card_work_discount", "work_regen_pct", "work_cap", "speed", "hand_limit"):
         return "BOOST", BLUE
     if kind in ("write_power", "write_damage_pct"):
         return "WRITE", GOLD
-    if kind in ("shards", "rewind"):
+    if kind in ("shards", "rewind", "jump"):
         return "CACHE", GOLD
     return "MODULE", MINT
 
@@ -225,7 +226,13 @@ def draw(screen, session, run, t, describe, localize):
     screen.blit(backdrop(), (0, 0))
     if p:
         ui["picker_page"] = (p.step, p.page)
-    text(screen, "REWARD   /   补给节点", 144, 56, 24, MINT, True, "midleft")
+    is_event = session.kind == "event"
+    sel_indices = ([session.selected] if is_event and isinstance(session.selected, int)
+                   else list(session.selected or []))
+    header_tag = ("EVENT   /   目标选择" if is_event
+                  else ("REWARD L2   /   应用层补给" if session.content.get("layer") == "application"
+                        else "REWARD   /   补给节点"))
+    text(screen, header_tag, 144, 56, 24, MINT, True, "midleft")
     text(
         screen,
         "生命  %d / %d       碎片  %d       移速  %d" % (run.hp, run.max_hp, run.shards, run.speed),
@@ -239,7 +246,7 @@ def draw(screen, session, run, t, describe, localize):
     title = (
         "领取完成"
         if session.can_finish
-        else "确认本次补给"
+        else ("确认本次结算" if is_event else "确认本次补给")
         if receipt
         else group["title"]
         if group
@@ -250,7 +257,7 @@ def draw(screen, session, run, t, describe, localize):
         story = (
             session.title
             + "    /    "
-            + "   +   ".join(session.options[i]["label"] for i in session.selected)
+            + "   +   ".join(session.options[i]["label"] for i in sel_indices)
         )
     else:
         story = session.content.get("text") or "选择本次远征的补给。"
@@ -277,9 +284,9 @@ def draw(screen, session, run, t, describe, localize):
                 (g["title"], "、".join(item["name"] for item in g["items"] if item["id"] in chosen))
                 for g, chosen in zip(p.plan["groups"], p.picks)
             ]
-            for idx in session.selected:
+            for idx in sel_indices:
                 opt = session.options[idx]
-                extra = [e for e in opt["gain"] if e["type"] not in picker.TARGETS]
+                extra = [e for e in opt.get("gain", []) if e["type"] not in picker.TARGETS]
                 if extra:
                     rows.append((opt["label"], describe(extra)))
         else:
@@ -291,16 +298,11 @@ def draw(screen, session, run, t, describe, localize):
             text(screen, label, 478, y, 30, MINT, True, "midleft")
             lines(screen, detail, 1440, y, 1290, 32, WHITE)
         ready = True
-        status = "奖励已发放" if session.can_finish else "确认后将一次发放全部奖励"
+        status = "奖励已发放" if session.can_finish else "确认后将一次执行全部选择"
     else:
         if group:
             start = p.page * picker.PAGE
-            kind = next(
-                e["type"]
-                for idx in session.selected
-                for j, e in enumerate(session.options[idx]["gain"])
-                if (session.options[idx]["id"], j) == group["source"]
-            )
+            kind = group.get("type") or "MODULE"
             entries = [
                 (
                     item["name"],

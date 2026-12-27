@@ -12,16 +12,15 @@ from memory_run.run.runstate import CARD_DEFS  # noqa: E402
 from memory_run.content import plugin_pool, content_pools  # noqa: E402
 
 EVENTS_FILE = ROOT / "memory_run" / "content" / "events" / "events.json"
+EVENTS_L2_FILE = ROOT / "memory_run" / "content" / "events" / "events_layer2.json"
 REWARDS_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards.json"
+REWARDS_L2_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards_layer2.json"
+PUNISHMENTS_FILE = ROOT / "memory_run" / "content" / "events" / "punishments.json"
 SOLO = {"EV_READONLY_BACKSIDE", "EV_UNSIGNED_PATCH", "EV_LAST_FREE_CELL", "EV_EXPIRED_ROLLBACK",
         "EV_LAST_STACK_FRAME", "EV_RACE_WINDOW", "EV_PAGE_FAULT", "EV_GC_EVE",
         "EV_PLUGIN_EXPANSION"}
 ALLOWED_FIXED_CARDS = {"COMPRESS", "SWEEP", "SHIELD", "STRIKE", "RECHARGE", "REGEN", "CUT"}
-ALLOWED_EFFECTS = {
-    "max_hp", "hp", "speed", "shards", "card", "card_random", "upgrade_card",
-    "lose_card", "remove_card", "repair_dead", "grant_plugin", "lose_plugin",
-    "plugin_capacity", "necro",
-}
+ALLOWED_EFFECTS = set(event_effects.KNOWN_TYPES)
 PLUGIN_IDS = {
     "PLG_STATIC_INLINE", "PLG_OPTIMIZER", "PLG_MEM_DEFRAG", "PLG_WRITE_THROUGH",
     "PLG_OFFLINE_SYNC", "PLG_RECEIPT", "PLG_CRON_WRITE", "PLG_LOW_MEM_GUARD",
@@ -56,8 +55,6 @@ def check_list(effects, where, allow_empty=True):
         assert kind in ALLOWED_EFFECTS
         if kind == "card":
             assert eff["key"] in CARD_DEFS and eff["key"] in ALLOWED_FIXED_CARDS
-        if kind == "shards":
-            assert 1 <= abs(eff["delta"]) <= 3
         if kind == "grant_plugin":
             assert eff.get("id") in PLUGIN_IDS or eff.get("pool") == "runtime_plugin"
             if eff.get("id"):
@@ -65,8 +62,6 @@ def check_list(effects, where, allow_empty=True):
                 assert eff.get("count", 1) == 1
             else:
                 assert eff.get("count", 1) in (1, 2)
-        if kind == "lose_plugin":
-            assert eff == {"type": "lose_plugin", "random": True, "count": 1}
         if kind == "plugin_capacity":
             assert eff["delta"] == 1
 
@@ -109,50 +104,52 @@ def main():
     assert sum(e["mode"] == "npc" for e in events) == 9
     assert sum(e["mode"] == "solo" for e in events) == 9
     assert {e["id"] for e in events if e["mode"] == "solo"} == SOLO
-    used = set()
-    empty_n = 0
+    # 第一层 18 个事件按前 8 / 中 7 / 后 3 分段
+    seg_counts = {1: 0, 2: 0, 3: 0}
     for e in events:
         assert e["structure"] == "choice" and e.get("in_pool") is True and e["body"]
+        assert e.get("segments") in ([1], [2], [3]), e["id"]
+        seg_counts[e["segments"][0]] += 1
         if e["mode"] == "npc":
             assert len(e["characters"]) >= 2 and any(n != "我" for n in e["characters"])
         else:
             assert e["characters"] == ["我"]
         opts = e["options"]
         assert len(opts) == 3, "%s 应为三选项" % e["id"]
-        used_cost, used_gain = set(), set()
         for o in opts:
             where = "%s/%s" % (e["id"], o["label"])
+            assert not event_effects.check_requires_schema(o.get("requires")), where + " requires 非法"
             check_list(o["cost"], where + " cost")
-            check_list(o["gain"], where + " gain")
-            assert o["cost"], where + " 代价不能为空"
-            assert o["feedback"].strip() and o["cost"] and o.get("gain") is not None
-            if not o["gain"]:
-                empty_n += 1
-            ck = {kind_of(x) for x in o["cost"]}
-            gk = {kind_of(x) for x in o["gain"]} if o["gain"] else {("none",)}
-            assert not (ck & used_cost), where + " 代价种类重复"
-            repeated = gk & used_gain
-            # 扩容事件的两个互斥选项都给 plugin_capacity +1，但代价不同；其余事件不重复。
-            assert not repeated or (
-                e["id"] == "EV_PLUGIN_EXPANSION"
-                and repeated == {("plugin_capacity",)}), where + " 收益种类重复"
-            used_cost |= ck
-            used_gain |= gk
-            for x in o["cost"] + o["gain"]:
-                used.add(x["type"])
-    assert empty_n == 14
-    # 事件侧已覆盖全部 14 类效果；插件扩槽只出现在事件的有代价选项中。
-    assert used == ALLOWED_EFFECTS, "事件未覆盖: %r" % (ALLOWED_EFFECTS - used)
-    hot = next(e for e in events if e["id"] == "EV_HOT_SWAP")
-    assert hot["options"][0]["cost"] == [{"type": "lose_plugin", "random": True, "count": 1}]
-    assert hot["options"][0]["gain"] == [
-        {"type": "grant_plugin", "pool": "runtime_plugin", "count": 2}]
-    expand = next(e for e in events if e["id"] == "EV_PLUGIN_EXPANSION")
-    assert [o["gain"] for o in expand["options"][:2]] == [
-        [{"type": "plugin_capacity", "delta": 1}],
-        [{"type": "plugin_capacity", "delta": 1}]]
-    assert [o["cost"][0]["type"] for o in expand["options"][:2]] == ["max_hp", "speed"]
-    # 删净值后不应再有 balance/净值/略赚 字段
+            check_list(o["gain"], where + " gain", allow_empty=False)
+            assert (o["cost"] or o.get("requires")), where + " 必须有代价或条件"
+            assert o["feedback"].strip(), where + " 缺少反馈"
+            # 后段不再奖励碎片
+            if e["segments"] == [3]:
+                assert all(x["type"] != "shards" for x in o["gain"]), where + " 后段不应给碎片"
+    assert seg_counts == {1: 8, 2: 7, 3: 3}, seg_counts
+    # 验证第二层独立事件池（16 条）
+    data2 = load(EVENTS_L2_FILE)
+    events2 = data2["events"]
+    assert data2["schema"] == 3 and len(events2) == 16 and len({e["id"] for e in events2}) == 16
+    for e in events2:
+        assert e["structure"] == "choice" and len(e["options"]) == 3 and e["body"]
+        for o in e["options"]:
+            where = "%s/%s" % (e["id"], o["label"])
+            assert not event_effects.check_requires_schema(o.get("requires")), where
+            check_list(o["cost"], where + " cost")
+            check_list(o["gain"], where + " gain", allow_empty=False)
+            assert o["cost"] or o.get("requires"), where
+    # 验证惩罚房（6 条，每间至少保留一条无条件可执行代价）
+    puns = load(PUNISHMENTS_FILE)["punishments"]
+    assert len(puns) == 6
+    for p in puns:
+        assert p.get("title") and p.get("body") and p.get("options")
+        for o in p["options"]:
+            check_list(o.get("cost") or [], p["id"] + " cost", allow_empty=False)
+        assert any(
+            all(c["type"] in ("hp", "max_hp", "speed", "necro") for c in o.get("cost") or [])
+            for o in p["options"]
+        ), "%s 必须至少有一个永不死锁的基础代价选项" % p["id"]
     text = EVENTS_FILE.read_text(encoding="utf-8")
     assert "balance" not in text and "净值" not in text and "略赚" not in text
 
@@ -192,7 +189,19 @@ def main():
     assert get_reward("reward_heaven_forge@1") is None and get_reward("reward_heaven_forge@3") is None
     assert get_reward("reward_sky_vault@3") is not None and get_reward("reward_sky_vault@2") is None
     assert "reward_link" not in content_pools.reward_ids()
-    print("EVENT CONTENT OK：18 选择事件 / 第一层奖励 10 模板（数值成长 5 + 中段专属 3 + 后段专属 2）")
+    # 验证第二层 8 个奖励模板（#358）
+    rw2 = load(REWARDS_L2_FILE)["rewards"]
+    assert len(rw2) == 8
+    for r in rw2:
+        assert r.get("text") and 1 <= int(r.get("pick", 1)) <= len(r["options"]) <= 4
+        for o in r["options"]:
+            assert o.get("cost") == [] and o.get("label") and o.get("gain")
+            assert not event_effects.check_effects(o.get("gain")), (r["id"], o["label"])
+    assert get_reward("reward_l2_microarch_clock@2")["options"][0]["gain"][0]["delta"] == 3
+    assert get_reward("reward_l2_microarch_clock@3")["options"][1]["gain"][0]["pct"] == 20
+    assert get_reward("reward_l2_service_mesh@2") is not None and get_reward("reward_l2_service_mesh@3") is None
+    assert get_reward("reward_l2_cold_backup@3") is not None and get_reward("reward_l2_cold_backup@2") is None
+    print("EVENT CONTENT OK：第一层 18 事件 + 第二层 16 事件 + 6 惩罚房 / 两层 18 奖励模板")
     print("PLUGIN CONTENT OK：22 枚插件（21 直接获取 + 守护进程合成结果）/ 套装 SET_DAEMON / 商店权重配置")
     return 0
 

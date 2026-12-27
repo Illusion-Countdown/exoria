@@ -41,6 +41,7 @@ class RunState:
         self.write_power_bonus = 0.0     # 「指令强化」：WRITE 基础伤害加成
         self.write_damage_pct = 0.0      # 「写入增幅」：WRITE 伤害百分比加成
         self.backpack_capacity = 0       # 「背包扩容」：背包格数
+        self.hand_limit_bonus = 0        # 「线程派生」等永久手牌上限加成（基础 3，总计最多 5）
         self.refs = REF_START
         self.shards = 0
         self.score = 0

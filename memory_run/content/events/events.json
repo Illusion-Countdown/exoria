@@ -2,7 +2,7 @@
   "schema": 3,
   "pool": "runtime_event_pool",
   "layer": "runtime",
-  "note": "16 个选择事件：8 篇程序世界概念角色交互 + 8 篇单人风险决策；玩家选前见代价、可预期收益，选后才知道具体反馈。",
+  "note": "第一层 18 个选择事件（前段 8 / 中段 7 / 后段 3）：9 篇程序世界角色交互 + 9 篇单人决策；支持软条件 requires、代价与收益、自选目标交互。",
   "events": [
     {
       "id": "EV_RETRY_THIRTEEN",
@@ -25,6 +25,7 @@
         {
           "id": "opt_1",
           "label": "替它补上退出条件",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
@@ -35,44 +36,61 @@
             {
               "type": "grant_plugin",
               "id": "PLG_CRON_WRITE"
+            },
+            {
+              "type": "work_regen_pct",
+              "pct": 8
             }
           ],
-          "feedback": "我把 `break;` 按进它的循环头。第十三遍念到一半，它停住了，从自己身上拆下一枚规律跳动的计时器塞给我：「以后我按点走，不再原地打转了。」"
+          "feedback": "硬把 break 按进它循环头，被反复重试的冲击震掉 6 点生命；它停住并拆下「时基调度」：「以后我按点走。」规律的节拍带动我的 work 恢复。"
         },
         {
           "id": "opt_2",
           "label": "强行打断它的时间片",
-          "cost": [
+          "requires": [
             {
-              "type": "lose_card",
-              "count": 1
+              "type": "deck_size_gte",
+              "value": 4
             }
           ],
+          "cost": [],
           "gain": [
             {
               "type": "shards",
-              "delta": 3
+              "delta": 8
+            },
+            {
+              "type": "card_random",
+              "count": 1
             }
           ],
-          "feedback": "我一把掐断了它的调度。它抽了一下，从循环体里掉出三枚碎片；我被反震得手忙脚乱，一张牌不知飞到哪去了。"
+          "feedback": "我确认牌组至少 4 张、受得住反震，才一把掐断它的调度；它抽了一下，从循环体里掉出 8 枚碎片和一张随机牌。"
         },
         {
           "id": "opt_3",
           "label": "陪它再跑一轮",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
-              "delta": -8
+              "delta": -6
             }
           ],
           "gain": [
             {
-              "type": "hp",
-              "delta": 4
+              "type": "max_hp",
+              "delta": 8
+            },
+            {
+              "type": "work_cap",
+              "delta": 2
             }
           ],
-          "feedback": "我跟着它把循环体走了一遍。什么新东西也没发现，倒是跑得浑身发热，先前受的伤缓过来一点。"
+          "feedback": "我跟着它把循环体又走一遍：跑得浑身发热，work 内存被彻底跑开，但我也被时间片磨得脚步变慢。"
         }
+      ],
+      "segments": [
+        2
       ]
     },
     {
@@ -97,35 +115,43 @@
         {
           "id": "opt_1",
           "label": "暴力清除它",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "repair_dead",
-              "count": 1
+              "count": 2
             }
           ],
-          "feedback": "「快住手，你不属于这里！」它只来得及喊出半句，就被我从越界的地址上直接清除了。失控的怨气散成一串乱码，我身上那个一直发闷的坏死格也跟着安静地平息了，胸口顿时松快不少，连呼吸都轻快了几分，整个人都舒展了。"
+          "feedback": "「快住手，你不属于这里！」i 只喊出半句就被清出越界地址；它失控的怨气散成乱码，压平了我身上的两个坏死格。"
         },
         {
           "id": "opt_2",
           "label": "置之不理",
+          "requires": [],
           "cost": [
             {
               "type": "necro",
               "count": 1
             }
           ],
-          "gain": [],
-          "feedback": "我没理它，径直往前走。不就是个没分到对象的循环变量吗？身后很快传来它自暴自弃的嚷嚷：「好啊，不管我？那我往越界的地方写！」等我再回头，内存里已经多出一个焦黑的坏死格，正滋滋冒着烟，一时半会儿消不掉，真是自找麻烦。"
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 4
+            }
+          ],
+          "feedback": "i 见我不理，赌气往越界处写：「好啊，不管我？那我写给你看！」内存里多出 1 个坏死格，却也震出 4 枚碎片。"
         },
         {
           "id": "opt_3",
           "label": "劝说它",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
@@ -138,8 +164,11 @@
               "id": "PLG_RECEIPT"
             }
           ],
-          "feedback": "「别急，下面还有一位被漏下的。」我把 L2[len(L2)-1] 领到它面前——L2 的上界少了 1。i 眼睛一亮，L2[len(L2)-1] 低着头，羞涩地说：「小女子不才，不知可否嫁于夫君？」它欢呼着跑出 range，抱着新娘塞来一枚「事件回执」。"
+          "feedback": "我给它补上正确边界，把另一个被漏掉的循环变量领到它面前；i 终于肯离开越界地址，塞来一枚「事件回执」。为了追上它们，我多走了不少路，脚步变慢。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -163,6 +192,7 @@
         {
           "id": "opt_1",
           "label": "把「横扫」拍进两把锁之间",
+          "requires": [],
           "cost": [
             {
               "type": "remove_card",
@@ -172,41 +202,55 @@
           ],
           "gain": [
             {
+              "type": "plugin_capacity",
+              "delta": 1
+            },
+            {
               "type": "grant_plugin",
               "id": "PLG_PARITY_BIT"
             }
           ],
-          "feedback": "我把横扫的指令拍进门缝。一道弧光同时扫过两道锁芯——咔、咔，它们齐刷刷开了。GATE 让开身子，抖下一枚亮晶晶的校验位：「通行凭证，拿好。」"
+          "feedback": "左锁「你先开」，右锁「你先松」；我把「横扫」拍进门缝，一道弧光同时削开两条边。GATE 让开路，抖下一枚「校验位」，门框空出的槽位也让我的插件容量 +1。"
         },
         {
           "id": "opt_2",
           "label": "顶着屏障硬拆一条锁",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -6
             }
           ],
           "gain": [
             {
               "type": "card_random",
-              "count": 1
+              "count": 2
             }
           ],
-          "feedback": "我咬着牙把手伸进屏障里，硬生生掰松了一条锁。GATE 吃痛，另一条锁也跟着弹开，门缝里掉出一张不知道被谁塞过的牌。"
+          "feedback": "GATE 亮起屏障把我的手弹回：「硬来？看你有没有同时削开两条边的本事。」我咬牙硬掰，被屏障震掉 6 点生命；门缝里掉出两张随机牌。"
         },
         {
           "id": "opt_3",
           "label": "不跟一扇门较劲，绕路",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
-              "delta": -6
+              "delta": -5
             }
           ],
-          "gain": [],
-          "feedback": "我从 GATE 旁边的小道绕了过去。多走了不少冤枉路，腿都走酸了，什么也没多得。"
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 8
+            }
+          ],
+          "feedback": "我从 GATE 旁的小道绕过去，多走了不少冤枉路，腿都走酸了；沿途却捡到 8 枚碎片。"
         }
+      ],
+      "segments": [
+        2
       ]
     },
     {
@@ -229,7 +273,8 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "递一把「单剪」进去，剪断一边",
+          "label": "递一把「单剪」进去剪断一边",
+          "requires": [],
           "cost": [
             {
               "type": "remove_card",
@@ -243,37 +288,48 @@
               "id": "PLG_COPY"
             }
           ],
-          "feedback": "我把单剪塞进 A 和 B 中间，对着其中一根红线咔嚓一下。引用断了一边，两个小球同时松了劲，其中一颗「啵」地分裂出一枚「复制」插件：「留着吧，我们俩最懂复制了。」"
+          "feedback": "A 说「你先放手，我就松」，B 把线攥得更紧；我把「单剪」塞进中间，对着一根红线咔嚓一下。引用断了一边，小球分裂出「复制」：「留着吧，我们最懂复制了。」"
         },
         {
           "id": "opt_2",
-          "label": "给它们各接一条新引用，让它们折腾",
+          "label": "给它们各接一条新引用",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -6
             }
           ],
           "gain": [
             {
-              "type": "card_random",
-              "count": 1
+              "type": "card_draft",
+              "show": 4,
+              "count": 2
             }
           ],
-          "feedback": "我把两条新引用接了上去。A 和 B 兴奋地你复制我、我复制你，屋子里一阵噼里啪啦，最后从线团里掉出一张不知道复制了多少遍的牌。"
+          "feedback": "我接上两条新引用，A、B 兴奋地你复制我、我复制你；我被失控的引用链反噬掉 6 点生命，线团里飞出 4 张牌影，我抓走其中 2 张。"
         },
         {
           "id": "opt_3",
           "label": "不掺和别人的引用关系",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
               "delta": -4
             }
           ],
-          "gain": [],
-          "feedback": "我站起身退开了。身后很快又响起「你先松」「你先松」，我走远时它们还在原地打圈。"
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 6
+            }
+          ],
+          "feedback": "「你先松！」「你先松！」它们还在原地打圈；我退开时被地上的引用残片绊了一下，脚步慢了，但捡到 6 枚碎片。"
         }
+      ],
+      "segments": [
+        2
       ]
     },
     {
@@ -295,7 +351,8 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "替它补上 `if (n <= 0) return 1;`",
+          "label": "替它补上终止条件",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
@@ -306,39 +363,57 @@
             {
               "type": "grant_plugin",
               "id": "PLG_MEM_DEFRAG"
+            },
+            {
+              "type": "max_hp",
+              "delta": 8
             }
           ],
-          "feedback": "我仰着头把终止条件写进最顶上的栈帧。dig(n) 的喊声一层层停了下来，返回值像气泡一样浮上来。它吐出一枚「内存整理」插件：「谢谢你，我会记得先收栈。」"
+          "feedback": "「终止条件呢？」「快想到了——先 dig(n-1)！」我仰头把 return 写进最顶端栈帧，硬撑住下坠的栈帧被砸掉 6 点生命；dig(n) 一层层停下，吐出一枚「内存整理」，压实的栈空间也让生命上限 +8。"
         },
         {
           "id": "opt_2",
-          "label": "从栈顶抽一层出来当材料",
+          "label": "从栈顶抽一层当材料",
+          "requires": [],
           "cost": [
             {
               "type": "necro",
-              "count": 2
+              "count": 1
             }
           ],
           "gain": [
             {
               "type": "card_random",
-              "count": 1
+              "count": 2
             }
           ],
-          "feedback": "我伸手抽走了最上面一层栈帧。已经递归到一半的程序当场缺了一块，我手臂上的内存也跟着裂出两个黑格，只从碎片里翻出一张不知道哪个调用留下的牌。"
+          "feedback": "我抽走最上面一层栈帧，递归到一半的程序当场缺块；我身上裂出 1 个坏死格，碎片里翻出两张随机牌。"
         },
         {
           "id": "opt_3",
-          "label": "不站在快要溢出的栈下面",
-          "cost": [
+          "label": "收走栈底的备用栈帧",
+          "requires": [
             {
-              "type": "speed",
-              "delta": -6
+              "type": "dead_lte",
+              "value": 3
             }
           ],
-          "gain": [],
-          "feedback": "我抱着头快步从栈底穿了过去。身后传来「dig(n-1)！」的回声，我头也没敢回。"
+          "cost": [],
+          "gain": [
+            {
+              "type": "backpack_capacity",
+              "delta": 2
+            },
+            {
+              "type": "work_cap",
+              "delta": 2
+            }
+          ],
+          "feedback": "我确认坏死格 ≤3、栈底还稳，趁 dig(n) 没把栈撑爆，抽走两层未用的备用栈帧：背包容量永久 +2 格，work 上限永久 +2。"
         }
+      ],
+      "segments": [
+        2
       ]
     },
     {
@@ -361,50 +436,73 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "替它按下 `wait()`，收下返回值",
+          "label": "替它按下 wait，收下返回值",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -5
             }
           ],
           "gain": [
             {
               "type": "grant_plugin",
               "id": "PLG_OFFLINE_SYNC"
-            }
-          ],
-          "feedback": "我蹲下来接过那份返回值，替它补完了最后一次等待。它整个身子松了下来，化成点点微光，最后凝成一枚「离线同步」插件：「以后每次关门，我都会替你收好落下的东西。」"
-        },
-        {
-          "id": "opt_2",
-          "label": "把它的返回值拆成回收残片",
-          "cost": [
+            },
             {
-              "type": "lose_card",
+              "type": "repair_dead",
               "count": 1
             }
           ],
-          "gain": [
+          "feedback": "它把返回值递来：「没有人 wait 我，我是不是就不算结束？」我蹲下接过，替它补完最后一次等待，被收束的状态震掉 5 点生命；它化成「离线同步」，顺带抹平我身上 1 个坏死格。"
+        },
+        {
+          "id": "opt_2",
+          "label": "把返回值拆成回收残片",
+          "requires": [
             {
-              "type": "shards",
-              "delta": 3
+              "type": "plugins_gte",
+              "value": 3
             }
           ],
-          "feedback": "我动手拆开那份返回值，拆出来的三枚碎片还有余温。它怔怔地看着自己怀里的东西被分走，慢慢地透明了；我身上一张牌也跟着它的状态一起被注销了。"
+          "cost": [],
+          "gain": [
+            {
+              "type": "card_random",
+              "count": 1
+            },
+            {
+              "type": "shards",
+              "delta": 6
+            }
+          ],
+          "feedback": "我确认插件架上已有至少 3 枚插件，它才放心让我拆解这份返回值；拆出 6 枚余温碎片和一张随机牌，它看着被分走的返回值慢慢透明。"
         },
         {
           "id": "opt_3",
-          "label": "告诉它「没人要了」，转身离开",
+          "label": "告诉它「没人要了」",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
               "delta": -4
             }
           ],
-          "gain": [],
-          "feedback": "「你的调用已经结束了。」我没回头，脚步却不知怎么沉了许多。背后没有声音，只有状态栏的红光一闪一闪。"
+          "gain": [
+            {
+              "type": "work_regen_pct",
+              "pct": 10
+            },
+            {
+              "type": "repair_dead",
+              "count": 1
+            }
+          ],
+          "feedback": "「你的调用已经结束了。」我没回头，脚步沉了许多；它状态栏的红光闪了最后一下，把最后的调度权限留给我：work 恢复永久 +10%，还替我补平 1 个坏死格。"
         }
+      ],
+      "segments": [
+        2
       ]
     },
     {
@@ -426,24 +524,26 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "趁乱把它们的过期时间错开",
+          "label": "趁乱把过期时间错开",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -5
             }
           ],
           "gain": [
             {
               "type": "card_random",
-              "count": 1
+              "count": 2
             }
           ],
-          "feedback": "我冲进缓存堆里飞快地改时间片，被四处乱窜的过期请求撞得生疼。好歹错开了几条，其中一条缓存为了谢我，把自己备份成一张牌塞给了我。"
+          "feedback": "领头缓存见我倒计时前冲进来改 TTL：「快！它们要一起失效了！」我被四处乱窜的过期请求撞伤，两条缓存把自己备份成两张随机牌塞给我。"
         },
         {
           "id": "opt_2",
-          "label": "留下来替它顶住请求洪峰",
+          "label": "留下来顶住请求洪峰",
+          "requires": [],
           "cost": [
             {
               "type": "max_hp",
@@ -453,28 +553,33 @@
           "gain": [
             {
               "type": "card",
-              "key": "SHIELD"
+              "key": "SHIELD",
+              "count": 2
             }
           ],
-          "feedback": "我挡在缓存队列前面硬接了第一波请求。最前面那条缓存把仅剩的热数据压成一面「护盾」推给我：「拿着！我替你顶一阵，你快走！」"
+          "feedback": "我挡在队列前硬接第一波请求；缓存们把仅剩的热数据压成两面「护盾」推来：「拿着，我们替你顶！」我的可用容量被永久挤掉一块。"
         },
         {
           "id": "opt_3",
-          "label": "把它们的过期时间全调成零，立刻释放",
+          "label": "把过期时间全调成零",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
-              "delta": -6
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "shards",
-              "delta": 3
+              "delta": 5
             }
           ],
-          "feedback": "我把所有 TTL 一把清零。缓存们刷刷释放，掉了一地亮晶晶的碎片，我弯腰捡了三枚；至于后面那些请求会怎样，我已经飞快地走远了。"
+          "feedback": "我一把把所有 TTL 清零，缓存们刷地释放，掉出 5 枚碎片；为了躲开后续雪崩般的请求，我一路狂奔，之后脚步慢了半拍。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -496,7 +601,8 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "花时间帮它做一次内存压缩",
+          "label": "帮它做一次内存压缩",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
@@ -509,37 +615,51 @@
               "id": "PLG_MEMORY_COMPRESS"
             }
           ],
-          "feedback": "我在它庞大的身躯上一点点压缩空白。它总算缩进了角落里，临走前从身上掰下一小块压缩得方方正正的插件：「这个给你。压缩的感觉，很省地方，就是有点挤。」"
+          "feedback": "「我被 pin 住了……要不你试试把我压一压？」我一点点压缩它身上的空白，它缩进角落，卸下一枚「内存压缩」；我在原地耗了太久，脚步变慢。"
         },
         {
           "id": "opt_2",
-          "label": "贴着它的边缝挤过去，顺手掏点碎片",
+          "label": "贴边缝挤过去掏碎片",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -6
             }
           ],
           "gain": [
             {
               "type": "shards",
-              "delta": 3
+              "delta": 10
             }
           ],
-          "feedback": "我侧着身子从 LOH-07 和通道壁之间硬挤，粗糙的内存边缘把胳膊磨得火辣辣的。缝里卡着三枚散落的碎片，被我一起抠了出来。"
+          "feedback": "我侧身从 LOH-07 和通道壁之间硬挤，粗糙的内存边缘把胳膊磨得火辣辣；缝里卡着的 10 枚碎片被我一起抠出来。"
         },
         {
           "id": "opt_3",
-          "label": "从它头顶翻过去",
-          "cost": [
+          "label": "从它头顶翻过去，收下压实的备用块",
+          "requires": [
             {
-              "type": "max_hp",
-              "delta": -3
+              "type": "hp_pct_gte",
+              "value": 50
             }
           ],
-          "gain": [],
-          "feedback": "我踩着它的边缘翻了过去。落地时膝盖生疼，腰也直不起来，总觉得自己的可用空间被压掉了一块。"
+          "cost": [],
+          "gain": [
+            {
+              "type": "backpack_capacity",
+              "delta": 2
+            },
+            {
+              "type": "max_hp",
+              "delta": 10
+            }
+          ],
+          "feedback": "我确认当前生命值 ≥50%、有余力翻越，踩着它边缘翻过去；LOH-07 干脆把压实的备用内存块让给我：生命上限 +10，背包容量永久 +2 格。"
         }
+      ],
+      "segments": [
+        2
       ]
     },
     {
@@ -559,7 +679,8 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "照着背面的批注，抄到自己的牌上",
+          "label": "照背面的批注抄到牌上",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
@@ -568,40 +689,61 @@
           ],
           "gain": [
             {
-              "type": "card_random",
-              "count": 1
+              "type": "card_draft",
+              "show": 4,
+              "count": 2
             }
           ],
-          "feedback": "我蹲在页边一个字一个字地描，描得腿都麻了。批注里的思路慢慢渗进一张空白牌面，最后凝成了一张随手一抽的牌。"
+          "feedback": "我蹲在只读页边一个字一个字地描，腿都麻了；批注里的优化思路渗进空白牌面，凝成 4 张牌影，我挑 2 张加入牌组。"
         },
         {
           "id": "opt_2",
           "label": "强行把批注写回只读页",
+          "requires": [],
           "cost": [
             {
               "type": "necro",
-              "count": 2
+              "count": 1
             }
           ],
           "gain": [
             {
-              "type": "upgrade_card"
+              "type": "upgrade_card",
+              "count": 1
+            },
+            {
+              "type": "plugin_capacity",
+              "delta": 1
             }
           ],
-          "feedback": "我不顾只读限制，硬把批注往页里刻。页面立刻裂出两格焦黑，但那股优化力量顺着裂缝涌进了我身上的一张牌——牌面亮起金色的 ++。"
+          "feedback": "我不顾 WRITE PROTECTED 硬把批注刻回页面；页面裂出 1 个坏死格，优化力量升级了我 1 张已有牌，还挤出一格新的插件槽位。"
         },
         {
           "id": "opt_3",
           "label": "只读一遍就离开",
+          "requires": [
+            {
+              "type": "dead_lte",
+              "value": 3
+            }
+          ],
           "cost": [
             {
               "type": "hp",
-              "delta": -2
+              "delta": -3
             }
           ],
-          "gain": [],
-          "feedback": "我站着把批注看了一遍，记是记住了，却什么也没带走。读得太用力，反倒被只读页的防护刺得有点疼。"
+          "gain": [
+            {
+              "type": "jump",
+              "delta": 2
+            }
+          ],
+          "feedback": "系统检查坏死格 ≤3、判定仍有读取余裕；我站着读完批注，被防护刺掉 3 点生命，记住了那段跳转指令：获得 2 次跳跃。"
         }
+      ],
+      "segments": [
+        2
       ]
     },
     {
@@ -620,50 +762,73 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "直接把它装上",
+          "label": "两张稀有牌换一枚插件",
+          "requires": [],
           "cost": [
             {
-              "type": "hp",
-              "delta": -6
+              "type": "remove_rarity_card",
+              "rarity": 2,
+              "count": 2
             }
           ],
           "gain": [
             {
-              "type": "grant_plugin",
+              "type": "plugin_draft",
+              "show": 3,
+              "count": 1,
               "pool": "runtime_plugin"
+            },
+            {
+              "type": "repair_dead",
+              "count": 2
             }
           ],
-          "feedback": "我按住安装键，那股热流一下钻进了我体内。它在我的插件架上占了位置，亮度慢慢稳定下来——是枚什么插件，得等它生效了才知道。"
+          "feedback": "封皮上只有「装上就知道了」。我把两张稀有牌拆成校验凭据，补丁包终于打开：从 3 枚未拥有插件中自选 1 枚，附带的两段修复指令抹平了 2 个坏死格。"
         },
         {
           "id": "opt_2",
-          "label": "花碎片拆开验货",
-          "cost": [
+          "label": "直接把它装进系统",
+          "requires": [
             {
-              "type": "shards",
-              "delta": -3
+              "type": "hp_pct_gte",
+              "value": 50
             }
           ],
+          "cost": [],
           "gain": [
             {
-              "type": "card_random",
-              "count": 1
+              "type": "plugin_capacity",
+              "delta": 1
+            },
+            {
+              "type": "work_cap",
+              "delta": 3
             }
           ],
-          "feedback": "我付了三枚碎片，把补丁包一点点剖开。里面真正有用的只有一小段指令碎片，拼起来是一张牌；剩下的封装全是唬人的壳。"
+          "feedback": "我确认当前生命值 ≥50%，直接把补丁包装进系统；它没变成插件，而是扩出 1 个插件槽并优化了工作内存：插件容量 +1、work 上限永久 +3。"
         },
         {
           "id": "opt_3",
-          "label": "不碰来路不明的东西",
-          "cost": [
+          "label": "不安装，只扫描补丁包",
+          "requires": [
             {
-              "type": "speed",
-              "delta": -3
+              "type": "dead_lte",
+              "value": 3
             }
           ],
-          "gain": [],
-          "feedback": "我从它旁边绕了过去。走出几步远，身后传来「啪」的一声轻响，不知是它自己失效了，还是别的什么踩了上去。我加快了脚步。"
+          "cost": [],
+          "gain": [
+            {
+              "type": "card_draft",
+              "show": 5,
+              "count": 2
+            }
+          ],
+          "feedback": "我确认坏死格 ≤3、系统能稳定读取外部指令流，于是只扫描安装包不触发写入：筛出 5 张候选牌，任选 2 张加入牌组。"
         }
+      ],
+      "segments": [
+        3
       ]
     },
     {
@@ -682,28 +847,31 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "把「直击」塞进最后一格",
+          "label": "把两张「直击」塞进最后一格",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "card",
-              "key": "STRIKE"
+              "key": "STRIKE",
+              "count": 2
             }
           ],
-          "feedback": "我抓起那张「直击」按进空格。发热的坏页擦着我的手背弹了出去，烫得我倒抽一口凉气；好在牌稳稳落了位。"
+          "feedback": "我把两张「直击」按进最后一个空格，发热的坏页擦着手背弹出去，烫得我倒抽凉气；两张直击牌稳稳落进牌组。"
         },
         {
           "id": "opt_2",
-          "label": "先花一枚碎片把发热的坏页封住",
+          "label": "花碎片把发热的坏页封住",
+          "requires": [],
           "cost": [
             {
               "type": "shards",
-              "delta": -1
+              "delta": -2
             }
           ],
           "gain": [
@@ -712,25 +880,29 @@
               "count": 1
             }
           ],
-          "feedback": "我把一枚碎片按在坏页上，嘶的一声轻响，焦黑的地方被抹平了一小块。牌只好先留在原地。"
+          "feedback": "我摸出两枚碎片按在坏页上，嘶的一声，焦黑处被抹平一块；两张「直击」牌只好先留在原地。"
         },
         {
           "id": "opt_3",
-          "label": "把「直击」碾成碎片，两样都不留",
+          "label": "把「直击」碾成碎片",
+          "requires": [],
           "cost": [
             {
               "type": "max_hp",
-              "delta": -2
+              "delta": -3
             }
           ],
           "gain": [
             {
               "type": "shards",
-              "delta": 1
+              "delta": 4
             }
           ],
-          "feedback": "我狠了狠心把那张牌折碎，只榨出一枚碎片塞进口袋。坏页也被我强行压进空格隔离开来，只是这一下又挤掉了自己一点可用空间。"
+          "feedback": "我狠心把两张「直击」碾碎，榨出 4 枚碎片塞进口袋；又强行把坏页压进空格隔离，挤掉了自己一点可用空间。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -751,23 +923,26 @@
         {
           "id": "opt_1",
           "label": "按下回滚，回到一小时前",
-          "cost": [
+          "requires": [
             {
-              "type": "lose_card",
-              "count": 1
+              "type": "shards_gte",
+              "value": 6
             }
           ],
+          "cost": [],
           "gain": [
             {
-              "type": "hp",
-              "delta": 10
+              "type": "max_hp",
+              "delta": 8,
+              "heal_same": true
             }
           ],
-          "feedback": "我伸手按了下去。眼前的画面哗地退了一格，身上的伤好了大半，只是口袋里空了一点——那件后来才拿到的东西，留在了被覆盖的时间线里。"
+          "feedback": "我确认手头至少 6 枚碎片可当备份锚点，按下旧回滚点；画面退回一小时前，身体被重新校准：上限提高，伤势也跟着回满。"
         },
         {
           "id": "opt_2",
-          "label": "不回去，把快照拆了换碎片",
+          "label": "把快照拆了换碎片",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
@@ -777,23 +952,32 @@
           "gain": [
             {
               "type": "shards",
-              "delta": 3
+              "delta": 5
             }
           ],
-          "feedback": "我把回滚点从墙上抠下来，拆出三枚还有余温的碎片。碎片边缘很利，手指被划了好几道；回滚点的光彻底灭了。"
+          "feedback": "我把回滚点拆开，拆出 5 枚余温碎片；碎片边缘很利，划伤了我的手指。"
         },
         {
           "id": "opt_3",
           "label": "就当没看见，继续赶路",
-          "cost": [
+          "requires": [
             {
-              "type": "speed",
-              "delta": -3
+              "type": "dead_lte",
+              "value": 3
             }
           ],
-          "gain": [],
-          "feedback": "我从那片将熄的光旁边走了过去。不知道是不是看久了，脚步莫名慢了一点。回头时，回滚点已经暗成一个小红点。"
+          "cost": [],
+          "gain": [
+            {
+              "type": "speed",
+              "delta": 3
+            }
+          ],
+          "feedback": "我确认身上坏死格 ≤3、状态尚可，没再看那点将熄的光，快步离开；脚步莫名更轻了。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -812,45 +996,52 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "把这一帧当成跳板，借力跳过栈顶",
+          "label": "把这一帧当跳板",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "speed",
-              "delta": 8
+              "delta": 4
             }
           ],
-          "feedback": "我踩上最后一帧，借它弹起的力道翻了过去。落在栈外时脚踝一阵剧痛，但身体轻得像卸了重担，脚下生风。"
+          "feedback": "我踩上最后一帧借力翻过栈顶；落地脚踝一阵剧痛，身体却像卸了重担，脚步更快了。"
         },
         {
           "id": "opt_2",
-          "label": "小心地把栈顶一帧帧弹出去",
-          "cost": [
+          "label": "把栈顶一帧帧弹出去",
+          "requires": [
             {
-              "type": "lose_card",
-              "count": 1
+              "type": "deck_size_gte",
+              "value": 4
             }
           ],
+          "cost": [],
           "gain": [
             {
               "type": "repair_dead",
               "count": 1
+            },
+            {
+              "type": "shards",
+              "delta": 2
             }
           ],
-          "feedback": "我一层层把多余栈帧弹掉，顺便把栈缝里压坏的格子抹平了一处。只是弹着弹着，把一张还没来得及收好的牌也一起弹飞了。"
+          "feedback": "我确认牌组至少 4 张、经得起弹栈折腾，于是一层层弹出多余栈帧；压坏的 1 个格子被抹平，还从栈缝里抖出 2 枚碎片。"
         },
         {
           "id": "opt_3",
-          "label": "再往栈里压一层，赌它能返回好东西",
+          "label": "再往栈里压一层",
+          "requires": [],
           "cost": [
             {
               "type": "necro",
-              "count": 2
+              "count": 1
             }
           ],
           "gain": [
@@ -859,8 +1050,11 @@
               "count": 1
             }
           ],
-          "feedback": "我咬牙又压进去一层。栈发出不堪重负的呻吟，我身上也跟着裂出两个坏格；最后一刻，里面还真吐出了一张牌。"
+          "feedback": "我咬牙又压进一层；栈发出不堪重负的呻吟，我身上裂出 1 个坏死格；最后一刻里面吐出一张随机牌。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -880,50 +1074,66 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "给自己的读写加一把锁",
-          "cost": [
+          "label": "给读写加一把锁",
+          "requires": [
             {
-              "type": "shards",
-              "delta": -1
+              "type": "shards_gte",
+              "value": 6
             }
           ],
+          "cost": [],
           "gain": [
             {
               "type": "card",
-              "key": "SHIELD"
+              "key": "SHIELD",
+              "count": 2
+            },
+            {
+              "type": "max_hp",
+              "delta": 6
             }
           ],
-          "feedback": "我把一枚碎片拍在锁孔上，给自己套了一层互斥保护。两个计时器撞在锁上叮当乱响，最后掉下来一面「护盾」：「拿着吧，等你写完我们再跑。」"
+          "feedback": "我确认库存里至少 6 枚碎片可作保证金，给读写套上互斥锁；两个计时器撞在锁上弹出两面「护盾」，锁芯稳固后生命上限也被撑高。"
         },
         {
           "id": "opt_2",
           "label": "趁窗口空档抢写一次",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "card_random",
-              "count": 1
+              "count": 2
             }
           ],
-          "feedback": "我卡着那半瞬冲进去，把变量改成自己的东西。两道写入同时砸在背上，疼得我眼前发黑，混乱中却从竞态里抢出了一张牌。"
+          "feedback": "我卡着半瞬冲进去改写变量，两道写入同时砸在背上；混乱中从竞态里抢出两张随机牌。"
         },
         {
           "id": "opt_3",
-          "label": "站在原地，等它们都跑完",
+          "label": "站在原地等它们跑完",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
-              "delta": -6
+              "delta": -3
             }
           ],
-          "gain": [],
-          "feedback": "我没敢动，等着两个计时器自己分出胜负。它们在你争我抢里把地面震得发麻，我站了半天，腿都站僵了，什么也没捞着。"
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 4
+            }
+          ],
+          "feedback": "我没敢动，等两个计时器自己分出胜负；它们争抢时震落 4 枚碎片，我捡了起来，腿却站得发僵。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -943,7 +1153,8 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "付碎片申请把这一页完整换入",
+          "label": "付碎片把这一页完整换入",
+          "requires": [],
           "cost": [
             {
               "type": "shards",
@@ -956,37 +1167,48 @@
               "count": 1
             }
           ],
-          "feedback": "我付了两枚碎片。磁盘咔哒咔哒转了几圈，整页从黑暗里一点点亮起来，页里夹着的一张牌也跟着落在了我手上。"
+          "feedback": "系统提示「缺页中断，是否换入？」我付两枚碎片；磁盘咔哒转动，整页亮起，夹着的一张随机牌落到我手上。"
         },
         {
           "id": "opt_2",
-          "label": "不等加载完，直接伸手进去取",
+          "label": "不等加载完直接伸手取",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "card",
-              "key": "RECHARGE"
+              "key": "RECHARGE",
+              "count": 1
             }
           ],
-          "feedback": "我把手伸进还在读取的页框，电流顺着指尖窜上来，疼得人发麻。好在抓住了页里一段现成的充能指令，在掌心凝成一张「回充」。"
+          "feedback": "不等页框读完我就伸手，电流顺指尖窜上来，麻掉 4 点生命；攥住页里的充能指令，凝成一张「回充」。"
         },
         {
           "id": "opt_3",
-          "label": "标记这一页暂不访问，绕开",
-          "cost": [
+          "label": "标记暂不访问，绕开",
+          "requires": [
             {
-              "type": "speed",
-              "delta": -4
+              "type": "dead_lte",
+              "value": 3
             }
           ],
-          "gain": [],
-          "feedback": "我叹了口气，转身绕路。刚迈出去的步子慢了半拍，像是系统还在反复检查那页到底要不要读。"
+          "cost": [],
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 4
+            }
+          ],
+          "feedback": "系统检查：坏死格 ≤3，内存仍完整，允许把该页标为暂不访问并退回 4 枚碎片；我转身绕路。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -1005,50 +1227,62 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "赶在回收前，把那张无主的牌认领下来",
+          "label": "把无主的牌认领下来",
+          "requires": [],
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "card",
-              "key": "REGEN"
+              "key": "REGEN",
+              "count": 1
             }
           ],
-          "feedback": "我抢在清扫光束前把手伸了过去。无主的牌像抓住了最后一根引用，猛地缠上我的手臂，原来是一张「持续回血」。它的光烫得我生疼，却暖洋洋地留了下来。"
+          "feedback": "我抢在清扫前抓住那张无主牌；它像抓住最后一根引用一样缠上手臂，烫掉 4 点生命，却留下了一张「持续回血」。"
         },
         {
           "id": "opt_2",
-          "label": "趁最后几分钟，把地上的残片捡一捡",
+          "label": "趁最后几分钟捡残片",
+          "requires": [],
           "cost": [
             {
               "type": "speed",
-              "delta": -6
+              "delta": -4
             }
           ],
           "gain": [
             {
               "type": "shards",
-              "delta": 3
+              "delta": 5
             }
           ],
-          "feedback": "我在清扫车前一会儿弯腰捡起三枚残片。跑得气喘吁吁、腿都软了，好在碎片已经稳稳进了口袋。"
+          "feedback": "我在清扫车前弯腰捡起 5 枚残片，跑得气喘、腿软；碎片进了口袋，脚步也慢了。"
         },
         {
           "id": "opt_3",
-          "label": "不捡了，早点离开这片待回收区",
-          "cost": [
+          "label": "不捡了，早点离开",
+          "requires": [
             {
-              "type": "max_hp",
-              "delta": -2
+              "type": "max_hp_gte",
+              "value": 80
             }
           ],
-          "gain": [],
-          "feedback": "我加快脚步离开了。身后的清扫光束缓缓扫过，把那些没人要的东西一卷而空；不知怎么，我觉得自己也跟着少了一点什么。"
+          "cost": [],
+          "gain": [
+            {
+              "type": "speed",
+              "delta": 4
+            }
+          ],
+          "feedback": "我确认生命上限 ≥80、余量足够，就不再贪地上的残片；轻装离开待回收区，脚步反而轻快了不少。"
         }
+      ],
+      "segments": [
+        1
       ]
     },
     {
@@ -1068,52 +1302,69 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "让它随机拆下一枚旧插件，再装上两枚新的",
+          "label": "拆下自选旧插件，换扩容与 ++ 牌",
+          "requires": [],
           "cost": [
             {
-              "type": "lose_plugin",
-              "random": true,
+              "type": "uninstall_plugin",
               "count": 1
             }
           ],
           "gain": [
             {
-              "type": "grant_plugin",
-              "pool": "runtime_plugin",
-              "count": 2
+              "type": "plugin_capacity",
+              "delta": 1
+            },
+            {
+              "type": "card_random_upgraded",
+              "count": 1
             }
           ],
-          "feedback": "撬棍一挑，我还没来得及看清是哪枚旧插件，它就已经碎成了光屑。热补丁把两枚新插件按进空位，又从自己身上掰下两处接口替我补齐了刚失去的部分——等灼热散去，插件架上已经换了一副模样。"
+          "feedback": "热补丁敲着撬棍：「旧的不去，新的不来。」我挑 1 枚旧插件交给它；它把旧件拆成零件，替我焊宽一格插件槽，又把重编译好的 1 张随机 ++ 牌拍在桌上。"
         },
         {
           "id": "opt_2",
-          "label": "花两枚碎片，买它手里的一张牌",
+          "label": "拿一张旧牌换它手里的牌",
+          "requires": [],
           "cost": [
             {
-              "type": "shards",
-              "delta": -2
+              "type": "lose_card",
+              "count": 1
             }
           ],
           "gain": [
             {
-              "type": "card_random",
-              "count": 1
+              "type": "card_draft",
+              "show": 3,
+              "count": 1,
+              "rarity": 2
             }
           ],
-          "feedback": "我丢出两枚碎片，它随手从口袋里抽出一张牌弹给我，连看都没看那张牌是什么。热补丁吹了声口哨：「还是现成的买卖省事。」"
+          "feedback": "我把 1 张随机旧牌递过去；热补丁收走后，从口袋里甩出 3 张稀有牌任我挑 1 张。"
         },
         {
           "id": "opt_3",
-          "label": "不碰它，加快脚步离开",
+          "label": "以一张 ++ 牌换插件",
+          "requires": [],
           "cost": [
             {
-              "type": "speed",
-              "delta": -4
+              "type": "remove_upgraded_card",
+              "count": 1
             }
           ],
-          "gain": [],
-          "feedback": "我绕开了那把撬棍。身后传来它拖长了的叹息：「下次记得先留个空位啊。」为了离它远一点，我多跑了一段路，气喘得厉害。"
+          "gain": [
+            {
+              "type": "plugin_draft",
+              "show": 3,
+              "count": 1,
+              "pool": "runtime_plugin"
+            }
+          ],
+          "feedback": "我把 1 张 ++ 牌拍在撬棍旁；热补丁眼睛一亮，翻出 3 枚我没有的插件任我挑 1 枚。"
         }
+      ],
+      "segments": [
+        3
       ]
     },
     {
@@ -1132,50 +1383,62 @@
       "options": [
         {
           "id": "opt_1",
-          "label": "永久降低 10 点生命上限，换取 1 个插件名额",
+          "label": "永久降低生命上限",
+          "requires": [],
           "cost": [
             {
               "type": "max_hp",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "plugin_capacity",
+              "delta": 1
+            }
+          ],
+          "feedback": "面板浮出焊点：「扩容只能从身体取走一部分。」我在第一处落笔：生命上限永久 −6，换得 1 个插件槽。"
+        },
+        {
+          "id": "opt_2",
+          "label": "永久降低移速",
+          "requires": [],
+          "cost": [
+            {
+              "type": "speed",
               "delta": -10
             }
           ],
           "gain": [
             {
-              "type": "plugin_capacity",
-              "delta": 1
+              "type": "rewind",
+              "delta": 3
             }
           ],
-          "feedback": "我按下了第一处焊点。新槽位亮起的同时，胸口像被什么永久地削去了一小块；插件架宽了一格，这道缺口却再也不会自己长回来。"
+          "feedback": "第二处焊点：插件架没再变宽，但面板把 3 次回溯权限写进我的状态栏；代价是双腿灌铅，移速永久 −10。"
         },
         {
-          "id": "opt_2",
-          "label": "永久降低 24 点移动速度，换取 1 个插件名额",
+          "id": "opt_3",
+          "label": "收回一枚插件",
+          "requires": [],
           "cost": [
             {
-              "type": "speed",
-              "delta": -24
+              "type": "uninstall_plugin",
+              "count": 1
             }
           ],
           "gain": [
             {
-              "type": "plugin_capacity",
-              "delta": 1
+              "type": "max_hp",
+              "delta": 10,
+              "heal_same": true
             }
           ],
-          "feedback": "我选择了第二处焊点。插件架向外扩出一格，双腿却像突然灌了铅；以后每一步都会比从前慢一点，但能装下的东西也更多了一点。"
-        },
-        {
-          "id": "opt_3",
-          "label": "放弃扩容，离开这层面板",
-          "cost": [
-            {
-              "type": "hp",
-              "delta": -2
-            }
-          ],
-          "gain": [],
-          "feedback": "我把手从焊点上收了回来。面板熄灭时轻微地灼了我一下，像是提醒我想清楚再来；插件架维持原样，少一点生命，也少了一个非选不可的理由。"
+          "feedback": "我交回 1 枚已装插件当焊料；面板收回它后重新封存生命区：生命上限 +10，并回复等量生命值。"
         }
+      ],
+      "segments": [
+        3
       ]
     }
   ]

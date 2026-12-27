@@ -1,0 +1,196 @@
+{
+  "schema": 3,
+  "pool": "punishment_pool",
+  "note": "两层通用与分层惩罚房（#302）：玩家必须承担一项代价，每间至少保留永不死锁的基础代价（扣血/坏死格/降移速），且全部可随地图回溯快照恢复、通关后不重复结算。",
+  "punishments": [
+    {
+      "id": "PUN_OOM_KILLER",
+      "title": "OOM 强制回收警报",
+      "layers": ["runtime", "application"],
+      "body": [
+        "系统内存压力飙红，OOM Killer 的红框瞬间锁定了你的进程句柄。",
+        "「必须立刻释放一部分占用，否则整页强制终止。」"
+      ],
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "硬扛一次强制页面截断",
+          "cost": [{"type": "hp", "delta": -10}],
+          "gain": [],
+          "feedback": "剧痛闪过，生命被削去 10 点，但牌组和内存布局都保住了。"
+        },
+        {
+          "id": "opt_2",
+          "label": "放弃 2 格内存写入权",
+          "cost": [{"type": "necro", "count": 2}],
+          "gain": [],
+          "feedback": "两格内存被标为不可用坏页，OOM 警报终于解除。"
+        },
+        {
+          "id": "opt_3",
+          "label": "缴纳 6 枚碎片买通调度器",
+          "cost": [{"type": "shards", "delta": -6}],
+          "gain": [],
+          "feedback": "6 枚碎片迅速填平了资源缺口，你毫发无伤地离开了警报区。"
+        }
+      ]
+    },
+    {
+      "id": "PUN_MEM_LEAK_TAX",
+      "title": "内存泄漏罚单",
+      "layers": ["runtime", "application"],
+      "body": [
+        "通道尽头的监控探针闪出刺目红光，打印出一张长长的未释放对象清单。",
+        "「检测到悬垂残留，请立即清偿资源债务。」"
+      ],
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "承受算力降频",
+          "cost": [{"type": "speed", "delta": -10}],
+          "gain": [],
+          "feedback": "时间片配额被临时削减，步伐变得沉重了许多。"
+        },
+        {
+          "id": "opt_2",
+          "label": "削减生命上限填补缺口",
+          "cost": [{"type": "max_hp", "delta": -6}],
+          "gain": [],
+          "feedback": "一块生命区被划走充公，其余资产安然无恙。"
+        },
+        {
+          "id": "opt_3",
+          "label": "随机销毁一张多余牌抵债",
+          "cost": [{"type": "lose_card", "count": 1}],
+          "gain": [],
+          "feedback": "探针抽走了一张牌烧成灰烬，清单随之清零。"
+        }
+      ]
+    },
+    {
+      "id": "PUN_DEADLOCK_WATCHDOG",
+      "title": "看门狗超时熔断",
+      "layers": ["runtime"],
+      "body": [
+        "Watchdog 定时器倒数归零，未及时喂狗的惩戒协议当场触发。",
+        "「超时未响应：选择一项回退代价以恢复执行。」"
+      ],
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "硬接看门狗电击",
+          "cost": [{"type": "hp", "delta": -8}, {"type": "necro", "count": 1}],
+          "gain": [],
+          "feedback": "看门狗电流带走 8 点生命并灼黑一格内存，随后通道重新打开。"
+        },
+        {
+          "id": "opt_2",
+          "label": "交出 5 枚碎片重置定时器",
+          "cost": [{"type": "shards", "delta": -5}],
+          "gain": [],
+          "feedback": "5 枚碎片化作喂狗信号，看门狗安静地缩回了阴影。"
+        },
+        {
+          "id": "opt_3",
+          "label": "永久降低移速换取平缓重启",
+          "cost": [{"type": "speed", "delta": -8}],
+          "gain": [],
+          "feedback": "你在慢速安全模式下完成了重启，没有留下伤痕。"
+        }
+      ]
+    },
+    {
+      "id": "PUN_POPUP_HIJACK",
+      "title": "恶意弹窗劫持",
+      "layers": ["application"],
+      "body": [
+        "整面墙突然弹出无法跳过的全屏推广窗，后台脚本正在疯狂吞噬你的带宽与生命余量。"
+      ],
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "强杀推广进程（承受反噬）",
+          "cost": [{"type": "hp", "delta": -12}],
+          "gain": [],
+          "feedback": "进程树崩塌的冲击砸掉 12 点生命，满屏广告终于熄灭。"
+        },
+        {
+          "id": "opt_2",
+          "label": "支付 8 枚碎片跳过会员拦截",
+          "cost": [{"type": "shards", "delta": -8}],
+          "gain": [],
+          "feedback": "8 枚碎片瞬间消失，弹窗礼貌地收起并让出通道。"
+        },
+        {
+          "id": "opt_3",
+          "label": "放任写入隔离区（坏死格 +2）",
+          "cost": [{"type": "necro", "count": 2}],
+          "gain": [],
+          "feedback": "你把广告垃圾锁进两格内存隔离，虽多了坏页，但保住了血量。"
+        }
+      ]
+    },
+    {
+      "id": "PUN_AUTH_REVOKED",
+      "title": "风控异常封禁",
+      "layers": ["application"],
+      "body": [
+        "风控网关把你标记为高危爬虫：「检测到异常高频剪断行为，已冻结通行权限。」"
+      ],
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "交出 1 张牌作为申诉押金",
+          "cost": [{"type": "lose_card", "count": 1}],
+          "gain": [],
+          "feedback": "申诉系统收走了一张牌，解封通知在三秒后亮起。"
+        },
+        {
+          "id": "opt_2",
+          "label": "承受风控限速与掉血",
+          "cost": [{"type": "hp", "delta": -8}, {"type": "speed", "delta": -6}],
+          "gain": [],
+          "feedback": "硬闯黑名单吃了两记警告电击，步伐也慢了下来。"
+        },
+        {
+          "id": "opt_3",
+          "label": "缩减生命上限绕过风控审计",
+          "cost": [{"type": "max_hp", "delta": -8}],
+          "gain": [],
+          "feedback": "你裁掉一部分特征区重新伪装进程，顺利通过闸口。"
+        }
+      ]
+    },
+    {
+      "id": "PUN_DOWNSAMPLE_SURGE",
+      "title": "画质雪崩回流",
+      "layers": ["runtime", "application"],
+      "body": [
+        "走廊里的压缩器发生逆流，低码率噪点铺天盖地涌来，强迫你交出一部分稳定性。"
+      ],
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "用血肉挡住压缩冲击",
+          "cost": [{"type": "hp", "delta": -9}],
+          "gain": [],
+          "feedback": "噪点刮掉 9 点生命，但所有格子和牌都保持完好。"
+        },
+        {
+          "id": "opt_2",
+          "label": "任由噪点侵蚀两格内存",
+          "cost": [{"type": "necro", "count": 2}],
+          "gain": [],
+          "feedback": "两格内存发黑失真，你趁机冲出了压缩回流区。"
+        },
+        {
+          "id": "opt_3",
+          "label": "丢出 5 枚碎片吸引噪点",
+          "cost": [{"type": "shards", "delta": -5}],
+          "gain": [],
+          "feedback": "5 枚碎片成了替罪羊，你顺利脱身。"
+        }
+      ]
+    }
+  ]
+}

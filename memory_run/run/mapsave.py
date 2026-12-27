@@ -25,7 +25,7 @@ _RUN_FIELDS = (
     "refs", "shards", "score", "step", "bosses_cleared", "rooms_cleared",
     "perfects", "grid_bonus", "rd_choice", "ended", "victory",
     "tutorial_done", "max_work_bonus", "write_power_bonus",
-    "write_damage_pct", "backpack_capacity",
+    "write_damage_pct", "backpack_capacity", "hand_limit_bonus",
 )
 
 

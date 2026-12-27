@@ -17,7 +17,7 @@ from memory_run.content import (DEFAULT_GIRL_ID, GIRL_BY_ID, TUTORIAL_COUNT,
                                 RUN_ROOMS)
 from memory_run.content.level_schema import load_levels, enemy_group
 from memory_run.core.final_contract import marked_enemy_debt_id
-from memory_run.content.content_pools import get_event, get_reward
+from memory_run.content.content_pools import get_event, get_reward, get_punishment
 from memory_run.content.level_catalog import BOSS_FALLBACK_LEVEL, BOSS_LEVEL_CODES
 from memory_run.ui import layout as L
 from memory_run.ui.battle_factory import create_battle
@@ -587,6 +587,17 @@ class App:
                 self.state = "map"
                 return False
             self.runtime_session = RuntimeSession(commit["id"], "reward", content,
+                                                   complete_node=True)
+            self.state = "runtime_room"
+            return True
+        if ctype == "punishment":
+            content = get_punishment(commit.get("punishment"))
+            if content is None:
+                self.notice = "缺少惩罚内容: %s" % commit.get("punishment")
+                self.notice_t = 2.0
+                self.state = "map"
+                return False
+            self.runtime_session = RuntimeSession(commit["id"], "punishment", content,
                                                    complete_node=True)
             self.state = "runtime_room"
             return True
@@ -2046,12 +2057,13 @@ class App:
         self.ui = draw_runtime_session(self.screen, session, self.run, self.t)
 
     def ev_runtime_room(self, ev):
-        """事件 / 奖励面板输入：鼠标点选项，键盘 1-5 选、Enter 确认/继续、Esc 返回。"""
+        """事件 / 奖励 / 惩罚面板输入：鼠标点选项，键盘 1-5 选、Enter 确认/继续、Esc 返回。"""
         session = self.runtime_session
         if session is None:
             self.state = "map"
             return
-        if session.kind == "reward" and session.phase == "choose":
+        if (session.kind == "reward" and session.phase == "choose") or (
+                getattr(session, "picker", None) is not None):
             sound = reward_picker.handle(session, self.run, ev, self.ui)
             if sound:
                 audio.play(sound)
@@ -2069,8 +2081,6 @@ class App:
                     self.finish_runtime_session()
                     audio.play("select")
                 else:
-                    # 进入节点时 HEAD 已落到该 commit；未结算前不能直接退回地图，
-                    # 否则会跳过事件/奖励或把守卫前《歌词》卡在半途。
                     audio.play("deny")
                 return
             if linear:
@@ -2081,6 +2091,20 @@ class App:
                     elif session.can_finish:
                         self.finish_runtime_session()
                         audio.play("select")
+                return
+            if session.kind == "punishment":
+                if session.phase == "choose":
+                    idx_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2,
+                               pygame.K_4: 3, pygame.K_KP1: 0, pygame.K_KP2: 1,
+                               pygame.K_KP3: 2, pygame.K_KP4: 3}
+                    idx = idx_map.get(key)
+                    if idx is not None:
+                        audio.play("select" if session.choose_punishment(self.run, idx) else "deny")
+                elif session.phase == "intro" and go:
+                    audio.play("select" if session.confirm_punishment(self.run) else "deny")
+                elif session.phase == "feedback" and go:
+                    self.finish_runtime_session()
+                    audio.play("select")
                 return
             if session.kind == "event":
                 if session.phase == "choose":
@@ -2095,7 +2119,9 @@ class App:
                             audio.play("deny")
                 elif session.phase == "preview":
                     if go:
-                        if session.confirm_event(self.run):
+                        if reward_picker.needs_targets(session):
+                            audio.play("ui" if reward_picker.advance(session, self.run) else "deny")
+                        elif session.confirm_event(self.run):
                             audio.play("select")
                         else:
                             audio.play("deny")
@@ -2104,24 +2130,7 @@ class App:
                     audio.play("select")
                 return
             if session.kind == "reward":
-                if session.phase == "choose":
-                    idx_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2,
-                               pygame.K_4: 3, pygame.K_KP1: 0, pygame.K_KP2: 1,
-                               pygame.K_KP3: 2, pygame.K_KP4: 3}
-                    if key in idx_map:
-                        if session.toggle_reward(idx_map[key]):
-                            audio.play("ui")
-                        else:
-                            audio.play("deny")
-                    elif go:
-                        if session.reward_ready and session.confirm_reward(self.run):
-                            audio.play("select")
-                        else:
-                            if not session.reward_ready:
-                                session.error = "还需要选择 %d 项" % (
-                                    session.pick - len(session.selected or []))
-                            audio.play("deny")
-                elif session.phase == "feedback" and go:
+                if session.phase == "feedback" and go:
                     self.finish_runtime_session()
                     audio.play("select")
                 return
@@ -2131,20 +2140,18 @@ class App:
             options = self.ui.get("options") or []
             for i, rect in enumerate(options):
                 if rect.collidepoint(pos):
-                    if session.kind == "reward":
-                        if session.toggle_reward(i):
-                            audio.play("ui")
-                        else:
-                            audio.play("deny")
+                    if session.kind == "punishment" and session.phase == "choose":
+                        audio.play("select" if session.choose_punishment(self.run, i) else "deny")
+                    elif session.kind == "reward":
+                        audio.play("ui" if session.toggle_reward(i) else "deny")
                     elif session.kind == "event" and session.phase == "choose":
-                        if session.choose(self.run, i):
-                            audio.play("ui")
-                        else:
-                            audio.play("deny")
+                        audio.play("ui" if session.choose(self.run, i) else "deny")
                     return
             confirm = self.ui.get("confirm")
             if confirm is not None and confirm.collidepoint(pos):
-                if session.kind == "reward" and session.phase == "choose":
+                if session.kind == "punishment" and session.phase == "intro":
+                    audio.play("select" if session.confirm_punishment(self.run) else "deny")
+                elif session.kind == "reward" and session.phase == "choose":
                     if session.reward_ready and session.confirm_reward(self.run):
                         audio.play("select")
                     else:
@@ -2153,7 +2160,9 @@ class App:
                                 session.pick - len(session.selected or []))
                         audio.play("deny")
                 elif session.kind == "event" and session.phase == "preview":
-                    if session.confirm_event(self.run):
+                    if reward_picker.needs_targets(session):
+                        audio.play("ui" if reward_picker.advance(session, self.run) else "deny")
+                    elif session.confirm_event(self.run):
                         audio.play("select")
                     else:
                         audio.play("deny")
