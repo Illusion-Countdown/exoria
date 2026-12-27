@@ -48,13 +48,14 @@ def _capture(girl_id="deepseek", t=1.0, seed=42361, layer=None):
 def test_titles_story_and_no_route_preview():
     ui, direct, wrapped = _capture("deepseek", t=1.0)
     assert set(ui) == {"enter", "back"}
-    for s in ("正式远征", "第一层 · 运行时层", "法则：无人引用即消失。",
+    for s in ("林海远征", "第一层 · 运行时层", "法则：无人引用即消失。",
               "主线剧情 // 本局简报", "自机档案 // PILOT",
               "战斗特性 // KIT", "现在可以公布的情报:"):
         assert s in direct, s
     story = "\n".join(wrapped)
-    assert "这台机器正在换班" in story and "梁文峰" in story
-    assert "全量回收" in story and "REF" in story
+    assert "失联雾潮" in story and "梁文峰" in story
+    assert "唯一从现实转生" in story and "REF" in story
+    assert "换班" not in story
     assert not any("ROUTE" in s or "第一层路线" in s for s in direct + wrapped)
     assert not any("本局目标" in s for s in direct + wrapped)
 
@@ -79,13 +80,13 @@ def test_titles_story_and_no_route_preview():
 
 def test_intel_playlist_and_random_rotation():
     assert entry.INTEL_PREFIX == "现在可以公布的情报:"
-    assert len(entry.INTEL_TIPS) >= 12
+    assert len(entry.INTEL_TIPS) >= 24
     assert len(set(entry.INTEL_TIPS)) == len(entry.INTEL_TIPS)
     assert all(isinstance(x, str) and x.strip() and "\n" not in x
                for x in entry.INTEL_TIPS)
-    # 所有情报都能单行放进底部条内（16 字号；2K 字号）。
+    # 所有情报都能单行放进底部条内（18 字号；2K 字号，底部可用宽约 1400px）。
     for tip in entry.INTEL_TIPS:
-        assert text_w(tip, L.ss(16)) < 1000, tip
+        assert text_w(tip, L.ss(18)) < L.sx(1320), tip
 
     order = entry.intel_order(42361)
     assert sorted(order) == list(range(len(entry.INTEL_TIPS)))

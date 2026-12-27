@@ -232,7 +232,7 @@ class AppTutorialMixin:
                 ]
             elif is_final_post:
                 choices = [
-                    ("go_entry", "开启正式远征（第一层 · 运行时层）", GREEN),
+                    ("go_entry", "开启林海远征（第一层 · 运行时层）", GREEN),
                     ("exit_tut", "返回标题界面", CYAN),
                 ]
             else:

@@ -884,7 +884,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice = "无法进入地图"
             self.notice_t = 2.0
             return False
-        self.notice = "正式远征已启动：从起点 c00 出发"
+        self.notice = "林海远征已启动：从起点 c00 出发"
         self.notice_t = 2.6
         audio.play("gcstart")
         return True
@@ -1716,7 +1716,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
                                    if context in ("map", "map_initial")
                                    else "开始战斗")
         if context in ("map", "map_initial") and self.map_state is not None:
-            self.editor.context_text = "正式远征 · 当前节点 %s" % self.map_state.head
+            self.editor.context_text = "林海远征 · 当前节点 %s" % self.map_state.head
         self.editor.say(msg or "整备：拖卡入网格（按 R 旋转）、同名卡互拖免费升级、修坏死格、拖右上角卖卡。")
         self.unlock_manual("DECK_LOADOUT")
         self._manual_observe_run()
@@ -2150,7 +2150,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
                   (W - L.sx(30), L.sy(26)), L.ss(10), DIM, mono=True,
                   anchor="topright")
         if self.prep_context in ("map", "map_initial"):
-            top_status = (f"正式远征   HP {self.run.hp}/{self.run.max_hp}   "
+            top_status = (f"林海远征   HP {self.run.hp}/{self.run.max_hp}   "
                           f"REF {self.run.refs}   SHARDS {self.run.shards}")
             zone_label = "地图整备"
         else:

@@ -147,7 +147,7 @@ def draw_title_terminal(screen, t, girl_id=DEFAULT_GIRL_ID):
     buttons = {}
     buttons["formal"] = button(
         screen, (L.sx(108), L.sy(392), L.sx(420), L.sy(86)),
-        "开始正式远征", CYAN, "第一层 · 运行时层 · 从入口开局", size=L.ss(29))
+        "开始林海远征", CYAN, "第一层 · 运行时层 · 从入口开局", size=L.ss(29))
     buttons["custom"] = button(
         screen, (L.sx(108), L.sy(492), L.sx(420), L.sy(56)),
         "自定义关卡", DIM, "选关 · 自由选卡 · 编辑", size=L.ss(20))
@@ -1238,7 +1238,7 @@ def draw_tutorial_end(screen):
              T.UI_AMBER_X, 8, 3)
     out = {}
     out["run"] = _tbutton(screen, (L.sx(394), L.sy(550), L.sx(516),
-                                   L.sy(62)), "进入正式远征", CYAN, L.ss(20))
+                                   L.sy(62)), "进入林海远征", CYAN, L.ss(20))
     out["title"] = _tbutton(screen, (L.sx(938), L.sy(550), L.sx(516),
                                      L.sy(62)), "返回标题", DIM, L.ss(18))
     T.txt_px(screen, "> 进入后可以随时在整备页查看构筑",

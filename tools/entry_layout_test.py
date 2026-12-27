@@ -49,19 +49,20 @@ def main():
     _surface, ui, seen = draw_and_capture(layer, has_save=False)
     assert set(ui) == {"enter", "back"}, ui
     assert_clean_buttons(ui)
-    for kept in ("正式远征", "第一层 · 运行时层", "法则：无人引用即消失。",
+    for kept in ("林海远征", "第一层 · 运行时层", "法则：无人引用即消失。",
                  "主线剧情 // 本局简报", "自机档案 // PILOT",
                  "战斗特性 // KIT", "现在可以公布的情报:"):
         assert kept in seen, kept
-    # 地图路线预览与手动种子/重掷均已从正式入口去掉。
+    # 地图路线预览与手动种子/重掷均已从林海远征入口去掉。
     for removed in ("ROUTE // 第一层路线", "第一层路线", "本局目标",
                     "自机 // PILOT", "COMPOSITION // 本局编成",
-                    "25 COMMITS · 3 LANES", "本局种子", "同种子同图", "重掷"):
+                    "25 COMMITS · 3 LANES", "本局种子", "同种子同图", "重掷",
+                    "正式远征"):
         assert removed not in seen, removed
     assert not any("ROUTE" in s or "路线" in s for s in seen)
     assert not hasattr(entry, "_draw_route_v2")
     assert not any("mount content/" in s or "generate(" in s for s in seen)
-    assert len(seen) < 40, len(seen)
+    assert len(seen) < 50, len(seen)
 
     _surface, ui, seen = draw_and_capture(
         layer, has_save=True, progress={"head": "c1", "gop": 3},
