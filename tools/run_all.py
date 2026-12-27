@@ -80,6 +80,7 @@ TESTS = [
     "guardian_notice_test.py",
     "objective_test.py",
     "objective_ui_test.py",
+    "hardlink_ui_test.py",
     "layer_battle_levels_test.py",
     "battle_settlement_test.py",
     "map_variants_test.py",
