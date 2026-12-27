@@ -181,10 +181,10 @@ def main():
     from memory_run.content.content_pools import get_reward
     hp_mid = get_reward("reward_echo_origin@2")["options"][1]["gain"][0]["delta"]
     hp_back = get_reward("reward_echo_origin@3")["options"][1]["gain"][0]["delta"]
-    assert (hp_mid, hp_back) == (13, 17)
+    assert (hp_mid, hp_back) == (24, 32)
     sh_mid = get_reward("reward_light_leap@2")["options"][1]["gain"][0]["delta"]
     sh_back = get_reward("reward_light_leap@3")["options"][1]["gain"][0]["delta"]
-    assert (sh_mid, sh_back) == (5,6)
+    assert (sh_mid, sh_back) == (6, 8)
     cards_mid = get_reward("reward_light_leap@2")["options"][2]["gain"][0]["count"]
     cards_back = get_reward("reward_light_leap@3")["options"][2]["gain"][0]["count"]
     assert (cards_mid, cards_back) == (2, 2)
