@@ -339,14 +339,36 @@ def test_app_shop_ui_and_map_actions():
             assert app.run.plugins[0] == "PLG_WRITE_THROUGH"
             assert session.items[0] is None
 
+            # 商店卖卡弹窗与修复坏死格测试
+            app.run.deck.grid.dead.add((0, 0))
+            app.run.shards = 10
+            app.draw()
+            assert "sell_open" in app.ui and "repair_dead" in app.ui
+            _click(app, app.ui["repair_dead"].center)
+            assert len(app.run.deck.grid.dead) == 0 and app.run.shards == 8
+            before_cards = len(app.run.deck.cards)
+            _click(app, app.ui["sell_open"].center)
+            assert app.shop_sell_open is True
+            app.draw()
+            assert "sell_card_0" in app.ui
+            _click(app, app.ui["sell_card_0"].center)
+            assert len(app.run.deck.cards) == before_cards - 1 and app.run.shards > 8
+            app.draw()
+            _click(app, app.ui["sell_close"].center)
+            assert app.shop_sell_open is False
+
             # App 地图回调：发库存 -> 完成 -> 回溯恢复；事件房 -> 跳跃。
             app2 = App(fullscreen=False, headless=True)
-            # seed=1 的 30 节点布局首步有可达事件房（固定奖励段位后 seed=0 首步为 3 场战斗）。
-            assert app2.reroll_entry(seed=1)
-            assert app2.start_formal_run()
-            assert len(app2.map_state.commits) == 30
-            first = next(cid for cid in app2.map_state.reachable()
-                         if app2.map_state.commit(cid)["type"] == "event")
+            first = None
+            for cand_seed in range(20):
+                assert app2.reroll_entry(seed=cand_seed)
+                assert app2.start_formal_run()
+                ev_cids = [cid for cid in app2.map_state.reachable()
+                           if app2.map_state.commit(cid)["type"] == "event"]
+                if ev_cids:
+                    first = ev_cids[0]
+                    break
+            assert first is not None and len(app2.map_state.commits) == 30
             app2.map_state.grant_rewind(1)
             assert app2.map_state.arrive(first)
             app2.run.shards = 7

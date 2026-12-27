@@ -65,7 +65,7 @@ def test_card_defs():
         assert "up" not in CARD_DEFS[key]
     assert CARD_USES["REGEN"] == 1 and CARD_USES["FULL_GC"] == 1
     assert SHAPE_NAMES[(2, 2)] == "2×2"
-    assert GIRL_BASE_STATS["regen"] == 3.5
+    assert GIRL_BASE_STATS["regen"] == 6.0
     assert CARD_DEFS["OVERDUE"]["target"] == "node"
     overdue_desc = CARD_DEFS["OVERDUE"]["desc"]
     assert "60 伤害" in CARD_DEFS["STRIKE"]["desc"]
@@ -79,14 +79,14 @@ def test_card_defs():
 
 def test_work_regen_and_costs():
     run, b = make_battle()
-    assert run.work_regen == 3.5
+    assert run.work_regen == 6.0
     b.work_used = 8.0
-    b.update_work(3.5)
+    b.update_work(6.0)
     assert abs(b.work_used - 7.0) < 1e-6, b.work_used
     # RECHARGE：4x 恢复速度
     assert b.apply_card(Card("RECHARGE"), None)
     b.work_used = 8.0
-    b.update_work(3.5)
+    b.update_work(6.0)
     assert abs(b.work_used - 4.0) < 1e-6, b.work_used
     # 工作内存消耗
     for key, work in (("CUT", 2), ("SWEEP", 4), ("SLICE", 3),
@@ -136,12 +136,12 @@ def test_heal_shield_regen():
     assert b.player_shield == 0.0
     assert abs(b.hp - 72.0) < 1e-6, b.hp
 
-    b.hp = 40.0
-    b.run.hp = 40.0
+    b.hp = 20.0
+    b.run.hp = 20.0
     assert b.apply_card(Card("REGEN"), None)
     for _ in range(5):
         b.update_status(1.0)
-    assert abs(b.hp - 85.0) < 1e-6, b.hp
+    assert abs(b.hp - 65.0) < 1e-6, b.hp
 
 
 def test_damage_cards():

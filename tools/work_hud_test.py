@@ -63,7 +63,7 @@ def main():
 
     b = make_battle()
     free = b.deck.grid.free_count()
-    assert free == 20, free
+    assert free == 12, free
     r = BattleRenderer()
     full = pygame.Surface((2560, 1440))
     grid_rect = pygame.Rect(60, 246, 312, 189)
@@ -73,7 +73,7 @@ def main():
     used_fill = dim(T.UI_AMBER, 0.46)
     free_fill = dim(T.UI_CYAN, 0.16)
     for used, used_cells in ((0.0, 0), (5.0, 5), (4.2, 5),
-                             (4.0, 4), (20.0, 20)):
+                             (4.0, 4), (12.0, 12)):
         b.work_used = used
         full.fill((0, 0, 0))
         r.draw_memory(full, b)

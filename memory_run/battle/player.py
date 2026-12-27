@@ -2,6 +2,9 @@
 from .deps import *
 
 class PlayerMixin:
+    WRITE_POWER = 11.0
+    WRITE_INTERVAL = 0.44
+
     def player_is_stunned(self):
         return getattr(self, "player_stun", 0.0) > 0.0
 
@@ -595,7 +598,7 @@ class PlayerMixin:
         if best is None:
             # 射程/瞄准锥内没有目标：不显示攻击，不播音效，也不进入冷却。
             return False
-        base_cd = getattr(self, "interval", 0.44)
+        base_cd = getattr(self, "interval", self.WRITE_INTERVAL)
         cd = base_cd
         if self.compress_t > 0:
             cd *= 0.75 if self.compress_up else 0.80
@@ -608,7 +611,7 @@ class PlayerMixin:
         # 避免快攻角色（DeepSeek）吃满双倍收益而慢攻角色（Claude）吃亏。
         power_bonus = float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)
         scaled_bonus = power_bonus * (base_cd / 0.50)
-        dmg = (getattr(self, "power", 14.5) + scaled_bonus) * self.damage_mult()
+        dmg = (getattr(self, "power", self.WRITE_POWER) + scaled_bonus) * self.damage_mult()
         dmg *= 1.0 + float(getattr(self.run, "write_damage_pct", 0.0) or 0.0) / 100.0
         if self.run.has("inline"):
             dmg *= 1.5

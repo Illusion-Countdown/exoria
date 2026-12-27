@@ -11,10 +11,10 @@ from memory_run.content import (
 )
 from memory_run.const import clamp
 
-MAX_HP = 100
+MAX_HP = 80
 REF_START = 3
-EXPANSIONS = [(5, 5), (6, 6), (6, 7), (7, 7), (7, 7), (7, 7)]
-DEFAULT_DECK = ("CUT", "SWEEP", "ECC")
+EXPANSIONS = [(4, 4), (5, 5), (6, 6), (6, 7), (7, 7), (7, 7)]
+DEFAULT_DECK = ("CUT", "STRIKE", "SHIELD")
 
 
 class RunState:
@@ -442,12 +442,16 @@ class RunState:
         return False, "未知商品类型"
 
     def card_sell_price(self, card):
-        base = 2 + int(CARD_DEFS[card.key].get("rarity", 0)) * 2
-        return base
+        """卡牌回收价：严格低于买入价（防会员折扣套利），++ 牌额外 +1 碎片。"""
+        rarity = int(CARD_DEFS[card.key].get("rarity", 0))
+        bonus = 1 if getattr(card, "up", False) else 0
+        return max(1, 1 + rarity + bonus)
 
-    def sell_card(self, card):
-        """整备界面拖到 SELL：把不要的卡换成碎片。"""
+    def sell_card(self, card, allow_last=False):
+        """商店或整备界面出售不要的卡换取碎片（默认保底留 1 张牌）。"""
         if card is None or card not in self.deck.cards:
+            return 0
+        if not allow_last and len(self.deck.cards) <= 1:
             return 0
         price = self.card_sell_price(card)
         self.deck.grid.remove(card)

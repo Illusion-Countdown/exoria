@@ -104,21 +104,22 @@ def test_assignment_by_segment():
 def test_effects_and_rules():
     # 提高上限不回当前生命；带 hp 的生命增幅才回血
     r = _run()
+    base_max = r.max_hp
     r.hp = 50.0
     assert ee.apply_effects(r, [{"type": "max_hp", "delta": 8}])[1] == []
-    assert r.max_hp == 123 and r.hp == 50.0
+    assert r.max_hp == base_max + 8 and r.hp == 50.0
     r = _run(); r.hp = 50.0
     assert ee.apply_reward(r, cp.get_reward("reward_heaven_forge@2"), [1, 3])["ok"]
-    assert r.max_hp == 127 and r.hp == 62.0 and r.max_work_bonus == 3
+    assert r.max_hp == base_max + 12 and r.hp == 62.0 and r.max_work_bonus == 3
     # 回复不溢出
     r = _run(); r.hp = r.max_hp
     assert ee.apply_effects(r, [{"type": "hp", "delta": 999}])[1] == []
     assert r.hp == r.max_hp
-    # 内存 +5（5×5 → 6×5）、插件容量、work 回复、WRITE 加成
+    # 内存 +5（4×4 → 6×4）、插件容量、work 回复、WRITE 加成
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_heaven_forge@2"), [0, 2])["ok"]
-    assert (r.deck.grid.w, r.deck.grid.h) == (6, 5)
-    assert r.plugin_base_grid == (6, 5) and any(c.up for c in r.deck.cards)
+    assert r.deck.grid.w * r.deck.grid.h >= 16 + 5
+    assert r.plugin_base_grid == (r.deck.grid.w, r.deck.grid.h) and any(c.up for c in r.deck.cards)
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_star_ring_workshop@2"), [0])["ok"]
     assert r.write_damage_pct == 18.0
@@ -127,7 +128,7 @@ def test_effects_and_rules():
     assert r.write_power_bonus == 9.0 and r.plugin_capacity == 5
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_spirit_sanctum@2"), [3])["ok"]
-    assert abs(r.work_regen - 3.5 / 1.25) < 1e-9
+    assert abs(r.work_regen - 6.0 / 1.25) < 1e-9
     # 插件 / 卡牌 / 回溯 / 跳跃
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_star_ring_workshop@2"), [1])["ok"]

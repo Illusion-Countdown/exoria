@@ -131,6 +131,8 @@ class App:
         self.shop_session = None
         self.shop_sessions = {}
         self.shop_replace_item = None
+        self.shop_sell_open = False
+        self.shop_sell_page = 0
         self.prep_context = "initial"
         self.settlement = None
         self.settlement_cards = []
@@ -519,6 +521,8 @@ class App:
         self.shop_session = None
         self.shop_sessions = {}
         self.shop_replace_item = None
+        self.shop_sell_open = False
+        self.shop_sell_page = 0
         self.guardian_prompt = None
         self._guardian_ack = set()
         self.state = "map"
@@ -739,6 +743,8 @@ class App:
         self.shop_session = None
         self.shop_sessions = {}
         self.shop_replace_item = None
+        self.shop_sell_open = False
+        self.shop_sell_page = 0
         self.save_map_session()
         self.notice = "已回溯并撤销上一房间结算"
         self.notice_t = 2.0
@@ -803,6 +809,8 @@ class App:
         self.shop_session = None
         self.shop_sessions = {}
         self.shop_replace_item = None
+        self.shop_sell_open = False
+        self.shop_sell_page = 0
         self.map_layer_index = int(session.get("layer_index", 0))
         self.state = "map"
         return True
@@ -1517,6 +1525,8 @@ class App:
                 self.notice = self.map_state.last_error or "地图提交失败"
                 self.notice_t = 2.0
         self.shop_replace_item = None
+        self.shop_sell_open = False
+        self.shop_sell_page = 0
         self.shop_session = None
         self.shop_items = []
         self.state = "map"
@@ -1527,7 +1537,9 @@ class App:
             return False
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             audio.play("ui")
-            if self.shop_replace_item is not None:
+            if self.shop_sell_open:
+                self.shop_sell_open = False
+            elif self.shop_replace_item is not None:
                 self.shop_replace_item = None
             else:
                 self._leave_shop()
@@ -1535,6 +1547,32 @@ class App:
         if not (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1):
             return True
         k = self._hit(ev.pos)
+        if self.shop_sell_open:
+            if k == "sell_close":
+                audio.play("ui")
+                self.shop_sell_open = False
+                return True
+            if k == "sell_prev":
+                self.shop_sell_page = max(0, self.shop_sell_page - 1)
+                audio.play("ui")
+                return True
+            if k == "sell_next":
+                self.shop_sell_page += 1
+                audio.play("ui")
+                return True
+            if isinstance(k, str) and k.startswith("sell_card_"):
+                try:
+                    ci = int(k.split("_")[-1])
+                    card = self.run.deck.cards[ci]
+                except (ValueError, IndexError):
+                    return True
+                ok, msg = session.sell_card(card)
+                self.notice = msg
+                self.notice_t = 2.0
+                audio.play("place" if ok else "deny")
+                if ok:
+                    self._after_shop_change()
+            return True
         if self.shop_replace_item is not None:
             if k == "replace_cancel":
                 audio.play("ui")
@@ -1564,6 +1602,24 @@ class App:
         if k == "back":
             audio.play("ui")
             self._leave_shop()
+            return True
+        if k == "sell_open":
+            if len(self.run.deck.cards) <= 1:
+                self.notice = "至少保留 1 张卡牌，无法出售"
+                self.notice_t = 2.0
+                audio.play("deny")
+            else:
+                self.shop_sell_open = True
+                self.shop_sell_page = 0
+                audio.play("ui")
+            return True
+        if k == "repair_dead":
+            ok, msg = session.repair_dead()
+            self.notice = msg
+            self.notice_t = 2.0
+            audio.play("place" if ok else "deny")
+            if ok:
+                self._after_shop_change()
             return True
         if k == "refresh":
             ok, msg = session.refresh()
@@ -1908,15 +1964,32 @@ class App:
             if self.shop_session is not None:
                 raw = draw_shop_v2(
                     self.screen, self.run, self.shop_session,
-                    replace_item=self.shop_replace_item)
-                self.ui = {"back": raw["back"], "refresh": raw["refresh"]}
-                for i, r in enumerate(raw["items"]):
-                    if r is not None:
-                        self.ui[i] = r
-                for i, r in enumerate(raw.get("replace") or []):
-                    self.ui["replace_%d" % i] = r
-                if raw.get("replace_cancel") is not None:
-                    self.ui["replace_cancel"] = raw["replace_cancel"]
+                    replace_item=self.shop_replace_item,
+                    sell_open=self.shop_sell_open,
+                    sell_page=self.shop_sell_page)
+                if self.shop_sell_open:
+                    self.ui = {}
+                    for ci, r in raw.get("sell_cards") or []:
+                        self.ui["sell_card_%d" % ci] = r
+                    for key in ("sell_close", "sell_prev", "sell_next"):
+                        if raw.get(key) is not None:
+                            self.ui[key] = raw[key]
+                elif self.shop_replace_item is not None:
+                    self.ui = {}
+                    for i, r in enumerate(raw.get("replace") or []):
+                        self.ui["replace_%d" % i] = r
+                    if raw.get("replace_cancel") is not None:
+                        self.ui["replace_cancel"] = raw["replace_cancel"]
+                else:
+                    self.ui = {
+                        "back": raw["back"],
+                        "refresh": raw["refresh"],
+                        "sell_open": raw["sell_open"],
+                        "repair_dead": raw["repair_dead"],
+                    }
+                    for i, r in enumerate(raw["items"]):
+                        if r is not None:
+                            self.ui[i] = r
             else:
                 raw = draw_shop(self.screen, self.run, self.shop_items)
                 self.ui = {"back": raw["back"]}

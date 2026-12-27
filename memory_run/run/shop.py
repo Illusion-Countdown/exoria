@@ -153,11 +153,12 @@ class ShopSession:
         keys = [p[0] for p in pairs]
         ws = [p[1] for p in pairs]
         key = self.run.rng.choices(keys, weights=ws, k=1)[0]
+        d = CARD_DEFS[key]
+        base = 2 + int(d["rarity"]) * 2 + (1 if d.get("category") == "special" else 0)
         return {
             "kind": "card",
             "key": key,
-            "price": self.run._shop_price(
-                2 + CARD_DEFS[key]["rarity"] * 2),
+            "price": self.run._shop_price(base),
         }
 
     def _choose_plugin(self, used_plugins):
@@ -306,7 +307,42 @@ class ShopSession:
         ok, msg = self.run.buy_shop_item(item, replace_id=replace_id)
         if ok:
             self.items[index] = None
+            try:
+                from memory_run.run import plugin_runtime as pr
+                pr.dispatch_hook(self.run, "SHOP_PURCHASED", {
+                    "kind": kind, "price": int(item.get("price", 0)),
+                    "layer": self.layer,
+                })
+            except Exception:
+                pass
         return ok, msg
+
+    def repair_price(self):
+        return self.run._shop_price(2)
+
+    def repair_dead(self):
+        """商店内存维修服务：付费修复 1 个坏死格。"""
+        if not self.run.deck.grid.dead:
+            return False, "当前没有坏死格需要修复"
+        price = self.repair_price()
+        if self.run.shards < price:
+            return False, "碎片不足：修复 1 个坏死格需要 %d 碎片" % price
+        done = self.run.repair_dead(1, cost_per=price)
+        if done <= 0:
+            return False, "修复失败"
+        return True, "已修复 1 个坏死格（剩余坏死格 %d）" % len(self.run.deck.grid.dead)
+
+    def sell_card(self, card):
+        """商店卡牌回收服务：卖掉已有卡牌换取碎片，至少保留 1 张牌。"""
+        if card is None or card not in self.run.deck.cards:
+            return False, "该卡牌已不在牌组中"
+        if len(self.run.deck.cards) <= 1:
+            return False, "至少保留 1 张卡牌，无法继续出售"
+        name = card.name
+        got = self.run.sell_card(card)
+        if got <= 0:
+            return False, "出售失败"
+        return True, "已回收「%s」，获得 %d 碎片" % (name, got)
 
     @staticmethod
     def needs_plugin_replacement(item, run):
