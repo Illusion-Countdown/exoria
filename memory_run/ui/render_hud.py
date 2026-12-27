@@ -60,6 +60,11 @@ def _wrap_t(s, size, maxw):
 
 class HudMixin:
     def draw_ui(self, screen, b, mouse):
+        # #346：屏幕最外缘画质暗角、极其猫安全区/引力表现；HUD 随后绘制，
+        # 保持清晰，且不遮挡战场中央弹幕。
+        twin_cat_art.draw_screen_fx(
+            screen, b, float(getattr(self, "t", 0.0) or 0.0),
+            getattr(self, "cam_offset", (0, 0)))
         self.draw_top(screen, b)
         objective_ui.draw_hud(screen, b)
         final_boss_ui.draw_hud(screen, b)
@@ -121,6 +126,13 @@ class HudMixin:
         q = b.quality()
         qcol = T.UI_GREEN if q >= 75 else (T.UI_AMBER if q >= 50 else T.UI_RED)
         hp_col = T.UI_RED if b.hp < b.max_hp * 0.35 else (255, 120, 74)
+        crash_active = float(getattr(b, "crash_t", 0.0) or 0.0) >= 0.8
+        if crash_active:
+            crash_pulse = 0.5 + 0.5 * math.sin(
+                float(getattr(b, "time", 0.0) or 0.0) * 11.0)
+            crash_col = mix(T.UI_RED, (255, 232, 212),
+                            0.12 + 0.48 * crash_pulse)
+            hp_col = qcol = crash_col
         rows = (
             ("HP", b.hp / max(1, b.max_hp), f"{int(b.hp)}/{int(b.max_hp)}", hp_col, 12),
             ("WORK", 1 - b.work_used / free, f"{int(b.work_used)}/{free}", T.UI_CYAN, 10),
@@ -132,6 +144,10 @@ class HudMixin:
             T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
             T.txt(screen, val, (2515, y), 13, T.UI_WHITE, mono=True,
                   anchor="topright")
+        twin_cat_art.draw_quality_link(screen, b, 2170, 87, 224, 13, q)
+        if crash_active:
+            twin_cat_art.draw_crash_bar_fx(
+                screen, b, ((2170, 9, 224, 13), (2170, 87, 224, 13)))
         T.txt_px(screen, "REF", (2083, 128), 13, T.UI_AMBER_L, mono=True)
         for i in range(3):
             cx = 2195 + i * 29
