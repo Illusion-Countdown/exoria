@@ -27,8 +27,8 @@ from memory_run.battle.battle import Battle
 class ClaudeBattle(Battle):
     """Claude 子类：连招、副本与其表现时机。"""
 
-    # 单次更重、间隔更长、射程更远；23 基础伤害保留弱标记的击杀阈值差异。
-    WRITE_INTERVAL = 1.0
+    # 单次更重、射程更远；23 基础伤害保留弱标记 24 HP 一击阈值，0.75s 间隔对齐全游戏 DPS 曲线。
+    WRITE_INTERVAL = 0.75
     WRITE_POWER = 23.0
     WRITE_RANGE = ws(420)
 
@@ -69,7 +69,11 @@ class ClaudeBattle(Battle):
         if not card or card.d["category"] != "basic":
             return False
         if card.key == "ECC":
-            return bool(self.deck.grid.dead)
+            has_pollution = (
+                float(getattr(self, "quality_penalty", 0.0) or 0.0) > 0.01
+                or float(getattr(self, "twin_praise_penalty", 0.0) or 0.0) > 0.01
+            )
+            return bool(self.deck.grid.dead) or has_pollution
         if card.anchor and self.deck.grid.card_corroded(card):
             return False
         if card.d["target"] in ("edge", "area") and card.key in (
@@ -249,8 +253,15 @@ class ClaudeBattle(Battle):
         if self.state != "playing" or self.echo is not card:
             return False
         old = self.work_used
-        if not self.spend_work(card):
-            return False
+        # 续写副本享 -1 工作内存减免（最低 0），让连招收益在整场战斗中真正流畅可用。
+        echo_cost = max(0, self.card_work(card) - 1)
+        if echo_cost > 0:
+            free = max(8, self.deck.grid.free_count()) + int(
+                getattr(self.run, "max_work_bonus", 0) or 0)
+            if self.work_used + echo_cost > free + 0.001:
+                self.nope("工作内存不足：修坏死格、删卡或等它恢复")
+                return False
+            self.work_used += echo_cost
         self.plugin_begin_card_effect(card)
         try:
             applied = self.apply_card(card, target)
@@ -270,7 +281,7 @@ class ClaudeBattle(Battle):
         self.stats["cards"] += 1
         self.run.stats["cards"] += 1
         self.bus.emit(events.BATTLE_CARD_CAST, card=card,
-                      work=self.card_work(card), player=self.player_node)
+                      work=echo_cost, player=self.player_node)
         self.plugin_hook("BATTLE_CARD_CAST", {
             "card_key": card.key, "target_uid": getattr(target, "uid", None),
         })

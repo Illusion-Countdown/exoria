@@ -11,7 +11,7 @@
   "shards": 0,
   "objective": {
     "mode": "TIMED_CLEAR",
-    "time_limit_s": 40
+    "time_limit_s": 45
   },
   "intro": "高速疾行体、远距狙击与强引用环联手逃逸，40 秒内全部拦截！",
   "hint": "限时清场（40s）：按住鼠标中键减速方便精准剪边，按 E 冲刺可无伤穿过狙击激光。",
@@ -33,7 +33,7 @@
         0.42
       ],
       "name": "RUNNER.01",
-      "hp": 36
+      "hp": 38
     },
     {
       "id": "r2",
@@ -43,7 +43,7 @@
         0.42
       ],
       "name": "RUNNER.02",
-      "hp": 36
+      "hp": 38
     },
     {
       "id": "mk1",
@@ -53,7 +53,7 @@
         0.28
       ],
       "name": "MARKSMAN.01",
-      "hp": 68,
+      "hp": 66,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -66,7 +66,7 @@
         0.28
       ],
       "name": "MARKSMAN.02",
-      "hp": 68
+      "hp": 66
     },
     {
       "id": "c1",
@@ -76,7 +76,7 @@
         0.54
       ],
       "name": "CYCLER.A",
-      "hp": 75,
+      "hp": 78,
       "partner": "c2"
     },
     {
@@ -87,7 +87,7 @@
         0.54
       ],
       "name": "CYCLER.B",
-      "hp": 75,
+      "hp": 78,
       "partner": "c1",
       "barrier": true
     }
@@ -196,7 +196,7 @@
             0.56
           ],
           "name": "MARKSMAN.03",
-          "hp": 68
+          "hp": 66
         },
         {
           "id": "mk4",
@@ -206,7 +206,7 @@
             0.56
           ],
           "name": "MARKSMAN.04",
-          "hp": 68
+          "hp": 66
         },
         {
           "id": "s1",
@@ -216,7 +216,7 @@
             0.58
           ],
           "name": "SHORT.01",
-          "hp": 22
+          "hp": 24
         }
       ],
       "edges": [

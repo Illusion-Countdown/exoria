@@ -11,7 +11,7 @@
   "shards": 0,
   "objective": {
     "mode": "TIMED_CLEAR",
-    "time_limit_s": 50
+    "time_limit_s": 55
   },
   "intro": "广告弹窗组入侵堆区！弹窗会封手牌槽并给广告源加盾，50 秒内清空两波！",
   "hint": "机制引导：金色线(AD_FEED)=加载器供能，剪断停刷弹窗；青色线(AD_CLOSE)=关弹窗解锁手牌并让广告源易伤 3.5 秒！",
@@ -33,7 +33,7 @@
         0.24
       ],
       "name": "AD_SERVER.01",
-      "hp": 170,
+      "hp": 165,
       "barrier": true
     },
     {
@@ -97,7 +97,7 @@
         0.64
       ],
       "name": "SHORT.01",
-      "hp": 22
+      "hp": 24
     }
   ],
   "edges": [
@@ -155,7 +155,7 @@
             0.44
           ],
           "name": "BRUTE.01",
-          "hp": 145,
+          "hp": 135,
           "marked": true,
           "mark_source": "boss_scan",
           "echo_candidate": true
@@ -168,7 +168,7 @@
             0.34
           ],
           "name": "ALLOCATOR.01",
-          "hp": 100,
+          "hp": 96,
           "barrier": true
         },
         {
@@ -179,7 +179,7 @@
             0.34
           ],
           "name": "MARKSMAN.01",
-          "hp": 70
+          "hp": 66
         },
         {
           "id": "mk2",
@@ -189,7 +189,7 @@
             0.54
           ],
           "name": "MARKSMAN.02",
-          "hp": 70
+          "hp": 66
         },
         {
           "id": "s2",
@@ -199,7 +199,7 @@
             0.62
           ],
           "name": "SHORT.02",
-          "hp": 22
+          "hp": 24
         },
         {
           "id": "s3",
@@ -209,7 +209,7 @@
             0.62
           ],
           "name": "SHORT.03",
-          "hp": 22
+          "hp": 24
         }
       ],
       "edges": [

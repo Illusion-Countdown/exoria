@@ -27,8 +27,8 @@ LAYER1_EXPECTED = [
     ("l1_02_c2l", "c2l", "ANNIHILATE", None, []),
     ("l1_03_c4u", "c4u", "ANNIHILATE", None, []),
     ("l1_04_c5u", "c5u", "TIMED_CLEAR", 45.0, []),
-    ("l1_05_c7l", "c7l", "TIMED_CLEAR", 50.0, []),
-    ("l1_06_c8l", "c8l", "TIMED_CLEAR", 40.0, []),
+    ("l1_05_c7l", "c7l", "TIMED_CLEAR", 38.0, []),
+    ("l1_06_c8l", "c8l", "TIMED_CLEAR", 45.0, []),
     ("l1_07_c10l", "c10l", "BREAK_CORE", None, ["core_loh"]),
     ("l1_08_c11l", "c11l", "BREAK_CORE", None, ["core_gate"]),
     ("l1_09_c13l", "c13l", "BREAK_CORE", None, ["core_splitter"]),
@@ -37,12 +37,12 @@ LAYER1_EXPECTED = [
 LAYER2_EXPECTED = [
     ("l2_01_c1l", "c1l", "ANNIHILATE", None, []),
     ("l2_02_c4u", "c4u", "ANNIHILATE", None, []),
-    ("l2_03_c5l", "c5l", "TIMED_CLEAR", 45.0, []),
-    ("l2_04_c8u", "c8u", "TIMED_CLEAR", 50.0, []),
-    ("l2_05_c9u", "c9u", "TIMED_CLEAR", 50.0, []),
+    ("l2_03_c5l", "c5l", "TIMED_CLEAR", 50.0, []),
+    ("l2_04_c8u", "c8u", "TIMED_CLEAR", 55.0, []),
+    ("l2_05_c9u", "c9u", "TIMED_CLEAR", 55.0, []),
     ("l2_06_c10u", "c10u", "TIMED_BREAK_CORE", 45.0, ["core_ad_server"]),
-    ("l2_07_c12u", "c12u", "TIMED_BREAK_CORE", 50.0, ["core_gate_l", "core_gate_r"]),
-    ("l2_08_c14l", "c14l", "TIMED_BREAK_CORE", 65.0, ["core_loh_1", "core_loh_2", "core_splitter"]),
+    ("l2_07_c12u", "c12u", "TIMED_BREAK_CORE", 55.0, ["core_gate_l", "core_gate_r"]),
+    ("l2_08_c14l", "c14l", "TIMED_BREAK_CORE", 75.0, ["core_loh_1", "core_loh_2", "core_splitter"]),
 ]
 
 
@@ -349,7 +349,9 @@ def test_unified_card_upgrades():
     # 费用与次数覆盖校验
     assert b.card_work(Card("CUT", up=True)) == 1
     assert card_max_uses(Card("CUT", up=True)) == 3
+    assert b.card_work(Card("SWEEP", up=True)) == 3
     assert b.card_work(Card("ECC", up=True)) == 0
+    assert b.card_work(Card("REGEN", up=True)) == 1
     assert card_max_uses(Card("STRIKE", up=True)) == 3
     assert card_max_uses(Card("RECHARGE", up=True)) == 2
     assert b.card_work(Card("BIND", up=True)) == 4
@@ -362,9 +364,9 @@ def test_unified_card_upgrades():
     assert b.apply_card(Card("HEAL", up=True), None) is True
     assert abs(b.hp - 82.0) < 1e-6
     assert b.apply_card(Card("SHIELD", up=True), None) is True
-    assert b.player_shield == 45.0 and b.player_shield_t == 7.0
+    assert b.player_shield == 48.0 and b.player_shield_t == 7.0
     assert b.apply_card(Card("REGEN", up=True), None) is True
-    assert b.regen_t == 6.0 and b.regen_rate == 10.0
+    assert b.regen_t == 6.0 and b.regen_rate == 11.0
     assert b.apply_card(Card("COMPRESS", up=True), None) is True
     assert b.compress_t == 10.0 and b.compress_up is True
     assert b.apply_card(Card("RECHARGE", up=True), None) is True
@@ -372,24 +374,27 @@ def test_unified_card_upgrades():
     assert b.apply_card(Card("TIMESTOP", up=True), None) is True
     assert b.timestop_t == 5.0 and abs(b.timestop_boss_cutoff - 2.5) < 1e-6
 
-    # ECC++ 修 2 个坏死格
+    # ECC++ 修 2 个坏死格并可净化临时画质污染
     b.deck.grid.dead.add((0, 0))
     b.deck.grid.dead.add((0, 1))
     b.deck.grid.dead.add((0, 2))
+    b.twin_praise_penalty = 50.0
+    b.twin_praise_t = 5.0
     assert b.apply_card(Card("ECC", up=True), None) is True
     assert len(b.deck.grid.dead) == 1
+    assert abs(b.twin_praise_penalty - 5.0) < 1e-6
 
-    # STRIKE++ 85 伤；CORRODE++ 5s/16伤/0.55减速；OVERDUE++ 2.5s/200伤/扩半径
+    # STRIKE++ 95 伤；CORRODE++ 5s/18伤/0.55减速；OVERDUE++ 2.5s/220伤/扩半径
     target = next(n for n in b.graph.hostiles() if n.alive)
     target.hp = target.max_hp = 500.0
     assert b.apply_card(Card("STRIKE", up=True), target) is True
-    assert abs(target.hp - 415.0) < 1e-6
+    assert abs(target.hp - 405.0) < 1e-6
     assert b.apply_card(Card("CORRODE", up=True), (target.x, target.y)) is True
     z = b.area_zones[-1]
-    assert z["t"] == 5.0 and z["dmg"] == 16.0 and abs(z["slow_mult"] - 0.55) < 1e-6
+    assert z["t"] == 5.0 and z["dmg"] == 18.0 and abs(z["slow_mult"] - 0.55) < 1e-6
     assert b.apply_card(Card("OVERDUE", up=True), target) is True
     ob = b.delayed_blasts[-1]
-    assert ob["t"] == 2.5 and ob["damage"] == 200.0 and abs(ob["radius"] - ws(OVERDUE_UP_RADIUS)) < 1e-6
+    assert ob["t"] == 2.5 and ob["damage"] == 220.0 and abs(ob["radius"] - ws(OVERDUE_UP_RADIUS)) < 1e-6
 
     # SLICE++ 剪 3 条边返 2 点工作内存（给虚拟节点多挂 1 条保底边，隔离 GC 额外回能）
     b2 = _start(by["l1_01_c1l"])
@@ -426,24 +431,87 @@ def test_unified_card_upgrades():
 def test_map_position_enemy_scaling():
     by = {lv["code"]: lv for lv in load_levels()}
     b1 = _start(by["l1_01_c1l"])   # danger=1 -> 1.00x HP / 1.00x dmg
-    b5 = _start(by["l2_01_c1l"])   # danger=5 -> 1.48x HP / 1.24x dmg
-    b9 = _start(by["l2_08_c14l"])  # danger=9 -> 1.96x HP / 1.48x dmg
+    b5 = _start(by["l2_01_c1l"])   # danger=5 -> 1.28x HP / 1.14x dmg
+    b9 = _start(by["l2_08_c14l"])  # danger=9 -> 1.56x HP / 1.28x dmg
 
     assert abs(b1.enemy_hp_scale() - 1.00) < 1e-6
     assert abs(b1.enemy_damage_scale() - 1.00) < 1e-6
-    assert abs(b5.enemy_hp_scale() - 1.48) < 1e-6
-    assert abs(b5.enemy_damage_scale() - 1.24) < 1e-6
-    assert abs(b9.enemy_hp_scale() - 1.96) < 1e-6
-    assert abs(b9.enemy_damage_scale() - 1.48) < 1e-6
+    assert abs(b5.enemy_hp_scale() - 1.28) < 1e-6
+    assert abs(b5.enemy_damage_scale() - 1.14) < 1e-6
+    assert abs(b9.enemy_hp_scale() - 1.56) < 1e-6
+    assert abs(b9.enemy_damage_scale() - 1.28) < 1e-6
 
-    # l2_08_c14l 中 BRUTE 基础 150 HP * 1.96 = 294 HP；伤害 10 -> 14.8
+    # l2_08_c14l 中 BRUTE 基础 140 HP * 1.56 = 218 HP；伤害 10 -> 12.8
     brute = next(n for n in b9.graph.hostiles() if n.kind == "BRUTE")
-    assert brute.max_hp == round(150.0 * 1.96), brute.max_hp
-    assert abs(b9.enemy_out_damage(brute, 10.0) - 14.8) < 1e-6
+    assert brute.max_hp == round(140.0 * 1.56), brute.max_hp
+    assert abs(b9.enemy_out_damage(brute, 10.0) - 12.8) < 1e-6
     # Boss 房不受普通关地图缩放影响
     b_boss = _start(by["twin_cat_demo"])
     assert b_boss.enemy_hp_scale() == 1.0 and b_boss.enemy_damage_scale() == 1.0
     print("[ok] 普通战斗按地图深度（danger 1→9）自动提升敌人 HP 与伤害通过")
+
+
+def test_partial_variation_and_warehouse_merge():
+    from memory_run.ui.warehouse import WarehouseScene
+    from memory_run.content import expanded_maps
+
+    # 1. 小 Boss 顺序：全部 10 张扩容地图均为 refstorm 在前、gc_core 在后
+    for layer in ("runtime", "application"):
+        for key in expanded_maps.map_keys(layer):
+            sk = expanded_maps.load_skeleton(layer, key)
+            bosses = sorted(
+                (c for c in sk["commits"] if c.get("role") == "boss"),
+                key=lambda c: c["rank"],
+            )
+            assert [b["boss"] for b in bosses] == ["refstorm", "gc_core"], (layer, key, bosses)
+
+    # 2. 正式普通关按 seed 轻随机化：同 seed 可复现，不同 seed 敌种有变化，骨架/核心/标记保持稳定
+    by = {lv["code"]: lv for lv in load_levels()}
+    lv = by["l1_02_c2l"]
+    sigs = set()
+    for seed in range(1, 15):
+        b = create_battle(RunState(level=lv, deck_keys=["CUT", "SWEEP"], seed=seed))
+        sigs.add(tuple(n.kind for n in b.graph.hostiles()))
+    assert len(sigs) >= 3, f"expected seed variation, got {sigs}"
+    # 同 seed 完全一致
+    b_a = create_battle(RunState(level=lv, deck_keys=["CUT", "SWEEP"], seed=9))
+    b_b = create_battle(RunState(level=lv, deck_keys=["CUT", "SWEEP"], seed=9))
+    assert [n.kind for n in b_a.graph.hostiles()] == [n.kind for n in b_b.graph.hostiles()]
+
+    # 3. 整备界面同名二合一 ++（支持一键合成 + 拖拽跨区合成，且保留最大减费）
+    run = RunState(level=lv, deck_keys=["CUT", "CUT", "STRIKE", "STRIKE"])
+    c_cut_0, c_cut_1 = [c for c in run.deck.cards if c.key == "CUT"]
+    c_cut_1.work_discount = 1
+    ws_scene = WarehouseScene(run)
+    assert len(ws_scene.mergeable_pairs()) == 2
+    assert ws_scene.merge_one(preferred_key="CUT") is True
+    cuts = [c for c in run.deck.cards if c.key == "CUT"]
+    assert len(cuts) == 1 and cuts[0].up is True and cuts[0].work_discount == 1
+    # 拖拽合成：把仓库里的 STRIKE 拖到网格里的 STRIKE 上松手
+    s0, s1 = [c for c in run.deck.cards if c.key == "STRIKE"]
+    run.deck.grid.remove(s1)
+    run.deck.vault.append(s1)
+    surf = pygame.Surface((2560, 1440))
+    ws_scene.draw(surf, 0.0, mouse=(0, 0))
+    target_rect = next(r for r, c in ws_scene._grid_card_rects if c is s0)
+    ws_scene.held = s1
+    run.deck.vault.remove(s1)
+    ws_scene.release(target_rect.center)
+    assert ws_scene.last_merge_ok is True
+    strikes = [c for c in run.deck.cards if c.key == "STRIKE"]
+    assert len(strikes) == 1 and strikes[0].up is True
+
+    # 4. 战斗外获卡与手动修坏死格不再自动装配入网格（统一留在仓库待整备）
+    r_manual = RunState(level=lv, deck_keys=["CUT"])
+    assert len(r_manual.deck.grid.all_cards()) == 1 and len(r_manual.deck.vault) == 0
+    new_c = r_manual.add_card("STRIKE")
+    assert new_c.anchor is None and new_c in r_manual.deck.vault
+    assert len(r_manual.deck.grid.all_cards()) == 1
+    r_manual.add_dead_cells(1)
+    r_manual.shards = 10
+    assert r_manual.repair_dead(1, 2) == 1
+    assert new_c.anchor is None and new_c in r_manual.deck.vault
+    print("[ok] 小 Boss 顺序对调、正式关部分敌人轻随机化、整备同名二合一 ++ 与仓库手动装配全部通过")
 
 
 def main():
@@ -453,6 +521,7 @@ def main():
     test_quality_drain_and_no_necro_instadeath()
     test_unified_card_upgrades()
     test_map_position_enemy_scaling()
+    test_partial_variation_and_warehouse_merge()
     print("LAYER BATTLE LEVELS & 284 OK")
     pygame.quit()
 

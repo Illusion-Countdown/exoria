@@ -35,7 +35,7 @@
         0.32
       ],
       "name": "CORE · LOH",
-      "hp": 360,
+      "hp": 320,
       "core": "core_loh"
     },
     {
@@ -46,7 +46,7 @@
         0.36
       ],
       "name": "WARD.01",
-      "hp": 85
+      "hp": 82
     },
     {
       "id": "w2",
@@ -56,7 +56,7 @@
         0.36
       ],
       "name": "WARD.02",
-      "hp": 85
+      "hp": 82
     },
     {
       "id": "p1",
@@ -66,7 +66,7 @@
         0.54
       ],
       "name": "PYLON.01",
-      "hp": 100,
+      "hp": 96,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -79,7 +79,7 @@
         0.54
       ],
       "name": "PYLON.02",
-      "hp": 100
+      "hp": 96
     },
     {
       "id": "m1",
@@ -109,7 +109,7 @@
         0.62
       ],
       "name": "SHORT.01",
-      "hp": 22
+      "hp": 24
     }
   ],
   "edges": [

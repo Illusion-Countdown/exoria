@@ -11,7 +11,7 @@
   "shards": 0,
   "objective": {
     "mode": "TIMED_BREAK_CORE",
-    "time_limit_s": 65,
+    "time_limit_s": 75,
     "core_targets": [
       "core_loh_1",
       "core_loh_2",
@@ -38,7 +38,7 @@
         0.3
       ],
       "name": "CORE · LOH.01",
-      "hp": 280,
+      "hp": 260,
       "core": "core_loh_1"
     },
     {
@@ -49,7 +49,7 @@
         0.34
       ],
       "name": "WARD.01",
-      "hp": 90
+      "hp": 85
     },
     {
       "id": "b1",
@@ -59,7 +59,7 @@
         0.38
       ],
       "name": "BRUTE.01",
-      "hp": 150
+      "hp": 140
     },
     {
       "id": "mk1",
@@ -69,7 +69,7 @@
         0.56
       ],
       "name": "MARKSMAN.01",
-      "hp": 72,
+      "hp": 68,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -82,7 +82,7 @@
         0.56
       ],
       "name": "MARKSMAN.02",
-      "hp": 72
+      "hp": 68
     },
     {
       "id": "s1",
@@ -92,7 +92,7 @@
         0.62
       ],
       "name": "SHORT.01",
-      "hp": 22
+      "hp": 24
     },
     {
       "id": "s2",
@@ -102,7 +102,7 @@
         0.62
       ],
       "name": "SHORT.02",
-      "hp": 22
+      "hp": 24
     }
   ],
   "edges": [
@@ -155,7 +155,7 @@
             0.32
           ],
           "name": "CORE · LOH.02",
-          "hp": 300,
+          "hp": 270,
           "core": "core_loh_2"
         },
         {
@@ -166,7 +166,7 @@
             0.32
           ],
           "name": "CORE · SPLITTER",
-          "hp": 125,
+          "hp": 115,
           "core": "core_splitter",
           "barrier": true
         },
@@ -178,7 +178,7 @@
             0.48
           ],
           "name": "QUANTIZER.01",
-          "hp": 120
+          "hp": 115
         },
         {
           "id": "r1",
@@ -188,7 +188,7 @@
             0.56
           ],
           "name": "RUNNER.01",
-          "hp": 40
+          "hp": 38
         },
         {
           "id": "r2",
@@ -198,7 +198,7 @@
             0.56
           ],
           "name": "RUNNER.02",
-          "hp": 40,
+          "hp": 38,
           "marked": true,
           "mark_source": "boss_scan",
           "echo_candidate": true
@@ -211,7 +211,7 @@
             0.62
           ],
           "name": "SHORT.03",
-          "hp": 22
+          "hp": 24
         },
         {
           "id": "s4",
@@ -221,7 +221,7 @@
             0.62
           ],
           "name": "SHORT.04",
-          "hp": 22
+          "hp": 24
         }
       ],
       "edges": [

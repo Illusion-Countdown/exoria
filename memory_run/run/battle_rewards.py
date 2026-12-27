@@ -5,17 +5,18 @@
 纯规则计算与一次性原子入账，便于测试防重复、回溯与规则边界。
 """
 BASE_SHARDS = {
-    "ANNIHILATE": 2,
-    "TIMED_CLEAR": 3,
-    "BREAK_CORE": 3,
-    "TIMED_BREAK_CORE": 4,
+    "ANNIHILATE": 3,
+    "TIMED_CLEAR": 4,
+    "BREAK_CORE": 4,
+    "TIMED_BREAK_CORE": 5,
 }
-NORMAL_HEAL = 5
-BOSS_HEAL = 20
-BOSS_SHARDS = 6
+NORMAL_HEAL = 15
+BOSS_HEAL = 35
+BOSS_SHARDS = 8
 BOSS_CARD_CHOICES = 5
 BOSS_CARD_PICK = 2
-GUARDIAN_MAX_HP_ADD = 10
+GUARDIAN_MAX_HP_ADD = 16
+GUARDIAN_SHARDS = 5
 
 
 def base_shards(mode):
@@ -34,10 +35,11 @@ def make_settlement(mode="ANNIHILATE", node_type="battle",
     kind = str(node_type or "battle")
     if kind == "guardian":
         first = int(layer_index or 0) == 0
+        g_shards = GUARDIAN_SHARDS if first else 0
         return {
             "kind": "guardian_enter_next" if first else "guardian_final",
             "node_type": kind, "mode": mode, "title": "层守卫突破" if first else "远征完成",
-            "base_shards": 0, "bonus_shards": 0, "shards": 0,
+            "base_shards": g_shards, "bonus_shards": 0, "shards": g_shards,
             "heal_hp": 0, "max_hp_add": GUARDIAN_MAX_HP_ADD if first else 0,
             "full_heal": bool(first), "repair_dead": 0, "card_pick": 0,
             "perfect": False, "hp_spent": float(hp_spent or 0.0),
@@ -74,6 +76,8 @@ def apply_settlement(run, settlement):
     if kind == "guardian_enter_next":
         run.max_hp = int(run.max_hp) + GUARDIAN_MAX_HP_ADD
         run.hp = run.max_hp
+        if out["shards"]:
+            run.shards = int(run.shards) + out["shards"]
         out["max_hp_add"] = GUARDIAN_MAX_HP_ADD
         out["heal_hp"] = run.max_hp
         return out
@@ -88,7 +92,7 @@ def apply_settlement(run, settlement):
         run.shards = int(run.shards) + out["shards"]
     repair = int(settlement.get("repair_dead", 0) or 0)
     if repair > 0 and getattr(run.deck.grid, "dead", None):
-        # 免费修复：cost_per=0 复用 repair_dead 的格子修复/仓库自动回位逻辑。
+        # 免费修复：cost_per=0 复用 repair_dead 仅修复坏死格（不自动装配仓库卡）。
         out["repair_dead"] = int(run.repair_dead(repair, 0))
     return out
 

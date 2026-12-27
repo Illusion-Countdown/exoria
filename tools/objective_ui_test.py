@@ -144,7 +144,7 @@ def test_hud_modes_layout_and_annihilate_silent():
     st = b.objective_state
     info = objective_ui.hud_texts(st)
     assert info["timed"] and info["has_core"]
-    assert info["timer"] == "00:52", info
+    assert info["timer"] == "01:02", info
     assert info["core_count"] == 3
     assert info["core_main"] == "核心剩余 3"
     assert info["core_detail"] == "在场 1 · 待刷 WAVE +1 ×2"

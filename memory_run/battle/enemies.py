@@ -39,24 +39,24 @@ class EnemiesMixin:
             self.spawn_wave()
 
     def enemy_hp_scale(self):
-        """普通战斗按地图深度（danger 1..9）线性提升敌人 HP（Boss 房与 danger=1 保持 1.0）。"""
+        """普通战斗按地图深度（danger 1..9）平滑提升敌人 HP（+7%/级，1.00×→1.56×；Boss 房独立）。"""
         room = getattr(self, "room", None) or {}
         if room.get("boss"):
             return 1.0
         if "hp_scale" in room and room["hp_scale"] is not None:
             return max(0.5, float(room["hp_scale"]))
         rank = max(1, int(room.get("danger", 1)))
-        return 1.0 + max(0, rank - 1) * 0.12
+        return 1.0 + max(0, rank - 1) * 0.07
 
     def enemy_damage_scale(self):
-        """普通战斗按地图深度（danger 1..9）平滑提升敌人伤害（上限 1.50×，Boss 房独立数值）。"""
+        """普通战斗按地图深度（danger 1..9）平滑提升敌人伤害（+3.5%/级，上限 1.30×；对齐玩家血量成长）。"""
         room = getattr(self, "room", None) or {}
         if room.get("boss"):
             return 1.0
         if "damage_scale" in room and room["damage_scale"] is not None:
             return max(0.5, float(room["damage_scale"]))
         rank = max(1, int(room.get("danger", 1)))
-        return min(1.50, 1.0 + max(0, rank - 1) * 0.06)
+        return min(1.30, 1.0 + max(0, rank - 1) * 0.035)
 
     def _make_wave_node(self, spec, by_id):
         kind = spec["kind"]
@@ -148,7 +148,9 @@ class EnemiesMixin:
             if key not in room and key in previous:
                 room[key] = previous[key]
         by_id = {}
-        for spec in room["nodes"]:
+        wave_nodes = self._vary_formal_specs(
+            room["nodes"], wave_index=self.wave_index)
+        for spec in wave_nodes:
             self._make_wave_node(spec, by_id)
         for a, b, kind in room["edges"]:
             if a in by_id and b in by_id:
@@ -221,7 +223,7 @@ class EnemiesMixin:
                 continue
             if n.kind == "MINION":
                 self.enemy_move(n, dt, 78.0, 170.0)
-                self.enemy_attack(n, dt, 2.0, 210, 6.0, RED)
+                self.enemy_attack(n, dt, 2.1, 210, 6.0, RED)
             elif n.kind == "SENTINEL":
                 self.enemy_attack(n, dt, 2.2, 230, 7.0, AMBER)
             elif n.kind == "PYLON":
@@ -231,12 +233,12 @@ class EnemiesMixin:
                 self.enemy_attack(n, dt, 2.3, 235, 7.0, PURPLE)
             elif n.kind == "ALLOCATOR":
                 self.enemy_attack(n, dt, 2.8, 190, 5.0, TEAL)
-                n.timers["special"] -= dt
+                n.timers["special"] = n.timers.get("special", 4.6) - dt
                 if n.timers["special"] <= 0:
-                    n.timers["special"] = 4.4
+                    n.timers["special"] = 4.6
                     self.spawn_minion(n)
             elif n.kind == "WARD":
-                # 支援位：周期性给最近友军套盾，保留 1.5s 破盾输出窗口。
+                # 支援位：周期性给最近友军套盾，保留 1.8s 破盾输出窗口。
                 n.timers["special"] = n.timers.get("special", 0.0) - dt
                 if n.timers["special"] <= 0:
                     n.timers["special"] = 5.0
@@ -245,7 +247,7 @@ class EnemiesMixin:
                     if allies:
                         allies.sort(key=lambda x: vdist(n.x, n.y, x.x, x.y))
                         t = allies[0]
-                        t.data["shield_t"] = 3.5
+                        t.data["shield_t"] = 3.2
                         self.bus.emit(events.BATTLE_WARD, target=t)
             elif n.kind == "RUNNER":
                 self.update_runner(n, dt)
@@ -318,9 +320,9 @@ class EnemiesMixin:
                 dx = target.x - n.x
                 dy = target.y - n.y
                 length = math.hypot(dx, dy) or 1.0
-                n.x = clamp(n.x + dx / length * wf(150) * dt,
+                n.x = clamp(n.x + dx / length * wf(190) * dt,
                             PLAY.x + n.r, PLAY.right - n.r)
-                n.y = clamp(n.y + dy / length * wf(150) * dt,
+                n.y = clamp(n.y + dy / length * wf(190) * dt,
                             PLAY.y + n.r, PLAY.bottom - n.r)
             n.timers["bind_atk"] = n.timers.get("bind_atk", 0.0) - dt
             if d <= ws(170) and n.timers["bind_atk"] <= 0:
@@ -472,7 +474,7 @@ class EnemiesMixin:
             if not n.data.get("dash_hit") and vdist(
                     n.x, n.y, self.player_node.x, self.player_node.y) < n.r + PLAYER_R + ws(5):
                 n.data["dash_hit"] = True
-                self.damage_player(self.enemy_out_damage(n, 7.0))
+                self.damage_player(self.enemy_out_damage(n, 8.0))
             n.data["dash_t"] = max(0.0, n.data["dash_t"] - dt)
             if n.data["dash_t"] <= 0:
                 n.data["dash_cd"] = n.data.get("dash_cd_time", 1.2)
@@ -509,9 +511,9 @@ class EnemiesMixin:
             n.x = clamp(raw_x, PLAY.x + n.r, PLAY.right - n.r)
             n.y = clamp(raw_y, PLAY.y + n.r, PLAY.bottom - n.r)
             if abs(n.x - raw_x) > 0.01 or abs(n.y - raw_y) > 0.01:
-                # 撞墙/边界：硬直并暴露 2.2s 易伤窗口，奖励诱撞操作。
-                n.data["charge_stun"] = 1.35
-                n.data["vuln_t"] = max(float(n.data.get("vuln_t", 0.0)), 2.2)
+                # 撞墙/边界：硬直并暴露 2.4s 易伤窗口，奖励诱撞操作。
+                n.data["charge_stun"] = 1.45
+                n.data["vuln_t"] = max(float(n.data.get("vuln_t", 0.0)), 2.4)
                 n.data["charge_t"] = 0.0
                 self.toast("重装体撞墙硬直：易伤！", 1.2)
             if not n.data.get("charge_hit") and vdist(
@@ -554,7 +556,7 @@ class EnemiesMixin:
         if n.data["aim_cd"] <= 0:
             n.data["aim_x"] = self.player_node.x
             n.data["aim_y"] = self.player_node.y
-            n.data["aim_t"] = 0.8
+            n.data["aim_t"] = 0.85
 
     def _fire_marksman_laser(self, n):
         px, py = n.data.get("aim_x", n.x), n.data.get("aim_y", n.y)
@@ -562,7 +564,7 @@ class EnemiesMixin:
         if dist <= ws(900) and seg_point_dist(
                 self.player_node.x, self.player_node.y, n.x, n.y, px, py) <= ws(14):
             self.damage_player(self.enemy_out_damage(n, 12.0))
-        n.data["aim_cd"] = 2.7
+        n.data["aim_cd"] = 2.6
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
 
     def update_short(self, n, dt):
@@ -579,7 +581,7 @@ class EnemiesMixin:
             self.bus.emit(events.BATTLE_EXPLODE, x=n.x, y=n.y, radius=blast_r,
                           color=GOLD, dud=False)
             if d <= blast_r and self.dash_t <= 0:
-                self.damage_player(self.enemy_out_damage(n, 12.0))
+                self.damage_player(self.enemy_out_damage(n, 13.0))
                 self.run.add_dead_cells(1)
             self.kill_node(n, source="suicide")
 
@@ -591,8 +593,8 @@ class EnemiesMixin:
                     self._fire_loh_heavy(n)
                 elif n.data.get("loh_mode") == "burst":
                     self._fire_loh_burst(n)
-                    # 释放环形弹幕后核心过热，给予 2.5s 易伤爆发窗口。
-                    n.data["vuln_t"] = max(float(n.data.get("vuln_t", 0.0)), 2.5)
+                    # 释放环形弹幕后核心过热，给予 2.6s 易伤爆发窗口。
+                    n.data["vuln_t"] = max(float(n.data.get("vuln_t", 0.0)), 2.6)
                 n.data["loh_mode"] = None
             return
         n.data["heavy_cd"] = max(0.0, n.data.get("heavy_cd", 0.0) - dt)
@@ -612,13 +614,19 @@ class EnemiesMixin:
     def _fire_loh_heavy(self, n):
         ang = math.atan2(self.player_node.y - n.y, self.player_node.x - n.x)
         speed = wf(145)
+        dmg = self.enemy_out_damage(n, 14.0)
+        if n.data.get("weak_mark"):
+            dmg *= 0.65
         self.projectiles.append(Projectile(
             n.x, n.y, math.cos(ang) * speed, math.sin(ang) * speed,
-            ws(12), 16.0, TEAL))
+            ws(12), dmg, TEAL))
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
 
     def _fire_loh_burst(self, n):
         speed = wf(135)
+        dmg = self.enemy_out_damage(n, 6.0)
+        if n.data.get("weak_mark"):
+            dmg *= 0.65
         gaps = {0, 6, 12}
         for i in range(18):
             if i in gaps:
@@ -626,7 +634,7 @@ class EnemiesMixin:
             ang = i * math.tau / 18 + self.time * 0.15
             self.projectiles.append(Projectile(
                 n.x, n.y, math.cos(ang) * speed, math.sin(ang) * speed,
-                ws(6), 6.0, TEAL))
+                ws(6), dmg, TEAL))
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
 
     def handle_enemy_death(self, n, source=None):
@@ -673,7 +681,7 @@ class EnemiesMixin:
         self.bus.emit(events.BATTLE_EXPLODE, x=n.x, y=n.y, radius=rad,
                       color=GOLD, dud=False)
         next_gen = gen + 1
-        hp = {1: 56.0, 2: 30.0}[next_gen]
+        hp = float(round({1: 52.0, 2: 28.0}[next_gen] * min(1.35, self.enemy_hp_scale())))
         radius = ws(24) if next_gen == 1 else ws(17)
         # 两代子体都再向外展开：gen1 更宽，gen2 收窄避免中间重叠。
         spread = ws(140) if next_gen == 1 else ws(100)
@@ -770,12 +778,10 @@ class EnemiesMixin:
             return
         n.timers["atk"] = period * self.run.rng.uniform(0.85, 1.15)
         rank = int(self.room.get("danger", 1))
-        shots = 1 + (1 if rank >= 3 else 0) + (1 if rank >= 6 else 0)
-        if rank >= 9:
-            shots += 1
+        shots = 1 + (1 if rank >= 4 else 0) + (1 if rank >= 8 else 0)
         if self.room.get("boss"):
             shots = max(shots, 2)
-        n.timers["atk"] *= max(0.62, 1.0 - 0.045 * rank)
+        n.timers["atk"] *= max(0.74, 1.0 - 0.03 * rank)
         if n.data.get("weak_mark"):
             dmg *= 0.65
         if n.data.get("enrage_t", 0.0) > 0:
@@ -797,14 +803,15 @@ class EnemiesMixin:
         partner_id = n.data.get("partner")
         if not partner_id:
             return
-        other = self.by_id.get(partner_id)
+        by_id = getattr(self, "by_id", None) or {}
+        other = by_id.get(partner_id)
         if other is None or not other.alive:
             return
         if self.graph.between(n, other, WEAK):
             return
         if self.graph.between(n, other, STRONG):
             return
-        n.timers["special"] -= dt
+        n.timers["special"] = n.timers.get("special", 1.6) - dt
         if n.timers["special"] <= 0:
             n.timers["special"] = 1.6
             self.graph.add_edge(n, other, STRONG, unique=False)
@@ -894,7 +901,7 @@ class EnemiesMixin:
                     self.spawn_minion(n)
                 # 第二阶段 + 有塔架：周期性全屏弹幕。
                 if n.data.get("phase2"):
-                    n.timers["special"] -= dt
+                    n.timers["special"] = n.timers.get("special", 6.0) - dt
                     if n.timers["special"] <= 0:
                         n.timers["special"] = 6.0
                         self.gc_ring(n)
@@ -915,7 +922,7 @@ class EnemiesMixin:
             self.enemy_attack(n, dt, 3.2, 220, 6.0, MAGENTA)
         elif boss == "auditor":
             self.enemy_attack(n, dt, 2.4, 210, 6.0, AMBER)
-            n.timers["special"] -= dt
+            n.timers["special"] = n.timers.get("special", 6.5) - dt
             if n.timers["special"] <= 0:
                 n.timers["special"] = 6.5
                 corrupted = False
@@ -926,7 +933,7 @@ class EnemiesMixin:
                 self.bus.emit(events.BATTLE_AUDIT, node=n, corrupted=corrupted)
         elif boss == "kernel":
             self.enemy_attack(n, dt, 2.6, 230, 6.0, CYAN)
-            n.timers["special"] -= dt
+            n.timers["special"] = n.timers.get("special", 3.5) - dt
             if n.timers["special"] <= 0:
                 n.timers["special"] = 3.5
                 ang = math.atan2(self.player_node.y - n.y, self.player_node.x - n.x)

@@ -185,9 +185,14 @@ class Deck:
             self.add(key)
 
     def add(self, key, up=False, auto=True):
+        if key not in CARD_DEFS:
+            raise KeyError(key)
         card = Card(key, up)
         self.cards.append(card)
-        if auto and not self.grid.auto_place(card):
+        if auto:
+            if not self.grid.auto_place(card):
+                self.vault.append(card)
+        else:
             self.vault.append(card)
         return card
 
@@ -238,6 +243,27 @@ class Deck:
         q = self.quality() if q is None else q
         return (0.0, 0.08, 0.18, 0.30)[self.quality_band(q)]
 
+    def merge_pair(self, keep, consume):
+        """将两张同名未升级卡牌二合一为 ++ 卡牌（支持网格/仓库/拖拽跨区合并）。"""
+        if keep is None or consume is None or keep is consume:
+            return False
+        if keep.key != consume.key or keep.up or consume.up:
+            return False
+        if keep not in self.cards or consume not in self.cards:
+            return False
+        if getattr(keep, "special_def", None) is not None or getattr(consume, "special_def", None) is not None:
+            return False
+        keep.work_discount = max(
+            int(getattr(keep, "work_discount", 0) or 0),
+            int(getattr(consume, "work_discount", 0) or 0),
+        )
+        self.grid.remove(consume)
+        if consume in self.vault:
+            self.vault.remove(consume)
+        self.cards.remove(consume)
+        keep.up = True
+        return True
+
     def upgrade_cards(self, a, b):
         """拖动同名基础卡互相覆盖 = 免费升级，不消耗碎片。"""
         if a is None or b is None or a is b:
@@ -246,11 +272,7 @@ class Deck:
             return False
         if not (a.anchor and b.anchor):
             return False
-        self.grid.remove(b)
-        if b in self.cards:
-            self.cards.remove(b)
-        a.up = True
-        return True
+        return self.merge_pair(a, b)
 
     # ------------------------------------------------------------ 战斗牌堆
     def room_pile(self, rng):

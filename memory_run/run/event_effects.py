@@ -76,7 +76,7 @@ def _card(run, key, count=1):
     count = max(1, int(count or 1))
     try:
         for _ in range(count):
-            run.deck.add(key)
+            run.deck.add(key, auto=False)
     except Exception as exc:
         raise EffectError("无法获得卡牌 %s: %s" % (key or "?", exc))
     return "获得「%s」×%d" % (key, count)
@@ -86,7 +86,7 @@ def _card_random(run, count):
     count = max(1, min(MAX_CARD_DRAW, int(count or 1)))
     picked = run.make_card_rewards(count)
     for key in picked:
-        run.deck.add(key)
+        run.deck.add(key, auto=False)
     return "随机获得 %s" % "、".join(picked)
 
 
@@ -97,10 +97,6 @@ def _repair_dead(run, count):
     for cell in dead[:count]:
         run.deck.grid.dead.discard(cell)
         fixed += 1
-    if fixed:
-        for card in list(run.deck.vault):
-            if run.deck.grid.auto_place(card):
-                run.deck.vault.remove(card)
     return "修复坏死格 %d/%d" % (fixed, count)
 
 
@@ -321,7 +317,7 @@ def _card_draft(run, eff):
     shown = run.rng.sample(keys, min(show, len(keys)))
     chosen = run.rng.sample(shown, min(pick, len(shown)))
     for key in chosen:
-        run.deck.add(key, up=upgraded)
+        run.deck.add(key, up=upgraded, auto=False)
     tag = "++" if upgraded else ""
     return "展示 %s，获选 %s" % (
         "、".join(k + tag for k in shown),

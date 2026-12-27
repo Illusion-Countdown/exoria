@@ -67,7 +67,7 @@ def test_p1_mark_room_and_transition():
     b.final_update(0.1)
     assert b.final_state.phase == FINAL_PHASE_SWEEP
     assert b.final_boss.hostile and b.final_boss.targetable
-    assert b.final_boss.hp == b.final_boss.max_hp == 600.0
+    assert b.final_boss.hp == b.final_boss.max_hp == 850.0
 
     plain = make_battle(seed_debt=False)
     assert not [n for n in plain.graph.nodes if n.data.get("final_echo_source")]
@@ -126,11 +126,11 @@ def test_p3_marks_lock_cut_reconnect_and_weak():
     b.final_enter_p3()
     boss = b.final_boss
     marks = b.final_marks
-    assert boss.hp == 180.0 and boss.max_hp == 600.0
+    assert boss.hp == 255.0 and boss.max_hp == 850.0
     assert marks["top"].max_hp == 400.0
     assert marks["bottom"].max_hp == marks["left"].max_hp == marks["right"].max_hp == 200.0
     b.apply_damage(boss, 9999, source="test")
-    assert boss.hp == 180.0, "REFILL keeps the 30% lock"
+    assert boss.hp == 255.0, "REFILL keeps the 30% lock"
 
     top = marks["top"]
     e = next(iter(b.graph.incoming(top, "STRONG")))
@@ -144,12 +144,12 @@ def test_p3_marks_lock_cut_reconnect_and_weak():
     b.apply_damage(top, 99999, source="test")
     assert not top.alive
     hp_before_collision = boss.hp
-    assert hp_before_collision > 180.0, "回血标记重连后 Boss 回了一些血"
+    assert hp_before_collision > 255.0, "回血标记重连后 Boss 回了一些血"
     assert boss.hp == hp_before_collision, "标记碎块飞行中，到达 Boss 前不应扣血"
     b.final_update_mark_collisions(b.FINAL_MARK_COLLISION_TIME)
     assert boss.hp < hp_before_collision
     b.apply_damage(boss, 10, source="test")
-    assert boss.hp < 180.0, "lock releases after REFILL mark is recovered"
+    assert boss.hp < 255.0, "lock releases after REFILL mark is recovered"
 
     for slot in ("bottom", "left", "right"):
         mark = marks[slot]
@@ -173,11 +173,33 @@ def test_p3_all_skill_states_and_pull_cut():
         b.update(0.1, {"mouse": (W // 2, H // 2), "mvx": 0, "mvy": 0})
 
 
+def test_p1_all_marked_echo_kinds_no_crash():
+    """回归：所有可能在 17 关被标记的敌种（含 ALLOCATOR/CYCLER/AD/GATE/SPLITTER）进 P1 均不崩溃。"""
+    kinds = (
+        "MINION", "RUNNER", "PYLON", "WARD", "MARKSMAN", "CYCLER",
+        "ALLOCATOR", "BRUTE", "QUANTIZER", "GATE", "SPLITTER",
+        "AD_SERVER", "AD_LOADER",
+    )
+    for kind in kinds:
+        run = RunState(level=load_p1_mark_encounter(), deck_keys=["CUT", "SWEEP", "ECC"])
+        run.final_debt.record_unvisited(
+            "reg:" + kind, kind, elite=(kind in ("GATE", "SPLITTER", "AD_SERVER")))
+        b = create_battle(run)
+        b.state = "playing"
+        b.intro_t = 0.0
+        for _ in range(180):
+            b.update(1 / 60, {"mouse": (W // 2, H // 2), "mvx": 0, "mvy": 0})
+        kill_all_hostiles(b)
+        b.update(0.1, {"mouse": (W // 2, H // 2), "mvx": 0, "mvy": 0})
+        assert b.final_state.phase in (FINAL_PHASE_MARK, FINAL_PHASE_SWEEP), (kind, b.final_state.phase)
+
+
 def main():
     test_p1_mark_room_and_transition()
     test_p2_links_address_cut_and_p3_transition()
     test_p3_marks_lock_cut_reconnect_and_weak()
     test_p3_all_skill_states_and_pull_cut()
+    test_p1_all_marked_echo_kinds_no_crash()
     print("FINAL BOSS BATTLE OK")
 
 

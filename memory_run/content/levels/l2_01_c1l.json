@@ -32,7 +32,7 @@
         0.4
       ],
       "name": "BRUTE.01",
-      "hp": 145,
+      "hp": 135,
       "barrier": true
     },
     {
@@ -43,7 +43,7 @@
         0.34
       ],
       "name": "ALLOCATOR.01",
-      "hp": 105,
+      "hp": 96,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -76,7 +76,7 @@
         0.28
       ],
       "name": "WARD.01",
-      "hp": 85
+      "hp": 82
     },
     {
       "id": "s1",
@@ -86,7 +86,7 @@
         0.6
       ],
       "name": "SHORT.01",
-      "hp": 22
+      "hp": 24
     },
     {
       "id": "s2",
@@ -96,7 +96,7 @@
         0.6
       ],
       "name": "SHORT.02",
-      "hp": 22
+      "hp": 24
     }
   ],
   "edges": [
@@ -136,133 +136,5 @@
       "STRONG"
     ]
   ],
-  "extra_waves": [
-    {
-      "name": "WAVE 2 · 突击增援",
-      "wait": 0.9,
-      "spawn": "batch",
-      "nodes": [
-        {
-          "id": "scope2",
-          "kind": "ROOT",
-          "p": [
-            0.5,
-            0.08
-          ],
-          "name": "SCOPE.W2"
-        },
-        {
-          "id": "b2",
-          "kind": "BRUTE",
-          "p": [
-            0.5,
-            0.4
-          ],
-          "name": "BRUTE.02",
-          "hp": 150,
-          "barrier": true
-        },
-        {
-          "id": "w2",
-          "kind": "WARD",
-          "p": [
-            0.3,
-            0.32
-          ],
-          "name": "WARD.02",
-          "hp": 90
-        },
-        {
-          "id": "mk1",
-          "kind": "MARKSMAN",
-          "p": [
-            0.72,
-            0.32
-          ],
-          "name": "MARKSMAN.01",
-          "hp": 70,
-          "marked": true,
-          "mark_source": "boss_scan",
-          "echo_candidate": true
-        },
-        {
-          "id": "r3",
-          "kind": "RUNNER",
-          "p": [
-            0.24,
-            0.54
-          ],
-          "name": "RUNNER.03",
-          "hp": 38
-        },
-        {
-          "id": "r4",
-          "kind": "RUNNER",
-          "p": [
-            0.76,
-            0.54
-          ],
-          "name": "RUNNER.04",
-          "hp": 38
-        },
-        {
-          "id": "s3",
-          "kind": "SHORT",
-          "p": [
-            0.38,
-            0.62
-          ],
-          "name": "SHORT.03",
-          "hp": 22
-        },
-        {
-          "id": "s4",
-          "kind": "SHORT",
-          "p": [
-            0.62,
-            0.62
-          ],
-          "name": "SHORT.04",
-          "hp": 22
-        }
-      ],
-      "edges": [
-        [
-          "scope2",
-          "b2",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "w2",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "mk1",
-          "STRONG"
-        ],
-        [
-          "w2",
-          "b2",
-          "STRONG"
-        ],
-        [
-          "mk1",
-          "b2",
-          "STRONG"
-        ],
-        [
-          "w2",
-          "r3",
-          "STRONG"
-        ],
-        [
-          "mk1",
-          "r4",
-          "STRONG"
-        ]
-      ]
-    }
-  ]
+  "extra_waves": []
 }

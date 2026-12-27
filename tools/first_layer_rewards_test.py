@@ -39,19 +39,19 @@ def test_content_and_stage_tables():
     # 前五个数值奖励：三段逐一取值
     hp = [_gain("reward_echo_origin", 1, s)[0]["delta"] for s in (1, 2, 3)]
     repair = [_gain("reward_echo_origin", 2, s)[0]["count"] for s in (1, 2, 3)]
-    assert hp == [8, 13, 17] and repair == [2, 3, 4]
-    assert [_gain("reward_echo_origin", 0, s)[0]["delta"] for s in (1, 2, 3)] == [6, 9, 12]
-    assert [_gain("reward_light_leap", 0, s)[0]["delta"] for s in (1, 2, 3)] == [6, 9, 12]
-    assert [_gain("reward_light_leap", 1, s)[0]["delta"] for s in (1, 2, 3)] == [3, 5, 6]
+    assert hp == [16, 24, 32] and repair == [2, 3, 4]
+    assert [_gain("reward_echo_origin", 0, s)[0]["delta"] for s in (1, 2, 3)] == [10, 15, 20]
+    assert [_gain("reward_light_leap", 0, s)[0]["delta"] for s in (1, 2, 3)] == [8, 12, 16]
+    assert [_gain("reward_light_leap", 1, s)[0]["delta"] for s in (1, 2, 3)] == [4, 6, 8]
     assert [_gain("reward_light_leap", 2, s)[0]["count"] for s in (1, 2, 3)] == [1, 2, 2]
-    assert [_gain("reward_balance_matrix", 0, s)[0]["delta"] for s in (1, 2, 3)] == [4, 6, 8]
-    assert [_gain("reward_balance_matrix", 1, s)[0]["delta"] for s in (1, 2, 3)] == [4, 6, 8]
+    assert [_gain("reward_balance_matrix", 0, s)[0]["delta"] for s in (1, 2, 3)] == [8, 12, 16]
+    assert [_gain("reward_balance_matrix", 1, s)[0]["delta"] for s in (1, 2, 3)] == [6, 9, 12]
     assert [_gain("reward_balance_matrix", 3, s)[0]["count"] for s in (1, 2, 3)] == [1, 2, 2]
-    assert [_gain("reward_star_supply", 0, s)[0]["delta"] for s in (1, 2, 3)] == [11, 17, 22]
-    assert [_gain("reward_star_supply", 2, s)[0]["delta"] for s in (1, 2, 3)] == [6, 9, 12]
+    assert [_gain("reward_star_supply", 0, s)[0]["delta"] for s in (1, 2, 3)] == [20, 30, 40]
+    assert [_gain("reward_star_supply", 2, s)[0]["delta"] for s in (1, 2, 3)] == [8, 12, 16]
     assert [_gain("reward_star_supply", 3, s)[0]["count"] for s in (1, 2, 3)] == [1, 2, 2]
-    assert [_gain("reward_final_plan", 0, s)[0]["delta"] for s in (1, 2, 3)] == [8, 12, 16]
-    assert [_gain("reward_final_plan", 1, s)[0]["delta"] for s in (1, 2, 3)] == [3, 5, 6]
+    assert [_gain("reward_final_plan", 0, s)[0]["delta"] for s in (1, 2, 3)] == [12, 18, 24]
+    assert [_gain("reward_final_plan", 1, s)[0]["delta"] for s in (1, 2, 3)] == [4, 6, 8]
     assert [_gain("reward_final_plan", 2, s)[0]["delta"] for s in (1, 2, 3)] == [2, 2, 2]
     # 中段专属只在中段、后段专属只在后段
     for rid in mid_only:
@@ -106,10 +106,10 @@ def test_effects_and_rules():
     r = _run()
     r.hp = 50.0
     assert ee.apply_effects(r, [{"type": "max_hp", "delta": 8}])[1] == []
-    assert r.max_hp == 114 and r.hp == 50.0
+    assert r.max_hp == 123 and r.hp == 50.0
     r = _run(); r.hp = 50.0
     assert ee.apply_reward(r, cp.get_reward("reward_heaven_forge@2"), [1, 3])["ok"]
-    assert r.max_hp == 114 and r.hp == 58.0 and r.max_work_bonus == 2
+    assert r.max_hp == 127 and r.hp == 62.0 and r.max_work_bonus == 3
     # 回复不溢出
     r = _run(); r.hp = r.max_hp
     assert ee.apply_effects(r, [{"type": "hp", "delta": 999}])[1] == []
@@ -121,13 +121,13 @@ def test_effects_and_rules():
     assert r.plugin_base_grid == (6, 5) and any(c.up for c in r.deck.cards)
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_star_ring_workshop@2"), [0])["ok"]
-    assert r.write_damage_pct == 7.0
+    assert r.write_damage_pct == 18.0
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_final_throne@3"), [3, 0])["ok"]
-    assert r.write_power_bonus == 6.0 and r.plugin_capacity == 5
+    assert r.write_power_bonus == 9.0 and r.plugin_capacity == 5
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_spirit_sanctum@2"), [3])["ok"]
-    assert abs(r.work_regen - 4.0 / 1.15) < 1e-9
+    assert abs(r.work_regen - 3.5 / 1.25) < 1e-9
     # 插件 / 卡牌 / 回溯 / 跳跃
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_star_ring_workshop@2"), [1])["ok"]

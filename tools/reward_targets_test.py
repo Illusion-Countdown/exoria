@@ -102,7 +102,7 @@ def test_prepare_pure_and_all_five_target_types():
     assert "#1" in cut_items[0]["name"] and "#2" in cut_items[1]["name"]
     # 选择第 2 张 CUT 升级，同时领取 work_cap +2
     res2 = rt.commit(r2, sess2, plan_up, [[cut_items[1]["id"]]])
-    assert res2["ok"] is True and r2.max_work_bonus == 2
+    assert res2["ok"] is True and r2.max_work_bonus == 3
     target_uid = cut_items[1]["card_uid"]
     upgraded_cut = next(c for c in r2.deck.cards if c.uid == target_uid)
     assert upgraded_cut.up is True and card_effective_work(upgraded_cut) == 1
@@ -138,7 +138,7 @@ def test_prepare_pure_and_all_five_target_types():
     assert bad_res["ok"] is False and r3.shards == shards_before and chosen_pid in r3.plugins
     # 合法提交同时卸下指定插件并发 7 碎片
     ok_un = rt.commit(r3, sess_un, plan_un, [[chosen_pid]])
-    assert ok_un["ok"] is True and chosen_pid not in r3.plugins and r3.shards == shards_before + 7
+    assert ok_un["ok"] is True and chosen_pid not in r3.plugins and r3.shards == shards_before + 8
     print("[ok] reward_targets.prepare / commit 五类自选目标、无 RNG 污染、过期检测与原子回滚通过")
 
 

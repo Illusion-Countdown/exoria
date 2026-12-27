@@ -38,15 +38,15 @@ DEEPSEEK_WHALE_CHARGE_ACCEL = wf(4200.0)
 DEEPSEEK_WHALE_CHARGE_RADIUS = wf(24.0)
 DEEPSEEK_WHALE_ATTACK_DAMAGE = 24.0
 DEFAULT_HP = {
-    "MINION": 36, "CYCLER": 75, "ALLOCATOR": 100, "WARD": 85,
-    "PYLON": 100, "QUANTIZER": 120, "GC_CORE": 600,
-    # v0.6 运行时层普通/精英（#284 数值与节奏重调，不改碰撞半径）
-    "RUNNER": 36, "BRUTE": 140, "MARKSMAN": 68, "SHORT": 22,
-    "SPLITTER": 120, "GATE": 135, "LOH": 380, "REFSTORM": 420,
+    "MINION": 36, "CYCLER": 78, "ALLOCATOR": 96, "WARD": 82,
+    "PYLON": 96, "QUANTIZER": 115, "GC_CORE": 600,
+    # v0.6 运行时层普通/精英（#284 全战斗数值重调，不改碰撞半径）
+    "RUNNER": 38, "BRUTE": 135, "MARKSMAN": 66, "SHORT": 24,
+    "SPLITTER": 115, "GATE": 130, "LOH": 340, "REFSTORM": 420,
     # #283 第一层双子守卫内部节点（仅 twin_cat_demo / 正式关卡使用）。
-    "TWIN_A": 600, "TWIN_B": 600,
+    "TWIN_A": 520, "TWIN_B": 520,
     # v0.8 应用层普通/精英（仅广告弹窗组进入正式关卡；其余保留代码兼容）
-    "AD_SERVER": 200, "AD_LOADER": 55, "POPUP": 24,
+    "AD_SERVER": 185, "AD_LOADER": 55, "POPUP": 24,
     "AUTH_GATE": 160, "LOGIN": 50, "CAPTCHA": 60,
     "REQUEST": 20, "ENDPOINT": 80, "WORKER": 24,
 }

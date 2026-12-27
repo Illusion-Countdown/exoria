@@ -11,7 +11,7 @@
   "shards": 0,
   "objective": {
     "mode": "TIMED_BREAK_CORE",
-    "time_limit_s": 50,
+    "time_limit_s": 55,
     "core_targets": [
       "core_gate_l",
       "core_gate_r"
@@ -37,7 +37,7 @@
         0.36
       ],
       "name": "CORE · GATE.L",
-      "hp": 145,
+      "hp": 135,
       "core": "core_gate_l",
       "barrier": true,
       "gate_id": "gate_l2_07_l",
@@ -57,7 +57,7 @@
         0.36
       ],
       "name": "CORE · GATE.R",
-      "hp": 145,
+      "hp": 135,
       "core": "core_gate_r",
       "barrier": true,
       "gate_id": "gate_l2_07_r",
@@ -74,7 +74,7 @@
         0.34
       ],
       "name": "PYLON.LOCK.L",
-      "hp": 105
+      "hp": 98
     },
     {
       "id": "pylon_r",
@@ -84,7 +84,7 @@
         0.34
       ],
       "name": "PYLON.LOCK.R",
-      "hp": 105
+      "hp": 98
     },
     {
       "id": "ward_mid",
@@ -94,7 +94,7 @@
         0.28
       ],
       "name": "WARD.LOCK.C",
-      "hp": 95
+      "hp": 85
     },
     {
       "id": "mk1",
@@ -104,7 +104,7 @@
         0.58
       ],
       "name": "MARKSMAN.01",
-      "hp": 70
+      "hp": 66
     },
     {
       "id": "mk2",
@@ -114,7 +114,7 @@
         0.58
       ],
       "name": "MARKSMAN.02",
-      "hp": 70,
+      "hp": 66,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -127,7 +127,7 @@
         0.62
       ],
       "name": "SHORT.01",
-      "hp": 22
+      "hp": 24
     },
     {
       "id": "s2",
@@ -137,7 +137,7 @@
         0.62
       ],
       "name": "SHORT.02",
-      "hp": 22
+      "hp": 24
     }
   ],
   "edges": [

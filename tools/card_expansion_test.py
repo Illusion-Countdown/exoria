@@ -65,7 +65,7 @@ def test_card_defs():
         assert "up" not in CARD_DEFS[key]
     assert CARD_USES["REGEN"] == 1 and CARD_USES["FULL_GC"] == 1
     assert SHAPE_NAMES[(2, 2)] == "2×2"
-    assert GIRL_BASE_STATS["regen"] == 4.0
+    assert GIRL_BASE_STATS["regen"] == 3.5
     assert CARD_DEFS["OVERDUE"]["target"] == "node"
     overdue_desc = CARD_DEFS["OVERDUE"]["desc"]
     assert "60 伤害" in CARD_DEFS["STRIKE"]["desc"]
@@ -79,14 +79,14 @@ def test_card_defs():
 
 def test_work_regen_and_costs():
     run, b = make_battle()
-    assert run.work_regen == 4.0
+    assert run.work_regen == 3.5
     b.work_used = 8.0
-    b.update_work(4.0)
+    b.update_work(3.5)
     assert abs(b.work_used - 7.0) < 1e-6, b.work_used
     # RECHARGE：4x 恢复速度
     assert b.apply_card(Card("RECHARGE"), None)
     b.work_used = 8.0
-    b.update_work(4.0)
+    b.update_work(3.5)
     assert abs(b.work_used - 4.0) < 1e-6, b.work_used
     # 工作内存消耗
     for key, work in (("CUT", 2), ("SWEEP", 4), ("SLICE", 3),
@@ -128,20 +128,20 @@ def test_heal_shield_regen():
     b.iframe = 0.0
     b.run.hp = b.hp
     assert b.apply_card(Card("SHIELD"), None)
-    assert b.player_shield == 30.0
+    assert b.player_shield == 32.0
     b.damage_player(10.0, force=True)
-    assert abs(b.player_shield - 20.0) < 1e-6, b.player_shield
+    assert abs(b.player_shield - 22.0) < 1e-6, b.player_shield
     assert abs(b.hp - 100.0) < 1e-6, b.hp
     b.damage_player(50.0, force=True)
     assert b.player_shield == 0.0
-    assert abs(b.hp - 70.0) < 1e-6, b.hp
+    assert abs(b.hp - 72.0) < 1e-6, b.hp
 
     b.hp = 40.0
     b.run.hp = 40.0
     assert b.apply_card(Card("REGEN"), None)
     for _ in range(5):
         b.update_status(1.0)
-    assert abs(b.hp - 80.0) < 1e-6, b.hp
+    assert abs(b.hp - 85.0) < 1e-6, b.hp
 
 
 def test_damage_cards():
@@ -155,7 +155,7 @@ def test_damage_cards():
     assert b.apply_card(Card("CORRODE"), target)
     for _ in range(8):
         b.update_zones(0.5)
-    assert abs(n2.hp - 104.0) < 1e-6, n2.hp
+    assert abs(n2.hp - 88.0) < 1e-6, n2.hp
 
     n3 = add_enemy(b, hp=300.0, x=PLAY.x + ws(700), y=PLAY.y + ws(400))
     n4 = add_enemy(b, hp=300.0, x=n3.x + ws(80), y=n3.y)

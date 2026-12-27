@@ -129,9 +129,9 @@ def test_engine():
     # #258：扩容事件以永久基础数值换名额；1 次 +1，容量上限 6，第三次不可选且零变化。
     expand = cp.get_event("EV_PLUGIN_EXPANSION")
     ex = RunState(seed=14, deck_keys=["CUT"])
-    assert ex.max_hp == 106 and ex.speed == 268 and ex.plugin_capacity == 4
+    assert ex.max_hp == 115 and ex.speed == 268 and ex.plugin_capacity == 4
     assert ee.apply_option(ex, expand["options"][0])["ok"]
-    assert ex.max_hp == 96 and ex.plugin_capacity == 5 and ex.hp <= ex.max_hp
+    assert ex.max_hp == 105 and ex.plugin_capacity == 5 and ex.hp <= ex.max_hp
     assert ee.apply_option(ex, expand["options"][1])["ok"]
     assert ex.speed == 244 and ex.plugin_capacity == 6
     before = snapshot(ex)
@@ -265,7 +265,7 @@ def test_ui():
         assert app3.runtime_session.reward_ready and snapshot(app3.run) == before
         app3.draw()
         click(app3, "confirm")
-        assert app3.runtime_session.phase == "feedback" and app3.run.hp == 53.0
+        assert app3.runtime_session.phase == "feedback" and app3.run.hp == 64.0
         after3 = snapshot(app3.run)
         app3.draw()
         click(app3, "continue")

@@ -288,10 +288,6 @@ class RunState:
             self.deck.grid.dead.discard(cell)
             removed += 1
         self.shards -= removed * cost_per
-        # 修好格子后，仓库里放不下的卡可以尝试放回
-        for card in list(self.deck.vault):
-            if self.deck.grid.auto_place(card):
-                self.deck.vault.remove(card)
         return removed
 
     # ------------------------------------------------------------ 奖励
@@ -325,8 +321,9 @@ class RunState:
             out.append(self.rng.choice(pool))
         return out
 
-    def add_card(self, key):
-        card = self.deck.add(key)
+    def add_card(self, key, auto=False):
+        """战斗外获得的卡牌默认进入仓库，交由玩家在整备界面手动编入或合成 ++。"""
+        card = self.deck.add(key, auto=auto)
         self.stats["cards"] += 1
         return card
 

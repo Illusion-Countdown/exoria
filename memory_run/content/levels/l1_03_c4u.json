@@ -32,7 +32,7 @@
         0.38
       ],
       "name": "CYCLER.A",
-      "hp": 75,
+      "hp": 78,
       "partner": "c2",
       "barrier": true
     },
@@ -44,7 +44,7 @@
         0.38
       ],
       "name": "CYCLER.B",
-      "hp": 75,
+      "hp": 78,
       "partner": "c1"
     },
     {
@@ -55,7 +55,7 @@
         0.26
       ],
       "name": "ALLOCATOR.01",
-      "hp": 100,
+      "hp": 96,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -88,7 +88,7 @@
         0.54
       ],
       "name": "RUNNER.01",
-      "hp": 36
+      "hp": 38
     }
   ],
   "edges": [
@@ -161,7 +161,7 @@
             0.38
           ],
           "name": "CYCLER.C",
-          "hp": 75,
+          "hp": 78,
           "partner": "c4",
           "marked": true,
           "mark_source": "boss_scan",
@@ -175,7 +175,7 @@
             0.48
           ],
           "name": "CYCLER.D",
-          "hp": 75,
+          "hp": 78,
           "partner": "c3"
         },
         {
@@ -186,7 +186,7 @@
             0.48
           ],
           "name": "CYCLER.E",
-          "hp": 75,
+          "hp": 78,
           "partner": "c6"
         },
         {
@@ -197,7 +197,7 @@
             0.38
           ],
           "name": "CYCLER.F",
-          "hp": 75,
+          "hp": 78,
           "partner": "c5",
           "barrier": true
         },
@@ -209,7 +209,7 @@
             0.28
           ],
           "name": "ALLOCATOR.02",
-          "hp": 105
+          "hp": 100
         }
       ],
       "edges": [

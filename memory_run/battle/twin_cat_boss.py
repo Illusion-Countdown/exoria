@@ -16,7 +16,7 @@ TWIN_PRO = "TWIN_B"
 TWIN_SYNC_KIND = "TWIN_SYNC"
 TWIN_KINDS = (TWIN_FLASH, TWIN_PRO)
 
-TWIN_BASE_MAX_HP = 600.0
+TWIN_BASE_MAX_HP = 520.0
 TWIN_REVIVES = 2
 TWIN_REVIVE_SCALES = (1.0, 0.65, 0.40)
 TWIN_BUILD_TIMES = (9.0, 7.0)
@@ -39,18 +39,18 @@ TWIN_FLASH_SPEED = 215
 TWIN_PRO_SPEED = 55
 TWIN_OVERHEAT_S = 0.8
 TWIN_RESET_CUT_S = 12.0
-TWIN_PRAISE_S = 7.5
-TWIN_PRAISE_PENALTY = 28.0
-TWIN_PRAISE_MAX_PENALTY = 84.0
+TWIN_PRAISE_S = 6.5
+TWIN_PRAISE_PENALTY = 22.0
+TWIN_PRAISE_MAX_PENALTY = 66.0
 TWIN_QUALITY_IMMUNE_S = 3.0
-TWIN_SYNCED_DRAIN_PER_S = 2.5
-TWIN_FLASH_HIT_QUALITY_CHIP = 10.0
+TWIN_SYNCED_DRAIN_PER_S = 1.6
+TWIN_FLASH_HIT_QUALITY_CHIP = 6.0
 TWIN_COLLAPSE_WINDUP_S = 1.8
 TWIN_COLLAPSE_ACTIVE_S = 3.5
-TWIN_COLLAPSE_SAFE_R = 175
-TWIN_COLLAPSE_DRAIN_PER_S = 24.0
-TWIN_COLLAPSE_CD_S = 13.5
-TWIN_PULL_SPEED = 82.0
+TWIN_COLLAPSE_SAFE_R = 195
+TWIN_COLLAPSE_DRAIN_PER_S = 18.0
+TWIN_COLLAPSE_CD_S = 15.5
+TWIN_PULL_SPEED = 75.0
 
 TWIN_CUT_KEYS = ("CUT", "SLICE", "SWEEP")
 
@@ -110,7 +110,7 @@ class TwinBossState:
     rage_tier: int = 0
     rage_warned_t: float = 0.0
 
-    collapse_cd: float = 10.5
+    collapse_cd: float = 12.5
     collapse_active: bool = False
     collapse_phase: str = ""
     collapse_t: float = 0.0
@@ -1135,7 +1135,7 @@ class TwinCatBossMixin:
                 hit = vdist(n.x, n.y, self.player_node.x,
                             self.player_node.y) <= ws(85) + PLAYER_R * 0.35
                 if hit:
-                    self._twin_flash_hit_player(14)
+                    self._twin_flash_hit_player(12)
                 if (not hit) and st.flash_hallucination:
                     n.timers["twin_overheat"] = max(
                         n.timers.get("twin_overheat", 0.0), TWIN_OVERHEAT_S)
@@ -1144,7 +1144,7 @@ class TwinCatBossMixin:
             # slash：二连扇形挥爪，段间 0.3s；冲刺无敌帧可穿背或撤出。
             self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
             if self._twin_flash_cone_hit(n):
-                self._twin_flash_hit_player(6)
+                self._twin_flash_hit_player(5)
             st.flash_action_phase = "slash_followup"
             st.flash_action_t = 0.3
             return
@@ -1171,7 +1171,7 @@ class TwinCatBossMixin:
                     and seg_point_dist(self.player_node.x, self.player_node.y,
                                        prev_x, prev_y, n.x, n.y)
                     <= ws(31) + PLAYER_R * 0.4):
-                if self._twin_flash_hit_player(12):
+                if self._twin_flash_hit_player(10):
                     st.flash_action_hit = True
             if st.flash_action_t <= 0.0:
                 self._twin_finish_flash_action()
@@ -1180,7 +1180,7 @@ class TwinCatBossMixin:
             if st.flash_action_t <= 0.0:
                 self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
                 if self._twin_flash_cone_hit(n):
-                    self._twin_flash_hit_player(6, bypass_iframe=True)
+                    self._twin_flash_hit_player(5, bypass_iframe=True)
                 self._twin_finish_flash_action()
 
     # ------------------------------------------------------------ pro AI
@@ -1307,7 +1307,7 @@ class TwinCatBossMixin:
                                    TWIN_PRO_SPEED, stop=ws(24))
             d_build = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
             if d_build <= ws(280):
-                self._twin_apply_quality_drain(15.0 * dt, refresh_t=3.5)
+                self._twin_apply_quality_drain(10.0 * dt, refresh_t=3.5)
             if n.timers.get("twin_rest", 0.0) <= 0.0:
                 if d_build < ws(230) and n.timers.get("twin_ring_cd", 0.0) <= 0.0:
                     st.pro_action = "ring"
@@ -1464,7 +1464,7 @@ class TwinCatBossMixin:
                         self.player_node.x, self.player_node.y,
                         st.synergy_x, st.synergy_y,
                         st.synergy_angle + math.pi / 2.0):
-                self._twin_hit_player(10.0, st.pro)
+                self._twin_hit_player(8.0, st.pro)
             st.synergy_phase = "after"
             st.synergy_t = 0.4
             return
@@ -1484,7 +1484,7 @@ class TwinCatBossMixin:
                               radius=ws(110), color=CYAN, dud=False)
                 if vdist(st.flash.x, st.flash.y,
                          self.player_node.x, self.player_node.y) <= ws(110):
-                    self._twin_flash_hit_player(14, bypass_iframe=True)
+                    self._twin_flash_hit_player(11, bypass_iframe=True)
                 if not st.head_flash_alive:
                     st.flash.timers["twin_overheat"] = max(
                         st.flash.timers.get("twin_overheat", 0.0),

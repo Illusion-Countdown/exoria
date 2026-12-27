@@ -32,7 +32,7 @@
         0.26
       ],
       "name": "QUANTIZER.01",
-      "hp": 120,
+      "hp": 115,
       "barrier": true,
       "marked": true,
       "mark_source": "boss_scan",
@@ -46,7 +46,7 @@
         0.34
       ],
       "name": "PYLON.01",
-      "hp": 105
+      "hp": 96
     },
     {
       "id": "p2",
@@ -56,7 +56,7 @@
         0.34
       ],
       "name": "PYLON.02",
-      "hp": 105
+      "hp": 96
     },
     {
       "id": "mk1",
@@ -66,7 +66,7 @@
         0.56
       ],
       "name": "MARKSMAN.01",
-      "hp": 70
+      "hp": 66
     },
     {
       "id": "mk2",
@@ -76,7 +76,7 @@
         0.56
       ],
       "name": "MARKSMAN.02",
-      "hp": 70
+      "hp": 66
     },
     {
       "id": "c1",
@@ -86,7 +86,7 @@
         0.48
       ],
       "name": "CYCLER.A",
-      "hp": 75,
+      "hp": 78,
       "partner": "c2"
     },
     {
@@ -97,7 +97,7 @@
         0.48
       ],
       "name": "CYCLER.B",
-      "hp": 75,
+      "hp": 78,
       "partner": "c1"
     }
   ],
@@ -176,7 +176,7 @@
             0.34
           ],
           "name": "WARD.01",
-          "hp": 90,
+          "hp": 85,
           "barrier": true
         },
         {
@@ -187,7 +187,7 @@
             0.34
           ],
           "name": "WARD.02",
-          "hp": 90
+          "hp": 85
         },
         {
           "id": "p3",
@@ -197,7 +197,7 @@
             0.3
           ],
           "name": "PYLON.03",
-          "hp": 110
+          "hp": 102
         },
         {
           "id": "mk3",
@@ -207,7 +207,7 @@
             0.54
           ],
           "name": "MARKSMAN.03",
-          "hp": 72,
+          "hp": 68,
           "marked": true,
           "mark_source": "boss_scan",
           "echo_candidate": true
@@ -220,7 +220,7 @@
             0.56
           ],
           "name": "MARKSMAN.04",
-          "hp": 72
+          "hp": 68
         },
         {
           "id": "mk5",
@@ -230,7 +230,7 @@
             0.54
           ],
           "name": "MARKSMAN.05",
-          "hp": 72
+          "hp": 68
         }
       ],
       "edges": [

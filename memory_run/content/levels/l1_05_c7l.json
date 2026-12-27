@@ -11,7 +11,7 @@
   "shards": 0,
   "objective": {
     "mode": "TIMED_CLEAR",
-    "time_limit_s": 50
+    "time_limit_s": 38
   },
   "intro": "重装冲锋与护盾塔架堵死临界区，50 秒内撕开双链防线！",
   "hint": "限时清场（50s）：诱使 BRUTE 撞墙会触发 2.2 秒易伤！先断 WARD 或用腐蚀减速重装体。",
@@ -33,7 +33,7 @@
         0.44
       ],
       "name": "BRUTE.01",
-      "hp": 140,
+      "hp": 125,
       "barrier": true
     },
     {
@@ -44,7 +44,7 @@
         0.44
       ],
       "name": "BRUTE.02",
-      "hp": 140,
+      "hp": 125,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -57,7 +57,7 @@
         0.28
       ],
       "name": "WARD.01",
-      "hp": 85
+      "hp": 80
     },
     {
       "id": "p1",
@@ -67,7 +67,7 @@
         0.36
       ],
       "name": "PYLON.01",
-      "hp": 100
+      "hp": 92
     },
     {
       "id": "p2",
@@ -77,7 +77,7 @@
         0.36
       ],
       "name": "PYLON.02",
-      "hp": 100
+      "hp": 92
     }
   ],
   "edges": [
@@ -122,123 +122,5 @@
       "STRONG"
     ]
   ],
-  "extra_waves": [
-    {
-      "name": "WAVE 2 · 重装碾压",
-      "wait": 0.8,
-      "spawn": "batch",
-      "nodes": [
-        {
-          "id": "scope2",
-          "kind": "ROOT",
-          "p": [
-            0.5,
-            0.08
-          ],
-          "name": "SCOPE.W2"
-        },
-        {
-          "id": "b3",
-          "kind": "BRUTE",
-          "p": [
-            0.34,
-            0.46
-          ],
-          "name": "BRUTE.03",
-          "hp": 145
-        },
-        {
-          "id": "b4",
-          "kind": "BRUTE",
-          "p": [
-            0.66,
-            0.46
-          ],
-          "name": "BRUTE.04",
-          "hp": 145,
-          "barrier": true
-        },
-        {
-          "id": "w2",
-          "kind": "WARD",
-          "p": [
-            0.5,
-            0.3
-          ],
-          "name": "WARD.02",
-          "hp": 90,
-          "marked": true,
-          "mark_source": "boss_scan",
-          "echo_candidate": true
-        },
-        {
-          "id": "p3",
-          "kind": "PYLON",
-          "p": [
-            0.26,
-            0.34
-          ],
-          "name": "PYLON.03",
-          "hp": 100
-        },
-        {
-          "id": "p4",
-          "kind": "PYLON",
-          "p": [
-            0.74,
-            0.34
-          ],
-          "name": "PYLON.04",
-          "hp": 100
-        },
-        {
-          "id": "s1",
-          "kind": "SHORT",
-          "p": [
-            0.5,
-            0.6
-          ],
-          "name": "SHORT.01",
-          "hp": 22
-        }
-      ],
-      "edges": [
-        [
-          "scope2",
-          "b3",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "b4",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "w2",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "p3",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "p4",
-          "STRONG"
-        ],
-        [
-          "w2",
-          "b3",
-          "STRONG"
-        ],
-        [
-          "p4",
-          "b4",
-          "STRONG"
-        ]
-      ]
-    }
-  ]
+  "extra_waves": []
 }

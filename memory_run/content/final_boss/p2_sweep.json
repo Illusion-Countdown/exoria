@@ -17,7 +17,7 @@
     "name": "梁文峰 · Sweep",
     "appearance": "entity",
     "p": [0.50, 0.53],
-    "hp": 600,
+    "hp": 850,
     "radius_design": 40,
     "hostile": true,
     "selectable": true,
@@ -122,7 +122,7 @@
       "combo_hits": 2,
       "combo_gap_s": 0.30,
       "round_interval_s": [1.2, 1.5],
-      "damage_per_hit": 6.0,
+      "damage_per_hit": 8.0,
       "applies_stun": false
     },
     "stack_quake": {
@@ -136,7 +136,7 @@
       "expand_s": 1.55,
       "hold_s": 0.25,
       "fade_s": 0.40,
-      "damage": 18.0,
+      "damage": 20.0,
       "stun_s": 2.0,
       "recover_s": 1.50
     },
@@ -150,7 +150,7 @@
       "speed_design": 1050,
       "min_dash_time_s": 0.10,
       "hit_radius_bonus_design": 45,
-      "damage": 10.0,
+      "damage": 12.0,
       "knockback_design": 60,
       "recover_s": 0.55,
       "applies_stun": false
@@ -163,7 +163,7 @@
       "windup_s": 0.85,
       "half_angle_rad": 1.10,
       "radius_design": 250,
-      "damage": 12.0,
+      "damage": 14.0,
       "knockback_design": 90,
       "recover_s": 0.60,
       "applies_stun": false
@@ -178,12 +178,12 @@
       "fan_half_angle_rad": 0.50,
       "fan_speed_design": 750,
       "fan_radius_design": 8,
-      "fan_damage": 4.0,
+      "fan_damage": 5.0,
       "fan_life_s": 2.0,
       "fan_delay_s": 0.35,
       "chase_speed_design": 330,
       "catch_radius_bonus_design": 25,
-      "catch_damage": 8.0,
+      "catch_damage": 10.0,
       "catch_player_stun_s": 0.35,
       "recover_s": 0.45,
       "cut_stun_boss_s": 1.5,
@@ -220,7 +220,7 @@
       "summon_count": 1,
       "summon_interval_s": 6.0,
       "max_alive_per_link": 1,
-      "summon_hp": 12,
+      "summon_hp": 24,
       "persistent_while_linked": true
     },
     "OVERCLOCK": {

@@ -144,22 +144,27 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
         confirm_y = y + h - 100
     elif kind == "guardian_enter_next":
         # 跨层强化展示
-        old_max = int(run.max_hp) - int(settlement.get("max_hp_add") or 10)
+        max_add = int(settlement.get("max_hp_add") or 10)
+        g_shards = int(settlement.get("shards") or 0)
+        old_max = int(run.max_hp) - max_add
         new_max = int(run.max_hp)
         box = pygame.Rect(x + 270, y + 330, w - 540, 320)
         R.draw_panel(screen, box, amber, fill=mix((10, 22, 35), amber, .08),
                      alpha=235, radius=26, width=2)
         blit_text(screen, "层守卫已击破  ·  进入第二层前强化", (x + w / 2, y + 390),
                   24, (201, 222, 236), anchor="center")
-        blit_text(screen, "+10", (x + w / 2 - 260, y + 500), 94, amber, bold=True,
+        blit_text(screen, "+%d" % max_add, (x + w / 2 - 260, y + 500), 94, amber, bold=True,
                   mono=True, anchor="center")
         blit_text(screen, "最大生命", (x + w / 2 - 260, y + 580), 22, (224, 235, 244),
                   anchor="center")
-        blit_text(screen, "%d  →  %d" % (old_max, new_max), (x + w / 2 + 130, y + 505),
+        blit_text(screen, "%d  →  %d" % (old_max, new_max), (x + w / 2 + 130, y + 495),
                   42, (241, 250, 255), bold=True, mono=True, anchor="center")
         blit_text(screen, "生命回满 %d / %d" % (int(run.hp), int(run.max_hp)),
-                  (x + w / 2 + 130, y + 572), 24, th["green"], anchor="center")
-        blit_text(screen, "不发放碎片 / 卡牌  ·  第二层新地图重新开始  ·  牌组、插件与碎片保留",
+                  (x + w / 2 + 130, y + 558), 24, th["green"], anchor="center")
+        if g_shards > 0:
+            blit_text(screen, "跨层补给：+%d 碎片" % g_shards,
+                      (x + w / 2 + 130, y + 602), 22, amber, bold=True, anchor="center")
+        blit_text(screen, "第二层新地图重新开始  ·  牌组、插件与碎片保留",
                   (x + w / 2, y + 710), 20, (168, 193, 212), anchor="center")
         confirm_text = "进入第二层"
         confirm_y = y + h - 100

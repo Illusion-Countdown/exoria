@@ -119,7 +119,7 @@
       "lane": "C1",
       "y": 0.9,
       "role": "boss",
-      "boss": "gc_core",
+      "boss": "refstorm",
       "buff_pool": "runtime"
     },
     {
@@ -208,7 +208,7 @@
       "lane": "C1",
       "y": -0.6,
       "role": "boss",
-      "boss": "refstorm",
+      "boss": "gc_core",
       "buff_pool": "runtime"
     },
     {

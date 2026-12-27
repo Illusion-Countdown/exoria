@@ -595,16 +595,20 @@ class PlayerMixin:
         if best is None:
             # 射程/瞄准锥内没有目标：不显示攻击，不播音效，也不进入冷却。
             return False
-        cd = getattr(self, "interval", 0.38)
+        base_cd = getattr(self, "interval", 0.44)
+        cd = base_cd
         if self.compress_t > 0:
-            cd *= 0.8
+            cd *= 0.75 if self.compress_up else 0.80
         self.write_cd = cd
         px, py = self.player_node.x, self.player_node.y
         tx, ty = best.x, best.y
         self.bus.emit(events.BATTLE_WRITE, player=self.player_node,
                       start=(px, py), end=(tx, ty), target=best)
-        dmg = (getattr(self, "power", 16.0)
-               + float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)) * self.damage_mult()
+        # 奖励提供的 WRITE 固定伤按角色基础攻速归一化（以 0.50s 为基准），
+        # 避免快攻角色（DeepSeek）吃满双倍收益而慢攻角色（Claude）吃亏。
+        power_bonus = float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)
+        scaled_bonus = power_bonus * (base_cd / 0.50)
+        dmg = (getattr(self, "power", 14.5) + scaled_bonus) * self.damage_mult()
         dmg *= 1.0 + float(getattr(self.run, "write_damage_pct", 0.0) or 0.0) / 100.0
         if self.run.has("inline"):
             dmg *= 1.5

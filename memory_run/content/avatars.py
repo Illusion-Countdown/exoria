@@ -4,7 +4,7 @@ from memory_run.const import CYAN, AMBER, GREEN, BLUE
 # ---------------------------------------------------------------- AI 娘
 # 玩家操控的是 AI 娘本人；四名角色当前共享基础属性，
 # 角色专属技能/特性后续再拆分。
-GIRL_BASE_STATS = {"hp": 106, "speed": 268, "regen": 4.0}
+GIRL_BASE_STATS = {"hp": 115, "speed": 268, "regen": 3.5}
 DEFAULT_GIRL_ID = "deepseek"
 
 GIRLS = [
