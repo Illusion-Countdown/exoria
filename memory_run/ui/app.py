@@ -141,6 +141,7 @@ class App:
         self.last_failed_objective = None
         self._finished_handled = False
         self.help_from = "title"
+        self.pause_from = "battle"
         self.notice = ""
         self.notice_t = 0.0
         # 正式入口：开局前一次性决定种子与地图预览
@@ -1062,6 +1063,14 @@ class App:
         if self.guardian_prompt is not None:
             self.ev_guardian_prompt(ev)
             return
+        if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
+                and self.state in ("map", "deck", "shop", "runtime_room")
+                and isinstance(self.ui, dict)):
+            gpr = self.ui.get("global_pause")
+            if gpr is not None and gpr.collidepoint(ev.pos):
+                audio.play("ui")
+                self.open_pause(self.state)
+                return
         if self.state == "title":
             self.ev_title(ev)
         elif self.state == "entry":
@@ -1379,6 +1388,10 @@ class App:
                     audio.play("meta")
                     if self.map_state is not None:
                         self.save_map_session()
+                elif getattr(self.editor, "last_sell_ok", False):
+                    audio.play("place")
+                    if self.map_state is not None:
+                        self.save_map_session()
             return
         if ev.type == pygame.MOUSEBUTTONDOWN:
             # 右键只用于把拿起的卡放回；不要在持卡时触发按钮或开战。
@@ -1418,6 +1431,10 @@ class App:
                 self._leave_deck()
                 return
             self.editor.click(ev.pos, 1)
+            if getattr(self.editor, "last_sell_ok", False):
+                audio.play("place")
+                if self.map_state is not None:
+                    self.save_map_session()
 
     @staticmethod
     def _is_shop_level(level):
@@ -1741,13 +1758,56 @@ class App:
     def deck_upgrade(self):
         self.editor.say("升级不花碎片：把一张同名基础卡拖到另一张上，松手即 ++。")
 
+    def open_pause(self, from_state=None):
+        """随时进入系统暂停菜单，记录来源界面以便无损恢复。"""
+        src = from_state or self.state
+        if src == "pause":
+            return
+        self.pause_from = src
+        self.state = "pause"
+
+    def close_pause(self):
+        """退出暂停菜单，恢复到暂停前的界面。"""
+        target = getattr(self, "pause_from", "battle") or "battle"
+        if target == "battle" and self.battle is None:
+            target = "map" if self.map_state is not None else "title"
+        self.state = target
+
+    def _global_pause_rect(self):
+        """非战斗界面的右上角统一暂停/菜单按钮（位于主 HUD 留白处）。"""
+        if self.state == "map":
+            return pygame.Rect(W - 196, 22, 140, 44)
+        if self.state in ("deck", "shop", "runtime_room"):
+            return pygame.Rect(W - 188, 12, 136, 40)
+        return None
+
+    def _draw_global_pause_button(self):
+        pr = self._global_pause_rect()
+        if pr is None:
+            return
+        # 商店弹窗或事件自选目标层打开时避免干扰顶部区域
+        if self.state == "shop" and (self.shop_sell_open or self.shop_replace_item is not None):
+            return
+        hov = pr.collidepoint(self._mouse_pos())
+        fill = (24, 34, 48) if hov else (10, 16, 24)
+        line = CYAN if hov else (88, 122, 148)
+        panel(self.screen, pr, fill=fill, line=line, radius=10,
+              width=2 if hov else 1, alpha=224)
+        ix, iy = pr.x + 18, pr.centery - 7
+        pygame.draw.rect(self.screen, WHITE if hov else CYAN, (ix, iy, 4, 14), border_radius=1)
+        pygame.draw.rect(self.screen, WHITE if hov else CYAN, (ix + 8, iy, 4, 14), border_radius=1)
+        blit_text(self.screen, "菜单", (pr.x + 42, pr.centery), 16,
+                  WHITE if hov else (210, 228, 242), bold=True, anchor="midleft")
+        if isinstance(self.ui, dict):
+            self.ui["global_pause"] = pr
+
     def ev_battle(self, ev):
         b = self.battle
         if b is None:
             return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
-                self.state = "pause"
+                self.open_pause("battle")
                 return
             b.on_key(ev.key, pygame.key.get_mods())
         elif ev.type == pygame.MOUSEWHEEL:
@@ -1768,6 +1828,11 @@ class App:
                     b.slash = [self.card_press["world"]]
             b.on_mouse_move(world)
         elif ev.type == pygame.MOUSEBUTTONDOWN:
+            pause_r = getattr(self.renderer, "pause_rect", None)
+            if ev.button == 1 and pause_r is not None and pause_r.collidepoint(ev.pos):
+                audio.play("ui")
+                self.open_pause("battle")
+                return
             world = self.renderer.screen_to_world(ev.pos)
             # 按住手牌：先预览，松开时再决定是点击还是拖拽
             for rect, where, card in self.renderer.hand_rects:
@@ -1811,18 +1876,31 @@ class App:
     def ev_pause(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
             audio.play("ui")
-            self.state = "battle"
+            self.close_pause()
             return
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             k = self._hit(ev.pos)
             audio.play("ui")
             if k == "resume":
-                self.state = "battle"
+                self.close_pause()
+            elif k == "manual":
+                if hasattr(self, "open_manual"):
+                    self.open_manual("pause")
+                else:
+                    self.help_from = "pause"
+                    self.state = "help"
             elif k == "help":
                 self.help_from = "pause"
                 self.state = "help"
             elif k == "codex":
                 self.open_codex("pause")
+            elif k == "menu":
+                if self.map_state is not None and self.run is not None:
+                    self.save_map_session()
+                    self.notice = "当前远征进度已自动保存"
+                    self.notice_t = 2.6
+                self.guardian_prompt = None
+                self.state = "title"
             elif k == "abandon":
                 self.run.refs = 0
                 self.end_run(False)
@@ -1998,8 +2076,28 @@ class App:
         elif self.state == "battle":
             self.draw_battle()
         elif self.state == "pause":
-            self.draw_battle()
-            self.ui = draw_pause(self.screen, self.t)
+            src = getattr(self, "pause_from", "battle") or "battle"
+            if src == "battle" and self.battle is not None:
+                self.draw_battle()
+            elif src == "map":
+                self.draw_map()
+            elif src == "deck" and self.editor is not None:
+                self.draw_deck()
+            elif src == "runtime_room" and self.runtime_session is not None:
+                self.draw_runtime_room()
+            elif src == "shop" and self.shop_session is not None:
+                draw_shop_v2(self.screen, self.run, self.shop_session,
+                             replace_item=self.shop_replace_item,
+                             sell_open=self.shop_sell_open,
+                             sell_page=self.shop_sell_page)
+            elif self.battle is not None:
+                self.draw_battle()
+            else:
+                self.screen.fill((7, 9, 13))
+            self.ui = draw_pause(
+                self.screen, self.t,
+                from_state=src,
+                has_map=(self.map_state is not None))
         elif self.state == "retry":
             self.draw_retry()
         elif self.state == "end":
@@ -2014,6 +2112,8 @@ class App:
             self.ui = codex_ui.draw_codex_panel(
                 self.screen, self.codex, self.t, selected=self.codex_sel,
                 scroll=self.codex_scroll, mouse=self._mouse_pos())
+        if self.state in ("map", "deck", "shop", "runtime_room"):
+            self._draw_global_pause_button()
         if self.guardian_prompt is not None:
             layer = "runtime"
             if self.map_state is not None and isinstance(self.map_state.data, dict):
@@ -2039,6 +2139,8 @@ class App:
             self.editor.draw(self.screen, self.t, mouse=self._mouse_pos())
             self.ui = dict(self.editor.buttons)
             return
+        if hasattr(self.editor, "mouse_move"):
+            self.editor.mouse_move(self._mouse_pos())
         self.editor.draw(self.screen, self.t)
         # 顶部状态条
         blit_text(self.screen, "SAFEHOUSE" if self.safehouse else "PREPARATION",
@@ -2067,7 +2169,7 @@ class App:
 
     def _draw_map_prep_button(self, screen):
         rect = self._map_prep_rect()
-        hover = rect.collidepoint(pygame.mouse.get_pos())
+        hover = rect.collidepoint(self._mouse_pos())
         fill = (34, 26, 15) if hover else (17, 15, 12)
         line = GOLD if hover else AMBER
         pygame.draw.rect(screen, fill, rect, border_radius=L.ss(24))

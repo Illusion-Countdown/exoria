@@ -460,11 +460,12 @@ class MapScene:
         if ev.type == pygame.MOUSEWHEEL:
             if self.legend_detail:
                 return None
-            pos = pygame.mouse.get_pos()
+            pos = getattr(ev, "pos", None) or getattr(self, "_mouse_pos", self._view_rect().center)
             if self._view_rect().collidepoint(pos):
                 self._zoom_at(pos, ev.y)
             return None
         if ev.type == pygame.MOUSEMOTION:
+            self._mouse_pos = ev.pos
             if self.dragging:
                 self._drag_to(ev.pos)
                 return None

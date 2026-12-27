@@ -458,11 +458,13 @@ class LevelEditorScene:
         if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
             self.dragging = False
             return True
-        if ev.type == pygame.MOUSEMOTION and self.dragging and self.selected:
-            px = (ev.pos[0] - self.drag_off[0] - PLAY.x) / PLAY.w
-            py = (ev.pos[1] - self.drag_off[1] - PLAY.y) / PLAY.h
-            self.selected["p"] = [max(0.0, min(1.0, px)),
-                                  max(0.0, min(1.0, py))]
+        if ev.type == pygame.MOUSEMOTION:
+            self._mouse_pos = ev.pos
+            if self.dragging and self.selected:
+                px = (ev.pos[0] - self.drag_off[0] - PLAY.x) / PLAY.w
+                py = (ev.pos[1] - self.drag_off[1] - PLAY.y) / PLAY.h
+                self.selected["p"] = [max(0.0, min(1.0, px)),
+                                      max(0.0, min(1.0, py))]
             return True
         return True
 
@@ -559,7 +561,8 @@ class LevelEditorScene:
                           mono=True, anchor="center")
         if self.edge_start is not None:
             p1 = self._screen_pos(self.edge_start)
-            pygame.draw.line(s, GOLD, p1, pygame.mouse.get_pos(), L.ss(1))
+            p2 = getattr(self, "_mouse_pos", None) or p1
+            pygame.draw.line(s, GOLD, p1, p2, L.ss(1))
 
     def _draw_top(self, s):
         panel(s, pygame.Rect(0, 0, W, L.sy(64)), (8, 12, 18), (40, 56, 70), 0,

@@ -513,31 +513,45 @@ def draw_help(screen):
     return {"back": back}
 
 
-def draw_pause(screen, t):
+def draw_pause(screen, t, from_state="battle", has_map=False):
     ov = pygame.Surface((W, H), pygame.SRCALPHA)
     ov.fill((6, 6, 5, 214))
     screen.blit(ov, (0, 0))
-    frame = pygame.Rect(L.sx(648), L.sy(283), L.sx(624), L.sy(490))
-    T.panel_block(screen, frame, (9, 8, 6, 240), T.UI_AMBER_L)
+    frame = pygame.Rect(L.sx(648), L.sy(210), L.sx(624), L.sy(646))
+    T.panel_block(screen, frame, (9, 8, 6, 244), T.UI_AMBER_L)
     T.corners(screen, frame, T.UI_AMBER, L.ss(24), 2)
-    T.txt_px(screen, "> SYSTEM // PAUSED", (L.sx(679), L.sy(307)), L.ss(11),
+    T.txt_px(screen, "> SYSTEM // PAUSED", (L.sx(679), L.sy(234)), L.ss(11),
              T.UI_AMBER_M)
-    blit_text(screen, "暂停", (L.sx(679), L.sy(329)), L.ss(48), WHITE,
+    blit_text(screen, "暂停", (L.sx(679), L.sy(256)), L.ss(48), WHITE,
               bold=True)
-    blit_text(screen, "世界已冻结。检查你的手牌和网格。",
-              (L.sx(682), L.sy(396)), L.ss(14), DIM)
-    T.dotted(screen, (L.sx(679), L.sy(427)), (L.sx(1241), L.sy(427)),
+    sub = ("世界已冻结。可随时查看手册/图鉴，或返回主菜单。"
+           if from_state == "battle"
+           else "系统菜单。可随时查阅教学手册、图鉴或保存返回主菜单。")
+    blit_text(screen, sub, (L.sx(682), L.sy(323)), L.ss(14), DIM)
+    T.dotted(screen, (L.sx(679), L.sy(354)), (L.sx(1241), L.sy(354)),
              T.UI_AMBER_X, 8, 3)
     out = {}
-    out["resume"] = _tbutton(screen, (L.sx(679), L.sy(449), L.sx(562),
-                                      L.sy(60)), "继续", CYAN, L.ss(20))
-    out["help"] = _tbutton(screen, (L.sx(679), L.sy(521), L.sx(562),
-                                    L.sy(50)), "操作与规则", DIM, L.ss(17))
-    out["codex"] = _tbutton(screen, (L.sx(679), L.sy(583), L.sx(562),
-                                    L.sy(50)), "敌人图鉴", AMBER, L.ss(17))
-    out["abandon"] = _tbutton(screen, (L.sx(679), L.sy(645), L.sx(562),
-                                       L.sy(50)), "放弃本局", RED, L.ss(17))
-    T.txt_px(screen, "> ESC 继续  ·  M 静音", (L.sx(679), L.sy(716)),
+    y = 374
+    out["resume"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
+                                      L.sy(58)), "继续游戏", CYAN, L.ss(20))
+    y += 70
+    out["manual"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
+                                      L.sy(50)), "教学手册", GREEN, L.ss(17))
+    y += 62
+    out["codex"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
+                                     L.sy(50)), "敌人图鉴", AMBER, L.ss(17))
+    y += 62
+    out["help"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
+                                    L.sy(50)), "操作速查", DIM, L.ss(17))
+    y += 62
+    menu_lbl = "保存并返回主菜单" if has_map else "返回主菜单"
+    out["menu"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
+                                    L.sy(50)), menu_lbl, GOLD, L.ss(17))
+    y += 62
+    if from_state == "battle":
+        out["abandon"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
+                                           L.sy(50)), "放弃本局", RED, L.ss(17))
+    T.txt_px(screen, "> ESC 继续  ·  M 静音", (L.sx(679), L.sy(814)),
              L.ss(10), T.UI_AMBER_X)
     return out
 

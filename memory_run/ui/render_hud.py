@@ -15,6 +15,9 @@ from memory_run.ui import refstorm_ui
 from memory_run.ui import final_boss_ui
 from memory_run.ui import twin_cat_art
 from memory_run.ui import objective_ui
+from memory_run.content.card_defs import (
+    card_effective_work, card_effective_uses, card_effective_desc,
+)
 
 
 def used_work_cells(work_used, cells):
@@ -65,7 +68,7 @@ class HudMixin:
         twin_cat_art.draw_screen_fx(
             screen, b, float(getattr(self, "t", 0.0) or 0.0),
             getattr(self, "cam_offset", (0, 0)))
-        self.draw_top(screen, b)
+        self.draw_top(screen, b, mouse)
         objective_ui.draw_hud(screen, b)
         final_boss_ui.draw_hud(screen, b)
         self.draw_memory(screen, b)
@@ -78,7 +81,7 @@ class HudMixin:
 
     # ------------------------------------------------------------ 顶部
 
-    def draw_top(self, screen, b):
+    def draw_top(self, screen, b, mouse=None):
         r = b.room
         zone = b.run.zone_name
         T.txt_px(screen, "> ZONE.%02d" % max(1, b.run.zone), (45, 7), 10,
@@ -148,6 +151,18 @@ class HudMixin:
         if crash_active:
             twin_cat_art.draw_crash_bar_fx(
                 screen, b, ((2170, 9, 224, 13), (2170, 87, 224, 13)))
+        # 顶部可点击的暂停按钮（位于 STEP/WAVE 与右侧血条之间的留白处）
+        pr = pygame.Rect(1914, 18, 128, 46)
+        self.pause_rect = pr
+        hov = mouse is not None and pr.collidepoint(mouse)
+        pygame.draw.rect(screen, (28, 23, 14) if hov else (12, 11, 9), pr, border_radius=8)
+        pygame.draw.rect(screen, T.UI_AMBER if hov else T.UI_AMBER_L, pr, 2 if hov else 1, border_radius=8)
+        # 暂停双竖线图标 + 文字
+        ix, iy = pr.x + 20, pr.centery - 8
+        pygame.draw.rect(screen, T.UI_WHITE if hov else T.UI_AMBER, (ix, iy, 5, 16), border_radius=1)
+        pygame.draw.rect(screen, T.UI_WHITE if hov else T.UI_AMBER, (ix + 9, iy, 5, 16), border_radius=1)
+        blit_text(screen, "暂停", (pr.x + 48, pr.centery), 16,
+                  T.UI_WHITE if hov else T.UI_AMBER_H, bold=True, anchor="midleft")
         T.txt_px(screen, "REF", (2083, 128), 13, T.UI_AMBER_L, mono=True)
         for i in range(3):
             cx = 2195 + i * 29
@@ -332,6 +347,9 @@ class HudMixin:
 
     def draw_card_detail(self, screen, card, rect):
         d = card.d
+        eff_work = max(0, int(card_effective_work(card)) - int(getattr(card, "work_discount", 0) or 0))
+        eff_uses = int(card_effective_uses(card))
+        eff_desc = str(card_effective_desc(card) or d.get("desc", ""))
         T.panel_block(screen, rect, (10, 8, 6, 216), T.UI_AMBER_X)
         pygame.draw.rect(screen, d["color"], (rect.x, rect.y, rect.w, 5))
         T.txt_px(screen, "> CARD_DETAIL", (rect.x + 23, rect.y + 19), 13,
@@ -339,27 +357,23 @@ class HudMixin:
         T.txt_px(screen, "%s · WORK %d · ×%d" % (
                      RARITY_CN[min(len(RARITY_CN) - 1,
                                    max(0, int(d.get("rarity", 0))))],
-                     d["work"], d.get("uses", 2)),
+                     eff_work, eff_uses),
                  (rect.right - 23, rect.y + 16),
               13, T.UI_AMBER, mono=True, anchor="topright")
         T.txt(screen, d["cn"] + ("++" if card.up else ""),
               (rect.x + 23, rect.y + 48), 27,
               GOLD if card.up else T.UI_WHITE, bloom=0.3)
-        T.txt(screen, d["en"], (rect.x + 23, rect.y + 115), 13, d["color"],
+        T.txt(screen, d["en"] + ("++" if card.up else ""), (rect.x + 23, rect.y + 115), 13, d["color"],
               mono=True)
         T.dotted(screen, (rect.x + 23, rect.y + 151),
                  (rect.right - 23, rect.y + 151), T.UI_AMBER_X, 8, 3)
         y = rect.y + 167
-        lines = _wrap_t(d["desc"], 15, rect.w - 46)
-        for i, ln in enumerate(lines[:3]):
+        lines = _wrap_t(eff_desc, 15, rect.w - 46)
+        for i, ln in enumerate(lines[:4]):
             T.txt(screen, ln, (rect.x + 23, y + i * 41), 15, T.UI_AMBER_M)
-        if card.up:
-            T.txt(screen, "++ " + d.get("up", d.get("desc", "")),
-                  (rect.x + 23, rect.bottom - 71), 13,
-                  GOLD)
         T.txt(screen, "目标：" + {"edge": "划一条边", "two": "拖两个对象",
                                 "node": "点一个对象", "area": "点一块区域",
-                                "self": "自己", "dead": "自动修复"}[d["target"]],
+                                "self": "自己", "dead": "自动修复"}.get(d["target"], d["target"]),
               (rect.x + 23, rect.bottom - 39), 13, T.UI_AMBER_L)
 
     # ------------------------------------------------------------ 用牌时左上角牌面

@@ -84,7 +84,11 @@ class DeckEditor:
         self._wp_y = L.sy(700)
         self._intro_t0 = None
         self._code_lines = self._make_code()
+        self.mouse = (W // 2, H // 2)
         self._layout()
+
+    def mouse_move(self, pos):
+        self.mouse = pos
 
     # ================================================================ 布局
     def _make_code(self):
@@ -301,12 +305,15 @@ class DeckEditor:
         g = self.run.deck.grid
         if self.sell_rect.collidepoint(pos):
             price = self.run.sell_card(card)
-            self.say(f"卖出 {card.name} +{price} 碎片")
-            self._fx_sell = {"t0": self._now, "price": price,
-                             "x0": self.sell_rect.centerx,
-                             "y0": self.sell_rect.centery}
-            self.origin = None
-            return
+            if price <= 0:
+                self.say("至少保留 1 张卡牌，无法继续出售")
+            else:
+                self.say(f"卖出 {card.name} +{price} 碎片")
+                self._fx_sell = {"t0": self._now, "price": price,
+                                 "x0": self.sell_rect.centerx,
+                                 "y0": self.sell_rect.centery}
+                self.origin = None
+                return
         cell = self._grid_cell(pos)
         if cell is not None:
             r, c = cell
@@ -532,7 +539,7 @@ class DeckEditor:
         card = self.held
         if card is None:
             return
-        cell_pos = self._grid_cell(pygame.mouse.get_pos())
+        cell_pos = self._grid_cell(self.mouse)
         if cell_pos is None:
             return
         r0, c0 = cell_pos
@@ -836,7 +843,7 @@ class DeckEditor:
         p = self._p(5)
         r = self.sell_rect
         self._badge(screen, "5", r.x - L.sx(26), r.y - L.sy(2), p)
-        hov = self.held is not None and r.collidepoint(pygame.mouse.get_pos())
+        hov = self.held is not None and r.collidepoint(self.mouse)
         fill = (54, 30, 16) if hov else (26, 18, 20)
         pygame.draw.rect(screen, self._c(fill, p), r)
         pygame.draw.rect(screen, self._c(WHITE if hov else GOLD, p), r,
@@ -983,7 +990,7 @@ class DeckEditor:
         if card is None:
             self._drag_xy = None
             return
-        mx, my = pygame.mouse.get_pos()
+        mx, my = self.mouse
         if self._drag_xy is None:
             self._drag_xy = [float(mx), float(my)]
         k = 1 - math.exp(-self._dt * 22)

@@ -348,7 +348,7 @@ def test_pause_entry_keeps_battle_frozen_and_returns_to_pause():
     assert app.state == "pause"
     app.draw()
     keys = list(app.ui)
-    assert keys == ["resume", "help", "codex", "abandon"], keys
+    assert keys == ["resume", "manual", "codex", "help", "menu", "abandon"], keys
     click(app, app.ui["codex"].center)
     assert app.state == "codex" and app.codex_from == "pause"
     b = app.battle

@@ -76,9 +76,33 @@ class WarehouseScene:
         self._last_tooltip = None
         self._last_tooltip_rect = None
         self.last_merge_ok = False
+        self.last_sell_ok = False
+        self._sell_rect = pygame.Rect(1420, 178, 300, 62)
 
     def mouse_move(self, pos):
         self.mouse = pos
+
+    def _cur_mouse(self):
+        return self.mouse if self.mouse is not None else (W // 2, H // 2)
+
+    def _held_anchor_cell(self, pos, card):
+        """以鼠标为卡牌中心，反算最贴合的网格左上角锚点 (rr, cc)。"""
+        if card is None or pos is None:
+            return None
+        g = self.run.deck.grid
+        cw, ch = card.shape
+        step = self._grid_cell + self._grid_gap
+        pw = cw * self._grid_cell + (cw - 1) * self._grid_gap
+        ph = ch * self._grid_cell + (ch - 1) * self._grid_gap
+        gx, gy = self._grid_origin
+        gr = self._grid_rect().inflate(self._grid_cell // 2, self._grid_cell // 2)
+        if not gr.collidepoint(pos):
+            return None
+        top_left_x = pos[0] - pw / 2.0
+        top_left_y = pos[1] - ph / 2.0
+        cc = int(round((top_left_x - gx) / float(max(1, step))))
+        rr = int(round((top_left_y - gy) / float(max(1, step))))
+        return (rr, cc)
 
     # ------------------------------------------------------------ 兼容旧编辑器接口
     def plugin_entries(self):
@@ -100,10 +124,13 @@ class WarehouseScene:
                 self._return_held()
                 self.held = None
                 self._origin = None
+                self.say("已取消拖拽")
                 return
             if keycode == pygame.K_r:
                 try:
                     self.held.rot = (int(self.held.rot) + 1) % 2
+                    sw, sh = self.held.shape
+                    self.say("已旋转 90°（当前朝向 %d×%d）" % (sw, sh))
                 except Exception:
                     pass
 
@@ -146,6 +173,8 @@ class WarehouseScene:
         return None
 
     def click(self, pos, button=1):
+        self.mouse = pos
+        self.last_sell_ok = False
         if self.held is not None:
             if button == 3:
                 self._return_held()
@@ -154,11 +183,16 @@ class WarehouseScene:
             return
         if button == 3:
             return
+        if self._sell_rect.collidepoint(pos):
+            self.sell_selected()
+            return
         card = self._pick_grid_card(pos)
         if card is not None:
             self.run.deck.grid.remove(card)
             self.held = card
             self._origin = "grid"
+            self.selected_uid = card.uid
+            self.say("拖拽 %s：按 R 旋转 90°，拖到网格放入或拖到右上角回收换碎片" % card.name)
             return
         card = self._pick_vault(pos)
         if card is not None:
@@ -167,6 +201,33 @@ class WarehouseScene:
             self.held = card
             self._origin = "vault"
             self.selected_uid = card.uid
+            self.say("拖拽 %s：按 R 旋转 90°，拖到网格放入或拖到右上角回收换碎片" % card.name)
+
+    def sell_selected(self):
+        """点击回收区时，出售当前选中的仓库卡牌（保底留 1 张牌）。"""
+        self.last_sell_ok = False
+        if len(self.run.deck.cards) <= 1:
+            self.say("至少保留 1 张卡牌，无法继续回收")
+            return False
+        target = None
+        for c in list(self.run.deck.vault):
+            if c.uid == self.selected_uid:
+                target = c
+                break
+        if target is None and self.run.deck.vault:
+            target = self.run.deck.vault[0]
+        if target is None:
+            self.say("把任意卡牌拖到此处松手即可回收换碎片")
+            return False
+        name = target.name
+        got = self.run.sell_card(target)
+        if got <= 0:
+            self.say("至少保留 1 张卡牌，无法继续回收")
+            return False
+        self.last_sell_ok = True
+        self.selected_uid = self.run.deck.vault[0].uid if self.run.deck.vault else None
+        self.say("已回收「%s」，获得 +%d 碎片！" % (name, got))
+        return True
 
     def _effective_work(self, card):
         return max(0, int(card_effective_work(card))
@@ -221,11 +282,29 @@ class WarehouseScene:
         return True
 
     def release(self, pos):
+        self.mouse = pos
         self.last_merge_ok = False
+        self.last_sell_ok = False
         card = self.held
         if card is None:
             return
         g = self.run.deck.grid
+        # 0. 拖到「回收换碎片」区域松手：出售该卡牌（保底保留 1 张牌）
+        if self._sell_rect.collidepoint(pos):
+            if len(self.run.deck.cards) <= 1:
+                self._return_held()
+                self.held = None
+                self._origin = None
+                self.say("至少保留 1 张卡牌，无法卖光牌组")
+                return
+            name = card.name
+            got = self.run.sell_card(card)
+            if got > 0:
+                self.last_sell_ok = True
+                self.say("已回收「%s」，获得 +%d 碎片！" % (name, got))
+                self.held = None
+                self._origin = None
+                return
         # 1. 拖到同名未升级卡牌上松手：直接免费二合一为 ++（网格与仓库均可互拖）
         target = self._pick_grid_card(pos) or self._pick_vault(pos)
         if self._can_merge(target, card):
@@ -238,19 +317,26 @@ class WarehouseScene:
                 self.held = None
                 self._origin = None
                 return
+        # 2. 按鼠标中心对齐锚点放入内存网格，严格优先遵循玩家 R 旋转后的朝向
         placed = False
-        if self._grid_rect().collidepoint(pos):
-            cc = int((pos[0] - self._grid_origin[0]) // (self._grid_cell + self._grid_gap))
-            rr = int((pos[1] - self._grid_origin[1]) // (self._grid_cell + self._grid_gap))
-            for rot in (int(getattr(card, "rot", 0)), (int(getattr(card, "rot", 0)) + 1) % 2):
-                if g.place(card, rr, cc, rot):
-                    placed = True
-                    break
+        anchor = self._held_anchor_cell(pos, card)
+        if anchor is not None:
+            rr, cc = anchor
+            cur_rot = int(getattr(card, "rot", 0)) % 2
+            if g.place(card, rr, cc, cur_rot):
+                placed = True
+            else:
+                # 若鼠标正好落在目标格子内且玩家按的角度越界，尝试微调 1 格或自动回退
+                for dr, dc in ((0, -1), (-1, 0), (0, 1), (1, 0)):
+                    if g.place(card, rr + dr, cc + dc, cur_rot):
+                        placed = True
+                        break
         if placed:
             if card in self.run.deck.vault:
                 self.run.deck.vault.remove(card)
             self.held = None
             self._origin = None
+            self.say("已装配「%s」" % card.name)
             return
         if self._warehouse_rect.collidepoint(pos):
             if card in self.run.deck.cards and card.anchor is not None:
@@ -463,6 +549,31 @@ class WarehouseScene:
         vault = list(r.deck.vault)
         blit_text(screen, "%d 张待编入" % len(vault), (x + w - 34, y + 78), 19, (196, 173, 255),
                   bold=True, anchor="midright")
+        # 仓库右上角「回收换碎片」拖放/点击区
+        self._sell_rect = pygame.Rect(x + w - 486, y + 54, 326, 62)
+        m = self._cur_mouse()
+        sell_hov = self._sell_rect.collidepoint(m)
+        can_sell = len(r.deck.cards) > 1
+        gold = (255, 214, 112)
+        s_col = gold if (can_sell and (sell_hov or self.held is not None)) else ((166, 146, 98) if can_sell else (88, 96, 108))
+        panel(screen, self._sell_rect,
+              fill=mix((14, 18, 26), gold, 0.24 if (sell_hov and can_sell) else (0.12 if self.held else 0.06)),
+              line=s_col, radius=14, width=3 if (sell_hov and can_sell) else 2, alpha=245)
+        if self.held is not None:
+            if can_sell:
+                price = r.card_sell_price(self.held)
+                blit_text(screen, "松手回收  +◆%d 碎片" % price,
+                          self._sell_rect.center, 18, gold, bold=True, anchor="center")
+            else:
+                blit_text(screen, "至少保留 1 张牌", self._sell_rect.center, 16,
+                          (200, 120, 120), bold=True, anchor="center")
+        else:
+            blit_text(screen, "拖卡至此回收 / 点击卖选中卡",
+                      (self._sell_rect.centerx, self._sell_rect.centery - 9),
+                      14, gold if can_sell else (120, 130, 142), bold=True, anchor="center")
+            blit_text(screen, "基础◆1 · 进阶◆2 · 稀有◆3 · ++再+1",
+                      (self._sell_rect.centerx, self._sell_rect.centery + 13),
+                      11, (186, 178, 152) if can_sell else (96, 104, 114), anchor="center")
         gx, gy, gap = x + 36, y + 150, 18
         tw, th = 362, 208
         self._vault_slots = []
@@ -744,15 +855,56 @@ class WarehouseScene:
         blit_text(screen, hint, (cx, H - 38), 15,
                   (255, 224, 136) if "成功" in hint else (157, 183, 203), anchor="center")
         if self.held is not None:
-            mx, my = pygame.mouse.get_pos()
+            mx, my = self._cur_mouse()
+            g = self.run.deck.grid
+            cw, ch = self.held.shape
+            step = self._grid_cell + self._grid_gap
+            gx, gy = self._grid_origin
+            # 1) 内存网格落点实时高亮预览（严格与松手落点一致）
+            anchor = self._held_anchor_cell((mx, my), self.held)
+            if anchor is not None:
+                rr, cc = anchor
+                cur_rot = int(getattr(self.held, "rot", 0)) % 2
+                merge_t = self._pick_grid_card((mx, my))
+                if self._can_merge(merge_t, self.held):
+                    tr, tc = merge_t.anchor
+                    tw_, th_ = merge_t.shape
+                    mrect = pygame.Rect(
+                        gx + tc * step, gy + tr * step,
+                        tw_ * self._grid_cell + (tw_ - 1) * self._grid_gap,
+                        th_ * self._grid_cell + (th_ - 1) * self._grid_gap,
+                    )
+                    panel(screen, mrect, fill=(90, 74, 22), line=(255, 220, 118),
+                          radius=12, width=3, alpha=170)
+                    blit_text(screen, "松手合成 ++", mrect.center, 18,
+                              (255, 238, 170), bold=True, anchor="center")
+                else:
+                    saved_rot = self.held.rot
+                    ok = g.can_place(self.held, rr, cc, cur_rot)
+                    self.held.rot = saved_rot
+                    pcol = (84, 236, 178) if ok else (238, 92, 98)
+                    for dy in range(ch):
+                        for dx in range(cw):
+                            r_, c_ = rr + dy, cc + dx
+                            if 0 <= r_ < g.h and 0 <= c_ < g.w:
+                                box = pygame.Rect(gx + c_ * step, gy + r_ * step,
+                                                  self._grid_cell, self._grid_cell)
+                                panel(screen, box, fill=pcol, line=pcol,
+                                      radius=12, width=3, alpha=88 if ok else 96)
+            # 2) 随逻辑鼠标精确居中的实尺寸卡牌虚影（按 R 旋转立刻变化形状）
             d = CARD_DEFS.get(self.held.key, {})
             col = tuple(d.get("color", (160, 200, 220))[:3])
             is_up = bool(getattr(self.held, "up", False))
             h_name = (d.get("cn") or self.held.key) + ("++" if is_up else "")
-            pr = pygame.Rect(mx - 62, my - 35, 124, 70)
-            panel(screen, pr, fill=mix((10, 20, 35), col, .28), line=col, radius=12, width=2, alpha=235)
-            blit_text(screen, h_name, pr.center, 20, (255, 214, 112) if is_up else (245, 250, 255),
+            pw = max(78, cw * self._grid_cell + (cw - 1) * self._grid_gap)
+            ph = max(64, ch * self._grid_cell + (ch - 1) * self._grid_gap)
+            pr = pygame.Rect(int(mx - pw / 2.0), int(my - ph / 2.0), int(pw), int(ph))
+            panel(screen, pr, fill=mix((10, 20, 35), col, .30), line=col, radius=12, width=3, alpha=225)
+            blit_text(screen, h_name, (pr.centerx, pr.centery - 9), 18,
+                      (255, 214, 112) if is_up else (245, 250, 255),
                       bold=True, anchor="center")
+            blit_text(screen, "%d×%d · R旋转" % (cw, ch), (pr.centerx, pr.centery + 15), 11,
+                      dim(col, 0.95), mono=True, anchor="center")
         if self._msg:
             blit_text(screen, self._msg, (W // 2, H - 82), 16, theme["amber"], anchor="center")
         if tip is not None and tip_data is not None:
