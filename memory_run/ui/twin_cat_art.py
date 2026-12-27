@@ -57,6 +57,7 @@ _ART_DIR = (pathlib.Path(__file__).resolve().parents[2]
             / "assets" / "enemies" / "v09" / "twin_cat")
 _ART_META = None
 _ART_OBJECTS = {}
+_LEFT_OBJECTS = {}
 _ART_FRAMES = {}
 
 
@@ -65,6 +66,7 @@ def reset_art_cache():
     global _ART_META
     _ART_META = None
     _ART_OBJECTS.clear()
+    _LEFT_OBJECTS.clear()
     _ART_FRAMES.clear()
 
 
@@ -105,6 +107,11 @@ def _art_object(kind):
                 if img.get_size() != size:
                     img = pygame.transform.smoothscale(img, size)
                 px, py = [float(v) for v in entry["pivot2k"]]
+                # 统一到绘制器使用的右向坐标。未声明朝向的旧素材保持原样。
+                if entry.get("nativeFacing") == "left":
+                    _LEFT_OBJECTS[kind] = (img, px, py)
+                    img = pygame.transform.flip(img, True, False)
+                    px = size[0] - px
                 out = (img, px, py)
     except Exception:
         out = None
@@ -517,8 +524,10 @@ def _draw_object_art(surf, b, n, st, x, y, t_now, downed):
     else:
         facing = -1 if b.player_node.x < n.x else 1
     if facing < 0:
-        img = pygame.transform.flip(img, True, False)
-        px = img.get_width() - px
+        if n.kind not in _LEFT_OBJECTS:
+            _LEFT_OBJECTS[n.kind] = (pygame.transform.flip(img, True, False),
+                                     img.get_width() - px, py)
+        img, px, py = _LEFT_OBJECTS[n.kind]
     if downed:
         try:
             img = pygame.transform.grayscale(img)

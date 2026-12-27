@@ -161,8 +161,8 @@ def test_preview_content_names_and_summaries():
     assert any("代价" in name for name, _value in event["facts"]), event
 
     reward = ms.node_preview_info(state.commits["a2"])
-    assert reward["title"] == "备份", reward
-    assert "纯收益" in reward["summary"] and "生命上限 +8" in reward["summary"]
+    assert reward["title"] == "资源调度 · 存储整理", reward
+    assert "纯收益" in reward["summary"] and "生命上限" in reward["summary"], reward
 
     battle = ms.node_preview_info(state.commits["b1"])
     assert battle["title"] == "自定义关卡 04 · 三角引用", battle

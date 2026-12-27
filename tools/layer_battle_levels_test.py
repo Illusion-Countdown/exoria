@@ -287,10 +287,172 @@ def test_p1_marked_enemies_and_debts():
     print("[ok] #145 梁文峰一阶段标记敌人与三种债务路径（CUT干净/伤害击杀/核心胜利残留）全部通过")
 
 
+def test_quality_drain_and_no_necro_instadeath():
+    by = {lv["code"]: lv for lv in load_levels()}
+    b = _start(by["l1_01_c1l"])
+    # 1. 坏死格 >= 50% 不再触发 necro 即死（保持存活）
+    total = b.deck.grid.w * b.deck.grid.h
+    need = total // 2 + 2
+    for idx in range(need):
+        x, y = idx % b.deck.grid.w, idx // b.deck.grid.w
+        b.deck.grid.dead.add((x, y))
+    b.quality_drain = 0.0
+    b.quality_penalty = 0.0
+    b.work_used = 0.0
+    hp0 = b.hp
+    b.update_quality(0.5)
+    assert b.state == "playing" and b.ending != "necro", (b.state, b.ending)
+
+    # 2. 画质归零 0.8s 内有缓冲不掉血；超过 0.8s 改为持续掉血（不触发瞬死，且不给受击无敌帧）
+    b.quality_penalty = 120.0
+    assert b.quality() == 0.0
+    b.crash_t = 0.0
+    b.crash_tick_t = 0.0
+    b.hp = hp0
+    b.iframe = 0.0
+    b.update_quality(0.7)
+    assert b.state == "playing" and abs(b.hp - hp0) < 1e-6, b.hp
+    # 再经过 1.0s：不再在 1.2s 瞬死，而是持续掉血，且不给 iframe
+    for _ in range(10):
+        b.update_quality(0.1)
+    assert b.state == "playing", "画质归零 1.7s 不应瞬间判死"
+    assert b.hp < hp0 and b.iframe == 0.0, (b.hp, hp0, b.iframe)
+    # 持续失血至 0 HP 时走 render 失败结算
+    for _ in range(250):
+        if b.state != "playing":
+            break
+        b.update_quality(0.1)
+    assert b.state == "dead" and b.ending == "render", (b.state, b.ending)
+    print("[ok] 已移除 necro 即死，画质归零改为 0.8s 缓冲后持续掉血并可正常结算")
+
+
+def test_unified_card_upgrades():
+    from memory_run.content.card_defs import (
+        CARD_DEFS, CARD_UPGRADES, card_effective_work,
+        card_effective_uses, card_effective_desc,
+        SWEEP_UP_RADIUS, OVERDUE_UP_RADIUS,
+    )
+    from memory_run.core.cards import Card, card_max_uses
+    from memory_run.core.model import Node, STRONG
+
+    # 全部 16 张牌均具备唯一 ++ 升级定义，且不污染 CARD_DEFS 原始键
+    assert set(CARD_UPGRADES) == set(CARD_DEFS)
+    for k, d in CARD_DEFS.items():
+        assert "up" not in d and "uses_up" not in d
+        base_c = Card(k, up=False)
+        up_c = Card(k, up=True)
+        assert card_effective_desc(up_c) != card_effective_desc(base_c), k
+
+    by = {lv["code"]: lv for lv in load_levels()}
+    b = _start(by["l1_01_c1l"])
+
+    # 费用与次数覆盖校验
+    assert b.card_work(Card("CUT", up=True)) == 1
+    assert card_max_uses(Card("CUT", up=True)) == 3
+    assert b.card_work(Card("ECC", up=True)) == 0
+    assert card_max_uses(Card("STRIKE", up=True)) == 3
+    assert card_max_uses(Card("RECHARGE", up=True)) == 2
+    assert b.card_work(Card("BIND", up=True)) == 4
+    assert b.card_work(Card("OVERDUE", up=True)) == 3
+    assert b.card_work(Card("FULL_GC", up=True)) == 4
+    assert b.card_work(Card("TIMESTOP", up=True)) == 4
+
+    # HEAL++ / SHIELD++ / REGEN++ / COMPRESS++ / RECHARGE++ / TIMESTOP++
+    b.hp = 40.0
+    assert b.apply_card(Card("HEAL", up=True), None) is True
+    assert abs(b.hp - 82.0) < 1e-6
+    assert b.apply_card(Card("SHIELD", up=True), None) is True
+    assert b.player_shield == 45.0 and b.player_shield_t == 7.0
+    assert b.apply_card(Card("REGEN", up=True), None) is True
+    assert b.regen_t == 6.0 and b.regen_rate == 10.0
+    assert b.apply_card(Card("COMPRESS", up=True), None) is True
+    assert b.compress_t == 10.0 and b.compress_up is True
+    assert b.apply_card(Card("RECHARGE", up=True), None) is True
+    assert b.recharge_t == 8.0 and b.recharge_mult == 5.0
+    assert b.apply_card(Card("TIMESTOP", up=True), None) is True
+    assert b.timestop_t == 5.0 and abs(b.timestop_boss_cutoff - 2.5) < 1e-6
+
+    # ECC++ 修 2 个坏死格
+    b.deck.grid.dead.add((0, 0))
+    b.deck.grid.dead.add((0, 1))
+    b.deck.grid.dead.add((0, 2))
+    assert b.apply_card(Card("ECC", up=True), None) is True
+    assert len(b.deck.grid.dead) == 1
+
+    # STRIKE++ 85 伤；CORRODE++ 5s/16伤/0.55减速；OVERDUE++ 2.5s/200伤/扩半径
+    target = next(n for n in b.graph.hostiles() if n.alive)
+    target.hp = target.max_hp = 500.0
+    assert b.apply_card(Card("STRIKE", up=True), target) is True
+    assert abs(target.hp - 415.0) < 1e-6
+    assert b.apply_card(Card("CORRODE", up=True), (target.x, target.y)) is True
+    z = b.area_zones[-1]
+    assert z["t"] == 5.0 and z["dmg"] == 16.0 and abs(z["slow_mult"] - 0.55) < 1e-6
+    assert b.apply_card(Card("OVERDUE", up=True), target) is True
+    ob = b.delayed_blasts[-1]
+    assert ob["t"] == 2.5 and ob["damage"] == 200.0 and abs(ob["radius"] - ws(OVERDUE_UP_RADIUS)) < 1e-6
+
+    # SLICE++ 剪 3 条边返 2 点工作内存（给虚拟节点多挂 1 条保底边，隔离 GC 额外回能）
+    b2 = _start(by["l1_01_c1l"])
+    root = next(n for n in b2.graph.nodes if n.kind == "ROOT")
+    edges = []
+    for i in range(3):
+        dn = Node("PYLON", root.x + ws(120 + i * 30), root.y + ws(80), f"D{i}", hp=100.0)
+        b2.graph.add_node(dn)
+        edges.append(b2.graph.add_edge(root, dn, STRONG, unique=False))
+        b2.graph.add_edge(root, dn, STRONG, unique=False)
+    b2.work_used = 4.0
+    assert b2.apply_card(Card("SLICE", up=True), edges) is True
+    assert abs(b2.work_used - 2.0) < 1e-6, b2.work_used
+
+    # FULL_GC++ 回收 STRONG 入边 <= 2 的非 Boss 敌人；SWEEP++ 可剪 4 边
+    b3 = _start(by["l1_01_c1l"])
+    r3 = next(n for n in b3.graph.nodes if n.kind == "ROOT")
+    t2 = Node("PYLON", r3.x + ws(140), r3.y + ws(100), "TWO_REF", hp=100.0)
+    b3.graph.add_node(t2)
+    b3.graph.add_edge(r3, t2, STRONG, unique=False)
+    b3.graph.add_edge(r3, t2, STRONG, unique=False)
+    assert b3.graph.refcount(t2) == 2
+    assert b3.apply_card(Card("FULL_GC", up=True), None) is True
+    assert not t2.alive
+
+    # BIND++ 普通敌人役使时限 +3s（8 -> 11s）
+    b4 = _start(by["l1_01_c1l"])
+    tn = next(n for n in b4.graph.hostiles() if n.alive)
+    assert b4.apply_card(Card("BIND", up=True), tn) is True
+    assert tn.data["bind_t"] == 11.0
+    print("[ok] 全部 16 张卡牌统一 ++ 升级形态校验与实战效果测试全部通过")
+
+
+def test_map_position_enemy_scaling():
+    by = {lv["code"]: lv for lv in load_levels()}
+    b1 = _start(by["l1_01_c1l"])   # danger=1 -> 1.00x HP / 1.00x dmg
+    b5 = _start(by["l2_01_c1l"])   # danger=5 -> 1.48x HP / 1.24x dmg
+    b9 = _start(by["l2_08_c14l"])  # danger=9 -> 1.96x HP / 1.48x dmg
+
+    assert abs(b1.enemy_hp_scale() - 1.00) < 1e-6
+    assert abs(b1.enemy_damage_scale() - 1.00) < 1e-6
+    assert abs(b5.enemy_hp_scale() - 1.48) < 1e-6
+    assert abs(b5.enemy_damage_scale() - 1.24) < 1e-6
+    assert abs(b9.enemy_hp_scale() - 1.96) < 1e-6
+    assert abs(b9.enemy_damage_scale() - 1.48) < 1e-6
+
+    # l2_08_c14l 中 BRUTE 基础 150 HP * 1.96 = 294 HP；伤害 10 -> 14.8
+    brute = next(n for n in b9.graph.hostiles() if n.kind == "BRUTE")
+    assert brute.max_hp == round(150.0 * 1.96), brute.max_hp
+    assert abs(b9.enemy_out_damage(brute, 10.0) - 14.8) < 1e-6
+    # Boss 房不受普通关地图缩放影响
+    b_boss = _start(by["twin_cat_demo"])
+    assert b_boss.enemy_hp_scale() == 1.0 and b_boss.enemy_damage_scale() == 1.0
+    print("[ok] 普通战斗按地图深度（danger 1→9）自动提升敌人 HP 与伤害通过")
+
+
 def main():
     test_all_17_levels()
     test_284_enemy_and_combat_feel()
     test_p1_marked_enemies_and_debts()
+    test_quality_drain_and_no_necro_instadeath()
+    test_unified_card_upgrades()
+    test_map_position_enemy_scaling()
     print("LAYER BATTLE LEVELS & 284 OK")
     pygame.quit()
 

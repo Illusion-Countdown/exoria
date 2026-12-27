@@ -244,7 +244,8 @@ def test_app_shop_ui_and_map_actions():
 
             # App 地图回调：发库存 -> 完成 -> 回溯恢复；事件房 -> 跳跃。
             app2 = App(fullscreen=False, headless=True)
-            assert app2.reroll_entry(seed=0)
+            # seed=1 的 30 节点布局首步有可达事件房（固定奖励段位后 seed=0 首步为 3 场战斗）。
+            assert app2.reroll_entry(seed=1)
             assert app2.start_formal_run()
             assert len(app2.map_state.commits) == 30
             first = next(cid for cid in app2.map_state.reachable()

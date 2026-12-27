@@ -168,8 +168,8 @@ def main():
     assert [r["segments"] for r in rewards[5:8]] == [[2], [2], [2]]
     assert [r["segments"] for r in rewards[8:10]] == [[3], [3]]
     assert [r["title"] for r in rewards[5:]] == [
-        "天工矩阵 · 基座熔炉", "星环工坊 · 超维回路", "灵枢圣所 · 生命回廊",
-        "终末王座 · 神启兵装", "天穹宝库 · 永夜遗珍"]
+        "固件升级 · 算力扩容", "热更新 · 插件调试", "资源分配 · 进程调度",
+        "内核调优 · 指令集强化", "版本回溯 · 归档恢复"]
     for r in rewards:
         assert r.get("text") and r["pick"] in (1, 2)
         assert 2 <= len(r["options"]) <= 4 and r["pick"] <= len(r["options"])
