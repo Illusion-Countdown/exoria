@@ -29,7 +29,7 @@
 | [previews/ad_group_art_332/README.md](previews/ad_group_art_332/README.md) | 弹窗广告组 3 kind 正式图集接入、六帧状态与真实 L2-4 2K/1080p 预览（#332） |
 | [previews/hardlink_ui_294/README.md](previews/hardlink_ui_294/README.md) | 引用图硬链双轨/流向/状态与 hover、CUT 选中、剪中反馈 2K/1080p 预览（#294） |
 | [worldbuilding/RE-AI_设定总稿.docx](worldbuilding/RE-AI_设定总稿.docx) | 计算机世界五层、AI 娘自机、现有玩法的世界观解释（v1 归档参考） |
-| [worldbuilding/WORLDBUILDING_V2_DRAFT.md](worldbuilding/WORLDBUILDING_V2_DRAFT.md) | 世界观 v2.2 完整故事与人物版草案：梦幻温馨二次元计算机世界、主线与现有敌人串讲、轻量化名流化身、敌人转 NPC 与 8 位原创计算机概念人物库（待拍板） |
+| [worldbuilding/WORLDBUILDING_V2_DRAFT.md](worldbuilding/WORLDBUILDING_V2_DRAFT.md) | 世界观 v2.3 梦幻计算机职业体系版草案：计算机世界专属奇幻职业、轻量化名流身份、主线与现有敌人串讲及 8 位原创概念 NPC（待拍板） |
 | [design/FINAL_BOSS_P2_SWEEP.md](design/FINAL_BOSS_P2_SWEEP.md) | 最终 Boss P2 Sweep 遭遇、六技能占位表、标记挂载、Buff 与阶段过渡 |
 | [design/FINAL_BOSS_P3_COMPACT.md](design/FINAL_BOSS_P3_COMPACT.md) | 最终 Boss P3 Compact 遭遇、30% 锁定/回血、四标记受击与回收、十技能占位参数及调优表（数值暂定） |
 | [design/GAMEPLAY_AND_TWIN_CAT_BOSS.md](design/GAMEPLAY_AND_TWIN_CAT_BOSS.md) | v0.9 玩法说明，以及 #283 双子守卫 BOSS「！？极其猫？！」的暂定机制 |
