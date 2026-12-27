@@ -107,7 +107,7 @@ def _finish_first_guardian_and_enter_second_layer(app):
     assert app.state == "map", app.state
     assert app.map_layer_index == 1
     assert app.map_state.data["layer"] == "application"
-    assert app.run.max_hp == before_max + 10
+    assert app.run.max_hp == before_max + 16
 
 
 def test_twin_cat_formal_level_and_editor_contract():
@@ -123,9 +123,9 @@ def test_twin_cat_formal_level_and_editor_contract():
     assert formal["nodes"] == [
         {"id": "scope", "kind": "ROOT", "p": [0.5, 0.08], "name": "SCOPE"},
         {"id": "flash", "kind": "TWIN_A", "p": [0.32, 0.45],
-         "name": "极其猫：flash", "hp": 600},
+         "name": "极其猫：flash", "hp": 520},
         {"id": "pro", "kind": "TWIN_B", "p": [0.68, 0.45],
-         "name": "极其猫：pro", "hp": 600},
+         "name": "极其猫：pro", "hp": 520},
     ], formal["nodes"]
     assert formal["edges"] == [] and formal["extra_waves"] == []
     for wave in [formal] + list(formal["extra_waves"]):
@@ -157,7 +157,7 @@ def test_twin_cat_formal_level_and_editor_contract():
         saved = save_level(formal, Path(folder) / "twin_cat_guardian.json")
         loaded = load_level_file(saved)
     assert [n["kind"] for n in loaded["nodes"]] == ["ROOT", "TWIN_A", "TWIN_B"]
-    assert loaded["nodes"][1]["hp"] == loaded["nodes"][2]["hp"] == 600
+    assert loaded["nodes"][1]["hp"] == loaded["nodes"][2]["hp"] == 520
 
     # 游戏内编辑器能展示/保存已存在的双子节点，但背包仍只有原 23 种。
     scene = LevelEditorScene(formal)
