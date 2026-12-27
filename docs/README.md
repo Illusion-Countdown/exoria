@@ -29,6 +29,7 @@
 | [design/FINAL_BOSS_P3_COMPACT.md](design/FINAL_BOSS_P3_COMPACT.md) | 最终 Boss P3 Compact 遭遇、30% 锁定/回血、四标记受击与回收、十技能占位参数及调优表（数值暂定） |
 | [design/GAMEPLAY_AND_TWIN_CAT_BOSS.md](design/GAMEPLAY_AND_TWIN_CAT_BOSS.md) | v0.9 玩法说明，以及 #283 双子守卫 BOSS「！？极其猫？！」的暂定机制 |
 | [design/TWIN_CAT_BOSS_DESIGN.md](design/TWIN_CAT_BOSS_DESIGN.md) | #283 双子守卫 BOSS「！？极其猫？！」重设计稿（#310–#313 的实现依据） |
+| [previews/startup_menu_307/README.md](previews/startup_menu_307/README.md) | 冷启动 EXORIA 词标、标题与暂停菜单图鉴入口的 2K/1080p 预览（#307） |
 
 ## 维护约定
 
