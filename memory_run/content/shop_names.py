@@ -41,3 +41,19 @@ def shop_name(layer, index=0):
     except (TypeError, ValueError):
         n = 0
     return names[n % len(names)]
+
+
+def name_shop_nodes(commits, layer):
+    """给地图里的商店节点按出现顺序补齐 ``name``（已有名字不覆盖）。
+
+    同一张图内商店数量不超过店名池长度，因此每个商店都有独立店名；
+    返回原列表，方便生成器/读档时原地补齐旧地图。
+    """
+    index = 0
+    for commit in commits or []:
+        if not isinstance(commit, dict) or commit.get("type") != "shop":
+            continue
+        if not str(commit.get("name") or "").strip():
+            commit["name"] = shop_name(layer, index)
+        index += 1
+    return commits

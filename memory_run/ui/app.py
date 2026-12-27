@@ -23,7 +23,7 @@ from memory_run.ui import layout as L
 from memory_run.ui.battle_factory import create_battle
 from memory_run.run.runstate import DEFAULT_DECK, RunState
 from memory_run.run.mapstate import GOP_START, JUMP_LIMIT, MapState
-from memory_run.run.shop import ShopSession
+from memory_run.run.shop import ShopSession, infer_shop_segment
 from memory_run.run.runtime_flow import RuntimeSession
 from memory_run.run import battle_rewards as BR
 from memory_run.content.shop_names import shop_name
@@ -1398,17 +1398,18 @@ class App:
             layer = getattr(self.run, "shop_layer", None) or "runtime"
         return str(layer)
 
-    def _formal_shop_session(self, key, layer, name):
+    def _formal_shop_session(self, key, layer, name, segment=None):
         if key not in self.shop_sessions:
             saved = None
             if self.map_state is not None:
                 saved = (self.map_state.shop_state or {}).get(key)
             if isinstance(saved, dict):
                 self.shop_sessions[key] = ShopSession.from_dict(
-                    saved, self.run, map_state=self.map_state)
+                    saved, self.run, map_state=self.map_state, segment=segment)
             else:
                 self.shop_sessions[key] = ShopSession(
-                    self.run, map_state=self.map_state, layer=layer, name=name)
+                    self.run, map_state=self.map_state, layer=layer, name=name,
+                    segment=segment)
         return self.shop_sessions[key]
 
     def enter_shop(self, from_state="deck"):
@@ -1420,8 +1421,9 @@ class App:
         if is_formal:
             layer = self._formal_shop_layer()
             name = shop_name(layer, int(getattr(self.run, "seed", 0) or 0))
+            segment = infer_shop_segment(self.map_state)
             self.shop_session = self._formal_shop_session(
-                "prep", layer, name)
+                "prep", layer, name, segment=segment)
             self.shop_items = self.shop_session.items
         else:
             self.shop_session = None
@@ -1442,8 +1444,10 @@ class App:
             idx = shop_ids.index(cid)
         except ValueError:
             idx = 0
-        name = shop_name(layer, idx)
-        session = self._formal_shop_session("node:%s" % cid, layer, name)
+        name = (str(commit.get("name") or "").strip()
+                or shop_name(layer, idx))
+        session = self._formal_shop_session(
+            "node:%s" % cid, layer, name, segment=commit.get("segment"))
         self.shop_session = session
         self.shop_items = session.items
         self.shop_replace_item = None
