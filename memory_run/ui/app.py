@@ -44,6 +44,7 @@ from memory_run.ui.map_scene import node_preview_info
 from memory_run.ui import title_scene, startup_scene
 from memory_run.ui.render import BattleRenderer
 from memory_run.ui.runtime_rooms import draw_runtime_session
+from memory_run.ui import reward_picker
 from memory_run.ui.shopui import draw_shop_v2
 from memory_run.ui.settlement_scene import draw_settlement
 from memory_run.ui import objective_ui
@@ -2045,10 +2046,15 @@ class App:
         self.ui = draw_runtime_session(self.screen, session, self.run, self.t)
 
     def ev_runtime_room(self, ev):
-        """事件 / 奖励面板输入：鼠标点选项，键盘 1-4 选、Enter 确认/继续、Esc 返回。"""
+        """事件 / 奖励面板输入：鼠标点选项，键盘 1-5 选、Enter 确认/继续、Esc 返回。"""
         session = self.runtime_session
         if session is None:
             self.state = "map"
+            return
+        if session.kind == "reward" and session.phase == "choose":
+            sound = reward_picker.handle(session, self.run, ev, self.ui)
+            if sound:
+                audio.play(sound)
             return
         linear = session.kind == "event" and session.content.get("structure") == "linear"
 
