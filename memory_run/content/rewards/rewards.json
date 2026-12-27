@@ -1,193 +1,621 @@
 {
-  "schema": 2,
+  "schema": 3,
   "pool": "runtime_reward",
   "layer": "runtime",
-  "note": "奖励纯收益、代价为空。保留旧 id/段位/形式：三选一/四选二/三选一/三选二，最后的最后一次编译已去有损爆发。",
+  "note": "第一层奖励池：5 个数值成长模板（segments 1/2/3，按 stage_values 取前/中/后值）+ 3 个中段专属（segment 2）+ 2 个后段专属（segment 3）。奖励全部为纯收益。",
   "rewards": [
     {
-      "id": "reward_link",
-      "title": "多一条线",
-      "segment": 1,
+      "id": "reward_echo_origin",
+      "title": "快照回滚 · 健康检查",
+      "segments": [
+        1,
+        2,
+        3
+      ],
       "pick": 1,
+      "text": "一次完整的快照回滚，会把损耗的扇区逐页校验、把坏块从可用空间里摘除。内存里的伤痕被还原到上一个稳定点，进程重新通过健康检查，继续运行。",
       "options": [
         {
           "id": "opt_1",
-          "label": "随机一张牌",
+          "label": "生命上限",
           "gain": [
             {
-              "type": "card_random",
-              "count": 1
+              "type": "max_hp",
+              "delta": 6,
+              "stage_values": [
+                6,
+                9,
+                12
+              ]
             }
           ],
-          "cost": [],
-          "feedback": "补给柜吐出一张牌，牌面还带着机器的余温。"
+          "cost": []
         },
         {
           "id": "opt_2",
-          "label": "获得插件「缓存预热」",
+          "label": "回复生命",
           "gain": [
             {
-              "type": "grant_plugin",
-              "id": "PLG_CACHE_WARMUP"
+              "type": "hp",
+              "delta": 8,
+              "stage_values": [
+                8,
+                13,
+                17
+              ]
             }
           ],
-          "cost": [],
-          "feedback": "一枚写着「CACHE WARMUP」的插件从柜子里弹出来：「每场开局，第一张牌会轻一点。」"
+          "cost": []
         },
         {
           "id": "opt_3",
-          "label": "获得插件「清场返现」",
+          "label": "修复坏死格",
           "gain": [
             {
-              "type": "grant_plugin",
-              "id": "PLG_CLEAR_REBATE"
+              "type": "repair_dead",
+              "count": 2,
+              "stage_values": [
+                2,
+                3,
+                4
+              ]
             }
           ],
-          "cost": [],
-          "feedback": "补给柜这次吐出一枚写着「CLEAR REBATE」的插件：「每次清完一场，我都会替你捡回一枚碎片。」"
+          "cost": []
         }
       ]
     },
     {
-      "id": "reward_backup",
-      "title": "备份",
-      "segment": 1,
-      "pick": 2,
+      "id": "reward_light_leap",
+      "title": "性能调优 · 缓存置换",
+      "segments": [
+        1,
+        2,
+        3
+      ],
+      "pick": 1,
+      "text": "清掉冷数据，把热路径留在离 CPU 最近的地方。缓存置换让指令周期更短、数据搬运更少，散落的空闲碎片也重新进入分配池——更轻的负载，才有更高的吞吐。",
       "options": [
         {
           "id": "opt_1",
-          "label": "生命上限 +8",
+          "label": "移速",
+          "gain": [
+            {
+              "type": "speed",
+              "delta": 6,
+              "stage_values": [
+                6,
+                9,
+                12
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_2",
+          "label": "碎片",
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 3,
+              "stage_values": [
+                3,
+                5,
+                6
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_3",
+          "label": "获得「护盾」",
+          "gain": [
+            {
+              "type": "card",
+              "count": 1,
+              "stage_values": [
+                1,
+                2,
+                2
+              ],
+              "key": "SHIELD"
+            }
+          ],
+          "cost": []
+        }
+      ]
+    },
+    {
+      "id": "reward_balance_matrix",
+      "title": "资源调度 · 存储整理",
+      "segments": [
+        1,
+        2,
+        3
+      ],
+      "pick": 2,
+      "text": "调度器重新分配每一份资源：容量、带宽与存储配额回到应有位置。多出的两格存储被挂载进你的行囊，旧牌在重新编译中取得新的指令。没有奇迹，只有更合理的资源利用率。",
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "生命上限",
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 4,
+              "stage_values": [
+                4,
+                6,
+                8
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_2",
+          "label": "移速",
+          "gain": [
+            {
+              "type": "speed",
+              "delta": 4,
+              "stage_values": [
+                4,
+                6,
+                8
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_3",
+          "label": "存储扩容",
+          "gain": [
+            {
+              "type": "backpack_capacity",
+              "delta": 2
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "获得「直击」",
+          "gain": [
+            {
+              "type": "card",
+              "count": 1,
+              "stage_values": [
+                1,
+                2,
+                2
+              ],
+              "key": "STRIKE"
+            }
+          ],
+          "cost": []
+        }
+      ]
+    },
+    {
+      "id": "reward_star_supply",
+      "title": "热修复 · 增量更新",
+      "segments": [
+        1,
+        2,
+        3
+      ],
+      "pick": 2,
+      "text": "不必重启，补丁在运行中逐页写入。损坏的页被重新映射，降级的模块按需恢复，新的卡牌随增量包一并落盘——这是一次尽可能无感的在线修复。",
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "回复生命",
+          "gain": [
+            {
+              "type": "hp",
+              "delta": 11,
+              "stage_values": [
+                11,
+                17,
+                22
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_2",
+          "label": "修复坏死格",
+          "gain": [
+            {
+              "type": "repair_dead",
+              "count": 2,
+              "stage_values": [
+                2,
+                3,
+                4
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_3",
+          "label": "移速",
+          "gain": [
+            {
+              "type": "speed",
+              "delta": 6,
+              "stage_values": [
+                6,
+                9,
+                12
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "随机获得卡牌",
+          "gain": [
+            {
+              "type": "card_random",
+              "count": 1,
+              "stage_values": [
+                1,
+                2,
+                2
+              ]
+            }
+          ],
+          "cost": []
+        }
+      ]
+    },
+    {
+      "id": "reward_final_plan",
+      "title": "容灾预案 · 资源预留",
+      "segments": [
+        1,
+        2,
+        3
+      ],
+      "pick": 2,
+      "text": "为最坏的情况预留一份恢复点：冗余容量、可用配额，以及随时等待写入的两格存储。它不会阻止故障发生，但能让进程在故障之后继续运行。",
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "生命上限",
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 8,
+              "stage_values": [
+                8,
+                12,
+                16
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_2",
+          "label": "碎片",
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 3,
+              "stage_values": [
+                3,
+                5,
+                6
+              ]
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_3",
+          "label": "存储扩容",
+          "gain": [
+            {
+              "type": "backpack_capacity",
+              "delta": 2
+            }
+          ],
+          "cost": []
+        }
+      ]
+    },
+    {
+      "id": "reward_heaven_forge",
+      "title": "固件升级 · 算力扩容",
+      "segments": [
+        2
+      ],
+      "pick": 2,
+      "text": "固件刷新后，内存容量与指令预算一并上调。新腾出的五个页框等待分配，进程的可用资源被重新计算，连旧指令也在重编译中缩短了周期。",
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "内存扩容",
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 5
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_2",
+          "label": "生命增幅",
           "gain": [
             {
               "type": "max_hp",
               "delta": 8
-            }
-          ],
-          "cost": [],
-          "feedback": "备份成功，最大生命涨了一截。"
-        },
-        {
-          "id": "opt_2",
-          "label": "升级一张已有的牌",
-          "gain": [
+            },
             {
-              "type": "upgrade_card"
+              "type": "hp",
+              "delta": 8
             }
           ],
-          "cost": [],
-          "feedback": "备份顺带把一张牌重新编译了一遍，牌面亮起了金色的 ++。"
+          "cost": []
         },
         {
           "id": "opt_3",
-          "label": "修复 2 个坏死格",
+          "label": "编译升级",
           "gain": [
             {
-              "type": "repair_dead",
-              "count": 2
+              "type": "upgrade_card",
+              "count": 1
             }
           ],
-          "cost": [],
-          "feedback": "两处坏格被备份覆盖，恢复了平整。"
+          "cost": []
         },
         {
           "id": "opt_4",
-          "label": "获得「护盾」×1",
+          "label": "算力扩容",
           "gain": [
             {
-              "type": "card",
-              "key": "SHIELD"
+              "type": "work_cap",
+              "delta": 2
             }
           ],
-          "cost": [],
-          "feedback": "一份备份凝成了一面盾牌的牌面。"
+          "cost": []
         }
       ]
     },
     {
-      "id": "reward_compile",
-      "title": "编译选项",
-      "segment": 2,
+      "id": "reward_star_ring_workshop",
+      "title": "热更新 · 插件调试",
+      "segments": [
+        2
+      ],
       "pick": 1,
+      "text": "热更新把补丁、插件与调用路径一起重排。写入指令的吞吐略微提高，低效的插件被卸载回收到空闲池，重复调用的指令则从缓存中直接命中。",
       "options": [
         {
           "id": "opt_1",
-          "label": "获得插件「编译器优化」",
+          "label": "写入增幅",
           "gain": [
             {
-              "type": "grant_plugin",
-              "id": "PLG_OPTIMIZER"
+              "type": "write_damage_pct",
+              "pct": 7
             }
           ],
-          "cost": [],
-          "feedback": "插件架的卡槽里多了一枚「OPTIMIZER」：牌更省内存了，但每张牌每场也少用一次。"
+          "cost": []
         },
         {
           "id": "opt_2",
-          "label": "随机获得两张牌",
+          "label": "组件补全",
           "gain": [
             {
-              "type": "card_random",
-              "count": 2
+              "type": "grant_set_piece",
+              "count": 1
             }
           ],
-          "cost": [],
-          "feedback": "编译器的出牌口一连掉了两张牌出来。"
+          "cost": []
         },
         {
           "id": "opt_3",
-          "label": "获得「压缩」×1",
+          "label": "插件回收",
           "gain": [
             {
-              "type": "card",
-              "key": "COMPRESS"
+              "type": "uninstall_random_plugin",
+              "count": 1
+            },
+            {
+              "type": "shards",
+              "delta": 7
             }
           ],
-          "cost": [],
-          "feedback": "编译产物凝成了一张「压缩」。"
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "单卡减费",
+          "gain": [
+            {
+              "type": "card_work_discount",
+              "count": 1
+            }
+          ],
+          "cost": []
         }
       ]
     },
     {
-      "id": "reward_last",
-      "title": "最后一次编译",
-      "segment": 3,
-      "pick": 2,
+      "id": "reward_spirit_sanctum",
+      "title": "资源分配 · 进程调度",
+      "segments": [
+        2
+      ],
+      "pick": 1,
+      "text": "调度器把更多的核与页框交给当前进程：插件槽位增加，线程可以在四份任务中挑选两份执行，算力的回收周期也被缩短。",
       "options": [
         {
           "id": "opt_1",
-          "label": "随机获得两张牌",
+          "label": "插件扩容",
           "gain": [
             {
-              "type": "card_random",
-              "count": 2
+              "type": "plugin_capacity",
+              "delta": 1
             }
           ],
-          "cost": [],
-          "feedback": "编译器的出牌口一连掉了两张牌出来。"
+          "cost": []
         },
         {
           "id": "opt_2",
-          "label": "获得插件「全功率」",
+          "label": "生命扩容",
           "gain": [
             {
-              "type": "grant_plugin",
-              "id": "PLG_FULL_POWER"
+              "type": "max_hp",
+              "delta": 12
             }
           ],
-          "cost": [],
-          "feedback": "一枚写着「FULL POWER」的插件装进了插件架：伤害更高了，手牌上限却少了一张。"
+          "cost": []
         },
         {
           "id": "opt_3",
-          "label": "获得插件「复利」",
+          "label": "批量取样",
           "gain": [
             {
-              "type": "grant_plugin",
-              "id": "PLG_COMPOUND_INTEREST"
+              "type": "card_draft",
+              "show": 4,
+              "count": 2
             }
           ],
-          "cost": [],
-          "feedback": "一枚写着「COMPOUND INTEREST」的插件嵌进插件架：「每进入新的一层，你手里的碎片都会多长出十分之一。」"
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "算力回充",
+          "gain": [
+            {
+              "type": "work_regen_pct",
+              "pct": 15
+            }
+          ],
+          "cost": []
+        }
+      ]
+    },
+    {
+      "id": "reward_final_throne",
+      "title": "内核调优 · 指令集强化",
+      "segments": [
+        3
+      ],
+      "pick": 2,
+      "text": "内核重新编译指令集：插件槽位与可执行成品的取样范围扩大，高频指令的周期被压缩，连最基础的写入操作也获得了更高的吞吐。",
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "插件扩容",
+          "gain": [
+            {
+              "type": "plugin_capacity",
+              "delta": 1
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_2",
+          "label": "镜像抽取",
+          "gain": [
+            {
+              "type": "card_draft",
+              "show": 3,
+              "count": 1,
+              "upgraded": true
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_3",
+          "label": "双卡减费",
+          "gain": [
+            {
+              "type": "card_work_discount",
+              "count": 2,
+              "show": 4
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "指令强化",
+          "gain": [
+            {
+              "type": "write_power",
+              "delta": 6
+            }
+          ],
+          "cost": []
+        }
+      ]
+    },
+    {
+      "id": "reward_sky_vault",
+      "title": "版本回溯 · 归档恢复",
+      "segments": [
+        3
+      ],
+      "pick": 1,
+      "text": "从归档仓库取出稀有版本，从历史记录里取回快照与跳转权限。进程的回溯配额被扩充，崩溃后的恢复点也更靠前——所有丢失的状态都还有机会被找回。",
+      "options": [
+        {
+          "id": "opt_1",
+          "label": "稀有取样",
+          "gain": [
+            {
+              "type": "card_draft",
+              "show": 5,
+              "count": 2,
+              "rarity": 2
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_2",
+          "label": "快照储备",
+          "gain": [
+            {
+              "type": "rewind",
+              "delta": 4
+            },
+            {
+              "type": "jump",
+              "delta": 1
+            }
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_3",
+          "label": "冗余扩容",
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 18
+            },
+            {
+              "type": "hp",
+              "delta": 18
+            }
+          ],
+          "cost": []
         }
       ]
     }
