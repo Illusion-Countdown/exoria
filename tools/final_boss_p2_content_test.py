@@ -27,7 +27,7 @@ def main():
     assert boss["id"] == "runtime_final" and boss["kind"] == FINAL_BOSS_KIND
     assert boss["appearance"] == "entity"
     assert tuple(boss["p"]) == FINAL_BOSS_POSITION == tuple(FINAL_BOSS_DEFAULT_POS)
-    assert boss["hp"] == 600 and boss["radius_design"] == 40
+    assert boss["hp"] == 850 and boss["radius_design"] == 40
     for key in ("hostile", "selectable", "targetable", "damageable"):
         assert boss[key] is True, key
     assert boss["move"] == {
@@ -57,28 +57,28 @@ def main():
     assert contact["half_angle_rad"] == 0.50 and contact["combo_hits"] == 2
     assert contact["windup_s"] == [0.50, 0.58]
     assert contact["round_interval_s"] == [1.2, 1.5]
-    assert contact["damage_per_hit"] == 6.0 and contact["applies_stun"] is False
+    assert contact["damage_per_hit"] == 8.0 and contact["applies_stun"] is False
     quake = data["skills"]["stack_quake"]
     assert (quake["trigger_range_design"], quake["max_radius_design"]) == (210, 180)
     assert (quake["trigger_chance"], quake["roll_interval_s"], quake["cooldown_s"]) == (0.37, 0.55, 5.0)
     assert (quake["expand_s"], quake["hold_s"], quake["fade_s"]) == (1.55, 0.25, 0.40)
-    assert (quake["damage"], quake["stun_s"], quake["recover_s"]) == (18.0, 2.0, 1.5)
+    assert (quake["damage"], quake["stun_s"], quake["recover_s"]) == (20.0, 2.0, 1.5)
     dash = data["skills"]["jmp_dash"]
     assert (dash["min_range_design"], dash["max_range_design"]) == (250, 560)
     assert (dash["cooldown_s"], dash["windup_s"], dash["speed_design"]) == (6.0, 0.28, 1050)
-    assert (dash["hit_radius_bonus_design"], dash["damage"], dash["knockback_design"]) == (45, 10.0, 60)
+    assert (dash["hit_radius_bonus_design"], dash["damage"], dash["knockback_design"]) == (45, 12.0, 60)
     assert (dash["recover_s"], dash["applies_stun"]) == (0.55, False)
     row = data["skills"]["row_scan"]
     assert (row["trigger_range_design"], row["radius_design"], row["half_angle_rad"]) == (250, 250, 1.10)
-    assert (row["cooldown_s"], row["windup_s"], row["damage"]) == (8.0, 0.85, 12.0)
+    assert (row["cooldown_s"], row["windup_s"], row["damage"]) == (8.0, 0.85, 14.0)
     assert (row["knockback_design"], row["recover_s"], row["applies_stun"]) == (90, 0.60, False)
     rush = data["skills"]["address_rush"]
     assert rush["trigger_min_distance_design"] == 400 and rush["cooldown_s"] == 10.0
     assert rush["fan_windup_s"] == [0.20, 0.30] and rush["fan_count"] == 5
     assert (rush["fan_half_angle_rad"], rush["fan_speed_design"], rush["fan_radius_design"]) == (0.50, 750, 8)
-    assert (rush["fan_damage"], rush["fan_life_s"], rush["fan_delay_s"]) == (4.0, 2.0, 0.35)
+    assert (rush["fan_damage"], rush["fan_life_s"], rush["fan_delay_s"]) == (5.0, 2.0, 0.35)
     assert (rush["chase_speed_design"], rush["catch_radius_bonus_design"]) == (330, 25)
-    assert (rush["catch_damage"], rush["catch_player_stun_s"], rush["recover_s"]) == (8.0, 0.35, 0.45)
+    assert (rush["catch_damage"], rush["catch_player_stun_s"], rush["recover_s"]) == (10.0, 0.35, 0.45)
     assert (rush["cut_stun_boss_s"], rush["on_cut"], rush["on_catch"]) == (
         1.5, "break_all_mark_links", "quake_pulse")
 
@@ -101,7 +101,7 @@ def main():
     assert buffs["SHORT_SPAWN"]["summon_count"] == 1
     assert buffs["SHORT_SPAWN"]["summon_interval_s"] > 0
     assert buffs["SHORT_SPAWN"]["max_alive_per_link"] == 1
-    assert buffs["SHORT_SPAWN"]["summon_hp"] == 12
+    assert buffs["SHORT_SPAWN"]["summon_hp"] == 24
     assert buffs["OVERCLOCK"]["damage_multiplier"] > 1
     assert buffs["OVERCLOCK"]["attack_rate_multiplier"] > 1
 

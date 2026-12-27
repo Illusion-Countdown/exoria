@@ -36,7 +36,7 @@
         0.24
       ],
       "name": "CORE · AD_SERVER",
-      "hp": 220,
+      "hp": 200,
       "core": "core_ad_server",
       "barrier": true,
       "marked": true,
@@ -91,7 +91,7 @@
         0.6
       ],
       "name": "BRUTE.01",
-      "hp": 145
+      "hp": 135
     },
     {
       "id": "mk1",
@@ -101,7 +101,7 @@
         0.6
       ],
       "name": "MARKSMAN.01",
-      "hp": 70,
+      "hp": 66,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true

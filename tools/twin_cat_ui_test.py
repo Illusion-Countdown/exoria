@@ -110,7 +110,7 @@ def test_initial_hud_and_links():
     reset(b)
     _screen, seen = hud_texts(b)
     assert contains(seen, "！？极其猫？！", "协同 ×0.75", "复活 2/2"), seen
-    assert contains(seen, "极其猫：flash", "极其猫：pro", "600 / 600"), seen
+    assert contains(seen, "极其猫：flash", "极其猫：pro", "520 / 520"), seen
 
     surf = pygame.Surface((W, H), pygame.SRCALPHA)
     for e in (st.edge_flash, st.edge_pro):
@@ -160,12 +160,12 @@ def test_downed_build_and_fork_preview():
     b = make_battle()
     st = b.twin_state
     twin_cat_art.reset_ui_state(b)
-    st.pro.hp = 600.0
+    st.pro.hp = 520.0
     st.flash.hp = 20.0
     b.apply_damage(st.flash, 9999.0, source="test")
     _screen, hud = hud_texts(b)
-    assert contains(hud, "内存分叉", "分叉预告", "新上限 390",
-                    "flash 复活 360", "pro 存活 390 + 护盾 45"), hud
+    assert contains(hud, "内存分叉", "分叉预告", "新上限 338",
+                    "flash 复活 312", "pro 存活 338 + 护盾 45"), hud
     _surf, seen = world_texts(b)
     assert contains(seen, "内存回卷 0.6s"), seen
 
@@ -185,8 +185,8 @@ def test_downed_build_and_fork_preview():
     assert st.downed_who is None and st.revive_tier == 1
 
     _screen, hud = hud_texts(b)
-    assert contains(hud, "协同 ×0.75", "复活 1/2", "360 / 390",
-                    "390 / 390", "护盾 45"), hud
+    assert contains(hud, "协同 ×0.75", "复活 1/2", "312 / 338",
+                    "338 / 338", "护盾 45"), hud
     assert st.pro.data.get("shield_hp", 0.0) == 45.0
 
     # 存活者为 flash、被拉出圈外：计时暂停，用琥珀提示。

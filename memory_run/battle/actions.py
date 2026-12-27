@@ -212,10 +212,10 @@ class ActionsMixin:
         if key == "COMPRESS":
             return self.do_compress(up=up)
         if key == "ECC":
-            return self.do_ecc(2 if up else 1)
+            return self.do_ecc(2 if up else 1, up=up)
         if key == "LOSSY":
             rad = ws(LOSSY_UP_RADIUS if up else LOSSY_RADIUS)
-            dmg = 175 if up else 130
+            dmg = 185 if up else 130
             self.explode(target[0], target[1], rad,
                          dmg, GOLD, hit_player=False)
             added = self.run.add_dead_cells(1)
@@ -234,7 +234,7 @@ class ActionsMixin:
             self.toast("回血%s：恢复 %.0f HP" % ("++" if up else "", amt))
             return True
         if key == "SHIELD":
-            sh = 45.0 if up else 30.0
+            sh = 48.0 if up else 32.0
             dur = 7.0 if up else 5.0
             self.player_shield = sh
             self.player_shield_t = dur
@@ -242,7 +242,7 @@ class ActionsMixin:
             return True
         if key == "REGEN":
             dur = 6.0 if up else 5.0
-            rate = 10.0 if up else 8.0
+            rate = 11.0 if up else 9.0
             self.regen_t = dur
             self.regen_rate = rate
             self.regen_tick = 0.0
@@ -256,14 +256,14 @@ class ActionsMixin:
             if n is None or n is self.player_node or n.kind == "ROOT" \
                     or not n.alive or not n.hostile:
                 return False
-            self.apply_damage(n, 85.0 if up else 60.0, AMBER, source="strike")
+            self.apply_damage(n, 95.0 if up else 60.0, AMBER, source="strike")
             return True
         if key == "CORRODE":
             if not isinstance(target, (tuple, list)) or len(target) < 2:
                 return False
             x, y = float(target[0]), float(target[1])
             dur = 5.0 if up else 4.0
-            dmg = 16.0 if up else 12.0
+            dmg = 18.0 if up else 14.0
             slow_mult = 0.55 if up else 0.65
             self.area_zones.append({
                 "kind": "corrode", "x": x, "y": y, "radius": ws(CORRODE_RADIUS),
@@ -296,7 +296,7 @@ class ActionsMixin:
                 return False
             x, y = n.x, n.y
             delay = 2.5 if up else 3.5
-            dmg = 200.0 if up else 150.0
+            dmg = 220.0 if up else 150.0
             radius = ws(OVERDUE_UP_RADIUS if up else OVERDUE_RADIUS)
             self.delayed_blasts.append({
                 "kind": "overdue", "x": x, "y": y, "radius": radius,
@@ -347,8 +347,8 @@ class ActionsMixin:
         if e is None or not e.alive:
             return False
         dst = e.dst
-        # LOH 是 pinned 大对象：与它相连的引用链不可剪断。
-        if dst.kind == "LOH" or e.src.kind == "LOH":
+        # LOH 是 pinned 大对象：指向它的入边不可剪断；它连向其他目标的出边可正常剪断。
+        if dst.kind == "LOH":
             self.nope("PINNED：大对象引用链不可剪断")
             return False
         if dst.data.get("cut_immune") and not dst.data.get("cast_stripped"):
@@ -628,27 +628,60 @@ class ActionsMixin:
             "++" if up else "", n.name or n.kind, duration))
         return True
 
-    def do_ecc(self, n):
+    def do_ecc(self, n, up=False):
         dead = list(self.deck.grid.dead)
-        if not dead:
-            self.nope("没有坏死格需要修复")
+        st = getattr(self, "twin_state", None)
+        praise_pen = float(getattr(self, "twin_praise_penalty", 0.0) or 0.0)
+        q_pen = float(getattr(self, "quality_penalty", 0.0) or 0.0)
+        has_pollution = (praise_pen > 0.01 or q_pen > 0.01)
+        if not dead and not has_pollution:
+            self.nope("没有坏死格或画质污染需要修复")
             return False
-        # 优先修脚下的卡，避免把整张卡腐蚀掉
-        cards = [c for c in self.deck.grid.all_cards()
-                 if c.anchor and any(cell in self.deck.grid.dead for cell in c.cells())]
-        cells = []
-        if cards:
-            for c in cards:
-                for cell in c.cells():
-                    if cell in self.deck.grid.dead and cell not in cells:
-                        cells.append(cell)
-        for cell in dead:
-            if cell not in cells:
-                cells.append(cell)
-        fixed = min(n, len(cells))
-        for cell in cells[:n]:
-            self.deck.grid.dead.discard(cell)
-        self.toast(f"纠错码：修复 {fixed} 个坏死格")
+        fixed = 0
+        if dead:
+            # 优先修脚下的卡，避免把整张卡腐蚀掉
+            cards = [c for c in self.deck.grid.all_cards()
+                     if c.anchor and any(cell in self.deck.grid.dead for cell in c.cells())]
+            cells = []
+            if cards:
+                for c in cards:
+                    for cell in c.cells():
+                        if cell in self.deck.grid.dead and cell not in cells:
+                            cells.append(cell)
+            for cell in dead:
+                if cell not in cells:
+                    cells.append(cell)
+            fixed = min(n, len(cells))
+            for cell in cells[:n]:
+                self.deck.grid.dead.discard(cell)
+        # 同步净化临时画质污染，并在极其猫战中提供短暂画质防侵蚀
+        cleanse = 45.0 if up else 24.0
+        cleaned = 0.0
+        if praise_pen > 0.01:
+            drop = min(praise_pen, cleanse)
+            rem = max(0.0, praise_pen - drop)
+            cleaned += drop
+            self.twin_praise_penalty = rem
+            if rem <= 0.01:
+                self.twin_praise_t = 0.0
+            if st is not None and st.active:
+                st.praise_penalty = rem
+                if rem <= 0.01:
+                    st.praise_t = 0.0
+                st.quality_immune_t = max(
+                    float(getattr(st, "quality_immune_t", 0.0) or 0.0),
+                    2.5 if up else 1.5,
+                )
+        if q_pen > 0.01 and cleaned < cleanse:
+            drop2 = min(q_pen, cleanse - cleaned)
+            self.quality_penalty = max(0.0, q_pen - drop2)
+            cleaned += drop2
+        parts = []
+        if fixed > 0:
+            parts.append(f"修复 {fixed} 个坏死格")
+        if cleaned > 0.5:
+            parts.append(f"净化 {int(round(cleaned))} 点画质污染")
+        self.toast("纠错码%s：%s" % ("++" if up else "", "并".join(parts) or "画质稳定"))
         self.bus.emit(events.BATTLE_ECC, player=self.player_node, count=fixed)
         return True
 

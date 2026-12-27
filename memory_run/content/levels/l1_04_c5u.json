@@ -33,7 +33,7 @@
         0.28
       ],
       "name": "ALLOCATOR.01",
-      "hp": 95,
+      "hp": 92,
       "barrier": true
     },
     {
@@ -44,7 +44,7 @@
         0.28
       ],
       "name": "ALLOCATOR.02",
-      "hp": 95,
+      "hp": 92,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -87,7 +87,7 @@
         0.6
       ],
       "name": "SHORT.01",
-      "hp": 22
+      "hp": 24
     },
     {
       "id": "s2",
@@ -97,7 +97,7 @@
         0.6
       ],
       "name": "SHORT.02",
-      "hp": 22
+      "hp": 24
     }
   ],
   "edges": [
@@ -155,7 +155,7 @@
             0.28
           ],
           "name": "ALLOCATOR.03",
-          "hp": 100,
+          "hp": 96,
           "barrier": true
         },
         {
@@ -166,7 +166,7 @@
             0.44
           ],
           "name": "RUNNER.01",
-          "hp": 36
+          "hp": 38
         },
         {
           "id": "r2",
@@ -176,7 +176,7 @@
             0.44
           ],
           "name": "RUNNER.02",
-          "hp": 36,
+          "hp": 38,
           "marked": true,
           "mark_source": "boss_scan",
           "echo_candidate": true
@@ -209,7 +209,7 @@
             0.62
           ],
           "name": "SHORT.03",
-          "hp": 22
+          "hp": 24
         },
         {
           "id": "s4",
@@ -219,7 +219,7 @@
             0.64
           ],
           "name": "SHORT.04",
-          "hp": 22
+          "hp": 24
         },
         {
           "id": "s5",
@@ -229,7 +229,7 @@
             0.62
           ],
           "name": "SHORT.05",
-          "hp": 22
+          "hp": 24
         }
       ],
       "edges": [

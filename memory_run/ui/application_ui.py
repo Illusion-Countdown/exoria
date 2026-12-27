@@ -183,7 +183,7 @@ def _popup_can_close(b, n):
         src, dst = e.src, e.dst
         if not getattr(src, "alive", False) or not getattr(dst, "alive", False):
             continue
-        if dst.kind == "LOH" or src.kind == "LOH":
+        if dst.kind == "LOH":
             continue
         data = getattr(dst, "data", {}) or {}
         if data.get("cut_immune") and not data.get("cast_stripped"):

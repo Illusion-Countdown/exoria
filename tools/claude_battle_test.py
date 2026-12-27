@@ -63,7 +63,7 @@ def _find(b, key):
 def test_factory_and_sequence():
     b = make_battle()
     assert isinstance(b, ClaudeBattle)
-    assert b.interval == 1.0 and b.power == 23.0
+    assert b.interval == 0.75 and b.power == 23.0
     assert b.write_range == ws(420)
     word = b.word
     assert len(word) == 3, word
@@ -133,9 +133,9 @@ def test_acceptance_combo_and_echo():
     assert b.work_used == old_work
     assert (b.word, b.pos, b.completed) == (word, pos, completed)
 
-    # 成功施放：消耗副本一次，不占/不用手牌，不推进连招。
+    # 成功施放：消耗副本一次，享 -1 费减免，不占/不用手牌，不推进连招。
     echo = b.echo
-    cost = b.card_work(echo)
+    cost = max(0, b.card_work(echo) - 1)
     assert b.use_card(echo, ("echo", 0), target=n2)
     assert b.echo is None and not b.reading
     assert b.played == 1
@@ -202,7 +202,7 @@ def test_input_and_animation_hooks():
     b.write_attack()
     assert b.anim_kind == "write"
     assert abs(b.write_cd - b.interval) < 1e-9
-    assert b.write_cd == 1.0
+    assert b.write_cd == 0.75
 
     # Q 只是副本选择的快捷方式；滚轮也会把副本纳入选择循环。
     b.echo = Card("STRIKE")
@@ -286,7 +286,7 @@ def test_write_hit_advances_and_old_fracture_gone():
         assert n.hp < hp and b.pos == expected
     assert n.data.get("fracture", 0) == 0, "旧裂纹不能继续叠加"
     assert n.data.get("vuln_t", 0) == 0, "旧裂纹易伤不能触发"
-    assert b.power == 23.0 and b.interval == 1.0
+    assert b.power == 23.0 and b.interval == 0.75
 
     # 错序：此处需要出牌，右键命中只造成伤害，不推进进度。
     b.word = "PCP"
@@ -445,7 +445,7 @@ def test_echo_is_single_use_and_new_battle_clears_it():
     assert b.use_card(b.echo, ("echo", 0),
                       target=(b.player_node.x + 100, b.player_node.y)) is True
     assert len(b.deck.grid.dead) == dead_before + 1
-    assert b.work_used == b.card_work(Card("LOSSY"))
+    assert b.work_used == max(0, b.card_work(Card("LOSSY")) - 1)
 
     # 新的战斗对象（换房）默认不带旧副本和旧连招记录。
     b2 = make_battle(seed=124)

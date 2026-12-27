@@ -872,7 +872,7 @@ class App:
         self.run.hp = self.run.max_hp
         self.run.refs = 3
         self.run.shards += 1
-        self.run.deck.add("ECC")
+        self.run.deck.add("ECC", auto=False)
         self.state = "deck"
         self.editor = DeckEditor(self.run)
         self.editor.say("教程奖励：纠错码 ×1，碎片 +1。调整卡组后出发。")
@@ -1355,6 +1355,10 @@ class App:
         if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
             if self.editor.held is not None:
                 self.editor.release(ev.pos)
+                if getattr(self.editor, "last_merge_ok", False):
+                    audio.play("meta")
+                    if self.map_state is not None:
+                        self.save_map_session()
             return
         if ev.type == pygame.MOUSEBUTTONDOWN:
             # 右键只用于把拿起的卡放回；不要在持卡时触发按钮或开战。
@@ -1380,6 +1384,12 @@ class App:
             if k == "shop":
                 audio.play("ui")
                 self.enter_shop("deck")
+                return
+            if k == "merge":
+                ok = hasattr(self.editor, "merge_one") and self.editor.merge_one()
+                audio.play("meta" if ok else "deny")
+                if ok and self.map_state is not None:
+                    self.save_map_session()
                 return
             if k == "upgrade":
                 self.editor.say("拖动一张同名基础卡到另一张上即可免费升级 ++")

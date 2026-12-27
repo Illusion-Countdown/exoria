@@ -32,7 +32,7 @@ def test_boss_bar_and_rush_cooldown():
     boss = b.final_boss
     assert boss.data.get("boss") == "final_boss", "HUD 顶部血条只识别 data['boss']"
     assert boss.name == "梁文峰"
-    assert boss.hp == boss.max_hp == 600.0
+    assert boss.hp == boss.max_hp == 850.0
     b.time = 1.0
     b.final_p2_start_action(boss, "address_rush")
     assert boss.data["final_cd"]["address_rush"] == b.FINAL_P2_RUSH_COOLDOWN

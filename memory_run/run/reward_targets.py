@@ -305,7 +305,7 @@ def _apply_targeted(run, eff, group, chosen_ids):
             key = item["card_key"]
             if key not in CARD_DEFS:
                 raise ee.EffectError("未知卡牌: %s" % key)
-            run.deck.add(key, up=upgraded)
+            run.deck.add(key, up=upgraded, auto=False)
             names.append(item["name"])
         return "自选获得卡牌：" + "、".join(names)
 

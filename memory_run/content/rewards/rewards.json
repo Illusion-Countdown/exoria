@@ -21,11 +21,11 @@
           "gain": [
             {
               "type": "max_hp",
-              "delta": 6,
+              "delta": 10,
               "stage_values": [
-                6,
-                9,
-                12
+                10,
+                15,
+                20
               ]
             }
           ],
@@ -37,11 +37,11 @@
           "gain": [
             {
               "type": "hp",
-              "delta": 8,
+              "delta": 16,
               "stage_values": [
-                8,
-                13,
-                17
+                16,
+                24,
+                32
               ]
             }
           ],
@@ -82,11 +82,11 @@
           "gain": [
             {
               "type": "speed",
-              "delta": 6,
+              "delta": 8,
               "stage_values": [
-                6,
-                9,
-                12
+                8,
+                12,
+                16
               ]
             }
           ],
@@ -98,11 +98,11 @@
           "gain": [
             {
               "type": "shards",
-              "delta": 3,
+              "delta": 4,
               "stage_values": [
-                3,
-                5,
-                6
+                4,
+                6,
+                8
               ]
             }
           ],
@@ -144,11 +144,11 @@
           "gain": [
             {
               "type": "max_hp",
-              "delta": 4,
+              "delta": 8,
               "stage_values": [
-                4,
-                6,
-                8
+                8,
+                12,
+                16
               ]
             }
           ],
@@ -160,11 +160,11 @@
           "gain": [
             {
               "type": "speed",
-              "delta": 4,
+              "delta": 6,
               "stage_values": [
-                4,
                 6,
-                8
+                9,
+                12
               ]
             }
           ],
@@ -217,11 +217,11 @@
           "gain": [
             {
               "type": "hp",
-              "delta": 11,
+              "delta": 20,
               "stage_values": [
-                11,
-                17,
-                22
+                20,
+                30,
+                40
               ]
             }
           ],
@@ -249,11 +249,11 @@
           "gain": [
             {
               "type": "speed",
-              "delta": 6,
+              "delta": 8,
               "stage_values": [
-                6,
-                9,
-                12
+                8,
+                12,
+                16
               ]
             }
           ],
@@ -294,11 +294,11 @@
           "gain": [
             {
               "type": "max_hp",
-              "delta": 8,
+              "delta": 12,
               "stage_values": [
-                8,
                 12,
-                16
+                18,
+                24
               ]
             }
           ],
@@ -310,11 +310,11 @@
           "gain": [
             {
               "type": "shards",
-              "delta": 3,
+              "delta": 4,
               "stage_values": [
-                3,
-                5,
-                6
+                4,
+                6,
+                8
               ]
             }
           ],
@@ -359,11 +359,11 @@
           "gain": [
             {
               "type": "max_hp",
-              "delta": 8
+              "delta": 12
             },
             {
               "type": "hp",
-              "delta": 8
+              "delta": 12
             }
           ],
           "cost": []
@@ -385,7 +385,7 @@
           "gain": [
             {
               "type": "work_cap",
-              "delta": 2
+              "delta": 3
             }
           ],
           "cost": []
@@ -407,7 +407,7 @@
           "gain": [
             {
               "type": "write_damage_pct",
-              "pct": 7
+              "pct": 18
             }
           ],
           "cost": []
@@ -433,7 +433,7 @@
             },
             {
               "type": "shards",
-              "delta": 7
+              "delta": 8
             }
           ],
           "cost": []
@@ -477,7 +477,7 @@
           "gain": [
             {
               "type": "max_hp",
-              "delta": 12
+              "delta": 18
             }
           ],
           "cost": []
@@ -500,7 +500,7 @@
           "gain": [
             {
               "type": "work_regen_pct",
-              "pct": 15
+              "pct": 25
             }
           ],
           "cost": []
@@ -558,7 +558,7 @@
           "gain": [
             {
               "type": "write_power",
-              "delta": 6
+              "delta": 9
             }
           ],
           "cost": []
@@ -608,11 +608,11 @@
           "gain": [
             {
               "type": "max_hp",
-              "delta": 18
+              "delta": 24
             },
             {
               "type": "hp",
-              "delta": 18
+              "delta": 24
             }
           ],
           "cost": []

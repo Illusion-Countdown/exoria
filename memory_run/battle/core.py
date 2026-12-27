@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import copy
+import random
 
 from .deps import *
 from .input import InputMixin
@@ -204,13 +205,57 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         n.data.setdefault("debt_type", None)
         n.data.setdefault("echo_candidate", True)
 
+    def _vary_formal_specs(self, specs, wave_index=0):
+        """正式普通关卡（l1_/l2_）在不破坏引用骨架与机制怪的前提下，按种子随机微调部分杂兵/远程敌种。"""
+        room = self.room or {}
+        code = str(room.get("code") or "")
+        if (not code.startswith(("l1_", "l2_"))
+                or room.get("boss") or room.get("tutorial")):
+            return specs
+        danger = max(1, int(room.get("danger", 1)))
+        obj = getattr(self, "objective", None) or {}
+        core_targets = obj.get("core_targets") or []
+        rng = random.Random("%s:%s:w%d" % (
+            getattr(self.run, "seed", 0), code, int(wave_index)))
+        light_pool = ("MINION", "RUNNER")
+        mid_pool = (("PYLON", "MARKSMAN", "WARD", "ALLOCATOR", "QUANTIZER")
+                    if danger >= 5 else ("PYLON", "MARKSMAN", "WARD", "ALLOCATOR"))
+        out = []
+        for idx, raw in enumerate(specs):
+            spec = dict(raw)
+            kind = spec.get("kind")
+            # 保留 ROOT、核心、梁文峰标记怪及所有结构/机制怪（GATE/CYCLER/AD/LOH/SPLITTER/BRUTE/SHORT）
+            if (kind in ("ROOT", "GATE", "CYCLER", "AD_SERVER", "AD_LOADER",
+                         "POPUP", "LOH", "SPLITTER", "BRUTE", "SHORT")
+                    or spec.get("marked") or spec.get("core")
+                    or spec.get("boss")
+                    or spec_is_core(spec, core_targets)):
+                out.append(spec)
+                continue
+            pool = (light_pool if kind in light_pool
+                    else (mid_pool if kind in mid_pool else None))
+            if pool is not None and rng.random() < 0.55:
+                choices = [k for k in pool if k != kind]
+                if choices:
+                    new_kind = rng.choice(choices)
+                    old_default = float(DEFAULT_HP.get(kind, 40) or 40)
+                    new_default = float(DEFAULT_HP.get(new_kind, 40) or 40)
+                    if spec.get("hp") is not None and old_default > 0:
+                        spec["hp"] = int(round(float(spec["hp"]) * (new_default / old_default)))
+                    else:
+                        spec["hp"] = int(round(new_default))
+                    spec["kind"] = new_kind
+                    spec["name"] = "%s.%02d" % (new_kind, idx + 1)
+            out.append(spec)
+        return out
+
     def build_room(self):
         if (self.room or {}).get("id") == "final_boss_p1_mark":
             self.build_final_room()
             return
         self.fracture_used = 0
         g = self.graph
-        specs = encounter_nodes(self.room)
+        specs = self._vary_formal_specs(encounter_nodes(self.room), wave_index=0)
         by_id = {}
         for spec in specs:
             kind = spec["kind"]

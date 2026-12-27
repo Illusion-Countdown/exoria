@@ -11,7 +11,7 @@
   "shards": 0,
   "objective": {
     "mode": "TIMED_CLEAR",
-    "time_limit_s": 50
+    "time_limit_s": 55
   },
   "intro": "双锁门与分裂母体同台压阵，50 秒内拆锁、清分裂族再顶住重装增援！",
   "hint": "限时清场（50s）：双锁 GATE 减伤 80%，先断锁边再爆发；AOE 牌对分裂体子代收益极高。",
@@ -33,7 +33,7 @@
         0.34
       ],
       "name": "GATE.01",
-      "hp": 135,
+      "hp": 130,
       "gate_id": "gate_l2_05",
       "gate_locks": [
         "p1",
@@ -51,7 +51,7 @@
         0.44
       ],
       "name": "PYLON.LOCK",
-      "hp": 100
+      "hp": 96
     },
     {
       "id": "w1",
@@ -61,7 +61,7 @@
         0.28
       ],
       "name": "WARD.LOCK",
-      "hp": 90
+      "hp": 85
     },
     {
       "id": "sp1",
@@ -71,7 +71,7 @@
         0.36
       ],
       "name": "SPLITTER.01",
-      "hp": 120,
+      "hp": 115,
       "barrier": true
     },
     {
@@ -82,7 +82,7 @@
         0.56
       ],
       "name": "MARKSMAN.01",
-      "hp": 70
+      "hp": 66
     }
   ],
   "edges": [
@@ -150,7 +150,7 @@
             0.44
           ],
           "name": "BRUTE.01",
-          "hp": 145,
+          "hp": 135,
           "marked": true,
           "mark_source": "boss_scan",
           "echo_candidate": true
@@ -163,7 +163,7 @@
             0.44
           ],
           "name": "BRUTE.02",
-          "hp": 145,
+          "hp": 135,
           "barrier": true
         },
         {
@@ -194,7 +194,7 @@
             0.62
           ],
           "name": "SHORT.01",
-          "hp": 22
+          "hp": 24
         },
         {
           "id": "s2",
@@ -204,7 +204,7 @@
             0.62
           ],
           "name": "SHORT.02",
-          "hp": 22
+          "hp": 24
         }
       ],
       "edges": [

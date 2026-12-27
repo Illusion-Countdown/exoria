@@ -150,7 +150,7 @@ def test_stat_queries_and_damage_scopes():
     assert b.plugin_card_max_uses(card) == 1
 
     n = _enemy(b, hp=1000.0)
-    base = getattr(b, "power", 16.0) * b.damage_mult()
+    base = getattr(b, "power", 14.5) * b.damage_mult()
     write_dmg = b.plugin_stat("write_damage", base, {"enemy_kind": n.kind})
     all_mult = b.plugin_stat("all_damage", 1.0, {"enemy_kind": n.kind})
     b.mouse = (n.x, n.y)
@@ -200,7 +200,7 @@ def test_effect_host_damage_heal_buff_and_time():
     b = _playing(run)
     n = _enemy(b, hp=1000.0)
     b.hp = b.run.hp = 50.0
-    base = getattr(b, "power", 16.0) * b.damage_mult()
+    base = getattr(b, "power", 14.5) * b.damage_mult()
     assert b.plugin_session.activate("PLG_BUFF")["ok"]
     assert b.plugin_stat("write_damage", base, {}) == base + 8
     b.mouse = (n.x, n.y)

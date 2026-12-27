@@ -59,7 +59,7 @@ CARD_DEFS = {
         "cn": "纠错码", "en": "ECC", "category": "basic",
         "shape": (1, 1), "color": GREEN, "target": "dead", "rarity": 2,
         "work": 1,
-        "desc": "修复 1 个坏死格，画质随之回升。",
+        "desc": "修复 1 个坏死格并净化 24 点画质污染（附短暂防侵蚀），画质随之回升。",
     },
     "LOSSY": {
         "cn": "有损爆发", "en": "LOSSY BURST", "category": "basic",
@@ -78,13 +78,13 @@ CARD_DEFS = {
         "cn": "护盾", "en": "SHIELD", "category": "basic",
         "shape": (1, 1), "color": BLUE, "target": "self", "rarity": 1,
         "work": 2,
-        "desc": "获得 30 点临时护盾，持续 5 秒；优先吸收伤害。",
+        "desc": "获得 32 点临时护盾，持续 5 秒；优先吸收伤害。",
     },
     "REGEN": {
         "cn": "持续回血", "en": "REGEN", "category": "basic",
         "shape": (1, 2), "color": TEAL, "target": "self", "rarity": 1,
         "work": 2,
-        "desc": "5 秒内每秒恢复 8 HP，总 40 HP；重复使用刷新，不叠加。",
+        "desc": "5 秒内每秒恢复 9 HP，总 45 HP；重复使用刷新，不叠加。",
     },
     "STRIKE": {
         "cn": "直击", "en": "STRIKE", "category": "basic",
@@ -96,7 +96,7 @@ CARD_DEFS = {
         "cn": "腐蚀", "en": "CORRODE", "category": "basic",
         "shape": (1, 2), "color": PURPLE, "target": "area", "rarity": 2,
         "work": 3,
-        "desc": "生成 4 秒腐蚀区，每 0.5 秒造成 12 伤害并减速 35%%；半径 %d。"
+        "desc": "生成 4 秒腐蚀区，每 0.5 秒造成 14 伤害并减速 35%%；半径 %d。"
                 % world_px(CORRODE_RADIUS),
     },
     # ------------------------------------------------------------ 特殊牌
@@ -176,38 +176,40 @@ CARD_UPGRADES = {
         "desc": "剪断划到的第一条引用边；工作内存降至 1、每场可用 3 次。",
     },
     "SWEEP": {
-        "desc": "在鼠标处大范围横扫，剪断半径 %d 内最多 4 条边。"
+        "work": 3,
+        "desc": "工作内存降至 3；大范围横扫，剪断半径 %d 内最多 4 条边。"
                 % world_px(SWEEP_UP_RADIUS),
     },
     "SLICE": {
         "desc": "沿划线路径剪断前 3 条引用边；剪满 2 条返 1 费，剪满 3 条返 2 费。",
     },
     "COMPRESS": {
-        "desc": "10 秒内伤害 +45% 且右键攻速加快；结束后恢复 3 点工作内存。",
+        "desc": "10 秒内伤害 +45% 且右键攻速大幅加快；结束后恢复 3 点工作内存。",
     },
     "ECC": {
         "work": 0,
-        "desc": "0 工作内存消耗，一次修复 2 个坏死格，画质随之回升。",
+        "desc": "0 工作内存消耗，修复 2 个坏死格并净化 45 点画质污染（附防侵蚀）。",
     },
     "LOSSY": {
-        "desc": "半径 %d 内造成 175 伤害（不伤自己）；永久毁掉 1 个空闲格。"
+        "desc": "半径 %d 内造成 185 伤害（不伤自己）；永久毁掉 1 个空闲格。"
                 % world_px(LOSSY_UP_RADIUS),
     },
     "HEAL": {
         "desc": "恢复 42 HP；不超过最大生命。",
     },
     "SHIELD": {
-        "desc": "获得 45 点临时护盾，持续 7 秒；优先吸收伤害。",
+        "desc": "获得 48 点临时护盾，持续 7 秒；优先吸收伤害。",
     },
     "REGEN": {
-        "desc": "6 秒内每秒恢复 10 HP，总 60 HP；重复使用刷新，不叠加。",
+        "work": 1,
+        "desc": "工作内存降至 1；6 秒内每秒恢复 11 HP，总 66 HP。",
     },
     "STRIKE": {
         "uses": 3,
-        "desc": "对单个目标造成 85 伤害；每场可用 3 次。",
+        "desc": "对单个目标造成 95 伤害；每场可用 3 次。",
     },
     "CORRODE": {
-        "desc": "生成 5 秒腐蚀区，每 0.5 秒造成 16 伤害并减速 45%%；半径 %d。"
+        "desc": "生成 5 秒腐蚀区，每 0.5 秒造成 18 伤害并减速 45%%；半径 %d。"
                 % world_px(CORRODE_RADIUS),
     },
     "RECHARGE": {
@@ -222,7 +224,7 @@ CARD_UPGRADES = {
         "work": 3,
         "desc": (
             "工作内存降至 3；2.5 秒倒计时，期间仅目标狂暴（Boss 不狂暴）；"
-            "到期或提前击杀立刻引爆（半径约 %dpx、200 伤害）。"
+            "到期或提前击杀立刻引爆（半径约 %dpx、220 伤害）。"
         ) % world_px(OVERDUE_UP_RADIUS),
     },
     "FULL_GC": {

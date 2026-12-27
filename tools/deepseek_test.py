@@ -198,7 +198,7 @@ def test_damage_card_no_longer_consumes_charge():
     b.mouse = (n.x, n.y)
     b.write_cd = 0.0
     before = n.hp
-    dmg = 16.0 * b.damage_mult()
+    dmg = 14.5 * b.damage_mult()
     b.write_attack()
     assert abs((before - n.hp) - dmg) < 0.02, n.hp
     assert b.deepseek_ready is True
@@ -233,7 +233,7 @@ def test_write_out_of_range_silent():
     b.write_cd = 0.0
     seen.clear()
     b.write_attack()
-    assert b.write_cd == getattr(b, "interval", 0.38)
+    assert b.write_cd == getattr(b, "interval", 0.44)
     assert seen == ["write", "write_hit"], seen
     print("[ok] DeepSeek 超距离右键无动作/音效/冷却，射程内正常")
 

@@ -197,15 +197,19 @@ def test_gate():
 
 def test_loh():
     b = make_battle(
-        [{"id": "loh", "kind": "LOH", "p": [0.5, 0.5],
-          "name": "LOH.01"}],
-        [("scope", "loh", "STRONG")],
+        [{"id": "loh", "kind": "LOH", "p": [0.5, 0.5], "name": "LOH.01"},
+         {"id": "child", "kind": "MINION", "p": [0.7, 0.5], "name": "M.01"}],
+        [("scope", "loh", "STRONG"), ("loh", "child", "STRONG")],
     )
     n = find(b, "LOH")
+    child = find(b, "MINION")
     assert n.immortal and not n.collectible
-    edge = next(e for e in b.graph.edges if e.dst is n)
-    assert b.cut_edge(edge) is False, "LOH edge must not be cuttable"
-    assert edge.alive, "LOH edge was removed by CUT"
+    in_edge = next(e for e in b.graph.edges if e.dst is n)
+    out_edge = next(e for e in b.graph.edges if e.src is n and e.dst is child)
+    assert b.cut_edge(in_edge) is False, "LOH incoming edge must not be cuttable"
+    assert in_edge.alive, "LOH incoming edge was removed by CUT"
+    assert b.cut_edge(out_edge) is True, "LOH outgoing edge must be cuttable"
+    assert not out_edge.alive and not child.alive, "cutting LOH outgoing edge should GC child"
     hp = n.hp
     b.apply_damage(n, 10, source="test")
     assert n.hp == hp - 10

@@ -56,10 +56,10 @@ def test_config(data):
     assert boss["id"] == "runtime_final" and boss["kind"] == FINAL_BOSS_KIND
     assert boss["appearance"] == "entity" and boss["name"]
     assert tuple(boss["p"]) == FINAL_BOSS_POSITION == tuple(FINAL_BOSS_DEFAULT_POS)
-    assert boss["max_hp"] == p2["boss"]["hp"] == 600
+    assert boss["max_hp"] == p2["boss"]["hp"] == 850
     assert boss["radius_design"] == p2["boss"]["radius_design"] == 40
     assert boss["hp_ratio_on_enter"] == 0.30
-    assert boss["hp_on_enter"] == boss["max_hp"] * boss["hp_ratio_on_enter"] == 180
+    assert boss["hp_on_enter"] == boss["max_hp"] * boss["hp_ratio_on_enter"] == 255
     for key in ("stationary", "hostile", "selectable", "targetable", "damageable"):
         assert boss[key] is True, key
 
@@ -503,8 +503,8 @@ def test_runtime_enter_and_marks(data):
     battle = make_p3_battle()
     boss = battle.final_boss
     boss_cfg = data["boss"]
-    assert boss.hp == float(boss_cfg["hp_on_enter"]) == 180.0
-    assert boss.max_hp == float(boss_cfg["max_hp"]) == 600.0
+    assert boss.hp == float(boss_cfg["hp_on_enter"]) == 255.0
+    assert boss.max_hp == float(boss_cfg["max_hp"]) == 850.0
     assert boss.r == ws(boss_cfg["radius_design"])
     assert close(boss.x, battle.final_pos(boss_cfg["p"])[0])
     assert close(boss.y, battle.final_pos(boss_cfg["p"])[1])
@@ -579,7 +579,7 @@ def test_runtime_boss_rules(data):
     assert close(boss.hp, enter_hp)
     battle.final_p3_update(1.0)
     assert close(boss.hp, enter_hp + FinalBossMixin.FINAL_REFILL_HEAL_RATE)
-    battle.final_boss.hp = 598.0
+    battle.final_boss.hp = boss_max_hp - 2.0
     battle.final_p3_update(1.0)
     assert close(battle.final_boss.hp, boss_max_hp), "回血不能超过 Boss 最大生命"
 
@@ -665,12 +665,12 @@ def test_runtime_boss_rules(data):
     boss = battle.final_boss
     top = battle.final_marks["top"]
     battle.apply_damage(boss, 10.0, source="test")
-    assert boss.hp == 180.0
+    assert boss.hp == 255.0
     battle.apply_damage(top, 99999, source="test")
     assert not top.alive
-    assert close(boss.hp, 180.0), "撞击到点后再结算"
+    assert close(boss.hp, 255.0), "撞击到点后再结算"
     battle.final_update_mark_collisions(battle.FINAL_MARK_COLLISION_TIME)
-    assert close(boss.hp, 180.0 - 600.0 * 0.12)
+    assert close(boss.hp, 255.0 - 850.0 * 0.12)
     assert boss.hp < boss.max_hp * 0.30
     before = boss.hp
     battle.apply_damage(boss, 10.0, source="test")
@@ -1011,7 +1011,7 @@ def test_runtime_skills(data):
     assert top.data["final_refill_used"] is False
     assert not top.alive
     assert close(boss.hp, boss_hp_before_cut), "CUT 归零后碎块仍在飞行"
-    after_cut_hp = boss_hp_before_cut - 600.0 * 0.12
+    after_cut_hp = boss_hp_before_cut - 850.0 * 0.12
     battle.final_update_mark_collisions(battle.FINAL_MARK_COLLISION_TIME)
     assert close(boss.hp, after_cut_hp)
     battle.final_p3_update(5.0)

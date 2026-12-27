@@ -57,8 +57,8 @@ def test_level_and_initial_state():
     assert st.flash.kind == TWIN_FLASH and st.pro.kind == TWIN_PRO
     assert st.flash.name == "极其猫：flash"
     assert st.pro.name == "极其猫：pro"
-    assert st.flash.hp == st.pro.hp == 600.0
-    assert st.flash.max_hp == st.pro.max_hp == st.shared_max_hp == 600.0
+    assert st.flash.hp == st.pro.hp == 520.0
+    assert st.flash.max_hp == st.pro.max_hp == st.shared_max_hp == 520.0
     assert st.flash.hostile and st.pro.hostile
     assert st.flash.targetable and st.pro.targetable
     assert st.flash.immortal and st.pro.immortal
@@ -84,9 +84,9 @@ def test_synced_damage_and_single_link_cut():
     f, p = st.flash, st.pro
     # 非对称协同减伤：pro 在场连线时给 flash 提供 ×0.45 护航减伤，pro 自身为 ×0.85
     b.apply_damage(f, 100.0, source="test")
-    assert abs(f.hp - 555.0) < 1e-6, f.hp          # ×0.45 -> -45
+    assert abs(f.hp - 475.0) < 1e-6, f.hp          # ×0.45 -> -45
     b.apply_damage(p, 100.0, source="test")
-    assert abs(p.hp - 515.0) < 1e-6, p.hp          # ×0.85 -> -85
+    assert abs(p.hp - 435.0) < 1e-6, p.hp          # ×0.85 -> -85
     b.cut_edge(st.edge_flash)
     assert st.link_state == "desynced"
     assert not st.head_flash_alive and st.head_pro_alive
@@ -94,7 +94,7 @@ def test_synced_damage_and_single_link_cut():
     assert st.head_flash_restore_t == TWIN_SINGLE_RECOVER_S
     assert st.edge_flash is None and st.edge_pro.alive
     b.apply_damage(f, 100.0, source="test")
-    assert abs(f.hp - 455.0) < 1e-6, f.hp         # 减伤已解除
+    assert abs(f.hp - 375.0) < 1e-6, f.hp         # 减伤已解除
 
     # 只剪一个头不会触发双断；6 秒后自动恢复并回到协同态。
     b.twin_update(TWIN_SINGLE_RECOVER_S - 0.05)
@@ -106,14 +106,14 @@ def test_synced_damage_and_single_link_cut():
     assert st.head_flash_alive and st.head_pro_alive
     assert not st.flash_hallucination
     b.apply_damage(f, 100.0, source="test")
-    assert abs(f.hp - 410.0) < 1e-6, f.hp
+    assert abs(f.hp - 330.0) < 1e-6, f.hp
 
     # 剪 pro 链：断思，无法触发协同技；6 秒恢复。
     b.cut_edge(st.edge_pro)
     assert st.link_state == "desynced"
     assert st.pro_thinking_blocked and not st.head_pro_alive
     b.apply_damage(st.pro, 100.0, source="test")
-    assert abs(st.pro.hp - 415.0) < 1e-6, st.pro.hp
+    assert abs(st.pro.hp - 335.0) < 1e-6, st.pro.hp
     b.twin_update(TWIN_SINGLE_RECOVER_S + 0.01)
     assert st.link_state == "synced" and not st.pro_thinking_blocked
     assert st.edge_pro.alive
@@ -128,8 +128,8 @@ def test_router_double_cut_and_vulnerability():
     assert st.split_count == 1 and st.split_stun_t == 3.0
     assert not st.edge_flash and not st.edge_pro
     assert st.head_flash_alive is False and st.head_pro_alive is False
-    assert abs(st.flash.hp - (600.0 - 36.0)) < 1e-6
-    assert abs(st.pro.hp - (600.0 - 36.0)) < 1e-6
+    assert abs(st.flash.hp - (520.0 - 520.0 * 0.06)) < 1e-6
+    assert abs(st.pro.hp - (520.0 - 520.0 * 0.06)) < 1e-6
     assert st.flash.stun >= 3.0 and st.pro.stun >= 3.0
     before = st.flash.hp
     b.apply_damage(st.flash, 10.0, source="test")
@@ -155,7 +155,7 @@ def test_downed_build_and_memory_fork():
     b = make_battle(deck_keys=[])
     st = b.twin_state
     f, p = st.flash, st.pro
-    p.hp = 600.0
+    p.hp = 520.0
     f.hp = 20.0
     b.apply_damage(f, 9999.0, source="test")
     assert st.downed_who == "flash"
@@ -191,10 +191,10 @@ def test_downed_build_and_memory_fork():
     b.twin_update(4.8)
     assert st.downed_who is None
     assert st.revives_left == 1 and st.revive_tier == 1
-    assert st.shared_max_hp == 390.0
-    assert f.max_hp == p.max_hp == 390.0
-    assert abs(p.hp - 390.0) < 1e-6
-    assert abs(f.hp - 360.0) < 1e-6       # max(390*45%, 600*60%) = 360
+    assert st.shared_max_hp == 338.0
+    assert f.max_hp == p.max_hp == 338.0
+    assert abs(p.hp - 338.0) < 1e-6
+    assert abs(f.hp - 312.0) < 1e-6       # max(338*45%, 520*60%) = 312
     assert abs(p.data.get("shield_hp", 0.0) - 45.0) < 1e-6
     assert p.data.get("twin_shield_t", 0.0) > 0.0
     assert st.link_state == "synced"
@@ -207,9 +207,9 @@ def test_downed_build_and_memory_fork():
     assert st.rebuild_total_t == 7.0
     b.twin_update(7.01)
     assert st.downed_who is None and st.revives_left == 0
-    assert st.revive_tier == 2 and st.shared_max_hp == 240.0
-    assert abs(st.pro.hp - 240.0) < 1e-6
-    assert abs(f.hp - 234.0) < 1e-6
+    assert st.revive_tier == 2 and st.shared_max_hp == 208.0
+    assert abs(st.pro.hp - 208.0) < 1e-6
+    assert abs(f.hp - 202.8) < 1e-6
 
     # 第三次倒地不再复活：单只永久死亡，仅剩 pro 时自动进入过载单活模式而非木桩。
     b.apply_damage(f, 9999.0, source="test")
@@ -253,10 +253,10 @@ def test_reset_cut_quality_and_synergy():
     assert b.quality() >= 75.0
     q0 = b.quality()
     b.twin_apply_praise()
-    assert abs((q0 - b.quality()) - 28.0) < 1e-6
+    assert abs((q0 - b.quality()) - 22.0) < 1e-6
     b.twin_apply_praise()
-    assert abs((q0 - b.quality()) - 56.0) < 1e-6
-    b.twin_update(7.51)
+    assert abs((q0 - b.quality()) - 44.0) < 1e-6
+    b.twin_update(6.51)
     assert abs(b.quality() - q0) < 1e-6
 
     # 无剪牌协同态 12 秒：自动发一张 RESET CUT，同时最多一张。
@@ -273,7 +273,7 @@ def test_reset_cut_quality_and_synergy():
     b2.twin_update(TWIN_RESET_CUT_S + 0.1)
     assert st2.reset_cut_given == 1
 
-    # 协同技：读条结束的交叉扫描线 10 + 0.4 秒后的扑击 14。
+    # 协同技：读条结束的交叉扫描线 8 + 0.4 秒后的扑击 11。
     b3 = make_battle(deck_keys=[])
     st3 = b3.twin_state
     st3.entry_delay_t = 0.0
@@ -283,10 +283,10 @@ def test_reset_cut_quality_and_synergy():
     assert st3.synergy_active and st3.synergy_phase == "thinking"
     b3.twin_update(2.2)
     assert st3.synergy_phase == "after"
-    assert abs((hp0 - b3.hp) - 10.0) < 1e-6
+    assert abs((hp0 - b3.hp) - 8.0) < 1e-6
     b3.twin_update(0.4)
     assert not st3.synergy_active
-    assert abs((hp0 - b3.hp) - 24.0) < 1e-6
+    assert abs((hp0 - b3.hp) - 19.0) < 1e-6
 
     # 画质惩罚后接大招仍可结算，不留下坏状态。
     b3.twin_update(14.01)
@@ -327,7 +327,7 @@ def test_timestop_freeze_and_overdue_lock():
 
 
 def test_basic_attacks():
-    # flash 快反冲刺：前摇 0.75s 后沿长条冲刺，命中 12。
+    # flash 快反冲刺：前摇 0.75s 后沿长条冲刺，命中 10。
     b = make_battle(deck_keys=[])
     st = b.twin_state
     st.entry_delay_t = 0.0
@@ -342,7 +342,7 @@ def test_basic_attacks():
     assert st.flash_action_phase == "dash"
     b.twin_update(0.18)
     assert st.flash_action == ""
-    assert abs((hp0 - b.hp) - 12.0) < 1e-6
+    assert abs((hp0 - b.hp) - 10.0) < 1e-6
 
     # pro 扇弹：5 发 → 复活 1 次后 7 发。
     b2 = make_battle(deck_keys=[])
@@ -407,7 +407,7 @@ def test_rewritten_ai_behaviors():
     b.twin_update(0.01)
     assert len(b.projectiles) == 10
 
-    # 2. 近身急躁爪击二连（6×2），无 140~150 死区；站吃两段=12，冲刺可躲。
+    # 2. 近身急躁爪击二连（5×2），无 140~150 死区；站吃两段=10，冲刺可躲。
     b2 = make_battle(deck_keys=[])
     st2 = b2.twin_state
     st2.entry_delay_t = 0.0
@@ -421,10 +421,10 @@ def test_rewritten_ai_behaviors():
     st2.flash.x = b2.player_node.x - ws(90)
     b2.twin_update(0.55)
     assert st2.flash_action_phase == "slash_followup"
-    assert abs((hp0 - b2.hp) - 6.0) < 1e-6
+    assert abs((hp0 - b2.hp) - 5.0) < 1e-6
     b2.twin_update(0.30)
     assert st2.flash_action == ""
-    assert abs((hp0 - b2.hp) - 12.0) < 1e-6
+    assert abs((hp0 - b2.hp) - 10.0) < 1e-6
 
     # 3. pro 倒地构建期：玩家在圈外勾引 flash 扑击脱圈 (>ws(260)) 暂停构建，随后 flash 主动回圈恢复构建。
     b3 = make_battle(deck_keys=[])
@@ -482,7 +482,7 @@ def test_rewritten_ai_behaviors():
 
 
 def test_quality_core_collapse_and_pro_pressure():
-    # 1. 画质污染可叠加（28 -> 56 -> 84），剪断 pro 链立即净化并给 3s 防侵蚀
+    # 1. 画质污染可叠加（22 -> 44 -> 66），剪断 pro 链立即净化并给 3s 防侵蚀
     b = make_battle(deck_keys=[])
     st = b.twin_state
     q0 = b.quality()
@@ -490,8 +490,8 @@ def test_quality_core_collapse_and_pro_pressure():
     b.twin_apply_praise()
     b.twin_apply_praise()
     b.twin_apply_praise()
-    assert abs(st.praise_penalty - 84.0) < 1e-6
-    assert abs((q0 - b.quality()) - 84.0) < 1e-6
+    assert abs(st.praise_penalty - 66.0) < 1e-6
+    assert abs((q0 - b.quality()) - 66.0) < 1e-6
     b.cut_edge(st.edge_pro)
     assert st.praise_penalty == 0.0 and st.quality_immune_t >= 2.99
     assert abs(b.quality() - q0) < 1e-6
@@ -510,10 +510,10 @@ def test_quality_core_collapse_and_pro_pressure():
     st_s.pro.timers["twin_ring_cd"] = 999.0
     st_s.pro.timers["twin_praise_cd"] = 999.0
     b_sync.twin_update(2.0)
-    assert st_s.praise_penalty >= 4.9, st_s.praise_penalty
+    assert st_s.praise_penalty >= 3.1, st_s.praise_penalty
     pen_before_hit = st_s.praise_penalty
-    b_sync._twin_flash_hit_player(6.0)
-    assert st_s.praise_penalty >= pen_before_hit + 9.9, st_s.praise_penalty
+    b_sync._twin_flash_hit_player(5.0)
+    assert st_s.praise_penalty >= pen_before_hit + 5.9, st_s.praise_penalty
 
     # 2. 低画质双猫过拟合亢奋：<50 档1 / <25 档2
     b2 = make_battle(deck_keys=[])

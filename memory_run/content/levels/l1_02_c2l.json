@@ -32,7 +32,7 @@
         0.34
       ],
       "name": "PYLON.01",
-      "hp": 100,
+      "hp": 96,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -45,7 +45,7 @@
         0.34
       ],
       "name": "PYLON.02",
-      "hp": 100,
+      "hp": 96,
       "barrier": true
     },
     {
@@ -56,7 +56,7 @@
         0.28
       ],
       "name": "WARD.01",
-      "hp": 85
+      "hp": 82
     },
     {
       "id": "mk1",
@@ -66,7 +66,7 @@
         0.56
       ],
       "name": "MARKSMAN.01",
-      "hp": 68
+      "hp": 66
     },
     {
       "id": "mk2",
@@ -76,7 +76,7 @@
         0.56
       ],
       "name": "MARKSMAN.02",
-      "hp": 68
+      "hp": 66
     }
   ],
   "edges": [
@@ -121,113 +121,5 @@
       "STRONG"
     ]
   ],
-  "extra_waves": [
-    {
-      "name": "WAVE 2 · 交叉狙击阵",
-      "wait": 1.0,
-      "spawn": "batch",
-      "nodes": [
-        {
-          "id": "scope2",
-          "kind": "ROOT",
-          "p": [
-            0.5,
-            0.08
-          ],
-          "name": "SCOPE.W2"
-        },
-        {
-          "id": "p3",
-          "kind": "PYLON",
-          "p": [
-            0.5,
-            0.3
-          ],
-          "name": "PYLON.03",
-          "hp": 105,
-          "barrier": true
-        },
-        {
-          "id": "w2",
-          "kind": "WARD",
-          "p": [
-            0.32,
-            0.44
-          ],
-          "name": "WARD.02",
-          "hp": 85
-        },
-        {
-          "id": "w3",
-          "kind": "WARD",
-          "p": [
-            0.68,
-            0.44
-          ],
-          "name": "WARD.03",
-          "hp": 85
-        },
-        {
-          "id": "mk3",
-          "kind": "MARKSMAN",
-          "p": [
-            0.22,
-            0.58
-          ],
-          "name": "MARKSMAN.03",
-          "hp": 68,
-          "marked": true,
-          "mark_source": "boss_scan",
-          "echo_candidate": true
-        },
-        {
-          "id": "mk4",
-          "kind": "MARKSMAN",
-          "p": [
-            0.78,
-            0.58
-          ],
-          "name": "MARKSMAN.04",
-          "hp": 68
-        }
-      ],
-      "edges": [
-        [
-          "scope2",
-          "p3",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "w2",
-          "STRONG"
-        ],
-        [
-          "scope2",
-          "w3",
-          "STRONG"
-        ],
-        [
-          "w2",
-          "p3",
-          "STRONG"
-        ],
-        [
-          "w3",
-          "p3",
-          "STRONG"
-        ],
-        [
-          "w2",
-          "mk3",
-          "STRONG"
-        ],
-        [
-          "w3",
-          "mk4",
-          "STRONG"
-        ]
-      ]
-    }
-  ]
+  "extra_waves": []
 }

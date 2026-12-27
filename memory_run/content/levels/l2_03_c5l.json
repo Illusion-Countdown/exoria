@@ -11,7 +11,7 @@
   "shards": 0,
   "objective": {
     "mode": "TIMED_CLEAR",
-    "time_limit_s": 45
+    "time_limit_s": 50
   },
   "intro": "量化者压榨画质，循环环与高速突击队全线压进，45 秒内必须清光两波！",
   "hint": "限时清场（45s）：低画质虽增伤但有崩溃风险；善用横扫/定时爆破/化敌为友撕开强环。",
@@ -33,7 +33,7 @@
         0.26
       ],
       "name": "QUANTIZER.01",
-      "hp": 120,
+      "hp": 115,
       "marked": true,
       "mark_source": "boss_scan",
       "echo_candidate": true
@@ -46,7 +46,7 @@
         0.4
       ],
       "name": "CYCLER.A",
-      "hp": 75,
+      "hp": 78,
       "partner": "c2",
       "barrier": true
     },
@@ -58,7 +58,7 @@
         0.4
       ],
       "name": "CYCLER.B",
-      "hp": 75,
+      "hp": 78,
       "partner": "c1"
     },
     {
@@ -89,7 +89,7 @@
         0.6
       ],
       "name": "SHORT.01",
-      "hp": 22
+      "hp": 24
     },
     {
       "id": "s2",
@@ -99,7 +99,7 @@
         0.6
       ],
       "name": "SHORT.02",
-      "hp": 22
+      "hp": 24
     }
   ],
   "edges": [
@@ -162,7 +162,7 @@
             0.42
           ],
           "name": "BRUTE.01",
-          "hp": 150,
+          "hp": 140,
           "barrier": true
         },
         {
@@ -173,7 +173,7 @@
             0.36
           ],
           "name": "CYCLER.C",
-          "hp": 75,
+          "hp": 78,
           "partner": "c4"
         },
         {
@@ -184,7 +184,7 @@
             0.36
           ],
           "name": "CYCLER.D",
-          "hp": 75,
+          "hp": 78,
           "partner": "c3"
         },
         {
@@ -195,7 +195,7 @@
             0.24
           ],
           "name": "QUANTIZER.02",
-          "hp": 120,
+          "hp": 115,
           "marked": true,
           "mark_source": "boss_scan",
           "echo_candidate": true
@@ -208,7 +208,7 @@
             0.62
           ],
           "name": "SHORT.03",
-          "hp": 22
+          "hp": 24
         },
         {
           "id": "s4",
@@ -218,7 +218,7 @@
             0.62
           ],
           "name": "SHORT.04",
-          "hp": 22
+          "hp": 24
         }
       ],
       "edges": [

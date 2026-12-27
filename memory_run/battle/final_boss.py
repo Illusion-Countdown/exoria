@@ -49,10 +49,10 @@ class FinalBossMixin:
     FINAL_P3_FIRST_CD = 0.85
     FINAL_P3_CAST_CD = 1.15
     FINAL_P3_WEAK_RATE = 0.45
-    FINAL_P3_DAMAGE_SCALE = 0.75
+    FINAL_P3_DAMAGE_SCALE = 0.85
     FINAL_P3_WINDUP_SCALE = 1.25
     FINAL_P3_SUMMON_COUNT = 3
-    FINAL_REFILL_HEAL_RATE = 12.0
+    FINAL_REFILL_HEAL_RATE = 14.0
     FINAL_MARK_COLLISION_TIME = 0.45
     # P1 投影→扫描→召唤标记 的演出时间（A 的状态时钟）。
     FINAL_P1_PROJECTION_S = 1.35
@@ -62,7 +62,7 @@ class FinalBossMixin:
     FINAL_P3_PULSE_SHOTS = 24
     FINAL_P3_PULSE_INTERVAL_S = 0.15
     FINAL_P3_PULSE_SPEED = 660.0
-    FINAL_P3_PULSE_DAMAGE = 3.0
+    FINAL_P3_PULSE_DAMAGE = 4.0
     FINAL_P3_FOOTPRINT_COUNT = 6
     FINAL_P3_FOOTPRINT_GAP_S = 0.38
     FINAL_P3_FOOTPRINT_DELAY_S = 0.85
@@ -213,6 +213,7 @@ class FinalBossMixin:
             "final_appearance": "projection",
         })
         g.add_node(boss)
+        self.by_id = {}
         self.final_boss = boss
         for mspec in cfg["marks"]:
             slot = mspec["slot"]
@@ -252,15 +253,27 @@ class FinalBossMixin:
             ey = PLAY.y + (0.58 + 0.12 * (i // 4)) * PLAY.h
             node = Node(kind, ex, ey, "ECHO.%s.%d" % (kind, i + 1),
                         hp=hp, r=ws(24))
+            if kind in ("RUNNER",):
+                node.r = ws(20)
+            elif kind in ("BRUTE",):
+                node.r = ws(34)
+            elif kind in ("SPLITTER", "GATE"):
+                node.r = ws(32)
+            elif kind in APP_ENEMY_RADIUS:
+                node.r = ws(APP_ENEMY_RADIUS[kind])
             node.hostile = True
             node.targetable = True
             node.immortal = True
             node.collectible = False
+            node.timers["atk"] = self.run.rng.uniform(1.5, 2.6)
+            node.timers["special"] = self.run.rng.uniform(2.0, 4.5)
+            node.timers["phase"] = 0.0
             node.data.update({
                 "final_echo_source": rec.node_id,
                 "final_echo_elite": bool(rec.elite),
                 "final_echo_attack_scale": float(echo_cfg.get("attack_scale", 0.5)),
                 "weak_mark": False,
+                "barrier_used": False,
             })
             self._init_enemy_data(node)
             g.add_node(node)
@@ -277,6 +290,7 @@ class FinalBossMixin:
         g.player = self.player_node
         self.root = None
         self.extra_waves = []
+        self.init_deepseek_whale()
         self.bus.emit(events.BATTLE_FINAL_PHASE_ENTERED, phase=FINAL_PHASE_MARK)
         self.final_set_p1_state(FINAL_P1_PROJECTION,
                                 self.FINAL_P1_PROJECTION_S,

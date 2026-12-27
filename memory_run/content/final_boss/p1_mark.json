@@ -97,12 +97,12 @@
     "kind": "FINAL_CURSOR",
     "name": "游标",
     "p": [0.50, 0.82],
-    "hp": 24,
+    "hp": 60,
     "radius_design": 18,
-    "move_speed_design": 100,
+    "move_speed_design": 108,
     "attack_range_design": 150,
-    "attack_damage": 4,
-    "attack_interval_s": 2.2,
+    "attack_damage": 7,
+    "attack_interval_s": 1.9,
     "hostile": true,
     "targetable": true,
     "selectable": true
@@ -117,8 +117,8 @@
     "sources": ["unvisited", "damage_killed"],
     "exclude_cleared": true,
     "reuse_enemy_kind": true,
-    "hp_ratio": 0.35,
-    "attack_scale": 0.50,
+    "hp_ratio": 0.50,
+    "attack_scale": 0.70,
     "overflow_policy": "deferred_pressure"
   },
   "transitions": {
