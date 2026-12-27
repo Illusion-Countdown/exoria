@@ -95,8 +95,9 @@ def main():
     app.update(0.05)
     app.draw()
     wh = app.editor
-    assert {"start", "back", "repair"} <= set(wh.buttons)
-    assert wh.buttons["start"].x == 52 and wh.buttons["repair"].x > wh.buttons["start"].right
+    assert {"start", "back", "repair", "merge"} <= set(wh.buttons)
+    assert wh.buttons["start"].x >= wh._char_rect.x and wh.buttons["repair"].bottom < wh.buttons["start"].top
+    assert not wh.buttons["repair"].colliderect(wh.buttons["merge"])
     # 按住卡牌时按 R：实际旋转 90°（占格宽高互换），右键可取消持牌
     app.draw()
     asym_rect, asym_card = next(

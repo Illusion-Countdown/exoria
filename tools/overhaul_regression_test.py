@@ -302,6 +302,71 @@ def test_round5_battle_keys_and_end_screen():
     print("[ok] Round 5：4/5 号键选牌、正式远征结束页重开/ESC、事件与奖励房完整绘制")
 
 
+def test_round6_tutorial_avg_events_and_prep_layout():
+    from memory_run.content import content_pools as cp
+    from memory_run.run.runtime_flow import RuntimeSession
+    # 1. 独立 DeepSeek 新手教学层 3 课全流程（战前对话 → 实战通关 → 战后对话 → 标记通关）
+    app = App(fullscreen=False, headless=True)
+    app.state = "title"
+    app.draw()
+    assert "tutorial" in app.ui
+    assert app.start_tutorial_stage(0) and app.state == "tutorial_stage"
+    app.draw()
+    assert app.tutorial_ui.get("box") is not None
+    # 跳过前段对话并进第 1 课战斗
+    app.ev_tutorial_stage(pygame.event.Event(pygame.MOUSEBUTTONDOWN, {
+        "pos": app.tutorial_ui["skip"].center, "button": 1}))
+    app.draw()
+    go_rect = next(r for k, r in app.tutorial_ui["choices"] if k == "go_battle")
+    app.ev_tutorial_stage(pygame.event.Event(pygame.MOUSEBUTTONDOWN, {
+        "pos": go_rect.center, "button": 1}))
+    assert app.state == "battle" and app.tutorial_mode and app.tutorial_hud_tip()
+    app.draw()
+    # 模拟第 1 课通关 → 进入战后 DeepSeek 表扬对话
+    app.battle.state = "clear"
+    app.battle.result = {"cleared": True}
+    app.battle.finished = True
+    app.on_battle_finished()
+    assert app.state == "tutorial_stage" and app.tutorial_phase == "post"
+    # 跳至第 3 课通关验证 tutorial_done 落标
+    app.start_tutorial_stage(2)
+    app._start_tutorial_lesson_battle()
+    app.battle.state = "clear"
+    app.battle.result = {"cleared": True}
+    app.battle.finished = True
+    app.on_battle_finished()
+    assert app.manual.tutorial_done
+    app.leave_tutorial_stage(to_entry=False)
+    assert app.state == "title" and not app.tutorial_mode
+
+    # 2. 事件 AVG 对话先行 → 逐句推进 / 跳过 → 展开 3 张选项卡 → 重看对话
+    assert app.reroll_entry(seed=11) and app.start_formal_run()
+    sess = RuntimeSession("c01", "event", cp.get_event("EV_LOH_PINNED"), skip_dialogue=False)
+    app.runtime_session = sess
+    app.state = "runtime_room"
+    assert not sess.dialogue_done and sess.dialogue_idx == 0
+    app.draw()
+    assert app.ui.get("dialogue_next") is not None and app.ui.get("dialogue_skip") is not None
+    assert not app.ui.get("options")
+    app.ev_runtime_room(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_SPACE}))
+    assert sess.dialogue_idx == 1
+    click(app, app.ui["dialogue_skip"].center)
+    assert sess.dialogue_done
+    app.draw()
+    assert len(app.ui["options"]) == 3 and app.ui.get("dialogue_replay") is not None
+    click(app, app.ui["dialogue_replay"].center)
+    assert not sess.dialogue_done and sess.dialogue_idx == 0
+
+    # 3. 新版整备三栏布局（右栏行动坞 + 实时属性）与热区校验
+    app.runtime_session = None
+    app.state = "map"
+    app.open_map_prep()
+    app.draw()
+    assert app.ui["back"].x >= app.editor._char_rect.x
+    assert app.ui["merge"].x >= app.editor._char_rect.x
+    print("[ok] Round 6：DeepSeek 独立新手教学层、事件 AVG 对话→选项切换与三栏整备重排")
+
+
 def main():
     test_manual_progressive_unlock_and_persistence()
     test_warehouse_sell_and_5card_fan_hand()
@@ -309,6 +374,7 @@ def main():
     test_round2_memory_regen_and_tuning()
     test_round3_and_round4_consistency_fixes()
     test_round5_battle_keys_and_end_screen()
+    test_round6_tutorial_avg_events_and_prep_layout()
     pygame.quit()
     print("OVERHAUL REGRESSION OK")
     return 0

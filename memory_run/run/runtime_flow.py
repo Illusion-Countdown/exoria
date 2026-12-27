@@ -16,7 +16,8 @@ class RuntimeSessionError(ValueError):
 
 
 class RuntimeSession:
-    def __init__(self, commit_id, kind, content, complete_node=True, exit_event=False):
+    def __init__(self, commit_id, kind, content, complete_node=True,
+                 exit_event=False, skip_dialogue=False):
         if kind not in ("event", "reward", "punishment"):
             raise RuntimeSessionError("未知房间类型: %r" % kind)
         if not isinstance(content, dict):
@@ -29,6 +30,13 @@ class RuntimeSession:
         self.selected = None                  # 事件/惩罚：选项下标；奖励：下标列表
         self.result = None
         self.error = ""
+        body_lines = [ln for ln in (content.get("body") or []) if str(ln).strip()]
+        self.dialogue_idx = 0
+        # 奖励房无前段对话；无头/显式跳过模式直接进入选项阶段以保持测试兼容。
+        self.dialogue_done = bool(
+            skip_dialogue or kind == "reward" or len(body_lines) == 0
+            or content.get("structure") == "linear"
+        )
         if kind == "reward":
             self.phase = "choose"
             self.selected = []
@@ -38,6 +46,35 @@ class RuntimeSession:
             self.phase = "intro"
         else:
             self.phase = "choose"
+
+    @property
+    def dialogue_lines(self):
+        return [str(ln).strip() for ln in (self.content.get("body") or []) if str(ln).strip()]
+
+    def advance_dialogue(self):
+        """推进一句 AVG 对话；到达最后一句后展开决策选项。"""
+        if self.dialogue_done:
+            return False
+        total = len(self.dialogue_lines)
+        if self.dialogue_idx + 1 < total:
+            self.dialogue_idx += 1
+        else:
+            self.dialogue_done = True
+        return True
+
+    def skip_dialogue(self):
+        """跳过剩余对话，直接展示选项卡片。"""
+        self.dialogue_done = True
+        self.dialogue_idx = max(0, len(self.dialogue_lines) - 1)
+        return True
+
+    def replay_dialogue(self):
+        """从头重看本次事件的对话剧情。"""
+        if self.dialogue_lines:
+            self.dialogue_idx = 0
+            self.dialogue_done = False
+            return True
+        return False
 
     @property
     def title(self):

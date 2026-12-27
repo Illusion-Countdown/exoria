@@ -92,7 +92,13 @@ class HudMixin:
             side_s.fill((220, 42, 56, alpha))
             screen.blit(side_s, (0, band))
             screen.blit(side_s, (W - band, band))
-        if getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
+        if getattr(self, "tutorial_tip", ""):
+            tip = str(self.tutorial_tip)
+            tw = min(1320, max(540, int(text_w(tip, 17, bold=True)) + 56))
+            tr = pygame.Rect(W // 2 - tw // 2, 114, tw, 46)
+            T.panel_block(screen, tr, (8, 22, 34, 228), T.UI_CYAN)
+            blit_text(screen, tip, tr.center, 17, T.UI_WHITE, bold=True, anchor="center")
+        elif getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
             gr = pygame.Rect(45, 588, 396, 158)
             T.panel_block(screen, gr, (8, 16, 26, 206), T.UI_CYAN)
             T.txt_px(screen, "> QUICK_START", (gr.x + 16, gr.y + 12), 11, T.UI_CYAN, mono=True)

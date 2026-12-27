@@ -22,6 +22,8 @@ class ManualStore:
         self._unlocked = []
         self._seen = set()
         self._unread = []
+        self.tutorial_done = False
+        self.tutorial_prompted = False
         self._load()
 
     def _load(self):
@@ -42,6 +44,8 @@ class ManualStore:
                     self._unlocked.append(eid)
         read_set = set(raw_r) if isinstance(raw_r, list) else set(self._unlocked)
         self._unread = [eid for eid in self._unlocked if eid not in read_set]
+        self.tutorial_done = bool(data.get("tutorial_done", False))
+        self.tutorial_prompted = bool(data.get("tutorial_prompted", self.tutorial_done))
 
     def _save(self):
         if self.path is None:
@@ -53,6 +57,8 @@ class ManualStore:
                 "version": MANUAL_VERSION,
                 "unlocked": list(self._unlocked),
                 "read": read_ids,
+                "tutorial_done": bool(self.tutorial_done),
+                "tutorial_prompted": bool(self.tutorial_prompted),
             }
             tmp = self.path.with_name(self.path.name + ".tmp")
             tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -87,6 +93,16 @@ class ManualStore:
     @property
     def unread_count(self):
         return len(self._unread)
+
+    def mark_tutorial_prompted(self):
+        if not self.tutorial_prompted:
+            self.tutorial_prompted = True
+            self._save()
+
+    def mark_tutorial_done(self):
+        self.tutorial_done = True
+        self.tutorial_prompted = True
+        self._save()
 
     @property
     def latest_unread(self):

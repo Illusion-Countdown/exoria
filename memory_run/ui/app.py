@@ -37,7 +37,9 @@ from memory_run.run.manual_store import ManualStore
 from memory_run.content.manual_catalog import entry_for_id as manual_entry_for_id
 from memory_run.ui import codex_ui
 from memory_run.ui import manual_ui
+from memory_run.ui import dialogue_ui
 from memory_run.ui.app_overlay import AppOverlayMixin
+from memory_run.ui.app_tutorial import AppTutorialMixin
 from memory_run.ui.window_fx import WindowZoomer
 from memory_run.ui.deckui import DeckEditor
 from memory_run.ui.warehouse import WarehouseScene
@@ -64,7 +66,7 @@ TITLE = "悬垂：内存远征  DANGLING RUN"
 # 保留本模块导入名 BOSS_LEVEL_CODES 供既有测试与调用方兼容。
 
 
-class App(AppOverlayMixin):
+class App(AppOverlayMixin, AppTutorialMixin):
     def __init__(self, fullscreen=False, headless=False, scale=1.0,
                  codex_store=None, codex_path=None):
         self.headless = headless
@@ -192,6 +194,9 @@ class App(AppOverlayMixin):
         self.manual_toast_entry = None
         self.manual_toast_age = 99.0
         self.manual_toast_rect = None
+        self._init_tutorial_state()
+        if self.state == "title":
+            self.maybe_open_first_run_welcome()
 
     # ================================================================ 流程
     def new_run(self, level=None, deck_keys=None):
@@ -252,6 +257,9 @@ class App(AppOverlayMixin):
             return
         self._finished_handled = True
         self.card_press = None
+        if getattr(self, "tutorial_mode", False):
+            self._on_tutorial_battle_finished()
+            return
         b = self.battle
         res = b.result or {}
         if res.get("cleared"):
@@ -457,8 +465,9 @@ class App(AppOverlayMixin):
                 self.notice_t = 2.0
                 self.state = "map"
                 return False
-            self.runtime_session = RuntimeSession(commit["id"], "event", content,
-                                                   complete_node=True)
+            self.runtime_session = RuntimeSession(
+                commit["id"], "event", content,
+                complete_node=True, skip_dialogue=bool(self.headless))
             self.state = "runtime_room"
             try:
                 from memory_run.run import plugin_runtime as pr
@@ -488,8 +497,9 @@ class App(AppOverlayMixin):
                 self.notice_t = 2.0
                 self.state = "map"
                 return False
-            self.runtime_session = RuntimeSession(commit["id"], "punishment", content,
-                                                   complete_node=True)
+            self.runtime_session = RuntimeSession(
+                commit["id"], "punishment", content,
+                complete_node=True, skip_dialogue=bool(self.headless))
             self.state = "runtime_room"
             self.unlock_manual("EVENT_REWARD_PUNISH")
             return True
@@ -498,7 +508,8 @@ class App(AppOverlayMixin):
             if content is not None:
                 self.runtime_session = RuntimeSession(
                     commit["id"], "event", content,
-                    complete_node=False, exit_event=True)
+                    complete_node=False, exit_event=True,
+                    skip_dialogue=bool(self.headless))
                 self.state = "runtime_room"
                 return True
         if ctype not in ("battle", "boss", "guardian"):
@@ -960,6 +971,12 @@ class App(AppOverlayMixin):
         if self.guardian_prompt is not None:
             self.ev_guardian_prompt(ev)
             return
+        if self.state == "title" and getattr(self, "tutorial_phase", "") == "welcome":
+            self.ev_tutorial_welcome(ev)
+            return
+        if self.state == "tutorial_stage":
+            self.ev_tutorial_stage(ev)
+            return
         if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_h
                 and self.state in ("title", "map", "battle", "deck", "shop", "runtime_room", "settlement", "pause")
                 and not self.headless):
@@ -1148,6 +1165,9 @@ class App(AppOverlayMixin):
                 self.quit()
             elif k == "codex":
                 self.open_codex("title")
+            elif k == "tutorial":
+                self.start_tutorial_stage(0)
+                audio.play("gcstart")
             elif k in ("lamp", "book", "boat", "whale", "hints"):
                 title_scene.activate(k, self.t)
             elif k == "show_ui":
@@ -1910,6 +1930,7 @@ class App(AppOverlayMixin):
                               self.boot_t + max(0.0, float(dt)))
             if self.boot_t >= startup_scene.BOOT_TOTAL - 1e-9:
                 self.state = "title"
+                self.maybe_open_first_run_welcome()
             return
         # 首次遭遇介绍是阻塞式阅读窗：确认并收录完当前队列前不推进战斗。
         if self.codex_intro is not None:
@@ -1955,6 +1976,14 @@ class App(AppOverlayMixin):
             if "show_ui" not in self.ui and not title_scene.is_ui_hidden():
                 self.ui["codex"] = codex_ui.draw_title_entry(
                     self.screen, self.t, mouse=self._mouse_pos())
+                self.ui["tutorial"] = dialogue_ui.draw_title_tutorial_button(
+                    self.screen, self.t,
+                    done=bool(self.manual and self.manual.tutorial_done),
+                    mouse=self._mouse_pos())
+            if getattr(self, "tutorial_phase", "") == "welcome":
+                self.draw_tutorial_welcome()
+        elif self.state == "tutorial_stage":
+            self.draw_tutorial_stage()
         elif self.state == "entry":
             self.ui = draw_entry(
                 self.screen, self.t, self.girl_id, seed=self.entry_seed,
@@ -2205,6 +2234,27 @@ class App(AppOverlayMixin):
             return
         linear = session.kind == "event" and session.content.get("structure") == "linear"
 
+        # AVG 前段对话阶段：点击/空格/回车逐句推进，Esc 或跳过按钮直接展开决策选项
+        if (not getattr(session, "dialogue_done", True)) and session.phase in ("choose", "intro") and not linear:
+            if ev.type == pygame.KEYDOWN:
+                if ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                    session.advance_dialogue()
+                    audio.play("ui")
+                elif ev.key == pygame.K_ESCAPE:
+                    session.skip_dialogue()
+                    audio.play("ui")
+                return
+            if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                skip_r = self.ui.get("dialogue_skip")
+                if skip_r is not None and skip_r.collidepoint(ev.pos):
+                    session.skip_dialogue()
+                    audio.play("ui")
+                    return
+                session.advance_dialogue()
+                audio.play("ui")
+                return
+            return
+
         if ev.type == pygame.KEYDOWN:
             key = ev.key
             go = key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_KP_ENTER)
@@ -2272,6 +2322,11 @@ class App(AppOverlayMixin):
 
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             pos = ev.pos
+            rep_r = self.ui.get("dialogue_replay")
+            if rep_r is not None and rep_r.collidepoint(pos) and session.phase == "choose":
+                session.replay_dialogue()
+                audio.play("ui")
+                return
             options = self.ui.get("options") or []
             for i, rect in enumerate(options):
                 if rect.collidepoint(pos):
@@ -2319,18 +2374,15 @@ class App(AppOverlayMixin):
 
     def draw_battle(self):
         mouse = self._mouse_pos()
+        self.renderer.tutorial_tip = self.tutorial_hud_tip()
         self.renderer.rookie_guide = (
-            not self.headless
+            not self.renderer.tutorial_tip
+            and not self.headless
             and hasattr(self, "manual")
             and self.manual is not None
             and not self.manual.is_unlocked("GC_CASCADE")
         )
         self.renderer.draw(self.screen, self.battle, mouse, 1 / 60)
-        if self.notice_t > 0:
-            tab = pygame.Rect(W // 2 - 180, 80, 360, 28)
-            panel(self.screen, tab, (10, 14, 20), (50, 66, 82), 4, alpha=210)
-            blit_text(self.screen, self.notice, (W // 2, 94), 12, WHITE,
-                      anchor="center")
 
     def draw_settlement_screen(self):
         layer = "runtime"

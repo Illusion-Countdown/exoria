@@ -345,8 +345,13 @@ class AppOverlayMixin:
                 self.shop_tuning_open = False
                 self.shop_sell_open = False
                 self.shop_replace_item = None
+                self.tutorial_mode = False
+                self.tutorial_phase = ""
                 self.battle = None
                 self.state = "title"
             elif k == "abandon":
-                self.run.refs = 0
-                self.end_run(False)
+                if getattr(self, "tutorial_mode", False):
+                    self.leave_tutorial_stage(to_entry=False)
+                else:
+                    self.run.refs = 0
+                    self.end_run(False)
