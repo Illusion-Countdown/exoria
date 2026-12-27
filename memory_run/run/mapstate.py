@@ -15,13 +15,14 @@ ui 或 battle，也不直接依赖 RunState 的具体字段。
 import copy
 
 from memory_run.content.map_schema import normalize_map, validate_map
+from memory_run.content.shop_names import name_shop_nodes
 
 GOP_START = 3
 GOP_MAX = 9
 MERGE_COST = 1
 REVERT_COST = 2
 VISION_AHEAD = 3
-REWIND_LIMIT = 3
+REWIND_LIMIT = 4
 JUMP_LIMIT = 2
 
 
@@ -36,6 +37,8 @@ class MapState:
         if errors:
             raise MapStateError("；".join(errors))
         self.data = normalize_map(data)
+        # 旧存档/旧骨架的商店可能没有 name；按商店出现顺序补固定店名。
+        name_shop_nodes(self.data.get("commits") or [], self.data.get("layer"))
         self.commits = {item["id"]: item for item in self.data["commits"]}
         self.lanes = list(self.data["lanes"])
         self.start = self.data["start"]

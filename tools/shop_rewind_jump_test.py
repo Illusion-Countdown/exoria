@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""2×2 商店：分类概率、4 次刷新、插件替换、回溯/跳跃库存与地图行动。"""
+"""2×2 商店：分段分类/稀有概率、4 次刷新、插件替换、回溯/跳跃库存与地图行动。"""
 import copy
 import os
 import sys
@@ -16,12 +16,14 @@ import pygame  # noqa: E402
 from memory_run.content.level_schema import load_levels  # noqa: E402
 from memory_run.content.map_schema import load_map_file  # noqa: E402
 from memory_run.content import mapgen  # noqa: E402
+from memory_run.content import expanded_maps as em  # noqa: E402
 from memory_run.content.shop_names import shop_name  # noqa: E402
+from memory_run.core.cards import CARD_DEFS  # noqa: E402
 from memory_run.run import mapsave  # noqa: E402
 from memory_run.run import plugin_runtime as pr  # noqa: E402
 from memory_run.run.mapstate import MapState, REWIND_LIMIT, JUMP_LIMIT  # noqa: E402
-from memory_run.run.runstate import RunState  # noqa: E402
-from memory_run.run.shop import ShopSession  # noqa: E402
+from memory_run.run.runstate import RunState, DEFAULT_DECK  # noqa: E402
+from memory_run.run.shop import ShopSession, infer_shop_segment  # noqa: E402
 from memory_run.ui import app as app_module  # noqa: E402
 from memory_run.ui.app import App  # noqa: E402
 from memory_run.ui import map_scene as ms  # noqa: E402
@@ -45,32 +47,125 @@ def test_stock_rules_and_probabilities():
     assert ShopSession.SLOT_COUNT == 4
     assert ShopSession.REFRESH_LIMIT == 4 and ShopSession.REFRESH_COST == 1
     assert ShopSession.REWIND_PRICE == 2 and ShopSession.JUMP_PRICE == 3
-    assert dict(ShopSession.TYPE_WEIGHTS) == {
-        "card": 45, "plugin": 25, "rewind": 15, "jump": 15}
-    first = {"card": 0, "plugin": 0, "rewind": 0, "jump": 0}
+    expected_weights = {
+        1: {"card": 55, "plugin": 15, "rewind": 15, "jump": 15},
+        2: {"card": 45, "plugin": 25, "rewind": 15, "jump": 15},
+        3: {"card": 35, "plugin": 35, "rewind": 15, "jump": 15},
+    }
+    assert {segment: dict(weights) for segment, weights
+            in ShopSession.TYPE_WEIGHTS_BY_SEGMENT.items()} == expected_weights
+    assert ShopSession.RARE_CHANCE_BY_SEGMENT == {1: 0.40, 2: 0.55, 3: 0.70}
     samples = 600
-    for seed in range(samples):
-        session = ShopSession(_run(seed), _map(), "runtime", "测试店")
-        assert len(session.items) == 4
-        kinds = [it["kind"] for it in session.items]
-        assert kinds[0] in first
-        first[kinds[0]] += 1
-        assert kinds.count("rewind") <= 1, kinds
-        assert kinds.count("jump") <= 1, kinds
-        cards = [it["key"] for it in session.items if it["kind"] == "card"]
-        plugins = [it["id"] for it in session.items if it["kind"] == "plugin"]
-        assert len(cards) == len(set(cards)), cards
-        assert len(plugins) == len(set(plugins)), plugins
-    for kind, expected in (("card", .45), ("plugin", .25),
-                           ("rewind", .15), ("jump", .15)):
-        got = first[kind] / float(samples)
-        assert abs(got - expected) < 0.07, (kind, got, expected)
-    seed2 = ShopSession(_run(2), _map(), "runtime", "测试店")
+    for segment, expected in expected_weights.items():
+        first = {kind: 0 for kind in expected}
+        for seed in range(samples):
+            session = ShopSession(_run(seed), _map(), "runtime", "测试店",
+                                  segment=segment)
+            assert session.segment == segment
+            assert dict(session.type_weights()) == expected
+            assert len(session.items) == 4
+            kinds = [it["kind"] for it in session.items]
+            assert kinds[0] in first
+            first[kinds[0]] += 1
+            assert kinds.count("rewind") <= 1, kinds
+            assert kinds.count("jump") <= 1, kinds
+            cards = [it["key"] for it in session.items if it["kind"] == "card"]
+            plugins = [it["id"] for it in session.items if it["kind"] == "plugin"]
+            assert len(cards) == len(set(cards)), cards
+            assert len(plugins) == len(set(plugins)), plugins
+        for kind, pct in expected.items():
+            got = first[kind] / float(samples)
+            assert abs(got - pct / 100.0) < 0.07, (segment, kind, got, pct)
+    seed2 = ShopSession(_run(2), _map(), "runtime", "测试店", segment=2)
     assert {it["kind"] for it in seed2.items} == {
         "card", "plugin", "rewind", "jump"}
     plugin = next(it for it in seed2.items if it["kind"] == "plugin")
     assert plugin["rarity"] in (0, 1, 2) and plugin["name"] and plugin["desc"]
-    print("[ok] 4 格/分类权重/同轮回退跳跃各最多1次/卡牌与插件不重复")
+    print("[ok] 4 格/三段分类权重 55-45-35 与插件 15-25-35/同轮回退跳跃各最多1次/"
+          "卡牌与插件不重复")
+
+
+def test_rare_card_chances_by_segment():
+    expected = {1: 0.40, 2: 0.55, 3: 0.70}
+    level = load_levels()[0]
+    all_rares = [key for key, data in CARD_DEFS.items()
+                 if data.get("rarity", 0) == 2]
+    decks = (
+        [],
+        list(DEFAULT_DECK),
+        ["ECC", "COMPRESS", "LOSSY", "CORRODE", "CUT", "SWEEP"],
+        list(DEFAULT_DECK) + all_rares,
+    )
+    # 权重口径：无论持有多少卡，稀有档在“抽到卡牌”条件下都精确等于目标概率。
+    for deck in decks:
+        run = RunState(level=level, deck_keys=list(deck), seed=11)
+        for segment, chance in expected.items():
+            session = ShopSession(run, _map(), "runtime", "测试店",
+                                  segment=segment)
+            assert session.rare_chance() == chance
+            pairs = session._weighted_card_pairs(set())
+            rare_total = sum(weight for key, weight in pairs
+                             if CARD_DEFS[key].get("rarity", 0) == 2)
+            total = sum(weight for _key, weight in pairs)
+            assert abs(rare_total / total - chance) < 1e-9, (
+                segment, len(deck), rare_total / total, chance)
+    # 实际抽取口径：默认牌组与高稀有持有牌组分别抽样，三段都要落在目标附近且递增。
+    for deck in (list(DEFAULT_DECK),
+                 ["ECC", "COMPRESS", "LOSSY", "CORRODE", "CUT", "SWEEP"]):
+        run = RunState(level=level, deck_keys=list(deck), seed=20261227)
+        got = {}
+        for segment, chance in expected.items():
+            session = ShopSession(run, _map(), "runtime", "测试店",
+                                  segment=segment)
+            draws = 4000
+            rare = 0
+            for _ in range(draws):
+                item = session._choose_card(set())
+                assert item is not None and item["kind"] == "card"
+                if CARD_DEFS[item["key"]].get("rarity", 0) == 2:
+                    rare += 1
+            got[segment] = rare / float(draws)
+            assert abs(got[segment] - chance) < 0.04, (
+                len(deck), segment, got[segment], chance)
+        assert got[1] < got[2] < got[3], got
+    print("[ok] 卡牌内稀有档条件概率 40%/55%/70%，持有权重不改变目标占比")
+
+
+def test_shop_segment_persistence_and_inference():
+    run = _run(5)
+    for layer in ("runtime", "application"):
+        for key in em.map_keys(layer):
+            state = MapState(em.generate(3, layer, key))
+            assert infer_shop_segment(state) == 1
+            bosses = sorted((c for c in state.commits.values()
+                             if c["type"] == "boss"), key=lambda c: c["rank"])
+            assert len(bosses) == 2
+            state.head = bosses[0]["id"]
+            assert infer_shop_segment(state) == 2
+            state.head = bosses[1]["id"]
+            assert infer_shop_segment(state) == 3
+            state.head = state.guardian
+            assert infer_shop_segment(state) == 3
+    data = em.generate_default(1, "runtime")
+    state = MapState(data)
+    shop = next(c for c in state.commits.values() if c["type"] == "shop")
+    session = ShopSession(run, state, "runtime", shop["name"],
+                          segment=shop["segment"])
+    saved = session.to_dict()
+    assert saved["segment"] == shop["segment"]
+    restored = ShopSession.from_dict(saved, run, state)
+    assert restored.segment == session.segment
+    assert restored.type_weights() == session.type_weights()
+    assert restored.rare_chance() == session.rare_chance()
+    # 旧存档没有 segment：按存档 HEAD 所在位置推导。
+    state2 = MapState(data)
+    state2.head = shop["id"]
+    legacy = dict(saved)
+    legacy.pop("segment", None)
+    restored2 = ShopSession.from_dict(legacy, run, state2)
+    assert restored2.segment == shop["segment"]
+    assert infer_shop_segment(_map()) == 1
+    print("[ok] 商店段位随会话存档，旧存档/整备商店可按地图进度回退推导")
 
 
 def test_refresh_cap_cost_and_sold_slots():
@@ -202,6 +297,7 @@ def test_app_shop_ui_and_map_actions():
             session = app.shop_session
             assert session is not None and app.shop_from == "deck"
             assert session.name == "野指针暗栈", session.name
+            assert session.segment == 1 and session.rare_chance() == 0.40
             assert len(session.items) == 4
             app.update(0.05)
             app.draw()
@@ -217,6 +313,7 @@ def test_app_shop_ui_and_map_actions():
             rs = reloaded.shop_session
             assert rs is not None and rs.refresh_used == 1
             assert rs.refresh_left == 3 and rs.items == saved_items
+            assert rs.segment == 1 and rs.rare_chance() == 0.40
             pygame.event.clear()
             app.handle_event(pygame.event.Event(pygame.KEYDOWN,
                                                 key=pygame.K_ESCAPE))
@@ -244,7 +341,8 @@ def test_app_shop_ui_and_map_actions():
 
             # App 地图回调：发库存 -> 完成 -> 回溯恢复；事件房 -> 跳跃。
             app2 = App(fullscreen=False, headless=True)
-            assert app2.reroll_entry(seed=0)
+            # seed=1 的 30 节点布局首步有可达事件房（固定奖励段位后 seed=0 首步为 3 场战斗）。
+            assert app2.reroll_entry(seed=1)
             assert app2.start_formal_run()
             assert len(app2.map_state.commits) == 30
             first = next(cid for cid in app2.map_state.reachable()
@@ -309,6 +407,8 @@ def test_app_shop_ui_and_map_actions():
             assert app3.shop_session is not None
             shop_ids = [cid for cid, c in state3.commits.items() if c["type"] == "shop"]
             assert app3.shop_session.name == shop_name("runtime", shop_ids.index(shop_cid))
+            assert app3.shop_session.name == state3.commit(shop_cid)["name"]
+            assert app3.shop_session.segment == state3.commit(shop_cid)["segment"]
             assert len(app3.shop_items) == 4
             app3.handle_event(pygame.event.Event(pygame.KEYDOWN,
                                                  key=pygame.K_ESCAPE))
@@ -321,6 +421,8 @@ def test_app_shop_ui_and_map_actions():
 
 def main():
     test_stock_rules_and_probabilities()
+    test_rare_card_chances_by_segment()
+    test_shop_segment_persistence_and_inference()
     test_refresh_cap_cost_and_sold_slots()
     test_action_purchase_caps_and_plugin_replace()
     test_mapstate_rewind_and_jump_mechanics()

@@ -15,9 +15,10 @@ class PlayerMixin:
         if self.compress_t > 0:
             self.compress_t -= dt
             if self.compress_t <= 0:
+                recover = 3.0 if self.compress_up else 2.0
                 self.compress_t = 0.0
                 self.compress_up = False
-                self.work_used = max(0.0, self.work_used - 2.0)
+                self.work_used = max(0.0, self.work_used - recover)
         if self.slow_t > 0:
             self.slow_t -= dt
         if self.write_cd > 0:
@@ -73,7 +74,7 @@ class PlayerMixin:
 
     def update_work(self, dt):
         if self.work_used > 0:
-            scale = 4.0 if self.recharge_t > 0 else 1.0
+            scale = getattr(self, "recharge_mult", 4.0) if self.recharge_t > 0 else 1.0
             self.work_used = max(0.0, self.work_used
                                  - dt * scale / max(0.01, self.work_regen))
 
@@ -90,8 +91,12 @@ class PlayerMixin:
                               player=self.player_node, t=self.time)
         if self.recharge_t > 0:
             self.recharge_t = max(0.0, self.recharge_t - dt)
+            if self.recharge_t <= 0.0:
+                self.recharge_mult = 4.0
         if self.timestop_t > 0:
             self.timestop_t = max(0.0, self.timestop_t - dt)
+            if self.timestop_t <= 0.0:
+                self.timestop_boss_cutoff = 1.5
         if self.player_shield_t > 0:
             self.player_shield_t = max(0.0, self.player_shield_t - dt)
             if self.player_shield_t <= 0:
@@ -133,17 +138,22 @@ class PlayerMixin:
                 n.data["enrage_t"] = max(0.0, n.data["enrage_t"] - dt)
             if n.data.get("corrode_slow_t", 0) > 0:
                 n.data["corrode_slow_t"] = max(0.0, n.data["corrode_slow_t"] - dt)
+                if n.data["corrode_slow_t"] <= 0.0:
+                    n.data["corrode_slow_mult"] = 1.0
 
     def update_zones(self, dt):
         for z in list(self.area_zones):
             z["t"] -= dt
             z["tick"] -= dt
-            # 腐蚀区附带持续 35% 减速，形成真实控场价值。
+            # 腐蚀区附带持续减速（普通 35% / 升级 45%），形成真实控场价值。
             if z.get("kind") == "corrode":
+                slow_mult = float(z.get("slow_mult", 0.65))
                 for n in self.graph.hostiles():
                     if n.alive and vdist(n.x, n.y, z["x"], z["y"]) <= z["radius"] + n.r * 0.5:
                         n.data["corrode_slow_t"] = max(
                             float(n.data.get("corrode_slow_t", 0.0)), 0.25)
+                        prev = float(n.data.get("corrode_slow_mult", 1.0))
+                        n.data["corrode_slow_mult"] = min(prev, slow_mult)
             hits = []
             while z["tick"] < -1e-9 and z["t"] > -0.02:
                 z["tick"] += 0.5
@@ -392,26 +402,63 @@ class PlayerMixin:
         else:
             self.erase_streak = 0
 
+    def _apply_render_drain(self, amount):
+        """画质归零持续失血：不授予受击无敌帧以免规避敌方弹幕，但正常记伤并可致死。"""
+        if self.state in ("clear", "dead") or amount <= 0:
+            return
+        taken = float(amount)
+        self._defer_clear = getattr(self, "_defer_clear", 0) + 1
+        try:
+            self.hp_spent = getattr(self, "hp_spent", 0.0) + max(
+                0.0, min(float(self.hp), taken))
+            self.hp -= taken
+            self.run.hp = max(0.0, self.hp)
+            self.run.note_damage()
+            self.hurt_flash = max(self.hurt_flash, 0.45)
+            self.bus.emit(events.BATTLE_PLAYER_HURT, player=self.player_node,
+                          dmg=taken, linked=False, share=0.0, mode="render")
+            self.plugin_hook("BATTLE_PLAYER_HURT", {
+                "hit": True, "dmg": taken, "linked": False,
+                "share": 0.0, "mode": "render",
+            })
+            if self.hp <= 0:
+                self.die("render")
+        finally:
+            self._defer_clear = max(0, getattr(self, "_defer_clear", 1) - 1)
+            if self.state == "playing":
+                self.check_clear()
+
     def update_quality(self, dt):
         if self.redundancy_t > 0:
             self.redundancy_t -= dt
         q = self.quality()
         self.run.note_quality(q)
-        if q <= 0.05:
-            self.crash_t += dt
-            if self.crash_t > 1.2:
-                self.die("render")
-        else:
-            self.crash_t = max(0.0, self.crash_t - dt)
-        total = self.deck.grid.w * self.deck.grid.h
-        if len(self.deck.grid.dead) >= total * 0.5:
-            self.die("necro")
         if self.run.has("redundancy") and q < 25 and not self.run._redundancy_used_room():
             self.run.mark_redundancy()
             self.redundancy_t = 2.0
             self.work_used = max(0.0, self.work_used - 1)
             self.bus.emit(events.BATTLE_REDUNDANCY, player=self.player_node)
             self.toast("冗余校验：画质从崩溃边缘被拉回 50%")
+            q = self.quality()
+        # 移除坏死格 ≥50% 瞬间判死（necro）；坏死格仍通过占格/压低画质施压。
+        # 画质归零（<=0.05）超过 0.8s 缓冲后改为持续掉血：每 0.5s 扣 3→6 HP（6→12 HP/s）。
+        if q <= 0.05:
+            self.crash_t += dt
+            if self.crash_t >= 0.8:
+                if not getattr(self, "crash_warned", False):
+                    self.crash_warned = True
+                    self.toast("画质归零：渲染过载，持续掉血！", 1.8)
+                self.crash_tick_t = getattr(self, "crash_tick_t", 0.0) + dt
+                while self.crash_tick_t >= 0.5 and self.state == "playing":
+                    self.crash_tick_t -= 0.5
+                    over = max(0.0, self.crash_t - 0.8)
+                    tick_dmg = min(6.0, 3.0 + over * 0.25)
+                    self._apply_render_drain(tick_dmg)
+        else:
+            self.crash_t = max(0.0, self.crash_t - dt * 1.5)
+            self.crash_tick_t = 0.0
+            if self.crash_t <= 0.0:
+                self.crash_warned = False
 
     def update_pending(self, dt):
         for item in list(self.pending_cuts):
@@ -556,7 +603,9 @@ class PlayerMixin:
         tx, ty = best.x, best.y
         self.bus.emit(events.BATTLE_WRITE, player=self.player_node,
                       start=(px, py), end=(tx, ty), target=best)
-        dmg = getattr(self, "power", 16.0) * self.damage_mult()
+        dmg = (getattr(self, "power", 16.0)
+               + float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)) * self.damage_mult()
+        dmg *= 1.0 + float(getattr(self.run, "write_damage_pct", 0.0) or 0.0) / 100.0
         if self.run.has("inline"):
             dmg *= 1.5
         if self.run.has("lossless") and self.quality() >= 75:

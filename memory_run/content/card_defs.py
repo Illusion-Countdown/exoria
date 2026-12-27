@@ -20,9 +20,12 @@ def world_px(value):
 
 # 范围牌的设计半径；battle/actions.py 用同源 ws() 结算。
 SWEEP_RADIUS = 150
+SWEEP_UP_RADIUS = 185
 LOSSY_RADIUS = 180
+LOSSY_UP_RADIUS = 215
 CORRODE_RADIUS = 140
 OVERDUE_RADIUS = 220
+OVERDUE_UP_RADIUS = 255
 
 
 CARD_DEFS = {
@@ -164,3 +167,102 @@ TWIN_RESET_CUT_DEF = {
 }
 
 RARITY_CN = ["基础", "进阶", "稀有"]
+
+# 统一 ++ 升级形态定义（独立存放以保持 CARD_DEFS 静态结构干净）。
+# 每张牌仅保留 1 套统一升级方案，与安全屋同名 2 合 1 / 事件 / 插件升级直接对齐。
+CARD_UPGRADES = {
+    "CUT": {
+        "work": 1, "uses": 3,
+        "desc": "剪断划到的第一条引用边；工作内存降至 1、每场可用 3 次。",
+    },
+    "SWEEP": {
+        "desc": "在鼠标处大范围横扫，剪断半径 %d 内最多 4 条边。"
+                % world_px(SWEEP_UP_RADIUS),
+    },
+    "SLICE": {
+        "desc": "沿划线路径剪断前 3 条引用边；剪满 2 条返 1 费，剪满 3 条返 2 费。",
+    },
+    "COMPRESS": {
+        "desc": "10 秒内伤害 +45% 且右键攻速加快；结束后恢复 3 点工作内存。",
+    },
+    "ECC": {
+        "work": 0,
+        "desc": "0 工作内存消耗，一次修复 2 个坏死格，画质随之回升。",
+    },
+    "LOSSY": {
+        "desc": "半径 %d 内造成 175 伤害（不伤自己）；永久毁掉 1 个空闲格。"
+                % world_px(LOSSY_UP_RADIUS),
+    },
+    "HEAL": {
+        "desc": "恢复 42 HP；不超过最大生命。",
+    },
+    "SHIELD": {
+        "desc": "获得 45 点临时护盾，持续 7 秒；优先吸收伤害。",
+    },
+    "REGEN": {
+        "desc": "6 秒内每秒恢复 10 HP，总 60 HP；重复使用刷新，不叠加。",
+    },
+    "STRIKE": {
+        "uses": 3,
+        "desc": "对单个目标造成 85 伤害；每场可用 3 次。",
+    },
+    "CORRODE": {
+        "desc": "生成 5 秒腐蚀区，每 0.5 秒造成 16 伤害并减速 45%%；半径 %d。"
+                % world_px(CORRODE_RADIUS),
+    },
+    "RECHARGE": {
+        "uses": 2,
+        "desc": "8 秒内工作内存恢复速度 ×5；不消耗工作内存，每场可用 2 次。",
+    },
+    "BIND": {
+        "work": 4,
+        "desc": "工作内存降至 4；断链并役使为高伤友方（时限 +3 秒；对 Boss 眩晕 4 秒）。",
+    },
+    "OVERDUE": {
+        "work": 3,
+        "desc": (
+            "工作内存降至 3；2.5 秒倒计时，期间仅目标狂暴（Boss 不狂暴）；"
+            "到期或提前击杀立刻引爆（半径约 %dpx、200 伤害）。"
+        ) % world_px(OVERDUE_UP_RADIUS),
+    },
+    "FULL_GC": {
+        "work": 4,
+        "desc": "工作内存降至 4；所有非 Boss 且 STRONG 入边 ≤2 的敌人立即强制 GC。",
+    },
+    "TIMESTOP": {
+        "work": 4,
+        "desc": "工作内存降至 4；5 秒内冻结全场敌方行动（Boss 停止 2.5 秒）。",
+    },
+}
+
+
+def card_upgrade_def(key):
+    """返回卡牌的统一 ++ 升级覆写字段；未定义返回空字典。"""
+    return CARD_UPGRADES.get(key, {})
+
+
+def card_effective_work(card):
+    """按是否升级返回卡牌的基础工作内存消耗（不含插件修正）。"""
+    if getattr(card, "special_def", None) is None and getattr(card, "up", False):
+        up = CARD_UPGRADES.get(card.key)
+        if up and "work" in up:
+            return int(up["work"])
+    return int(card.d.get("work", 0))
+
+
+def card_effective_uses(card):
+    """按是否升级返回卡牌单场基础可用次数（不含插件修正）。"""
+    if getattr(card, "special_def", None) is None and getattr(card, "up", False):
+        up = CARD_UPGRADES.get(card.key)
+        if up and "uses" in up:
+            return int(up["uses"])
+    return int(card.d.get("uses", 2))
+
+
+def card_effective_desc(card):
+    """按是否升级返回卡牌说明文案。"""
+    if getattr(card, "special_def", None) is None and getattr(card, "up", False):
+        up = CARD_UPGRADES.get(card.key)
+        if up and "desc" in up:
+            return up["desc"]
+    return str(card.d.get("desc", ""))

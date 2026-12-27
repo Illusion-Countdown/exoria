@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """正式远征的 2×2 商店库存与经济（一局内可复现、刷新有硬上限）。
 
-每轮 4 个商品格独立按分类概率抽取：
-    card 45% / plugin 25% / rewind 15% / jump 15%
+每轮 4 个商品格按当前段位（1 前端 / 2 中段 / 3 后端）取分类权重：
+    段 1：card 55% / plugin 15% / rewind 15% / jump 15%
+    段 2：card 45% / plugin 25% / rewind 15% / jump 15%
+    段 3：card 35% / plugin 35% / rewind 15% / jump 15%
+抽中卡牌后，稀有档（rarity == 2）的条件概率按段位为 40% / 55% / 70%；
+稀有与非稀有组内继续保留“已拥有 55 / 未拥有 20”的权重。
 同一轮里回退/跳跃各最多 1 个；卡牌不重复同 key、插件不重复同 id。
 插件档位内继续沿用 plugins.json 的层权重（runtime 60/30/10 等）。
 """
@@ -12,26 +16,101 @@ from memory_run.core.cards import CARD_DEFS
 from memory_run.run.mapstate import REWIND_LIMIT, JUMP_LIMIT
 
 
+def _segment_number(value):
+    """把段位规整为 1–3；非法值返回 None。"""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if 1 <= number <= 3 else None
+
+
+def infer_shop_segment(map_state):
+    """从地图进度推导段位，供整备商店与旧存档回退使用。
+
+    内容节点自带 ``segment`` 时直接采用；起点/Boss/守卫没有段位字段，
+    此时取 HEAD 之后最近内容槽的段位（刚过第一个 Boss 即中段）。
+    旧 25 节点地图没有 segment，统一回退第 1 段。
+    """
+    if map_state is None:
+        return 1
+    commits = getattr(map_state, "commits", None) or {}
+    head = getattr(map_state, "head", None)
+    commit = commits.get(head) if isinstance(commits, dict) else None
+    if isinstance(commit, dict):
+        current = _segment_number(commit.get("segment"))
+        if current is not None:
+            return current
+        head_rank = commit.get("rank")
+    else:
+        head_rank = None
+    if isinstance(head_rank, int) and not isinstance(head_rank, bool):
+        later = []
+        for other in commits.values():
+            if not isinstance(other, dict):
+                continue
+            segment = _segment_number(other.get("segment"))
+            rank = other.get("rank")
+            if (segment is not None and isinstance(rank, int)
+                    and not isinstance(rank, bool) and rank > head_rank):
+                later.append((rank, segment))
+        if later:
+            return min(later)[1]
+    segments = [_segment_number(other.get("segment"))
+                for other in commits.values() if isinstance(other, dict)]
+    segments = [segment for segment in segments if segment is not None]
+    return max(segments) if segments else 1
+
+
+def resolve_shop_segment(segment=None, map_state=None, fallback=None):
+    """显式段位优先，其次调用方给的兜底，最后按地图进度推导。"""
+    value = _segment_number(segment)
+    if value is None:
+        value = _segment_number(fallback)
+    if value is None:
+        value = infer_shop_segment(map_state)
+    return value
+
+
 class ShopSession:
     SLOT_COUNT = 4
     REFRESH_LIMIT = 4
     REFRESH_COST = 1
     REWIND_PRICE = 2
     JUMP_PRICE = 3
-    TYPE_WEIGHTS = (("card", 45), ("plugin", 25),
-                    ("rewind", 15), ("jump", 15))
+    TYPE_WEIGHTS_BY_SEGMENT = {
+        1: (("card", 55), ("plugin", 15), ("rewind", 15), ("jump", 15)),
+        2: (("card", 45), ("plugin", 25), ("rewind", 15), ("jump", 15)),
+        3: (("card", 35), ("plugin", 35), ("rewind", 15), ("jump", 15)),
+    }
+    # 抽到卡牌后，这张卡属于稀有档（rarity == 2）的条件概率。
+    RARE_CHANCE_BY_SEGMENT = {1: 0.40, 2: 0.55, 3: 0.70}
+    # 兼容旧引用：段 2 的分类权重与调整前一致。
+    TYPE_WEIGHTS = TYPE_WEIGHTS_BY_SEGMENT[2]
 
-    def __init__(self, run, map_state=None, layer="runtime", name="黑市"):
+    def __init__(self, run, map_state=None, layer="runtime", name="黑市",
+                 segment=None):
         self.run = run
         self.map_state = map_state
         self.layer = str(layer or "runtime")
         self.name = str(name or "黑市")
+        self.segment = resolve_shop_segment(segment, map_state)
         self.refresh_used = 0
         self.items = self._roll_stock()
 
     @property
     def refresh_left(self):
         return max(0, self.REFRESH_LIMIT - int(self.refresh_used))
+
+    def type_weights(self):
+        """当前段位的分类权重（card / plugin / rewind / jump）。"""
+        return self.TYPE_WEIGHTS_BY_SEGMENT[self.segment]
+
+    def rare_chance(self):
+        """当前段位下，抽到卡牌时为稀有档的条件概率。"""
+        return float(self.RARE_CHANCE_BY_SEGMENT[self.segment])
 
     def _special_available(self, kind):
         if self.map_state is None:
@@ -42,10 +121,33 @@ class ShopSession:
             return int(self.map_state.jump_left) < JUMP_LIMIT
         return False
 
-    def _choose_card(self, used_keys):
-        pool, weights = self.run.card_pool()
-        pairs = [(key, weight) for key, weight in zip(pool, weights)
+    def _weighted_card_pairs(self, used_keys):
+        """候选卡牌权重：稀有档总概率对齐段位目标，组内保留持有权重。"""
+        pool, base_weights = self.run.card_pool()
+        pairs = [(key, float(weight))
+                 for key, weight in zip(pool, base_weights)
                  if key not in used_keys]
+        if not pairs:
+            return []
+        rare = [(key, weight) for key, weight in pairs
+                if CARD_DEFS[key].get("rarity", 0) == 2]
+        other = [(key, weight) for key, weight in pairs
+                 if CARD_DEFS[key].get("rarity", 0) != 2]
+        if rare and other:
+            rare_total = sum(weight for _key, weight in rare)
+            other_total = sum(weight for _key, weight in other)
+            if rare_total > 0 and other_total > 0:
+                chance = max(0.0, min(0.999999, self.rare_chance()))
+                factor = (chance / (1.0 - chance)) * (other_total / rare_total)
+                pairs = [
+                    (key, weight * factor
+                     if CARD_DEFS[key].get("rarity", 0) == 2 else weight)
+                    for key, weight in pairs
+                ]
+        return pairs
+
+    def _choose_card(self, used_keys):
+        pairs = self._weighted_card_pairs(used_keys)
         if not pairs:
             return None
         keys = [p[0] for p in pairs]
@@ -92,7 +194,7 @@ class ShopSession:
         used_special = set()
         while len(out) < int(count):
             available = []
-            for kind, weight in self.TYPE_WEIGHTS:
+            for kind, weight in self.type_weights():
                 if kind == "rewind":
                     if kind in used_special or not self._special_available(kind):
                         continue
@@ -216,18 +318,21 @@ class ShopSession:
         return {
             "name": self.name,
             "layer": self.layer,
+            "segment": int(self.segment),
             "refresh_used": int(self.refresh_used),
             "items": copy.deepcopy(self.items),
         }
 
     @classmethod
-    def from_dict(cls, data, run, map_state=None):
+    def from_dict(cls, data, run, map_state=None, segment=None):
         data = data if isinstance(data, dict) else {}
         obj = cls.__new__(cls)
         obj.run = run
         obj.map_state = map_state
         obj.layer = str(data.get("layer") or "runtime")
         obj.name = str(data.get("name") or "黑市")
+        obj.segment = resolve_shop_segment(
+            data.get("segment"), map_state, fallback=segment)
         try:
             obj.refresh_used = max(0, min(cls.REFRESH_LIMIT,
                                           int(data.get("refresh_used", 0))))

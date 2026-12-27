@@ -200,11 +200,59 @@ def test_formal_flow_uses_expanded_maps():
           "第一层双子猫/第二层梁文峰分流、实际画布可绘制")
 
 
+def test_shop_names_on_nodes_and_map():
+    from memory_run.content.shop_names import shop_name
+    from memory_run.ui import map_scene as ms
+    for layer, info in em.LAYERS.items():
+        for seed in range(12):
+            data = em.generate_default(seed, layer)
+            shops = [c for c in data["commits"] if c["type"] == "shop"]
+            assert len(shops) == info["quota"]["shop"]
+            names = [c.get("name") for c in shops]
+            assert all(isinstance(name, str) and name.strip() for name in names), (
+                layer, seed, names)
+            assert len(set(names)) == len(names), (layer, seed, names)
+            assert names == [shop_name(layer, i) for i in range(len(shops))], (
+                layer, seed, names)
+            for commit in shops:
+                assert 1 <= commit["segment"] <= 3
+                preview = ms.node_preview_info(commit)
+                assert preview["title"] == commit["name"], preview
+                assert ("段位", "第 %d 段" % commit["segment"]) in preview["facts"]
+
+    from memory_run.ui import map_redesign as mr
+    from memory_run.ui.app import App
+    app = App(headless=True)
+    assert app.reroll_entry(seed=1)
+    assert app.start_formal_run()
+    app.draw()
+    target = next(c for c in app.map_state.commits.values() if c["type"] == "shop")
+    app.map_scene._focus_on(target["id"])
+    app.map_scene.selected = target["id"]
+    app.map_scene.right_open = True
+    seen = []
+    original = mr.blit_text
+
+    def spy(dst, text, *args, **kwargs):
+        seen.append(str(text))
+        return original(dst, text, *args, **kwargs)
+
+    mr.blit_text = spy
+    try:
+        app.draw()
+    finally:
+        mr.blit_text = original
+    assert target["name"] in seen, (target["name"], seen)
+    assert ("第 %d 段" % target["segment"]) in seen, (target["segment"], seen)
+    print("[ok] 一二层商店节点各自落名且同图不重名；地图标签与右侧预览均显示店名")
+
+
 def main():
     test_skeletons()
     test_generation_and_randomness()
     test_seed_selection_and_ui()
     test_formal_flow_uses_expanded_maps()
+    test_shop_names_on_nodes_and_map()
     print("EXPANDED MAPS OK")
 
 

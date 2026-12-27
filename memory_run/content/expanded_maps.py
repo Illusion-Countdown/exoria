@@ -21,6 +21,7 @@ from pathlib import Path
 
 from memory_run.content import content_pools
 from memory_run.content.map_schema import MapError, PLACEHOLDER, SCHEMA_VERSION
+from memory_run.content.shop_names import name_shop_nodes
 
 EXPANDED_DIR = Path(__file__).resolve().parent / "maps" / "expanded"
 COLUMNS = 15
@@ -33,6 +34,8 @@ LAYERS = {
         "names": ("回响裂谷", "盘山栈道", "扇出珊瑚", "双核浮岛", "环形空洞"),
         "quota": {"battle": 9, "event": 8, "shop": 4, "reward": 5},
         "ranges": {"battle": (3, 5), "event": (3, 5), "shop": (1, 2), "reward": (1, 3)},
+        # 第一层奖励关设计：前段 0 个、中段 3 个、后段 2 个（写死到类型布局约束里）。
+        "reward_segments": {1: 0, 2: 3, 3: 2},
         "levels": (
             "l1_01_c1l", "l1_02_c2l", "l1_03_c4u", "l1_04_c5u", "l1_05_c7l",
             "l1_06_c8l", "l1_07_c10l", "l1_08_c11l", "l1_09_c13l",
@@ -163,6 +166,7 @@ def _layout_problem(layer, key):
                     tuple(sorted(slot_routes[j] - slot_routes[i])),
                 )
     first_rank = tuple(i for i, cid in enumerate(slots) if rank_of[cid].get("rank") == 1)
+    segments = tuple(int(rank_of[cid].get("segment") or 0) for cid in slots)
     bounds = tuple(info["ranges"][t] for t in TYPES)
     # 路线相邻槽位权重：同一对槽位在多少条路线上首尾相接（用于打散连排）。
     adj_weight = collections.defaultdict(int)
@@ -186,7 +190,9 @@ def _layout_problem(layer, key):
     return {"slots": slots, "routes": tuple(routes), "symdiff": symdiff,
             "first_rank": first_rank, "bounds": bounds,
             "neighbours": tuple(tuple(n) for n in neighbours),
-            "slot_cols": tuple(slot_cols), "quota": dict(info["quota"])}
+            "slot_cols": tuple(slot_cols), "quota": dict(info["quota"]),
+            "segments": segments,
+            "reward_segments": dict(info.get("reward_segments") or {})}
 
 
 def _violation(count, low, high):
@@ -212,6 +218,9 @@ def _anneal_layout(problem, seed):
     neighbours = problem["neighbours"]
     slot_cols = problem["slot_cols"]
     quota = problem["quota"]
+    segments = problem["segments"]
+    reward_segments = problem["reward_segments"]
+    reward_index = TYPES.index("reward")
     size = len(slots)
     route_count = len(routes)
     base = []
@@ -234,6 +243,14 @@ def _anneal_layout(problem, seed):
         for ti in range(4):
             bad += _violation(row[ti], bounds[ti][0], bounds[ti][1])
     early = sum(1 for i in first if types[i] in (2, 3))
+    reward_counts = collections.Counter()
+    if reward_segments:
+        for i, ti in enumerate(types):
+            if ti == reward_index:
+                reward_counts[segments[i]] += 1
+    # 分段奖励配额偏差：只统计配置了目标的段；其它段不约束。
+    reward_bad = sum(abs(reward_counts.get(seg, 0) - target)
+                     for seg, target in reward_segments.items())
 
     def type_weight(ti):
         return _BATTLE_ADJ_WEIGHT if ti == 0 else 1
@@ -254,7 +271,7 @@ def _anneal_layout(problem, seed):
         for other, weight in neighbours[si]:
             if other > si and types[other] == ti:
                 adj += weight * type_weight(ti)
-    best_score = (bad + early) * _HARD_PENALTY + adj + _MONO_WEIGHT * mono
+    best_score = (bad + early + reward_bad) * _HARD_PENALTY + adj + _MONO_WEIGHT * mono
     best = list(types)
     for step in range(_STEPS):
         i = rng.choice(indexes)
@@ -279,6 +296,24 @@ def _anneal_layout(problem, seed):
             d_early += (1 if b in (2, 3) else 0) - (1 if a in (2, 3) else 0)
         if j in first:
             d_early += (1 if a in (2, 3) else 0) - (1 if b in (2, 3) else 0)
+        # 奖励分段配额（只对 reward 类型的交换有影响）。
+        d_reward_bad = 0
+        if reward_segments and (a == reward_index or b == reward_index):
+            seg_i, seg_j = segments[i], segments[j]
+            affected_segs = {seg for seg in (seg_i, seg_j) if seg in reward_segments}
+            old_bad = sum(abs(reward_counts.get(seg, 0) - reward_segments[seg])
+                          for seg in affected_segs)
+            # 交换后：seg_i 失去 a、得到 b；seg_j 失去 b、得到 a。
+            new_counts = dict(reward_counts)
+            if a == reward_index:
+                new_counts[seg_i] = new_counts.get(seg_i, 0) - 1
+                new_counts[seg_j] = new_counts.get(seg_j, 0) + 1
+            if b == reward_index:
+                new_counts[seg_j] = new_counts.get(seg_j, 0) - 1
+                new_counts[seg_i] = new_counts.get(seg_i, 0) + 1
+            new_bad = sum(abs(new_counts.get(seg, 0) - reward_segments[seg])
+                          for seg in affected_segs)
+            d_reward_bad = new_bad - old_bad
         # 同型相邻的软能量变化（交换后 i 变成 b、j 变成 a）。
         d_adj = 0
         weight_a, weight_b = type_weight(a), type_weight(b)
@@ -308,7 +343,7 @@ def _anneal_layout(problem, seed):
         new_mono = sum(is_mono(col) for col in affected_cols)
         types[i], types[j] = a, b
         d_mono = new_mono - old_mono
-        d_score = (delta + d_early) * _HARD_PENALTY + d_adj + _MONO_WEIGHT * d_mono
+        d_score = (delta + d_early + d_reward_bad) * _HARD_PENALTY + d_adj + _MONO_WEIGHT * d_mono
         frac = step / max(1, _STEPS - 1)
         temperature = _START_TEMPERATURE * (1.0 - frac) ** 2 + 0.2
         if d_score <= 0 or rng.random() < math.exp(-d_score / temperature):
@@ -323,9 +358,17 @@ def _anneal_layout(problem, seed):
                 row[b] -= 1
             bad += delta
             early += d_early
+            if reward_segments and (a == reward_index or b == reward_index):
+                if a == reward_index:
+                    reward_counts[segments[i]] -= 1
+                    reward_counts[segments[j]] += 1
+                if b == reward_index:
+                    reward_counts[segments[j]] -= 1
+                    reward_counts[segments[i]] += 1
+                reward_bad += d_reward_bad
             adj += d_adj
             mono += d_mono
-            score = (bad + early) * _HARD_PENALTY + adj + _MONO_WEIGHT * mono
+            score = (bad + early + reward_bad) * _HARD_PENALTY + adj + _MONO_WEIGHT * mono
             if score < best_score:
                 best_score = score
                 best = list(types)
@@ -338,13 +381,54 @@ def assign_types(layer, key, seed):
     """按 seed 生成该图的内容槽类型；同 seed 可复现，不同 seed 通常不同。"""
     problem = _layout_problem(layer, key)
     label = "expanded-types:%s:%s:%d" % (layer, key, int(seed))
-    chosen = _anneal_layout(problem, label)
+    chosen = None
+    # 固定奖励段位后个别 seed 会把战斗全挤到前半；用本 seed 派生盐值重试，
+    # 保证同样满足「战斗前后分布 / 不三连」的排布质量，仍保持同 seed 可复现。
+    for attempt in range(6):
+        salt = label if attempt == 0 else "%s:q%d" % (label, attempt)
+        picked = _anneal_layout(problem, salt)
+        if picked is not None and _layout_quality_ok(layer, key, problem, picked):
+            chosen = picked
+            break
     if chosen is None:
         # 极端情况下用固定种子兜底，保证生成器永远给出满足配额的合法地图。
-        chosen = _anneal_layout(problem, "expanded-types:%s:%s:%d" % (layer, key, _FALLBACK_SEED))
+        for attempt in range(4):
+            salt = "expanded-types:%s:%s:%d" % (layer, key, _FALLBACK_SEED)
+            if attempt:
+                salt += ":q%d" % attempt
+            picked = _anneal_layout(problem, salt)
+            if picked is not None and _layout_quality_ok(layer, key, problem, picked):
+                chosen = picked
+                break
     if chosen is None:
         raise MapError("%s/%s: 找不到满足路线约束的类型布局" % (layer, key))
     return {problem["slots"][i]: TYPES[ti] for i, ti in enumerate(chosen)}
+
+
+def _layout_quality_ok(layer, key, problem, types_index):
+    """与 expanded_maps_test 对齐的排布质量：不三连、战斗不全挤前半。"""
+    skeleton = _load_skeleton_cached(layer, key)
+    rank_of = {c["id"]: int(c["rank"]) for c in skeleton["commits"]}
+    names = [TYPES[ti] for ti in types_index]
+    max_runs = collections.Counter()
+    early = total = 0
+    for route in problem["routes"]:
+        seq = [names[si] for si in route]
+        run = 1
+        for a, b in zip(seq, seq[1:]):
+            run = run + 1 if a == b else 1
+            max_runs[b] = max(max_runs[b], run)
+        for si in route:
+            if names[si] == "battle":
+                total += 1
+                if rank_of[problem["slots"][si]] <= 7:
+                    early += 1
+    if max_runs["battle"] > 2 or max_runs.get("shop", 0) > 2 or max_runs["event"] > 3:
+        return False
+    if not total:
+        return False
+    share = early / float(total)
+    return 0.2 <= share <= 0.86
 
 
 def route_stats(layer, key, types):
@@ -431,6 +515,8 @@ def _generate_cached(layer, key, seed):
         else:
             raise MapError("%s: 未知骨架 role: %r" % (key, role))
         commits.append(item)
+    # 每个商店节点在生成时落一个固定店名；地图标签、右侧预览和进店共用。
+    name_shop_nodes(commits, layer)
 
     data = {
         "schema": SCHEMA_VERSION,

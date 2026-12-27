@@ -188,8 +188,13 @@ def draw_shop_v2(screen, run, session, replace_item=None):
     blit_text(screen, session.name, (L.sx(89), L.sy(98)), L.ss(48), GOLD,
               bold=True)
     layer_cn = LAYER_CN.get(layer, layer)
-    subtitle = ("%s · 手牌45%% / 插件25%% / 回溯15%% / 跳跃15%%"
-                " · 每轮回退跳跃各最多1个 · 刷新1碎片最多4次" % layer_cn)
+    weights = dict(session.type_weights())
+    rare_pct = int(round(session.rare_chance() * 100))
+    subtitle = ("%s · 第%d段 · 手牌%d%%（其中稀有%d%%） / 插件%d%%"
+                " / 回溯%d%% / 跳跃%d%%"
+                " · 每轮回退跳跃各最多1个 · 刷新1碎片最多4次"
+                % (layer_cn, session.segment, weights["card"], rare_pct,
+                   weights["plugin"], weights["rewind"], weights["jump"]))
     blit_text(screen, subtitle, (L.sx(94), L.sy(168)), L.ss(14), DIM)
     T.txt_px(screen, "SHARDS", (L.sx(1500), L.sy(94)), L.ss(10),
              T.UI_AMBER_L, anchor="topright")

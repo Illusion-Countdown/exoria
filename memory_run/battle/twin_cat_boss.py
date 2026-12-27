@@ -16,7 +16,7 @@ TWIN_PRO = "TWIN_B"
 TWIN_SYNC_KIND = "TWIN_SYNC"
 TWIN_KINDS = (TWIN_FLASH, TWIN_PRO)
 
-TWIN_BASE_MAX_HP = 280.0
+TWIN_BASE_MAX_HP = 600.0
 TWIN_REVIVES = 2
 TWIN_REVIVE_SCALES = (1.0, 0.65, 0.40)
 TWIN_BUILD_TIMES = (9.0, 7.0)
@@ -27,7 +27,11 @@ TWIN_SPLIT_REBUILD_S = 1.5
 TWIN_SPLIT_STUN_S = (3.0, 2.5, 2.0)
 TWIN_SPLIT_DAMAGE = (0.06, 0.04, 0.03)
 TWIN_SPLIT_VULN = 1.35
+# 保留 TWIN_SYNCED_MULT 供既有 UI 徽标兼容；实际协同减伤按角色非对称：
+# pro 在场连线时给 flash 提供高额上下文护航（×0.45），逼迫玩家优先处理胖猫或先剪断路由。
 TWIN_SYNCED_MULT = 0.75
+TWIN_FLASH_GUARD_MULT = 0.45
+TWIN_PRO_SYNCED_MULT = 0.85
 TWIN_BUILD_PAUSE_RADIUS = 260
 TWIN_FLASH_RADIUS = 26
 TWIN_PRO_RADIUS = 36
@@ -35,8 +39,16 @@ TWIN_FLASH_SPEED = 215
 TWIN_PRO_SPEED = 55
 TWIN_OVERHEAT_S = 0.8
 TWIN_RESET_CUT_S = 12.0
-TWIN_PRAISE_S = 4.0
-TWIN_PRAISE_PENALTY = 20.0
+TWIN_PRAISE_S = 6.0
+TWIN_PRAISE_PENALTY = 22.0
+TWIN_PRAISE_MAX_PENALTY = 66.0
+TWIN_QUALITY_IMMUNE_S = 3.0
+TWIN_COLLAPSE_WINDUP_S = 1.8
+TWIN_COLLAPSE_ACTIVE_S = 3.5
+TWIN_COLLAPSE_SAFE_R = 190
+TWIN_COLLAPSE_DRAIN_PER_S = 16.0
+TWIN_COLLAPSE_CD_S = 17.0
+TWIN_PULL_SPEED = 68.0
 
 TWIN_CUT_KEYS = ("CUT", "SLICE", "SWEEP")
 
@@ -91,6 +103,26 @@ class TwinBossState:
     synergy_angle: float = 0.0
 
     praise_t: float = 0.0
+    praise_penalty: float = 0.0
+    quality_immune_t: float = 0.0
+    rage_tier: int = 0
+    rage_warned_t: float = 0.0
+
+    collapse_cd: float = 15.0
+    collapse_active: bool = False
+    collapse_phase: str = ""
+    collapse_t: float = 0.0
+    collapse_total_t: float = 0.0
+    collapse_x: float = 0.0
+    collapse_y: float = 0.0
+    collapse_r: float = 0.0
+    collapse_in_safe: bool = True
+    collapse_pulse_t: float = 0.0
+
+    pull_active: bool = False
+    pro_enraged_solo: bool = False
+    pro_followup_t: float = 0.0
+
     reset_cut_pending: int = 0
     reset_cut_given: int = 0
 
@@ -121,6 +153,7 @@ class TwinCatBossMixin:
         """在 build_room 末尾发现双 Boss 并建立路由节点/功能边。"""
         self.twin_state = TwinBossState()
         self.twin_praise_t = 0.0
+        self.twin_praise_penalty = 0.0
         flash = next((n for n in self.graph.nodes
                       if n.alive and n.kind == TWIN_FLASH), None)
         pro = next((n for n in self.graph.nodes
@@ -198,8 +231,75 @@ class TwinCatBossMixin:
                 else self.twin_state.flash)
 
     def _twin_cd_scale(self):
-        """第二次复活后，双方主动技能冷却 -15%。"""
-        return 0.85 if self.twin_state.revive_tier >= 2 else 1.0
+        """第二次复活后 -15% 冷却；低画质亢奋与单活暴走叠加缩短冷却。"""
+        st = self.twin_state
+        scale = 0.85 if st.revive_tier >= 2 else 1.0
+        if st.rage_tier >= 2:
+            scale *= 0.78
+        elif st.rage_tier == 1:
+            scale *= 0.88
+        if st.pro_enraged_solo:
+            scale *= 0.80
+        return scale
+
+    def _twin_rage_speed_mult(self):
+        rt = int(getattr(self.twin_state, "rage_tier", 0) or 0)
+        return 1.25 if rt >= 2 else (1.15 if rt == 1 else 1.0)
+
+    def _twin_rage_dmg_mult(self):
+        rt = int(getattr(self.twin_state, "rage_tier", 0) or 0)
+        return 1.30 if rt >= 2 else (1.15 if rt == 1 else 1.0)
+
+    def _twin_cancel_collapse(self):
+        st = self.twin_state
+        st.collapse_active = False
+        st.collapse_phase = ""
+        st.collapse_t = 0.0
+        st.collapse_total_t = 0.0
+        st.collapse_in_safe = True
+        st.collapse_pulse_t = 0.0
+
+    def _twin_purify_quality(self, toast_msg=None, immune_s=TWIN_QUALITY_IMMUNE_S):
+        """剪断 pro 链、双断或剪断重构线时清空极其猫施加的画质污染并给短暂防侵蚀。"""
+        st = self.twin_state
+        had_effect = (st.praise_penalty > 0.0 or st.praise_t > 0.0
+                      or st.collapse_active)
+        st.praise_penalty = 0.0
+        st.praise_t = 0.0
+        self.twin_praise_t = 0.0
+        self.twin_praise_penalty = 0.0
+        st.quality_immune_t = max(st.quality_immune_t, float(immune_s))
+        self._twin_cancel_collapse()
+        if had_effect and toast_msg:
+            self.toast(toast_msg, 2.0)
+
+    def _twin_apply_quality_drain(self, amount, refresh_t=2.5):
+        """持续性画质侵蚀（上下文坍缩安全区外 / 胖猫构建压迫）。"""
+        st = self.twin_state
+        if not st.active or st.quality_immune_t > 0.0 or amount <= 0.0:
+            return False
+        st.praise_penalty = min(
+            TWIN_PRAISE_MAX_PENALTY, st.praise_penalty + float(amount))
+        st.praise_t = max(st.praise_t, float(refresh_t))
+        self.twin_praise_t = st.praise_t
+        self.twin_praise_penalty = st.praise_penalty
+        return True
+
+    def _twin_pull_player_toward(self, tx, ty, dt, speed=TWIN_PULL_SPEED):
+        """胖猫引力牵引：缓慢将玩家拉向目标，走位/冲刺均可轻松对抗，不锁死操作。"""
+        if self.dash_t > 0.0:
+            return
+        px, py = self.player_node.x, self.player_node.y
+        dx, dy = tx - px, ty - py
+        d = math.hypot(dx, dy)
+        if d <= ws(65):
+            return
+        step = min(d - ws(65), wf(speed) * dt)
+        margin = ws(16)
+        self.player_node.x = clamp(px + dx / d * step,
+                                   PLAY.x + margin, PLAY.right - margin)
+        self.player_node.y = clamp(py + dy / d * step,
+                                   PLAY.y + margin, PLAY.bottom - margin)
 
     def _twin_sync_router(self, dt=0.0):
         st = self.twin_state
@@ -326,6 +426,9 @@ class TwinCatBossMixin:
         self._twin_cancel_flash_action()
         self._twin_cancel_pro_action()
         self._twin_cancel_synergy()
+        self._twin_cancel_collapse()
+        self.twin_state.pull_active = False
+        self.twin_state.pro_followup_t = 0.0
 
     def _twin_deactivate(self):
         st = self.twin_state
@@ -344,21 +447,30 @@ class TwinCatBossMixin:
         st.rebuild_cuts_used = 0
         st.split_stun_t = 0.0
         st.link_rebuild_t = 0.0
+        st.rage_tier = 0
+        st.quality_immune_t = 0.0
+        st.pro_enraged_solo = False
         self._twin_cancel_actions()
         self._twin_remove_sync_node()
         self.twin_praise_t = 0.0
+        self.twin_praise_penalty = 0.0
         st.praise_t = 0.0
+        st.praise_penalty = 0.0
 
     # ------------------------------------------------------------ 伤害 / 击杀钩子
     def twin_damage_pre(self, n, dmg, source=None):
-        """双向减伤/易伤；倒地者在这之前已被移出目标集合。"""
+        """非对称协同护航减伤（pro 掩护 flash ×0.45 / pro 自身 ×0.85）与双断易伤。"""
         st = self.twin_state
         if not st.active or not self._twin_is_boss(n):
             return dmg
         if n.data.get("twin_downed"):
             return None
         if st.link_state == "synced":
-            dmg *= TWIN_SYNCED_MULT
+            if n is st.flash and st.pro is not None and st.pro.alive \
+                    and not st.pro.data.get("twin_downed"):
+                dmg *= TWIN_FLASH_GUARD_MULT
+            else:
+                dmg *= TWIN_PRO_SYNCED_MULT
         if st.split_stun_t > 0.0:
             dmg *= TWIN_SPLIT_VULN
         return dmg
@@ -386,7 +498,7 @@ class TwinCatBossMixin:
             self._twin_deactivate()
             return
         if st.revives_left <= 0:
-            # 不再有共享复活：先永久倒下的那一只退出双人路由。
+            # 不再有共享复活：先永久倒下的那一只退出双人路由；若仅剩 pro，则进入过载单活模式。
             self._twin_remove_all_links()
             self._twin_remove_rebuild_edge()
             self._twin_cancel_actions()
@@ -401,9 +513,13 @@ class TwinCatBossMixin:
             st.split_stun_t = 0.0
             st.link_rebuild_t = 0.0
             self._twin_remove_sync_node()
+            if not st.flash.alive and st.pro.alive:
+                st.pro_enraged_solo = True
+                st.collapse_cd = min(st.collapse_cd, 4.0)
+                self.toast("极其猫：pro 过载思考：全力接管全部算力！", 2.2)
 
-    def twin_handle_bind(self, n):
-        """BIND 的特殊分支：剪对应链路/重构连线并眩晕 3 秒。"""
+    def twin_handle_bind(self, n, stun_s=3.0):
+        """BIND 的特殊分支：剪对应链路/重构连线并眩晕（普通 3s / 升级 4s）。"""
         st = self.twin_state
         if not st.active or n not in (st.flash, st.pro):
             return False
@@ -415,12 +531,12 @@ class TwinCatBossMixin:
             e = st.edge_flash if side == "flash" else st.edge_pro
             if e is not None and e.alive:
                 self.cut_edge(e)
-        n.stun = max(n.stun, 3.0)
+        n.stun = max(n.stun, float(stun_s))
         if side == "flash":
             self._twin_cancel_flash_action()
         else:
             self._twin_cancel_pro_action()
-        self.toast("化敌为友：%s 不转化；路由断开并眩晕 3 秒" % n.name)
+        self.toast("化敌为友：%s 不转化；路由断开并眩晕 %.0f 秒" % (n.name, float(stun_s)))
         return True
 
     def twin_on_edge_cut(self, e):
@@ -463,6 +579,7 @@ class TwinCatBossMixin:
             st.pro_thinking_blocked = True
             self._twin_cancel_pro_action()
             self._twin_cancel_synergy()
+            self._twin_purify_quality("剪断 pro 链：画质污染已净化，3 秒防侵蚀！")
             if st.pro is not None and st.pro.alive:
                 st.pro.timers["twin_rest"] = max(
                     st.pro.timers.get("twin_rest", 0.0), 0.40)
@@ -482,6 +599,7 @@ class TwinCatBossMixin:
         st.flash_hallucination = False
         st.pro_thinking_blocked = False
         self._twin_cancel_actions()
+        self._twin_purify_quality(None, immune_s=TWIN_QUALITY_IMMUNE_S)
         for n in (st.flash, st.pro):
             if n is not None and n.alive:
                 n.stun = max(n.stun, st.split_stun_t)
@@ -510,9 +628,13 @@ class TwinCatBossMixin:
             st.rebuild_cuts_used += 1
             survivor = st.flash if st.downed_who == "pro" else st.pro
             if survivor is not None and survivor.alive:
-                survivor.stun = max(survivor.stun, 1.0)
+                survivor.stun = max(
+                    survivor.stun, 1.5 if survivor is st.pro else 1.0)
+            if survivor is st.pro:
+                st.pull_active = False
+                self._twin_purify_quality(None, immune_s=2.0)
         st.rebuild_relink_t = 1.2
-        self.toast("重构连线被剪断：构建进度后退 3 秒", 1.4)
+        self.toast("重构连线被剪断：构建后退 3 秒并打断牵引/净化画质", 1.6)
 
     # ------------------------------------------------------------ 倒地 / 构建
     def _twin_enter_downed(self, n):
@@ -751,17 +873,21 @@ class TwinCatBossMixin:
 
     # ------------------------------------------------------------ 命中 / 移动通用
     def _twin_hit_player(self, damage, n=None, bypass_iframe=False):
-        """统一受击入口：E 冲刺无敌帧始终可躲；连击二段/协同落地可穿透常规受击保护。"""
+        """统一受击入口：E 冲刺无敌帧始终可躲；低画质亢奋时按狂化倍率加伤。"""
         if self.dash_t > 0.0:
             return False
         if not bypass_iframe and self.iframe > 0.0:
             return False
-        amt = self.enemy_out_damage(n, damage) if n is not None else float(damage)
+        scaled = float(damage) * self._twin_rage_dmg_mult()
+        amt = self.enemy_out_damage(n, scaled) if n is not None else scaled
         self.damage_player(amt, force=True)
         return True
 
     def _twin_speed_mult(self, n):
-        return 0.65 if float(n.data.get("corrode_slow_t", 0.0) or 0.0) > 0.0 else 1.0
+        m = self._twin_rage_speed_mult()
+        if float(n.data.get("corrode_slow_t", 0.0) or 0.0) > 0.0:
+            m *= float(n.data.get("corrode_slow_mult", 0.65))
+        return m
 
     def _twin_clamp_ray_end(self, x0, y0, ux, uy, max_dist, margin):
         """沿单位方向 (ux, uy) 截断到场地安全边界内，保持预警线与实际落点完全一致。"""
@@ -1053,23 +1179,25 @@ class TwinCatBossMixin:
     # ------------------------------------------------------------ pro AI
     def _twin_fire_projectiles(self, n, angles, speed, dmg, radius, color,
                                praise=False):
-        sp = wf(speed)
+        sp = wf(speed * self._twin_rage_speed_mult())
         r = ws(radius)
+        shot_dmg = 0.0 if praise else float(dmg) * self._twin_rage_dmg_mult()
         for ang in angles:
             self.projectiles.append(Projectile(
                 n.x, n.y, math.cos(ang) * sp, math.sin(ang) * sp,
-                r, dmg, color, praise=praise))
+                r, shot_dmg, color, praise=praise))
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)
 
-    def _twin_fire_fan(self, n, cd_mult=1.0):
+    def _twin_fire_fan(self, n, cd_mult=1.0, extra_offset=0.0, count_override=None):
         st = self.twin_state
         if st.pro_thinking_blocked:
             tx, ty = self.player_node.x, self.player_node.y
         else:
             tx = self.player_node.x + getattr(self.player_node, "vx", 0.0) * 0.18
             ty = self.player_node.y + getattr(self.player_node, "vy", 0.0) * 0.18
-        ang = math.atan2(ty - n.y, tx - n.x)
-        count = 7 if st.revive_tier >= 1 else 5
+        ang = math.atan2(ty - n.y, tx - n.x) + extra_offset
+        count = count_override if count_override is not None else (
+            7 if st.revive_tier >= 1 else 5)
         step = math.radians(15.0 if count == 5 else 13.0)
         mid = (count - 1) / 2.0
         angles = [ang + (i - mid) * step for i in range(count)]
@@ -1157,7 +1285,10 @@ class TwinCatBossMixin:
         if st.synergy_active or st.rest_t > 0.0 or st.entry_delay_t > 0.0:
             return
         if st.downed_who == "flash":
-            # 构建期存活者：守在倒地 flash 附近并保持重构连线舒展，只做稀疏防卫弹幕。
+            # 构建期存活者（不再是木桩！）：守圈拉展重构连线 + 缓慢引力牵引 + 轮转扇弹/近身护身环 + 轻度画质压迫。
+            # 玩家剪断重构连线可打退 3s、硬直 1.5s 并打断牵引/净化画质。
+            st.pull_active = True
+            self._twin_pull_player_toward(n.x, n.y, dt, speed=TWIN_PULL_SPEED * 1.05)
             fx, fy = st.flash.x, st.flash.y
             dx, dy = fx - self.player_node.x, fy - self.player_node.y
             dd = math.hypot(dx, dy) or 1.0
@@ -1167,19 +1298,38 @@ class TwinCatBossMixin:
                              PLAY.y + n.r, PLAY.bottom - n.r)
             self._twin_move_toward(n, anchor_x, anchor_y, dt,
                                    TWIN_PRO_SPEED, stop=ws(24))
-            if n.timers.get("twin_rest", 0.0) <= 0.0 \
-                    and n.timers.get("twin_fan_cd", 0.0) <= 0.0:
-                self._twin_fire_fan(n, cd_mult=1.35)
+            d_build = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
+            if d_build <= ws(240):
+                self._twin_apply_quality_drain(8.0 * dt, refresh_t=2.5)
+            if n.timers.get("twin_rest", 0.0) <= 0.0:
+                if d_build < ws(230) and n.timers.get("twin_ring_cd", 0.0) <= 0.0:
+                    st.pro_action = "ring"
+                    st.pro_action_total = 0.75
+                    st.pro_action_t = 0.75
+                elif n.timers.get("twin_fan_cd", 0.0) <= 0.0:
+                    self._twin_fire_fan(n, cd_mult=0.80)
             return
         if st.downed_who is not None:
             return
+
+        if st.collapse_active:
+            return
+
+        # 瘦猫永久阵亡后，胖猫二连扇弹收尾补发。
+        if st.pro_followup_t > 0.0:
+            st.pro_followup_t = max(0.0, st.pro_followup_t - dt)
+            if st.pro_followup_t <= 0.0:
+                self._twin_fire_fan(
+                    n, cd_mult=0.85, extra_offset=math.radians(6.5),
+                    count_override=5)
 
         self._twin_pro_hover_move(n, dt)
         if n.timers.get("twin_rest", 0.0) > 0.0:
             return
 
         d = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
-        if d < ws(220) and n.timers.get("twin_ring_cd", 0.0) <= 0.0 \
+        ring_range = ws(300) if st.pro_enraged_solo else ws(220)
+        if d < ring_range and n.timers.get("twin_ring_cd", 0.0) <= 0.0 \
                 and n.timers.get("twin_ring_delay", 0.0) <= 0.0:
             st.pro_action = "ring"
             st.pro_action_total = 0.75
@@ -1192,6 +1342,77 @@ class TwinCatBossMixin:
             return
         if n.timers.get("twin_fan_cd", 0.0) <= 0.0:
             self._twin_fire_fan(n)
+            if st.pro_enraged_solo:
+                st.pro_followup_t = 0.35
+
+    # ------------------------------------------------------------ 胖猫领域技：上下文坍缩
+    def _twin_start_collapse(self):
+        st = self.twin_state
+        n = st.pro
+        if n is None or not n.alive or n.data.get("twin_downed"):
+            return False
+        st.collapse_active = True
+        st.collapse_phase = "windup"
+        st.collapse_total_t = TWIN_COLLAPSE_WINDUP_S
+        st.collapse_t = TWIN_COLLAPSE_WINDUP_S
+        st.collapse_r = ws(TWIN_COLLAPSE_SAFE_R)
+        st.collapse_pulse_t = 0.0
+        # 在距离玩家 ws(230) 处落一个可达安全区，逼迫玩家移动进圈或剪断 pro 链打断。
+        px, py = self.player_node.x, self.player_node.y
+        ang = math.atan2(PLAY.centery - py, PLAY.centerx - px) + 0.65
+        sx = clamp(px + math.cos(ang) * ws(230),
+                   PLAY.x + st.collapse_r + ws(20),
+                   PLAY.right - st.collapse_r - ws(20))
+        sy = clamp(py + math.sin(ang) * ws(230),
+                   PLAY.y + st.collapse_r + ws(20),
+                   PLAY.bottom - st.collapse_r - ws(20))
+        st.collapse_x, st.collapse_y = sx, sy
+        st.collapse_in_safe = vdist(px, py, sx, sy) <= st.collapse_r
+        st.collapse_cd = TWIN_COLLAPSE_CD_S * self._twin_cd_scale()
+        self._twin_cancel_pro_action()
+        self.toast("上下文坍缩：%.1f 秒后安全区外持续掉画质（进圈或剪 pro 链打断）"
+                   % TWIN_COLLAPSE_WINDUP_S, 2.0)
+        return True
+
+    def _twin_update_collapse(self, dt):
+        st = self.twin_state
+        if not st.collapse_active:
+            return
+        if (st.pro is None or not st.pro.alive or st.pro.data.get("twin_downed")
+                or st.pro.stun > 0.0 or st.pro_thinking_blocked
+                or st.split_stun_t > 0.0):
+            self._twin_cancel_collapse()
+            return
+        px, py = self.player_node.x, self.player_node.y
+        st.collapse_in_safe = (
+            vdist(px, py, st.collapse_x, st.collapse_y) <= st.collapse_r)
+        st.collapse_t = max(0.0, st.collapse_t - dt)
+        if st.collapse_phase == "windup":
+            if st.collapse_t <= 0.0:
+                st.collapse_phase = "active"
+                st.collapse_total_t = TWIN_COLLAPSE_ACTIVE_S
+                st.collapse_t = TWIN_COLLAPSE_ACTIVE_S
+                st.collapse_pulse_t = 0.9
+                self.bus.emit(events.BATTLE_EXPLODE, x=st.pro.x, y=st.pro.y,
+                              radius=ws(140), color=MAGENTA, dud=False)
+            return
+        # active：安全区外持续压低画质 + 轻微向胖猫吸引 + 定时慢速脉冲弹。
+        st.pull_active = True
+        self._twin_pull_player_toward(
+            st.pro.x, st.pro.y, dt, speed=TWIN_PULL_SPEED * 0.85)
+        if not st.collapse_in_safe:
+            self._twin_apply_quality_drain(
+                TWIN_COLLAPSE_DRAIN_PER_S * dt, refresh_t=2.8)
+        st.collapse_pulse_t -= dt
+        if st.collapse_pulse_t <= 0.0:
+            st.collapse_pulse_t = 1.15
+            ang0 = self.time * 0.6
+            angles = [ang0 + i * math.tau / 6.0 for i in range(6)]
+            self._twin_fire_projectiles(st.pro, angles, 155, 5.0, 6, MAGENTA)
+        if st.collapse_t <= 0.0:
+            self._twin_cancel_collapse()
+            st.pro.timers["twin_rest"] = max(
+                st.pro.timers.get("twin_rest", 0.0), 0.75)
 
     # ------------------------------------------------------------ 协同技
     def _twin_start_synergy(self):
@@ -1326,8 +1547,8 @@ class TwinCatBossMixin:
         st = self.twin_state
         if not st.active:
             return
-        # 全场时停冻结双子行动、协同读条与构建计时（Boss 只停 1.5s）。
-        if self.timestop_t > 1.5:
+        # 全场时停冻结双子行动、协同读条与构建计时（普通 1.8s / 升级 2.5s / 测试默认 1.5s）。
+        if self.timestop_t > float(getattr(self, "timestop_boss_cutoff", 1.5)):
             return
         self.twin_take_pending_cut()
         self._twin_sync_router(dt)
@@ -1337,10 +1558,28 @@ class TwinCatBossMixin:
                 self._twin_tick_node_timers(n, dt)
         if st.praise_t > 0.0:
             st.praise_t = max(0.0, st.praise_t - dt)
+            if st.praise_t <= 0.0:
+                st.praise_penalty = 0.0
         self.twin_praise_t = st.praise_t
+        self.twin_praise_penalty = st.praise_penalty
+        if st.quality_immune_t > 0.0:
+            st.quality_immune_t = max(0.0, st.quality_immune_t - dt)
+        if st.rage_warned_t > 0.0:
+            st.rage_warned_t = max(0.0, st.rage_warned_t - dt)
+
+        # 低画质双向博弈：玩家画质越低，双猫同步过拟合亢奋（<50 档1 / <25 档2）。
+        q_now = self.quality()
+        new_rage = 2 if q_now < 25.0 else (1 if q_now < 50.0 else 0)
+        if new_rage > st.rage_tier and st.rage_warned_t <= 0.0:
+            st.rage_warned_t = 8.0
+            self.toast("低画质警戒：极其猫进入过拟合亢奋（剪断 pro 链可净化画质）！", 2.0)
+        st.rage_tier = new_rage
+
+        st.pull_active = False
         st.entry_delay_t = max(0.0, st.entry_delay_t - dt)
         st.rest_t = max(0.0, st.rest_t - dt)
         st.synergy_cd = max(0.0, st.synergy_cd - dt)
+        st.collapse_cd = max(0.0, st.collapse_cd - dt)
         if st.downed_who is None:
             self._twin_update_links(dt)
         else:
@@ -1351,6 +1590,7 @@ class TwinCatBossMixin:
         elif not st.synergy_active:
             if st.downed_who is None:
                 if (st.link_state == "synced" and st.synergy_cd <= 0.0
+                        and not st.collapse_active
                         and st.rest_t <= 0.0 and st.entry_delay_t <= 0.0
                         and st.split_stun_t <= 0.0
                         and st.flash is not None and st.flash.alive
@@ -1362,6 +1602,16 @@ class TwinCatBossMixin:
                         and st.flash_action == "" and st.pro_action == ""):
                     self._twin_start_synergy()
                 else:
+                    if st.collapse_active:
+                        self._twin_update_collapse(dt)
+                    elif (st.collapse_cd <= 0.0 and st.rest_t <= 0.0
+                            and st.entry_delay_t <= 0.0
+                            and st.split_stun_t <= 0.0
+                            and not st.pro_thinking_blocked
+                            and st.pro_action == ""
+                            and st.pro is not None and st.pro.alive
+                            and st.pro.stun <= 0.0):
+                        self._twin_start_collapse()
                     self._twin_update_flash(st.flash, dt)
                     self._twin_update_pro(st.pro, dt)
             elif st.downed_who == "flash":
@@ -1376,6 +1626,13 @@ class TwinCatBossMixin:
         st = self.twin_state
         if not st.active:
             return
+        if st.quality_immune_t > 0.0:
+            self.toast("画质防侵蚀生效中：免疫极其赞美", 1.4)
+            return
+        st.praise_penalty = min(
+            TWIN_PRAISE_MAX_PENALTY, st.praise_penalty + TWIN_PRAISE_PENALTY)
         st.praise_t = TWIN_PRAISE_S
-        self.twin_praise_t = TWIN_PRAISE_S
-        self.toast("极其赞美：画质 -20，持续 4 秒", 1.6)
+        self.twin_praise_t = st.praise_t
+        self.twin_praise_penalty = st.praise_penalty
+        self.toast("极其赞美：画质污染 -%.0f（持续 %.0f 秒，剪 pro 链可净化）"
+                   % (st.praise_penalty, TWIN_PRAISE_S), 1.8)

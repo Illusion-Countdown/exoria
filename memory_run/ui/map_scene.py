@@ -176,7 +176,9 @@ def node_preview_info(commit):
                     facts.append(("代价", "含无代价选项"))
             return {"title": title, "summary": summary or type_desc, "facts": facts}
     elif kind == "reward":
-        reward = rewards.get(str(commit.get("reward") or ""))
+        # 奖励落位是 "模板id@段位"（数值奖励按段解析）；统一走 content_pools 解析。
+        from memory_run.content import content_pools
+        reward = content_pools.get_reward(str(commit.get("reward") or ""))
         if reward:
             title = _clean_preview_text(reward.get("title")) or fallback
             options = reward.get("options") or []
@@ -205,6 +207,14 @@ def node_preview_info(commit):
     elif kind == "start":
         return {"title": "起点", "summary": "从 HEAD 出发，选择一条前进路线。",
                 "facts": []}
+    elif kind == "shop":
+        title = _clean_preview_text(commit.get("name")) or fallback
+        facts = []
+        segment = commit.get("segment")
+        if (isinstance(segment, int) and not isinstance(segment, bool)
+                and 1 <= segment <= 3):
+            facts.append(("段位", "第 %d 段" % segment))
+        return {"title": title, "summary": type_desc, "facts": facts}
     return {"title": fallback, "summary": type_desc, "facts": []}
 
 

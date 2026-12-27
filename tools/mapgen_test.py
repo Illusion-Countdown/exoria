@@ -136,7 +136,7 @@ def check_p0(path):
     assert p0_by["g00"]["boss"] == "twin_cat", p0_by["g00"]
     for commit in data["commits"]:
         if commit["type"] == "reward":
-            assert commit.get("reward") in mapgen.content_pools.reward_ids()
+            assert mapgen.content_pools.get_reward(commit.get("reward")) is not None
             assert commit.get("status") != "placeholder"
         elif commit["type"] == "event":
             assert commit.get("event") in mapgen.content_pools.pool_event_ids()
