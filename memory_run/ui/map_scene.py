@@ -207,6 +207,14 @@ def node_preview_info(commit):
     elif kind == "start":
         return {"title": "起点", "summary": "从 HEAD 出发，选择一条前进路线。",
                 "facts": []}
+    elif kind == "shop":
+        title = _clean_preview_text(commit.get("name")) or fallback
+        facts = []
+        segment = commit.get("segment")
+        if (isinstance(segment, int) and not isinstance(segment, bool)
+                and 1 <= segment <= 3):
+            facts.append(("段位", "第 %d 段" % segment))
+        return {"title": title, "summary": type_desc, "facts": facts}
     return {"title": fallback, "summary": type_desc, "facts": []}
 
 

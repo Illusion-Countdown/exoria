@@ -21,6 +21,7 @@ from pathlib import Path
 
 from memory_run.content import content_pools
 from memory_run.content.map_schema import MapError, PLACEHOLDER, SCHEMA_VERSION
+from memory_run.content.shop_names import name_shop_nodes
 
 EXPANDED_DIR = Path(__file__).resolve().parent / "maps" / "expanded"
 COLUMNS = 15
@@ -509,6 +510,8 @@ def _generate_cached(layer, key, seed):
         else:
             raise MapError("%s: 未知骨架 role: %r" % (key, role))
         commits.append(item)
+    # 每个商店节点在生成时落一个固定店名；地图标签、右侧预览和进店共用。
+    name_shop_nodes(commits, layer)
 
     data = {
         "schema": SCHEMA_VERSION,
