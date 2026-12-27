@@ -93,9 +93,14 @@ def _new_assets_ready():
                 "sofa_pair.png"))
 
 
+def new_assets_ready():
+    """新的 2.5D 场景标题素材是否齐全（供启动词标等调用方判断）。"""
+    return _new_assets_ready()
+
+
 def assets_ready():
     """新素材齐全时走新标题；新素材缺失时还可回落到旧的占位布局。"""
-    return _new_assets_ready() or title_scene_legacy.assets_ready()
+    return new_assets_ready() or title_scene_legacy.assets_ready()
 
 
 def _convert(img, alpha=False):
