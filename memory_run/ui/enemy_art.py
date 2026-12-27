@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""敌人立绘：D 的 v06 图集（common / elite）。
+"""敌人立绘：D 的 v06 通用图集与 v09 三精英正式图集。
 
 - 新普通 4 种（RUNNER / BRUTE / MARKSMAN / SHORT）用 common[0..3]，
   预警用 common[4..7]。
-- 新精英 3 种（SPLITTER / GATE / LOH）用 elite[0..8]。
+- 新精英 3 种（SPLITTER / GATE / LOH）优先用 ``v09/elites/elite.png``
+  的 elite[0..8]；缺图、坏帧或索引不可用时回退 v06 的 elite[0..8]，
+  再不行才交给几何占位。
 - 旧 7 种没有专属 v06 图，仍走 ``LEGACY_V06_ART`` 的临时占位；
   旧金色 small 图集（fragment/null/deadlock/virus/wild）已退出战斗与预览。
 
@@ -43,6 +45,13 @@ _V06_DIR = (pathlib.Path(__file__).resolve().parents[2]
 _V06_SHEETS = {}
 _V06_FRAMES = {}
 _V06_RECTS = None
+
+_V09_ELITE_DIR = (pathlib.Path(__file__).resolve().parents[2]
+                  / "assets" / "enemies" / "v09" / "elites")
+_V09_ELITE_UNSET = object()
+_V09_ELITE_SHEET = _V09_ELITE_UNSET
+_V09_ELITE_RECTS = None
+_V09_ELITE_FRAMES = {}
 
 
 def _v06_rects():
@@ -148,7 +157,7 @@ def v06_common_clip(n):
 
 
 def v06_elite_clip(n, battle=None):
-    """新精英 → v06 精英图；按分裂代数、GATE 锁数和 LOH 槽位取帧。"""
+    """新精英 → v06 精英图（回退用）；索引与 v09 正式图集完全一致。"""
     if n.kind == "SPLITTER":
         gen = int(n.data.get("split_gen", 0) or 0)
         return ("elite", V06_ELITE_BASE["SPLITTER"] + max(0, min(2, gen)))
@@ -165,6 +174,97 @@ def v06_elite_clip(n, battle=None):
             index = V06_ELITE_BASE["LOH"]
         return ("elite", index)
     return None
+
+
+def v09_elite_clip(n, battle=None):
+    """新精英 → v09 正式九帧；沿用 v06_elite_clip 的 0..8 状态索引。"""
+    old = v06_elite_clip(n, battle)
+    if old is None:
+        return None
+    return ("v09_elite", old[1])
+
+
+def reset_v09_elite_cache():
+    """测试/资源热修复：清空 v09 精英图与帧缓存，不动 v06。"""
+    global _V09_ELITE_SHEET, _V09_ELITE_RECTS
+    _V09_ELITE_SHEET = _V09_ELITE_UNSET
+    _V09_ELITE_RECTS = None
+    _V09_ELITE_FRAMES.clear()
+
+
+def _v09_elite_rects():
+    """读取 v09 三精英的 rects；损坏或形状不对时按空表走回退。"""
+    global _V09_ELITE_RECTS
+    if _V09_ELITE_RECTS is None:
+        try:
+            data = json.loads(
+                (_V09_ELITE_DIR / "rects.json").read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                data = {}
+            _V09_ELITE_RECTS = data
+        except Exception:
+            _V09_ELITE_RECTS = {}
+    return _V09_ELITE_RECTS
+
+
+def _v09_elite_sheet():
+    """加载 v09 三精英图集；缺图/坏图缓存为 None。"""
+    global _V09_ELITE_SHEET
+    if _V09_ELITE_SHEET is not _V09_ELITE_UNSET:
+        return _V09_ELITE_SHEET
+    img = None
+    path = _V09_ELITE_DIR / "elite.png"
+    if path.is_file():
+        try:
+            img = pygame.image.load(str(path))
+            if pygame.display.get_surface() is not None:
+                img = img.convert_alpha()
+        except Exception:
+            img = None
+    _V09_ELITE_SHEET = img
+    return img
+
+
+def v09_elite_missing_assets():
+    """给测试/日志用：返回 v09 三精英图集或九帧表缺失/损坏项。"""
+    missing = []
+    if _v09_elite_sheet() is None:
+        missing.append("v09/elites/elite.png")
+    rects = _v09_elite_rects().get("elite")
+    if not isinstance(rects, list) or len(rects) != 9:
+        missing.append("v09/elites/rects.json:elite")
+    return missing
+
+
+def _v09_elite_frame(index, size):
+    """按 v09 rects 取帧、按长边缩放到 2r，并保持整格中心锚点。"""
+    key = (int(index), int(size))
+    if key in _V09_ELITE_FRAMES:
+        return _V09_ELITE_FRAMES[key]
+    img = _v09_elite_sheet()
+    rects = _v09_elite_rects().get("elite")
+    if img is None or not isinstance(rects, list):
+        _V09_ELITE_FRAMES[key] = None
+        return None
+    if index < 0 or index >= len(rects) or size <= 0:
+        _V09_ELITE_FRAMES[key] = None
+        return None
+    try:
+        x, y, w, h = [int(v) for v in rects[index]]
+        if x < 0 or y < 0 or w <= 0 or h <= 0:
+            raise ValueError("bad rect")
+        sw, sh = img.get_size()
+        if x + w > sw or y + h > sh:
+            raise ValueError("rect out of bounds")
+        frame = img.subsurface((x, y, w, h)).copy()
+        scale = float(size) / float(max(w, h))
+        frame = pygame.transform.smoothscale(
+            frame, (max(1, int(round(w * scale))),
+                    max(1, int(round(h * scale)))))
+    except Exception:
+        frame = None
+    _V09_ELITE_FRAMES[key] = frame
+    return frame
 
 
 def _v06_frame(sheet_name, index, size):
@@ -245,13 +345,27 @@ def draw_v06_common(surf, n, x, y, angle=None):
 
 
 def draw_v06_new_elite(surf, n, x, y, battle=None):
-    """给新精英使用 v06 精英图；缺素材时返回 False，让旧几何占位兜底。"""
-    clip = v06_elite_clip(n, battle)
+    """新精英优先用 v09 正式图集；缺图、坏帧或索引不可用时退回 v06。
+
+    最后 v06 也不可用才返回 False，让 A 的旧几何占位兜底。只切换外观，
+    不改变节点半径、坐标、预警、可切边、血条或受击闪白逻辑。
+    """
+    clip = v09_elite_clip(n, battle)
     if clip is None:
         return False
-    sheet_name, index = clip
     size = max(16, int(round(float(n.r) * 2.0)))
-    frame = _v06_frame(sheet_name, index, size)
+    _sheet_name, index = clip
+    frame = _v09_elite_frame(index, size)
+    if frame is not None:
+        _v06_blit(surf, frame, x, y,
+                  float(getattr(n, "hit_flash", 0.0) or 0.0))
+        return True
+    # 回退：旧 v06 的 elite[0..8] 仍是同索引，不能把 v09 帧混进 v06 缓存。
+    old_clip = v06_elite_clip(n, battle)
+    if old_clip is None:
+        return False
+    sheet_name, old_index = old_clip
+    frame = _v06_frame(sheet_name, old_index, size)
     if frame is None:
         return False
     _v06_blit(surf, frame, x, y,

@@ -8,6 +8,7 @@ from memory_run import events
 from memory_run.battle.constants import NODE_COLOR, ws
 from memory_run.const import *
 from memory_run.ui import refstorm_ui
+from memory_run.ui import hardlink_ui
 import math
 import pygame
 
@@ -306,6 +307,7 @@ class BattleFx:
     def _edge_cut(self, p):
         e, dst = p["edge"], p["dst"]
         self.fx.add_spark((e.src.x, e.src.y), (dst.x, dst.y), CYAN, 0.3, 3)
+        hardlink_ui.cut_feedback(self.fx, e)
         self.fx.add_parts(dst.x, dst.y, CYAN, 6, 120, 0.35, 1.8)
         self.fx.add_flash(0.025, CYAN, 12)
         self.fx.add_shake(1.8, 8)

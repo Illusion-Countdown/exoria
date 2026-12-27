@@ -20,6 +20,7 @@ TESTS = [
     "enemy_v06_test.py",
     "overdue_ui_test.py",
     "enemy_art_v06_test.py",
+    "elite_art_v09_test.py",
     "enemy_fx_test.py",
     "enemy_batch01_test.py",
     "player_stun_test.py",
@@ -41,6 +42,7 @@ TESTS = [
     "flow_test.py",
     "entry_test.py",
     "entry_layout_test.py",
+    "entry_intro_test.py",
     "formal_prep_test.py",
     "title_scene_test.py",
     "startup_scene_test.py",
@@ -81,10 +83,12 @@ TESTS = [
     "guardian_notice_test.py",
     "objective_test.py",
     "objective_ui_test.py",
+    "hardlink_ui_test.py",
     "layer_battle_levels_test.py",
     "battle_settlement_test.py",
     "map_variants_test.py",
     "expanded_maps_test.py",
+    "formal_entry_integration_test.py",
     "tooltip_test.py",
 ]
 

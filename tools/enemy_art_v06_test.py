@@ -72,16 +72,21 @@ def test_legacy_clips():
 
 
 def test_new_elite_clips():
-    """新精英用 v06 精英图；旧金色里没有它们的专属形象。"""
+    """新精英正式图在 v09 三精英目录；v06 同索引保留作缺图回退。"""
     for gen in (0, 1, 2):
-        assert enemy_art.v06_elite_clip(
-            _node("SPLITTER", split_gen=gen)) == ("elite", gen)
+        n = _node("SPLITTER", split_gen=gen)
+        assert enemy_art.v09_elite_clip(n) == ("v09_elite", gen)
+        assert enemy_art.v06_elite_clip(n) == ("elite", gen)
     for locks in (2, 1, 0):
+        n = _node("GATE")
+        assert enemy_art.v09_elite_clip(
+            n, _FxBattle(locks)) == ("v09_elite", 5 - locks)
         assert enemy_art.v06_elite_clip(
-            _node("GATE"), _FxBattle(locks)) == ("elite", 5 - locks)
+            n, _FxBattle(locks)) == ("elite", 5 - locks)
     for mode, idx in ((None, 6), ("heavy", 7), ("burst", 8)):
-        assert enemy_art.v06_elite_clip(
-            _node("LOH", loh_mode=mode)) == ("elite", idx)
+        n = _node("LOH", loh_mode=mode)
+        assert enemy_art.v09_elite_clip(n) == ("v09_elite", idx)
+        assert enemy_art.v06_elite_clip(n) == ("elite", idx)
     for kind, data in (
             ("SPLITTER", {"split_gen": 1}),
             ("GATE", {}),
@@ -91,7 +96,7 @@ def test_new_elite_clips():
         assert enemy_art.draw_v06_new_elite(
             surf, n, 120, 120, battle=_FxBattle()), kind
         assert pygame.mask.from_surface(surf).count() > 0, kind
-    print("[ok] 新精英用 v06 精英图（SPLITTER/GATE/LOH）")
+    print("[ok] 新精英状态索引：v09 正式九帧 / v06 同索引回退")
 
 
 def test_common_clips_and_frames():
@@ -263,11 +268,11 @@ def test_level_select_preview():
     assert {"SPLITTER", "GATE", "LOH"} <= set(calls), calls
     assert {"RUNNER", "BRUTE", "MARKSMAN", "SHORT"} <= set(common_calls), \
         common_calls
-    print("[ok] 选关页敌人预览（旧敌人、新普通与新精英共用 v06 映射）")
+    print("[ok] 选关页敌人预览（旧敌人/新普通走 v06，新精英走 v09）")
 
 
 def test_render_world_mapping():
-    """App 实机：旧敌人占位、新普通、新精英全部走 v06 图集；RUNNER 随朝向。"""
+    """App 实机：旧敌人/新普通走 v06，新精英走 v09；RUNNER 随朝向。"""
     old = [
         ("minion", "MINION", 0.12, 0.22),
         ("pylon", "PYLON", 0.24, 0.22),
@@ -380,7 +385,7 @@ def test_render_world_mapping():
     assert runner_angles and all(
         abs(a - want_angle) < 1e-6 for a in runner_angles), (
             runner_angles, want_angle)
-    print("[ok] App 实机：旧敌人/新普通/新精英全部走 v06；RUNNER 朝向与瞄准一致")
+    print("[ok] App 实机：旧敌人/新普通走 v06、新精英走 v09；RUNNER 朝向与瞄准一致")
 
 
 def test_old_small_assets_removed():

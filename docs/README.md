@@ -22,15 +22,18 @@
 | [DESIGN.md](DESIGN.md) | 原始设计稿与实现修订记录 |
 | [PLUGIN_SYSTEM.md](PLUGIN_SYSTEM.md) | 插件系统设计（#120/#175）：4 名额、复制、触发、效果与套装合成 |
 | [previews/twin_cat_quality_ui_346/README.md](previews/twin_cat_quality_ui_346/README.md) | 极其猫战画质污染/防侵蚀徽标、QUAL 联动、上下文坍缩安全区与低画质暗角 2K/1080p 预览（#346） |
+| [previews/elite_art_298/README.md](previews/elite_art_298/README.md) | 三精英 v09 正式素材接入：状态映射、缺图回退与 2K/1080p 实战证据（#298） |
 | [previews/title_scene_dual/README.md](previews/title_scene_dual/README.md) | 标题场景双人占位 2K 预览与接口标注（#219） |
 | [previews/objective_ui_335/README.md](previews/objective_ui_335/README.md) | 战斗目标正式 HUD、核心目标标记与限时/核心破坏反馈 2K/1080p 预览（#335） |
 | [previews/ad_group_art_332/README.md](previews/ad_group_art_332/README.md) | 弹窗广告组 3 kind 正式图集接入、六帧状态与真实 L2-4 2K/1080p 预览（#332） |
+| [previews/hardlink_ui_294/README.md](previews/hardlink_ui_294/README.md) | 引用图硬链双轨/流向/状态与 hover、CUT 选中、剪中反馈 2K/1080p 预览（#294） |
 | [worldbuilding/RE-AI_设定总稿.docx](worldbuilding/RE-AI_设定总稿.docx) | 计算机世界五层、AI 娘自机、现有玩法的世界观解释 |
 | [design/FINAL_BOSS_P2_SWEEP.md](design/FINAL_BOSS_P2_SWEEP.md) | 最终 Boss P2 Sweep 遭遇、六技能占位表、标记挂载、Buff 与阶段过渡 |
 | [design/FINAL_BOSS_P3_COMPACT.md](design/FINAL_BOSS_P3_COMPACT.md) | 最终 Boss P3 Compact 遭遇、30% 锁定/回血、四标记受击与回收、十技能占位参数及调优表（数值暂定） |
 | [design/GAMEPLAY_AND_TWIN_CAT_BOSS.md](design/GAMEPLAY_AND_TWIN_CAT_BOSS.md) | v0.9 玩法说明，以及 #283 双子守卫 BOSS「！？极其猫？！」的暂定机制 |
 | [design/TWIN_CAT_BOSS_DESIGN.md](design/TWIN_CAT_BOSS_DESIGN.md) | #283 双子守卫 BOSS「！？极其猫？！」重设计稿（#310–#313 的实现依据） |
 | [previews/startup_menu_307/README.md](previews/startup_menu_307/README.md) | 冷启动 EXORIA 词标、标题与暂停菜单图鉴入口的 2K/1080p 预览（#307） |
+| [previews/entry_intro_20261226/README.md](previews/entry_intro_20261226/README.md) | 正式远征入口改版：自机立绘/战斗特性、主线简报与轮播情报 2K/1080p 预览 |
 
 ## 维护约定
 
