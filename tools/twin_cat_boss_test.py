@@ -253,10 +253,10 @@ def test_reset_cut_quality_and_synergy():
     assert b.quality() >= 75.0
     q0 = b.quality()
     b.twin_apply_praise()
-    assert abs((q0 - b.quality()) - 22.0) < 1e-6
+    assert abs((q0 - b.quality()) - 28.0) < 1e-6
     b.twin_apply_praise()
-    assert abs((q0 - b.quality()) - 44.0) < 1e-6
-    b.twin_update(6.01)
+    assert abs((q0 - b.quality()) - 56.0) < 1e-6
+    b.twin_update(7.51)
     assert abs(b.quality() - q0) < 1e-6
 
     # 无剪牌协同态 12 秒：自动发一张 RESET CUT，同时最多一张。
@@ -482,7 +482,7 @@ def test_rewritten_ai_behaviors():
 
 
 def test_quality_core_collapse_and_pro_pressure():
-    # 1. 画质污染可叠加（22 -> 44 -> 66），剪断 pro 链立即净化并给 3s 防侵蚀
+    # 1. 画质污染可叠加（28 -> 56 -> 84），剪断 pro 链立即净化并给 3s 防侵蚀
     b = make_battle(deck_keys=[])
     st = b.twin_state
     q0 = b.quality()
@@ -490,14 +490,30 @@ def test_quality_core_collapse_and_pro_pressure():
     b.twin_apply_praise()
     b.twin_apply_praise()
     b.twin_apply_praise()
-    assert abs(st.praise_penalty - 66.0) < 1e-6
-    assert abs((q0 - b.quality()) - 66.0) < 1e-6
+    assert abs(st.praise_penalty - 84.0) < 1e-6
+    assert abs((q0 - b.quality()) - 84.0) < 1e-6
     b.cut_edge(st.edge_pro)
     assert st.praise_penalty == 0.0 and st.quality_immune_t >= 2.99
     assert abs(b.quality() - q0) < 1e-6
     # 防侵蚀期间免疫极其赞美
     b.twin_apply_praise()
     assert st.praise_penalty == 0.0
+
+    # 1b. 协同态被动算力压制：双链完好且已开战时持续侵蚀画质；瘦猫协同命中附带画质干扰
+    b_sync = make_battle(deck_keys=[])
+    st_s = b_sync.twin_state
+    st_s.entry_delay_t = 0.0
+    st_s.synergy_cd = 999.0
+    st_s.collapse_cd = 999.0
+    st_s.flash.stun = 999.0
+    st_s.pro.timers["twin_fan_cd"] = 999.0
+    st_s.pro.timers["twin_ring_cd"] = 999.0
+    st_s.pro.timers["twin_praise_cd"] = 999.0
+    b_sync.twin_update(2.0)
+    assert st_s.praise_penalty >= 4.9, st_s.praise_penalty
+    pen_before_hit = st_s.praise_penalty
+    b_sync._twin_flash_hit_player(6.0)
+    assert st_s.praise_penalty >= pen_before_hit + 9.9, st_s.praise_penalty
 
     # 2. 低画质双猫过拟合亢奋：<50 档1 / <25 档2
     b2 = make_battle(deck_keys=[])

@@ -39,16 +39,18 @@ TWIN_FLASH_SPEED = 215
 TWIN_PRO_SPEED = 55
 TWIN_OVERHEAT_S = 0.8
 TWIN_RESET_CUT_S = 12.0
-TWIN_PRAISE_S = 6.0
-TWIN_PRAISE_PENALTY = 22.0
-TWIN_PRAISE_MAX_PENALTY = 66.0
+TWIN_PRAISE_S = 7.5
+TWIN_PRAISE_PENALTY = 28.0
+TWIN_PRAISE_MAX_PENALTY = 84.0
 TWIN_QUALITY_IMMUNE_S = 3.0
+TWIN_SYNCED_DRAIN_PER_S = 2.5
+TWIN_FLASH_HIT_QUALITY_CHIP = 10.0
 TWIN_COLLAPSE_WINDUP_S = 1.8
 TWIN_COLLAPSE_ACTIVE_S = 3.5
-TWIN_COLLAPSE_SAFE_R = 190
-TWIN_COLLAPSE_DRAIN_PER_S = 16.0
-TWIN_COLLAPSE_CD_S = 17.0
-TWIN_PULL_SPEED = 68.0
+TWIN_COLLAPSE_SAFE_R = 175
+TWIN_COLLAPSE_DRAIN_PER_S = 24.0
+TWIN_COLLAPSE_CD_S = 13.5
+TWIN_PULL_SPEED = 82.0
 
 TWIN_CUT_KEYS = ("CUT", "SLICE", "SWEEP")
 
@@ -108,7 +110,7 @@ class TwinBossState:
     rage_tier: int = 0
     rage_warned_t: float = 0.0
 
-    collapse_cd: float = 15.0
+    collapse_cd: float = 10.5
     collapse_active: bool = False
     collapse_phase: str = ""
     collapse_t: float = 0.0
@@ -189,7 +191,7 @@ class TwinCatBossMixin:
             n.timers["twin_slash_cd"] = 0.0
             n.timers["twin_fan_cd"] = 0.0
             n.timers["twin_ring_cd"] = 0.0
-            n.timers["twin_praise_cd"] = 3.5
+            n.timers["twin_praise_cd"] = 2.5
             n.timers["twin_ring_delay"] = 0.0
             n.timers["twin_overheat"] = 0.0
             n.timers["twin_rest"] = 0.0
@@ -967,8 +969,13 @@ class TwinCatBossMixin:
                     st.flash.timers.get("twin_overheat", 0.0), TWIN_OVERHEAT_S)
 
     def _twin_flash_hit_player(self, damage, bypass_iframe=False):
-        return self._twin_hit_player(
+        hit = self._twin_hit_player(
             damage, self.twin_state.flash, bypass_iframe=bypass_iframe)
+        # 协同态下瘦猫近战命中同步造成少量画质干扰（防侵蚀期内免疫）。
+        if hit and self.twin_state.link_state == "synced":
+            self._twin_apply_quality_drain(
+                TWIN_FLASH_HIT_QUALITY_CHIP, refresh_t=4.5)
+        return hit
 
     def _twin_flash_flank_move(self, n, tx, ty, dt):
         """近身技能冷却时绕侧走位，尝试与 pro 形成夹角而不僵立贴脸。"""
@@ -1214,11 +1221,11 @@ class TwinCatBossMixin:
     def _twin_fire_praise(self, n):
         ang = math.atan2(self.player_node.y - n.y,
                          self.player_node.x - n.x)
-        half = math.radians(28.0)
-        angles = [ang - half + half * 2 * i / 4.0 for i in range(5)]
+        half = math.radians(32.0)
+        angles = [ang - half + half * 2 * i / 6.0 for i in range(7)]
         self._twin_fire_projectiles(
-            n, angles, 175, 0.0, 12, (255, 176, 206), praise=True)
-        n.timers["twin_praise_cd"] = 11.0 * self._twin_cd_scale()
+            n, angles, 195, 0.0, 12, (255, 176, 206), praise=True)
+        n.timers["twin_praise_cd"] = 9.0 * self._twin_cd_scale()
 
     def _twin_pro_hover_move(self, n, dt):
         """pro 缓慢悬浮微调：维持远程控场间距，避免贴角或与 flash 重叠遮挡路由。"""
@@ -1299,8 +1306,8 @@ class TwinCatBossMixin:
             self._twin_move_toward(n, anchor_x, anchor_y, dt,
                                    TWIN_PRO_SPEED, stop=ws(24))
             d_build = vdist(n.x, n.y, self.player_node.x, self.player_node.y)
-            if d_build <= ws(240):
-                self._twin_apply_quality_drain(8.0 * dt, refresh_t=2.5)
+            if d_build <= ws(280):
+                self._twin_apply_quality_drain(15.0 * dt, refresh_t=3.5)
             if n.timers.get("twin_rest", 0.0) <= 0.0:
                 if d_build < ws(230) and n.timers.get("twin_ring_cd", 0.0) <= 0.0:
                     st.pro_action = "ring"
@@ -1566,6 +1573,14 @@ class TwinCatBossMixin:
             st.quality_immune_t = max(0.0, st.quality_immune_t - dt)
         if st.rage_warned_t > 0.0:
             st.rage_warned_t = max(0.0, st.rage_warned_t - dt)
+
+        # 协同态持续算力压制：双链完好且已开战时，每秒缓慢侵蚀 -2.5 画质，逼迫玩家主动剪断 pro 链净化。
+        if (st.link_state == "synced" and st.downed_who is None
+                and st.entry_delay_t <= 0.0 and st.split_stun_t <= 0.0
+                and st.quality_immune_t <= 0.0
+                and st.pro is not None and st.pro.alive and st.pro.stun <= 0.0):
+            self._twin_apply_quality_drain(
+                TWIN_SYNCED_DRAIN_PER_S * dt, refresh_t=2.5)
 
         # 低画质双向博弈：玩家画质越低，双猫同步过拟合亢奋（<50 档1 / <25 档2）。
         q_now = self.quality()

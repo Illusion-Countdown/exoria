@@ -214,8 +214,9 @@ class Deck:
             d[c.key] = d.get(c.key, 0) + 1
         return d
 
-    def quality(self, work_used=0.0):
-        total = self.grid.w * self.grid.h
+    def quality(self, work_used=0.0, extra_free=0):
+        extra = max(0, int(extra_free or 0))
+        total = self.grid.w * self.grid.h + extra
         occupied = len(self.grid.owner)
         dead = len(self.grid.dead)
         load = occupied + dead
