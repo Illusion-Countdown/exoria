@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from memory_run.run import event_effects  # noqa: E402
 from memory_run.run.runstate import CARD_DEFS  # noqa: E402
-from memory_run.content import plugin_pool  # noqa: E402
+from memory_run.content import plugin_pool, content_pools  # noqa: E402
 
 EVENTS_FILE = ROOT / "memory_run" / "content" / "events" / "events.json"
 REWARDS_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards.json"
@@ -157,35 +157,43 @@ def main():
     assert "balance" not in text and "净值" not in text and "略赚" not in text
 
     rw = load(REWARDS_FILE)
-    exp = [("reward_link", 1, 1, 3), ("reward_backup", 1, 2, 4), ("reward_compile", 2, 1, 3), ("reward_last", 3, 2, 3)]
-    assert [(r["id"], r["segment"], r["pick"], len(r["options"])) for r in rw["rewards"]] == exp
-    rw_used = set()
-    for r in rw["rewards"]:
-        kinds = set()
+    rewards = rw["rewards"]
+    assert rw["schema"] == 3 and len(rewards) == 10
+    assert [r["id"] for r in rewards[:5]] == [
+        "reward_echo_origin", "reward_light_leap", "reward_balance_matrix",
+        "reward_star_supply", "reward_final_plan"]
+    for r in rewards[:5]:
+        assert r["segments"] == [1, 2, 3]
+        assert any(any("stage_values" in x for x in o["gain"]) for o in r["options"])
+    assert [r["segments"] for r in rewards[5:8]] == [[2], [2], [2]]
+    assert [r["segments"] for r in rewards[8:10]] == [[3], [3]]
+    assert [r["title"] for r in rewards[5:]] == [
+        "固件升级 · 算力扩容", "热更新 · 插件调试", "资源分配 · 进程调度",
+        "内核调优 · 指令集强化", "版本回溯 · 归档恢复"]
+    for r in rewards:
+        assert r.get("text") and r["pick"] in (1, 2)
+        assert 2 <= len(r["options"]) <= 4 and r["pick"] <= len(r["options"])
         for o in r["options"]:
-            assert o.get("cost") == []
-            check_list(o.get("gain"), r["id"] + "/" + o["label"], allow_empty=False)
-            gk = {kind_of(x) for x in o["gain"]}
-            assert not (gk & kinds), r["id"] + " 收益种类重复"
-            kinds |= gk
-            for x in o["gain"]:
-                rw_used.add(x["type"])
-                assert x["type"] != "shards"
-        assert len(kinds) == len(r["options"])
-    assert {"card", "card_random", "upgrade_card", "grant_plugin"} <= rw_used
-    assert "plugin_capacity" not in rw_used, "免费扩槽已移除；扩槽只能以永久代价换取"
-    assert "lose_plugin" not in rw_used, "奖励是纯收益，不随机收回已装插件"
-    assert used | rw_used == ALLOWED_EFFECTS
-    # reward_last 改三选二，去掉有损爆发
-    last_labels = [o["label"] for o in rw["rewards"][-1]["options"]]
-    assert len(last_labels) == 3 and all("有损爆发" not in x for x in last_labels)
-    # 升级只在两处：09-B 与 reward_backup
-    upgrade_where = [(e["id"], o["label"]) for e in events for o in e["options"] if any(x["type"] == "upgrade_card" for x in o["gain"])]
-    assert upgrade_where == [("EV_READONLY_BACKSIDE", "强行把批注写回只读页")]
-    assert any(any(x["type"] == "upgrade_card" for x in o["gain"]) for o in rw["rewards"][1]["options"])
-    print("EVENT CONTENT OK：18 选择事件（9 程序概念角色交互 + 9 单人风险）/ 54 选项 / 14 类效果全覆盖")
+            assert o.get("cost") == [] and o.get("label")
+            assert not event_effects.check_effects(o.get("gain")), (r["id"], o["label"])
+            assert o["gain"], r["id"]
+    # 前五个数值奖励：中/后段直接落成 150% / 200% 的最终数字（不是唯一按比例，按设计表核对）。
+    from memory_run.content.content_pools import get_reward
+    hp_mid = get_reward("reward_echo_origin@2")["options"][1]["gain"][0]["delta"]
+    hp_back = get_reward("reward_echo_origin@3")["options"][1]["gain"][0]["delta"]
+    assert (hp_mid, hp_back) == (13, 17)
+    sh_mid = get_reward("reward_light_leap@2")["options"][1]["gain"][0]["delta"]
+    sh_back = get_reward("reward_light_leap@3")["options"][1]["gain"][0]["delta"]
+    assert (sh_mid, sh_back) == (5,6)
+    cards_mid = get_reward("reward_light_leap@2")["options"][2]["gain"][0]["count"]
+    cards_back = get_reward("reward_light_leap@3")["options"][2]["gain"][0]["count"]
+    assert (cards_mid, cards_back) == (2, 2)
+    assert get_reward("reward_heaven_forge@2") is not None
+    assert get_reward("reward_heaven_forge@1") is None and get_reward("reward_heaven_forge@3") is None
+    assert get_reward("reward_sky_vault@3") is not None and get_reward("reward_sky_vault@2") is None
+    assert "reward_link" not in content_pools.reward_ids()
+    print("EVENT CONTENT OK：18 选择事件 / 第一层奖励 10 模板（数值成长 5 + 中段专属 3 + 后段专属 2）")
     print("PLUGIN CONTENT OK：22 枚插件（21 直接获取 + 守护进程合成结果）/ 套装 SET_DAEMON / 商店权重配置")
-    print("奖励 OK：4 个奖励，最后为三选二且无有损爆发；升级牌仅 09-B 与「备份」各一处")
     return 0
 
 

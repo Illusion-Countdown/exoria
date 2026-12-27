@@ -31,6 +31,7 @@ class Card:
         self.special_def = special_def
         self.anchor = None          # (row, col)
         self.rot = 0                # 0/1，1 = 旋转 90°
+        self.work_discount = 0      # 永久减费层数（奖励「单卡减费 / 双卡减费」）
 
     @property
     def d(self):

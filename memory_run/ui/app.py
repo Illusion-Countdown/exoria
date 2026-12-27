@@ -41,7 +41,7 @@ from memory_run.ui.entry import draw_entry, format_seed, layer_for_seed
 from memory_run.ui.level_editor_scene import LevelEditorScene
 from memory_run.ui.map_redesign import MapSceneRedesign as MapScene
 from memory_run.ui.map_scene import node_preview_info
-from memory_run.ui import title_scene
+from memory_run.ui import title_scene, startup_scene
 from memory_run.ui.render import BattleRenderer
 from memory_run.ui.runtime_rooms import draw_runtime_session
 from memory_run.ui.shopui import draw_shop_v2
@@ -96,6 +96,12 @@ class App:
         self.clock = pygame.time.Clock()
         self.t = 0.0
         self.state = "title"
+        self.boot_t = 0.0
+        # #307：只在默认场景标题的首次启动播一次冷启动词标；无头、终端标题
+        # 和素材缺失都保留原来的直接进标题流程。
+        if (not self.headless and startup_scene.assets_ready()
+                and startup_scene.prepare()):
+            self.state = "boot"
         self.girl_id = DEFAULT_GIRL_ID
         self.levels = load_levels()
         self.level_index = 0
@@ -1005,6 +1011,9 @@ class App:
         ev = self._map_event(ev)
         if ev.type == pygame.QUIT:
             self.quit()
+        if self.state == "boot":
+            self.ev_boot(ev)
+            return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_F11:
                 self.toggle_fullscreen()
@@ -1183,6 +1192,17 @@ class App:
                 title_scene.activate("show_ui", self.t)
             elif k and k.startswith("girl_"):
                 self.girl_id = "claude" if "claude" in k else "deepseek"
+
+    def ev_boot(self, ev):
+        """启动词标：Enter / 空格 / Esc / 左键跳过；不把本次输入交给标题。"""
+        skip = (ev.type == pygame.KEYDOWN
+                and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER,
+                               pygame.K_SPACE, pygame.K_ESCAPE))
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            skip = True
+        if skip and self.state == "boot":
+            self.boot_t = startup_scene.BOOT_TOTAL
+            self.state = "title"
 
     def ev_entry(self, ev):
         if ev.type == pygame.KEYDOWN:
@@ -1795,6 +1815,12 @@ class App:
         self.t += dt
         if self.notice_t > 0:
             self.notice_t -= dt
+        if self.state == "boot":
+            self.boot_t = min(startup_scene.BOOT_TOTAL,
+                              self.boot_t + max(0.0, float(dt)))
+            if self.boot_t >= startup_scene.BOOT_TOTAL - 1e-9:
+                self.state = "title"
+            return
         # 首次遭遇介绍是阻塞式阅读窗：确认并收录完当前队列前不推进战斗。
         if self.codex_intro is not None:
             return
@@ -1827,7 +1853,10 @@ class App:
     # ================================================================ 绘制
     def draw(self):
         self.screen.fill((6, 8, 12))
-        if self.state == "title":
+        if self.state == "boot":
+            startup_scene.draw(self.screen, self.boot_t)
+            self.ui = {}
+        elif self.state == "title":
             self.ui = draw_title(self.screen, self.t, self.girl_id,
                                  mouse=self._mouse_pos())
             if "show_ui" not in self.ui and not title_scene.is_ui_hidden():

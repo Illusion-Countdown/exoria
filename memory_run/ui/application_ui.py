@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
-"""应用层 v0.8（服务条款 / 弹窗广告组 / 登录验证组）的 B 侧表现。
+"""应用层 v0.8（弹窗广告组 / 残留登录验证组）的 B 侧表现。
 
-只读取 battle.contract、节点 data 与边上的功能 flag；不改 A 的判定与数值。
-9 个新 kind 目前是程序化占位稿，D #234 正式素材到位后替换本模块的绘制入口。
+#332 的 AD_SERVER / AD_LOADER / POPUP 优先读取 ``assets/enemies/v09/ad_group``
+的正式图集与 rects.json；图集、rects 或帧缺失/损坏时回退本文件保留的程序化
+占位。其余六个应用层 kind 已不从正式关卡进入，只保留旧占位。
+
+只读取 battle 的节点 data 与边上的功能 flag；不改 A 的判定与数值。
 """
+import json
 import math
+import pathlib
 
 import pygame
 
@@ -33,6 +38,16 @@ KIND_TAGS = {
     "REQUEST": "REQ", "ENDPOINT": "EP", "WORKER": "WK",
 }
 
+# #331/#347 交付的弹窗广告组六帧。只读现有状态，不新增事件或公共接口。
+_AD_GROUP_DIR = (pathlib.Path(__file__).resolve().parents[2]
+                 / "assets" / "enemies" / "v09" / "ad_group")
+AD_GROUP_KINDS = ("AD_SERVER", "AD_LOADER", "POPUP")
+AD_GROUP_FRAMES = ("server", "exposed", "loader", "feed", "block", "close")
+_AD_ART_UNLOADED = object()
+_AD_GROUP_META = _AD_ART_UNLOADED
+_AD_GROUP_SHEET = _AD_ART_UNLOADED
+_AD_GROUP_IMAGES = {}
+
 # 组内功能边：颜色与短标签；只读 e 上的同名 flag。
 _EDGE_STYLES = (
     ("ad_feed", "AD_FEED", GOLD),
@@ -56,6 +71,152 @@ def _num(value, default=0.0):
         return float(value)
     except (TypeError, ValueError):
         return float(default)
+
+
+def reset_ad_group_art_cache():
+    """清空图集缓存；测试缺素材回退或替换资源目录时使用。"""
+    global _AD_GROUP_META, _AD_GROUP_SHEET
+    _AD_GROUP_META = _AD_ART_UNLOADED
+    _AD_GROUP_SHEET = _AD_ART_UNLOADED
+    _AD_GROUP_IMAGES.clear()
+
+
+def _ad_group_meta():
+    """读取 rects.json；缺失/损坏/结构不对都返回 None，走占位回退。"""
+    global _AD_GROUP_META
+    if _AD_GROUP_META is _AD_ART_UNLOADED:
+        try:
+            data = json.loads(
+                (_AD_GROUP_DIR / "rects.json").read_text(encoding="utf-8"))
+            if (not isinstance(data, dict)
+                    or not isinstance(data.get("frames"), dict)):
+                data = None
+        except Exception:
+            data = None
+        _AD_GROUP_META = data
+    return _AD_GROUP_META
+
+
+def _ad_group_sheet():
+    """加载整张 768×512 图集；缺图或坏图返回 None。"""
+    global _AD_GROUP_SHEET
+    if _AD_GROUP_SHEET is not _AD_ART_UNLOADED:
+        return _AD_GROUP_SHEET
+    sheet = None
+    meta = _ad_group_meta()
+    try:
+        if isinstance(meta, dict) and meta.get("atlas"):
+            path = _AD_GROUP_DIR / str(meta["atlas"])
+            if path.is_file():
+                sheet = pygame.image.load(str(path))
+                if pygame.display.get_surface() is not None:
+                    sheet = sheet.convert_alpha()
+    except Exception:
+        sheet = None
+    _AD_GROUP_SHEET = sheet
+    return sheet
+
+
+def _ad_group_frame_image(frame, size):
+    """按 rects.json 裁一帧并缩放至 2r，返回 (Surface, pivot_x, pivot_y)。
+
+    pivot 是帧内原始坐标；按 ``size / rect_width`` 同比例缩放。任何缺失或
+    越界的帧都返回 None，让 draw_node 继续走原有程序化占位。
+    """
+    if frame not in AD_GROUP_FRAMES:
+        return None
+    size = max(1, int(round(size)))
+    key = (frame, size)
+    if key in _AD_GROUP_IMAGES:
+        return _AD_GROUP_IMAGES[key]
+    out = None
+    try:
+        meta = _ad_group_meta()
+        sheet = _ad_group_sheet()
+        entry = (meta.get("frames") or {}).get(frame) if meta else None
+        if isinstance(entry, dict) and sheet is not None:
+            rx, ry, rw, rh = [int(v) for v in entry["rect"]]
+            if (rw > 0 and rh > 0 and rx >= 0 and ry >= 0
+                    and rx + rw <= sheet.get_width()
+                    and ry + rh <= sheet.get_height()):
+                img = sheet.subsurface((rx, ry, rw, rh)).copy()
+                if img.get_size() != (size, size):
+                    img = pygame.transform.smoothscale(img, (size, size))
+                pivot = entry.get("pivot") or [rw * 0.5, rh * 0.5]
+                px = float(pivot[0]) * size / float(rw)
+                py = float(pivot[1]) * size / float(rh)
+                out = (img, px, py)
+    except Exception:
+        out = None
+    _AD_GROUP_IMAGES[key] = out
+    return out
+
+
+def ad_group_missing_art():
+    """测试/交接用：列出当前缺失或损坏的广告组帧名。"""
+    return [name for name in AD_GROUP_FRAMES
+            if _ad_group_frame_image(name, 256) is None]
+
+
+def _ad_loader_fed(b, n):
+    """加载器是否有存活的 AD_SERVER → 本节点 ad_feed 入边。"""
+    for e in b.graph.edges:
+        if (getattr(e, "alive", False) and getattr(e, "ad_feed", False)
+                and e.dst is n and e.src is not None
+                and getattr(e.src, "alive", False)
+                and e.src.kind == "AD_SERVER"):
+            return True
+    return False
+
+
+def _popup_can_close(b, n):
+    """弹窗是否有本次 CUT 真能走通的 ad_close 出边。
+
+    仅提示状态，不改 CUT：终点屏障尚未消耗或免切尚未解除时，cut_edge 会先
+    拦下这次剪断，所以仍显示 block 横杠。实际关窗/削盾仍由 A 侧结算。
+    """
+    for e in b.graph.edges:
+        if (not getattr(e, "alive", False)
+                or not getattr(e, "ad_close", False) or e.src is not n
+                or e.dst is None):
+            continue
+        src, dst = e.src, e.dst
+        if not getattr(src, "alive", False) or not getattr(dst, "alive", False):
+            continue
+        if dst.kind == "LOH" or src.kind == "LOH":
+            continue
+        data = getattr(dst, "data", {}) or {}
+        if data.get("cut_immune") and not data.get("cast_stripped"):
+            continue
+        if data.get("barrier") and not data.get("barrier_used"):
+            continue
+        return True
+    return False
+
+
+def ad_group_frame(b, n):
+    """按 A 侧既有状态返回 #347 六帧之一；无状态返回 None。"""
+    if n.kind not in AD_GROUP_KINDS or not getattr(n, "alive", False):
+        return None
+    data = getattr(n, "data", {}) or {}
+    if n.kind == "AD_SERVER":
+        return "exposed" if _num(data.get("exposed_t")) > 0 else "server"
+    if n.kind == "AD_LOADER":
+        return "feed" if _ad_loader_fed(b, n) else "loader"
+    return "close" if _popup_can_close(b, n) else "block"
+
+
+def _draw_ad_group_art(surf, b, n, x, y, r):
+    """画出状态对应帧；不可用时返回 False，由调用方保留原占位。"""
+    frame = ad_group_frame(b, n)
+    if frame is None:
+        return False
+    art = _ad_group_frame_image(frame, int(round(r * 2)))
+    if art is None:
+        return False
+    img, px, py = art
+    surf.blit(img, (int(round(x - px)), int(round(y - py))))
+    return True
 
 
 def is_app_kind(kind):
@@ -259,7 +420,7 @@ def _draw_check(surf, x, y, color):
 
 
 def draw_node(surf, b, n, x, y, hover, t):
-    """9 个应用层 kind 的代码占位造型；D 素材到位后替换这里。"""
+    """优先画 #347 广告组状态帧；缺图/缺帧时沿用下方程序化占位。"""
     kind = n.kind
     r = max(12.0, float(n.r))
     col = color_of(kind)
@@ -267,7 +428,11 @@ def draw_node(surf, b, n, x, y, hover, t):
     glow(surf, x, y, r * 2.5, col, 0.12 + 0.05 * pulse)
     ox, oy = int(round(x)), int(round(y))
 
-    if kind == "AD_SERVER":
+    art_drawn = (kind in AD_GROUP_KINDS
+                 and _draw_ad_group_art(surf, b, n, x, y, r))
+    if art_drawn:
+        pass
+    elif kind == "AD_SERVER":
         w, h = r * 1.72, r * 1.48
         body = pygame.Rect(int(round(x - w / 2)), int(round(y - h / 2)),
                            int(round(w)), int(round(h)))
