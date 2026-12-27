@@ -34,6 +34,7 @@ from memory_run.run.mapsave import (
 from memory_run.content.enemy_codex import CODEX_ENTRIES, entry_for_kind
 from memory_run.run.codex import CodexError, CodexStore
 from memory_run.ui import codex_ui
+from memory_run.ui.window_fx import WindowZoomer
 from memory_run.ui.deckui import DeckEditor
 from memory_run.ui.warehouse import WarehouseScene
 from memory_run.ui.guardian_notice import draw_guardian_notice
@@ -156,6 +157,7 @@ class App:
             self.notice_t = 4.0
         self.shot_mode = False
         self.card_press = None
+        self.window_fx = WindowZoomer(instant=bool(headless))
         # 敌人图鉴（#292）：记录跨局保存在 save/codex.json。无头模式默认
         # 不弹阻塞式首次介绍、只用内存记录，避免旧的自动化流程被弹窗卡住
         # 或把遭遇写进真实存档；显式传 codex_store / codex_path 即启用完整
@@ -1834,8 +1836,8 @@ class App:
                 self.open_pause("battle")
                 return
             world = self.renderer.screen_to_world(ev.pos)
-            # 按住手牌：先预览，松开时再决定是点击还是拖拽
-            for rect, where, card in self.renderer.hand_rects:
+            # 按住手牌：倒序遍历保证叠放交叉处优先命中压在顶层的牌
+            for rect, where, card in reversed(self.renderer.hand_rects):
                 if ev.button == 1 and card is not None and rect.collidepoint(ev.pos):
                     kind, idx = where
                     self.card_press = {"where": kind, "idx": idx or 0,
@@ -1971,6 +1973,8 @@ class App:
         self.t += dt
         if self.notice_t > 0:
             self.notice_t -= dt
+        if hasattr(self, "window_fx"):
+            self.window_fx.update(dt)
         if self.state == "boot":
             self.boot_t = min(startup_scene.BOOT_TOTAL,
                               self.boot_t + max(0.0, float(dt)))
@@ -2008,6 +2012,8 @@ class App:
 
     # ================================================================ 绘制
     def draw(self):
+        if hasattr(self, "window_fx"):
+            self.window_fx.notify(self.state, self.screen)
         self.screen.fill((6, 8, 12))
         if self.state == "boot":
             startup_scene.draw(self.screen, self.boot_t)
@@ -2132,6 +2138,8 @@ class App:
         elif not self.audio_ok:
             blit_text(self.screen, "NO AUDIO · 按 F2 测试设备", (W // 2, H - 6),
                       9, RED, anchor="midbottom", mono=True)
+        if hasattr(self, "window_fx"):
+            self.window_fx.compose(self.screen)
         self._present()
 
     def draw_deck(self):

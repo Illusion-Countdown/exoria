@@ -14,6 +14,7 @@ from memory_run.ui.map_scene import (
     MapScene as _LegacyMapScene, TYPE_META, STATE_LABEL, node_preview_info,
 )
 from memory_run.ui import redesign as R
+from memory_run.ui import window_fx as WFX
 from memory_run.ui.map_layouts import normalized_layout, variant_for_map
 
 
@@ -44,6 +45,10 @@ class MapSceneRedesign(_LegacyMapScene):
         self.run = run
         self.left_open = False
         self.right_open = False
+        self._left_anim = 0.0
+        self._right_anim = 0.0
+        self._left_panel_rect = pygame.Rect(52, 152, 470, 1130)
+        self._right_panel_rect = pygame.Rect(1938, 152, 570, 1130)
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.prep_rect = None
@@ -69,9 +74,8 @@ class MapSceneRedesign(_LegacyMapScene):
         self._norm = normalized_layout(self.map.data)
 
     def _view_rect(self):
-        left = 550 if self.left_open else 110
-        right = 1910 if self.right_open else W - 110
-        return pygame.Rect(left, 168, max(400, right - left), 1150)
+        # 地图视口保持恒定完整尺寸，展开左/右面板时以浮层覆盖显示，绝不挤压地图。
+        return pygame.Rect(110, 168, W - 220, 1150)
 
     def _map_view_rect(self):
         return self._view_rect()
@@ -217,10 +221,10 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def _calc_prep_rect(self):
         r = self._view_rect()
-        k = max(0.60, min(1.0, r.w / 2340.0))
-        bw, bh = int(round(196 * k)), int(round(64 * k))
-        return pygame.Rect(int(r.x + max(10, 20 * k)),
-                           int(r.bottom - bh - max(10, 18 * k)), bw, bh)
+        bw, bh = 196, 64
+        # 左侧浮层展开时，整备按钮平滑避让到左浮层右侧，不被盖住。
+        left_edge = int(round(r.x + 20 + (546 - (r.x + 20)) * WFX.ease_out_cubic(self._left_anim)))
+        return pygame.Rect(left_edge, int(r.bottom - bh - 18), bw, bh)
 
     def _action_at(self, pos):
         for key, rect in self._action_rects.items():
@@ -306,6 +310,10 @@ class MapSceneRedesign(_LegacyMapScene):
                 if action is not None:
                     self._do_action(action)
                     return None
+                if self._right_panel_rect.collidepoint(ev.pos):
+                    return None
+            if self.left_open and self._left_panel_rect.collidepoint(ev.pos):
+                return None
             cid = self._node_at(ev.pos)
             if cid is not None:
                 self.selected = cid
@@ -461,18 +469,18 @@ class MapSceneRedesign(_LegacyMapScene):
         yy = y + 150
         descs = {"start": "本层路的出发点", "battle": "常规战斗，清场后写入提交",
                  "boss": "区段闸门，带增益与危险", "guardian": "本层终点，不可回溯",
-                 "event": "剧情选择，可能带来代价", "shop": "手牌 / 插件 / 回溯 / 跳跃",
-                 "reward": "纯收益补给，三选一"}
-        for kind in ("start", "battle", "boss", "guardian", "event", "shop", "reward"):
-            col = R.TYPE_COLOR[kind]
-            pr = pygame.Rect(x + 28, yy, 60, 36)
+                 "event": "剧情选择，含代价或条件", "shop": "买牌/插件、卖卡与修格",
+                 "reward": "纯收益补给，自选强化", "punishment": "系统惩戒，代价择一"}
+        for kind in ("start", "battle", "boss", "guardian", "event", "shop", "reward", "punishment"):
+            col = R.TYPE_COLOR.get(kind, primary)
+            pr = pygame.Rect(x + 28, yy, 60, 34)
             panel(screen, pr, fill=mix((10, 22, 35), col, .20), line=mix((24, 40, 55), col, .56),
-                  radius=18, width=1, alpha=255)
-            R.draw_type_icon(screen, kind, x + 58, yy + 16, 11, col, 2)
-            blit_text(screen, R.TYPE_CN[kind], (x + 108, yy + 16), 23, (232, 241, 249),
+                  radius=17, width=1, alpha=255)
+            R.draw_type_icon(screen, kind, x + 58, yy + 17, 11, col, 2)
+            blit_text(screen, R.TYPE_CN.get(kind, kind), (x + 108, yy + 17), 22, (232, 241, 249),
                       bold=True, anchor="midleft")
-            blit_text(screen, descs[kind], (x + 213, yy + 17), 16, (152, 174, 194), anchor="midleft")
-            yy += 62
+            blit_text(screen, descs[kind], (x + 213, yy + 17), 15, (152, 174, 194), anchor="midleft")
+            yy += 54
         yy += 16
         pygame.draw.line(screen, (42, 64, 82), (x + 32, yy), (x + w - 32, yy), 1)
         yy += 30
@@ -535,11 +543,21 @@ class MapSceneRedesign(_LegacyMapScene):
                   (247, 251, 255), bold=True, anchor="midleft")
         blit_text(screen, (info.get("summary") or "")[:55], (x + 145, y + 138), 12,
                   dim(col, .84), anchor="midleft", mono=False)
-        # badges
+        # badges（按实际节点类型动态展示，避免硬编码错误提示）
         bx = x + 38
-        badges = [(R.TYPE_CN.get(kind, "事件"), col),
-                  (STATE_LABEL.get(self._state_of(cid), ""), th["amber"]),
-                  ("3 个可选方向", th["amber"])]
+        extra_badge = {
+            "event": ("3 个分支", th["amber"]),
+            "reward": ("纯收益补给", th["green"]),
+            "punishment": ("系统惩罚", (238, 108, 128)),
+            "shop": ("2×2 货架/卖卡", GOLD),
+            "battle": ("常规战斗", col),
+            "boss": ("区段首领", GOLD),
+            "guardian": ("守卫决战", (255, 130, 120)),
+        }.get(kind)
+        badges = [(R.TYPE_CN.get(kind, "节点"), col),
+                  (STATE_LABEL.get(self._state_of(cid), ""), th["amber"])]
+        if extra_badge:
+            badges.append(extra_badge)
         for text, bc in badges:
             tw = text_w(text, 15)
             pr = pygame.Rect(bx, y + 182, int(tw + 25), 29)
@@ -651,12 +669,29 @@ class MapSceneRedesign(_LegacyMapScene):
                               [(r.centerx + 7, r.centery - 2), (r.centerx - 8, r.centery + 16),
                                (r.centerx + 7, r.centery + 34)], 4)
 
+    def _draw_panel_overlay(self, screen, rect, draw_fn, progress, pivot):
+        """将左右浮层绘制到独立 Surface 并以 Windows 风格平滑缩放贴回主画布。"""
+        if progress <= 0.005:
+            return
+        if progress >= 0.995:
+            draw_fn(screen)
+            return
+        # 浮层本身绘制在屏幕坐标系，离屏截取对应区域再缩放合成
+        buf = pygame.Surface((W, H), pygame.SRCALPHA)
+        draw_fn(buf)
+        sub = buf.subsurface(rect).copy()
+        WFX.blit_window_zoom(screen, sub, rect, progress, pivot=pivot, min_scale=0.86)
+
     def draw(self, screen, t, dt=0.0):
         self._sync_head()
         self._clamp_pan()
         self.t = t
         if self.notice_t > 0:
             self.notice_t = max(0.0, self.notice_t - dt)
+        # 无头/静态渲染时瞬时到位，正常实时运行时平滑缩放展开/收起
+        instant = bool(dt <= 0.0 or pygame.display.get_driver() == "dummy")
+        self._left_anim = WFX.step_progress(self._left_anim, self.left_open, dt, instant=instant)
+        self._right_anim = WFX.step_progress(self._right_anim, self.right_open, dt, instant=instant)
         self._action_rects = {}
         layer = str(self.map.data.get("layer") or "runtime")
         screen.blit(R.background(layer), (0, 0))
@@ -665,10 +700,12 @@ class MapSceneRedesign(_LegacyMapScene):
         self._draw_map(screen)
         screen.set_clip(old_clip)
         R.draw_hud(screen, self.run, self.map, layer)
-        if self.left_open:
-            self._draw_left_panel(screen)
-        if self.right_open:
-            self._draw_right_panel(screen)
+        if self._left_anim > 0.005:
+            self._draw_panel_overlay(screen, self._left_panel_rect,
+                                     self._draw_left_panel, self._left_anim, "midleft")
+        if self._right_anim > 0.005:
+            self._draw_panel_overlay(screen, self._right_panel_rect,
+                                     self._draw_right_panel, self._right_anim, "midright")
         self._draw_tabs(screen)
         chip = pygame.Rect(W // 2 - 186, 42, 372, 54)
         R.draw_panel(screen, chip, self._theme["primary"], fill=(8, 20, 32),
