@@ -41,6 +41,7 @@ TESTS = [
     "flow_test.py",
     "entry_test.py",
     "entry_layout_test.py",
+    "entry_intro_test.py",
     "formal_prep_test.py",
     "title_scene_test.py",
     "startup_scene_test.py",

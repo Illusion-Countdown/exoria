@@ -32,6 +32,7 @@
 | [design/GAMEPLAY_AND_TWIN_CAT_BOSS.md](design/GAMEPLAY_AND_TWIN_CAT_BOSS.md) | v0.9 玩法说明，以及 #283 双子守卫 BOSS「！？极其猫？！」的暂定机制 |
 | [design/TWIN_CAT_BOSS_DESIGN.md](design/TWIN_CAT_BOSS_DESIGN.md) | #283 双子守卫 BOSS「！？极其猫？！」重设计稿（#310–#313 的实现依据） |
 | [previews/startup_menu_307/README.md](previews/startup_menu_307/README.md) | 冷启动 EXORIA 词标、标题与暂停菜单图鉴入口的 2K/1080p 预览（#307） |
+| [previews/entry_intro_20261226/README.md](previews/entry_intro_20261226/README.md) | 正式远征入口改版：自机立绘/战斗特性、主线简报与轮播情报 2K/1080p 预览 |
 
 ## 维护约定
 
