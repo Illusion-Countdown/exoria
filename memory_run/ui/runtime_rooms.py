@@ -252,6 +252,10 @@ def _npc_name(content):
     return chars[0] if chars else ""
 
 
+def _npc_concept(content):
+    return str(content.get("npc_concept") or "").strip()
+
+
 def _npc_enemy_kind(content):
     eid = str(content.get("id") or "").upper()
     for token, kind in _NPC_ART_HINTS:
@@ -270,20 +274,23 @@ def _pilot_name(run):
     return "DeepSeek" if gid == "deepseek" else gid.upper()
 
 
-def _parse_speaker(line, pilot_name, npc_name):
-    """按对话内容智能判断说话人与站位（left=自机 / right=NPC / center=旁白）。"""
+def _parse_speaker(line, pilot_name, npc_name, npc_concept=""):
+    """按对话内容智能判断说话人、站位、右侧标签与概念小字注释。"""
     s = str(line or "").strip()
     if npc_name:
-        if ("我问" in s or "我说" in s or "我答" in s or "我仰头" in s
-                or (s.startswith("「") and "我" in s and "它" not in s)):
-            return pilot_name, "left", "自机回应"
-        if "「" in s and ("它" in s or "说" in s or "喊" in s or "问" in s or npc_name in s):
-            return npc_name, "right", "现场对象"
+        if (s.startswith("我：") or "我问" in s or "我说" in s or "我答" in s
+                or "我仰头" in s or "我笑了笑" in s
+                or (s.startswith("「") and "我" in s and "它" not in s and "他" not in s and "她" not in s)):
+            return pilot_name, "left", "自机回应", ""
+        if (s.startswith(npc_name) or "「" in s and (
+                "它" in s or "他" in s or "她" in s or "说" in s or "喊" in s
+                or "问" in s or "笑" in s or npc_name in s)):
+            return npc_name, "right", "", npc_concept
     if s.startswith("「") and not npc_name:
-        return "系统提示", "right", "TERMINAL"
-    if "我" in s[:6]:
-        return pilot_name, "left", "现场观察"
-    return ("系统记录", "center", "EVENT LOG")
+        return "系统回响", "right", "SIGNAL", ""
+    if s.startswith("我") or "我" in s[:6]:
+        return pilot_name, "left", "现场观察", ""
+    return ("林海记录", "center", "EVENT LOG", "")
 
 
 def _v_gradient(w, h, top_alpha, bot_alpha, color=(5, 10, 18)):
@@ -377,15 +384,38 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
         with_whale=(not choice_mode), t=t,
     )
     if has_npc:
-        dialogue_ui.draw_enemy_showcase(
-            screen, npc_kind, cx=right_cx, cy=right_cy,
-            size=right_size, accent=accent,
-            active=(speaking_side in ("right", "both")), t=t,
-        )
+        if npc_name.lower() == "claude":
+            dialogue_ui.draw_pilot_stage(
+                screen, girl_id="claude", cx=right_cx, foot_y=foot_y,
+                max_h=max_h - 20, active=(speaking_side in ("right", "both")),
+                with_whale=False, t=t,
+            )
+            plate_y = foot_y - 36
+        else:
+            dialogue_ui.draw_enemy_showcase(
+                screen, npc_kind, cx=right_cx, cy=right_cy,
+                size=right_size, accent=accent,
+                active=(speaking_side in ("right", "both")), t=t,
+            )
+            plate_y = right_cy + 196
         if npc_name:
-            nr = pygame.Rect(right_cx - 146, right_cy + 198, 292, 40)
-            panel(screen, nr, fill=(10, 18, 28), line=dim(accent, 0.72), radius=12, width=1, alpha=220)
-            blit_text(screen, npc_name, nr.center, 18, WHITE, bold=True, anchor="center")
+            concept = _npc_concept(session.content)
+            if concept:
+                pw = max(296, int(text_w(npc_name, 20, bold=True)) + 48,
+                         int(text_w(concept, 13)) + 44)
+                nr = pygame.Rect(right_cx - pw // 2, plate_y, pw, 62)
+                panel(screen, nr, fill=(10, 18, 28), line=dim(accent, 0.78),
+                      radius=12, width=1, alpha=232)
+                blit_text(screen, npc_name, (nr.centerx, nr.y + 21), 20,
+                          WHITE, bold=True, anchor="center")
+                blit_text(screen, concept, (nr.centerx, nr.y + 46), 13,
+                          mix(accent, WHITE, 0.35), anchor="center")
+            else:
+                nr = pygame.Rect(right_cx - 146, plate_y, 292, 42)
+                panel(screen, nr, fill=(10, 18, 28), line=dim(accent, 0.72),
+                      radius=12, width=1, alpha=224)
+                blit_text(screen, npc_name, nr.center, 19, WHITE,
+                          bold=True, anchor="center")
 
 
 def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
@@ -510,7 +540,8 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
     if (not getattr(session, "dialogue_done", True)) and session.phase in ("choose", "intro") and lines:
         idx = max(0, min(len(lines) - 1, int(getattr(session, "dialogue_idx", 0))))
         cur_line = lines[idx]
-        speaker, side, tag = _parse_speaker(cur_line, pilot, npc)
+        npc_concept = _npc_concept(session.content)
+        speaker, side, tag, sp_sub = _parse_speaker(cur_line, pilot, npc, npc_concept)
         _draw_stage_characters(screen, session, run, accent, side, t, choice_mode=False)
         is_last = (idx >= len(lines) - 1)
         box_ui = dialogue_ui.draw_avg_box(
@@ -520,6 +551,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
             t=t,
             accent=accent if side != "left" else CYAN,
             tag=tag,
+            speaker_sub=sp_sub,
             progress="对话 %d / %d" % (idx + 1, len(lines)),
             skip_label="跳过对话 → 选项",
             next_label=("点击 / Space 进入决策" if is_last else "点击 / Space 下一句"),

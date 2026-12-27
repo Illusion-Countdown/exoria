@@ -140,22 +140,35 @@ def draw_pilot_stage(screen, girl_id="deepseek", cx=560, foot_y=1140,
 
 def draw_avg_box(screen, speaker, text, t=0.0, accent=CYAN, tag="",
                  progress="", choices=None, skip_label=None,
-                 next_label="点击 / Space 继续", mouse=None, box_rect=None):
+                 next_label="点击 / Space 继续", mouse=None, box_rect=None,
+                 speaker_sub=""):
     """绘制底部 AVG 视觉小说风格对话框，返回热区字典 ``{"box", "skip", "choices"}``。"""
     r = pygame.Rect(box_rect) if box_rect is not None else pygame.Rect(160, 998, W - 320, 356)
     # 柔和半透明玻璃暗底 + 顶部科技高光线
     panel(screen, r, fill=(7, 13, 22), line=dim(accent, 0.82), radius=22, width=2, alpha=240)
     pygame.draw.rect(screen, accent, (r.x + 28, r.y + 1, r.w - 56, 4), border_radius=2)
-    # 左上说话人铭牌
+    # 左上说话人铭牌（支持「主名 + 下方小字计算机概念注释」双行展示）
     sp_txt = str(speaker or "SYSTEM")
-    sp_w = max(210, int(text_w(sp_txt, 26, bold=True)) + 64)
-    name_r = pygame.Rect(r.x + 34, r.y - 34, sp_w, 56)
-    panel(screen, name_r, fill=(11, 22, 36), line=accent, radius=14, width=2, alpha=250)
-    pygame.draw.circle(screen, accent, (name_r.x + 22, name_r.centery), 6)
-    blit_text(screen, sp_txt, (name_r.x + 40, name_r.centery), 25, WHITE,
-              bold=True, anchor="midleft")
+    sub_txt = str(speaker_sub or "").strip()
+    if sub_txt:
+        sp_w = max(230, int(text_w(sp_txt, 24, bold=True)) + 68,
+                   int(text_w(sub_txt, 13)) + 68)
+        name_r = pygame.Rect(r.x + 34, r.y - 44, sp_w, 68)
+        panel(screen, name_r, fill=(11, 22, 36), line=accent, radius=14, width=2, alpha=250)
+        pygame.draw.circle(screen, accent, (name_r.x + 22, name_r.y + 24), 6)
+        blit_text(screen, sp_txt, (name_r.x + 40, name_r.y + 23), 24, WHITE,
+                  bold=True, anchor="midleft")
+        blit_text(screen, sub_txt, (name_r.x + 40, name_r.y + 50), 13,
+                  mix(accent, WHITE, 0.35), anchor="midleft")
+    else:
+        sp_w = max(210, int(text_w(sp_txt, 26, bold=True)) + 64)
+        name_r = pygame.Rect(r.x + 34, r.y - 34, sp_w, 56)
+        panel(screen, name_r, fill=(11, 22, 36), line=accent, radius=14, width=2, alpha=250)
+        pygame.draw.circle(screen, accent, (name_r.x + 22, name_r.centery), 6)
+        blit_text(screen, sp_txt, (name_r.x + 40, name_r.centery), 25, WHITE,
+                  bold=True, anchor="midleft")
     if tag:
-        blit_text(screen, tag, (name_r.right + 20, r.y - 10), 15, dim(accent, 0.92),
+        blit_text(screen, tag, (name_r.right + 20, r.y - 12), 15, dim(accent, 0.92),
                   mono=True, anchor="midleft")
 
     ui = {"box": r, "skip": None, "choices": []}

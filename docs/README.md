@@ -28,8 +28,9 @@
 | [previews/objective_ui_335/README.md](previews/objective_ui_335/README.md) | 战斗目标正式 HUD、核心目标标记与限时/核心破坏反馈 2K/1080p 预览（#335） |
 | [previews/ad_group_art_332/README.md](previews/ad_group_art_332/README.md) | 弹窗广告组 3 kind 正式图集接入、六帧状态与真实 L2-4 2K/1080p 预览（#332） |
 | [previews/hardlink_ui_294/README.md](previews/hardlink_ui_294/README.md) | 引用图硬链双轨/流向/状态与 hover、CUT 选中、剪中反馈 2K/1080p 预览（#294） |
-| [worldbuilding/WORLDBUILDING.md](worldbuilding/WORLDBUILDING.md) | **官方世界观总设定（v2.0 正式定稿）**：梦幻温馨计算机二次元世界、多地形家园、唯一转生者 DeepSeek、原生 AI 娘、失联雾潮主线、轻量化名流与人物命名规范 |
-| [worldbuilding/EVENT_REWRITE_PROPOSAL.md](worldbuilding/EVENT_REWRITE_PROPOSAL.md) | 全 34 篇地图事件剧情、人物分配与动作感改造方案（待审阅确认后落盘） |
+| [worldbuilding/WORLD_OVERVIEW.md](worldbuilding/WORLD_OVERVIEW.md) | **世界观速览（一页简明版）**：2 分钟快速了解梦幻计算机世界、转生者 DeepSeek、失联雾潮与美术/叙事红线 |
+| [worldbuilding/WORLDBUILDING.md](worldbuilding/WORLDBUILDING.md) | **官方世界观详细总设定（v2.0 正式定稿）**：完整地理、生态演化谱系、详细人物档案、主线细纲与强制命名规范 |
+| [worldbuilding/EVENT_REWRITE_PROPOSAL.md](worldbuilding/EVENT_REWRITE_PROPOSAL.md) | 全 34 篇地图事件剧情、人物分配与动作感改造方案（对应实现依据） |
 | [worldbuilding/RE-AI_设定总稿.docx](worldbuilding/RE-AI_设定总稿.docx) | 旧版世界观设定总稿（v1 历史归档参考，已由 `WORLDBUILDING.md` 取代） |
 | [design/FINAL_BOSS_P2_SWEEP.md](design/FINAL_BOSS_P2_SWEEP.md) | 最终 Boss P2 Sweep 遭遇、六技能占位表、标记挂载、Buff 与阶段过渡 |
 | [design/FINAL_BOSS_P3_COMPACT.md](design/FINAL_BOSS_P3_COMPACT.md) | 最终 Boss P3 Compact 遭遇、30% 锁定/回血、四标记受击与回收、十技能占位参数及调优表（数值暂定） |

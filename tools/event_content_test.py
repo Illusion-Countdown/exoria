@@ -16,9 +16,7 @@ EVENTS_L2_FILE = ROOT / "memory_run" / "content" / "events" / "events_layer2.jso
 REWARDS_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards.json"
 REWARDS_L2_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards_layer2.json"
 PUNISHMENTS_FILE = ROOT / "memory_run" / "content" / "events" / "punishments.json"
-SOLO = {"EV_READONLY_BACKSIDE", "EV_UNSIGNED_PATCH", "EV_LAST_FREE_CELL", "EV_EXPIRED_ROLLBACK",
-        "EV_LAST_STACK_FRAME", "EV_RACE_WINDOW", "EV_PAGE_FAULT", "EV_GC_EVE",
-        "EV_PLUGIN_EXPANSION"}
+SOLO = {"EV_READONLY_BACKSIDE", "EV_LAST_STACK_FRAME", "EV_GC_EVE"}
 ALLOWED_FIXED_CARDS = {"COMPRESS", "SWEEP", "SHIELD", "STRIKE", "RECHARGE", "REGEN", "CUT"}
 ALLOWED_EFFECTS = set(event_effects.KNOWN_TYPES)
 PLUGIN_IDS = {
@@ -102,9 +100,13 @@ def main():
     events = data["events"]
     assert data["schema"] == 3 and data["pool"] == "runtime_event_pool" and len(events) == 18
     assert len({e["id"] for e in events}) == 18 and {e["id"] for e in events} >= SOLO
-    assert sum(e["mode"] == "npc" for e in events) == 9
-    assert sum(e["mode"] == "solo" for e in events) == 9
+    assert sum(e["mode"] == "npc" for e in events) == 15
+    assert sum(e["mode"] == "solo" for e in events) == 3
     assert {e["id"] for e in events if e["mode"] == "solo"} == SOLO
+    # 每个 NPC 事件均遵守「角色主名 + 下方小字概念注释」规范
+    for e in events:
+        if e["mode"] == "npc":
+            assert str(e.get("npc_concept") or "").strip(), "%s 缺少 npc_concept 概念注释" % e["id"]
     # 第一层 18 个事件按前 8 / 中 7 / 后 3 分段
     seg_counts = {1: 0, 2: 0, 3: 0}
     for e in events:

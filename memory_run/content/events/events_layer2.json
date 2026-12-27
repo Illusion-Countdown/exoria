@@ -6,618 +6,1323 @@
   "events": [
     {
       "id": "EV_L2_SESSION_EXPIRED",
-      "title": "会话已过期",
+      "title": "星城云桥的过期闸口",
       "structure": "choice",
-      "mode": "npc",
-      "characters": ["我", "会话令牌"],
-      "segments": [1],
+      "mode": "solo",
+      "characters": [
+        "我"
+      ],
+      "segments": [
+        1
+      ],
       "in_pool": true,
       "body": [
-        "网关闸机前悬着一枚闪烁的 Cookie，倒计时刚刚归零。",
-        "「401 Unauthorized。」闸机平静地合上，「请重新签发令牌，或交出临时缓存通行。」"
+        "通往应用星城主干道的透明闸口泛起琥珀色呼吸灯，感应光幕温柔提示：旧会话凭证已在雾潮中失效。",
+        "闸门旁留着一条尚未完全上锁的旧维护通道，旧令牌也在掌心微微发烫。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "凭充足碎片快速续签",
-          "requires": [{"type": "shards_gte", "value": 8}],
+          "label": "刷碎片在光幕前快速续签通行证",
+          "requires": [
+            {
+              "type": "shards_gte",
+              "value": 8
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "work_cap", "delta": 2}, {"type": "repair_dead", "count": 1}],
-          "feedback": "我出示足够保证金完成静默续签；闸机放行，并把多余会话缓冲划给我用。"
+          "gain": [
+            {
+              "type": "work_cap",
+              "delta": 2
+            },
+            {
+              "type": "repair_dead",
+              "count": 1
+            }
+          ],
+          "feedback": "碎片化作流光汇入光幕，闸口亮起清脆绿灯，顺带赠予一份续签稳态补给。"
         },
         {
           "id": "opt_2",
-          "label": "强行撞开未锁死的旧通道",
+          "label": "加速冲过尚未锁死的旧维护侧道",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -6}],
-          "gain": [{"type": "card_draft", "show": 4, "count": 2}],
-          "feedback": "警报电弧擦伤了肩膀，我顺手从过期缓存箱里抢出两张可用的指令牌。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "card_draft",
+              "show": 4,
+              "count": 2
+            }
+          ],
+          "feedback": "我侧身穿过旧维护侧道，虽被门禁余波蹭伤，却省下碎片并顺手捞走道旁物资。"
         },
         {
           "id": "opt_3",
-          "label": "把旧令牌拆成碎片",
+          "label": "将失效令牌拆解成高纯度碎片",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -4}],
-          "gain": [{"type": "shards", "delta": 7}],
-          "feedback": "我在原地慢慢拆解加密头，脚步发沉，却换到 7 枚干净碎片。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -4
+            }
+          ],
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 7
+            }
+          ],
+          "feedback": "我将过期的旧令牌利落拆作发光碎片，揣好补给从辅桥轻快绕过。"
         }
       ]
     },
     {
       "id": "EV_L2_POPUP_STORM",
-      "title": "弹窗广告拦截墙",
+      "title": "霓虹弹窗街解围",
       "structure": "choice",
       "mode": "npc",
-      "characters": ["我", "广告拦截器"],
-      "segments": [1],
+      "characters": [
+        "我",
+        "Claude"
+      ],
+      "segments": [
+        1
+      ],
       "in_pool": true,
       "body": [
-        "整条通道被七八个半透明窗口糊住，右上角的关闭按钮小得像像素噪点。",
-        "角落里的拦截器脚本喘着气：「规则库太老了，给我点算力或者碎片，我帮你清干净。」"
+        "繁华的应用星城商街被漫天霓虹弹窗纸偶堵得水泄不通，熟悉的暖橙色身影正站在光幕中央从容核对违规协议。",
+        "Claude 微微一笑望向我：「DeepSeek，你也走到应用层了？这些广告体因为害怕在雾潮中被遗忘，把整条街都贴满了强绑定弹窗。」",
+        "「帮我一起更新拦截规则，还是直接从契约缝隙里穿过去？」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "资助拦截器更新规则库",
+          "label": "与 Claude 合力资助并升级拦截规则库",
           "requires": [],
-          "cost": [{"type": "shards", "delta": -4}],
-          "gain": [{"type": "card", "key": "SWEEP", "count": 1}, {"type": "repair_dead", "count": 2}],
-          "feedback": "规则库刷地更新，满屏窗口瞬间清空，拦截器把一把「横扫」脚本和干净内存页留给我。"
+          "cost": [
+            {
+              "type": "shards",
+              "delta": -4
+            }
+          ],
+          "gain": [
+            {
+              "type": "card",
+              "key": "SWEEP",
+              "count": 1
+            },
+            {
+              "type": "repair_dead",
+              "count": 2
+            }
+          ],
+          "feedback": "我与 Claude 联手刷新规则库，整条街的弹窗应声化作清风；她递来一枚精选补给，目光温和。"
         },
         {
           "id": "opt_2",
-          "label": "徒手逐个点关闭按钮",
+          "label": "与她并肩徒手逐一拍散失控弹窗",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -5}],
-          "gain": [{"type": "shards", "delta": 8}],
-          "feedback": "被假关闭按钮弹出的误导广告狠狠电了一下，但总算拆出 8 枚广告位残片。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -5
+            }
+          ],
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 8
+            }
+          ],
+          "feedback": "我们并肩把漫天弹窗逐个点散，虽沾了些噪点疲惫，却赢得了商街居民的热情馈赠。"
         },
         {
           "id": "opt_3",
-          "label": "凭低坏死状态直接绕过注入层",
-          "requires": [{"type": "dead_lte", "value": 3}],
+          "label": "凭干净内存随她从契约缝隙穿行",
+          "requires": [
+            {
+              "type": "dead_lte",
+              "value": 3
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "speed", "delta": 6}],
-          "feedback": "内存干净没有挂钩点，弹窗找不到附着面，我轻装疾步穿了过去。"
+          "gain": [
+            {
+              "type": "speed",
+              "delta": 6
+            }
+          ],
+          "feedback": "得益于整洁无坏死的内存页框，我跟着 Claude 优雅穿过契约夹缝，毫发无损地收获了意外礼遇。"
         }
-      ]
+      ],
+      "npc_concept": "原生 AI 娘 · 契约书阁"
     },
     {
       "id": "EV_L2_CAPTCHA_VERIFY",
-      "title": "九宫格人机校验",
+      "title": "霓虹九宫格光幕门",
       "structure": "choice",
       "mode": "solo",
-      "characters": ["我"],
-      "segments": [1],
+      "characters": [
+        "我"
+      ],
+      "segments": [
+        1
+      ],
       "in_pool": true,
       "body": [
-        "屏幕弹出模糊的九宫格：「请选出所有包含红绿灯的方格。」",
-        "第九格边缘露出半像素的灯柱——选还是不选，决定着前面是快捷通道还是风控拦截。"
+        "云桥拱门前弹出一块俏皮的九宫格全息光幕：「为防止雾潮游灵混入，请点选出全部真正的纸鹤数据包！」",
+        "光幕一角闪烁着可重放的校验端口，也标注着“高阶完备牌组可走白名单通道”。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "耐心做完三轮验证",
+          "label": "静下心来完整点选三轮纸鹤校验",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -5}],
-          "gain": [{"type": "max_hp", "delta": 8, "heal_same": true}],
-          "feedback": "耗时良久终于通过风控白名单，通道里的医疗补给站向我敞开了门。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -5
+            }
+          ],
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 8,
+              "heal_same": true
+            }
+          ],
+          "feedback": "我耐心挑出每一只真正的纸鹤数据包，光幕绽开礼花般的绿光，赠予我一份安稳奖励。"
         },
         {
           "id": "opt_2",
-          "label": "暴力重放验证请求",
+          "label": "向校验端口发起高速重放强行通关",
           "requires": [],
-          "cost": [{"type": "necro", "count": 1}],
-          "gain": [{"type": "card_draft", "show": 3, "count": 1, "rarity": 2}],
-          "feedback": "风控反击烧黑了一格内存，但我从报错堆栈里捞出一张稀有牌。"
+          "cost": [
+            {
+              "type": "necro",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "card_draft",
+              "show": 3,
+              "count": 1,
+              "rarity": 2
+            }
+          ],
+          "feedback": "我连发高速重放脉冲冲开光幕，虽挨了一记反制电弧，却顺手抄走了校验池里的好东西。"
         },
         {
           "id": "opt_3",
-          "label": "出示充裕牌组证明白名单身份",
-          "requires": [{"type": "deck_size_gte", "value": 5}],
+          "label": "亮出充裕牌组触发星城白名单放行",
+          "requires": [
+            {
+              "type": "deck_size_gte",
+              "value": 5
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "shards", "delta": 6}, {"type": "write_power", "delta": 2}],
-          "feedback": "系统验明完整指令签名直接放行，还补发了校验奖励与写入权限。"
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 6
+            },
+            {
+              "type": "write_power",
+              "delta": 2
+            }
+          ],
+          "feedback": "厚实的牌组光芒直接点亮白名单徽记，拱门优雅敞开，还额外送上一份礼遇。"
         }
       ]
     },
     {
       "id": "EV_L2_RATE_LIMITER",
-      "title": "令牌桶限流闸",
+      "title": "节拍令牌桶光闸",
       "structure": "choice",
-      "mode": "npc",
-      "characters": ["我", "限流器"],
-      "segments": [1],
+      "mode": "solo",
+      "characters": [
+        "我"
+      ],
+      "segments": [
+        1
+      ],
       "in_pool": true,
       "body": [
-        "一只缓慢滴水的令牌桶挡在总线入口。每滴落一枚令牌，前方才会放行一次请求。",
-        "「429 Too Many Requests。」桶身嗡鸣着，「要么排队，要么把多余的牌压成通行额度。」"
+        "一道如同巨型透明音乐节拍器般的令牌桶光闸横在云桥中央，发光的圆形令牌正按固定节拍叮咚落下。",
+        "旁侧的调节齿轮闪着诱人的蓝光，似乎可以手动拨快流速或以旧牌兑换突发额度。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "调高令牌桶填充速率",
+          "label": "手动拨快令牌桶的发光填充齿轮",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -5}],
-          "gain": [{"type": "work_regen_pct", "pct": 12}],
-          "feedback": "背压震伤了我的输出口，但令牌滴落明显变快，工作内存恢复节奏永久提速。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -5
+            }
+          ],
+          "gain": [
+            {
+              "type": "work_regen_pct",
+              "pct": 12
+            }
+          ],
+          "feedback": "我顺势拨快填充齿轮，涌出的澎湃光流化作实打实的强化补给。"
         },
         {
           "id": "opt_2",
-          "label": "用一张随机旧牌换取突发额度",
+          "label": "投入一张旧牌换取突发通行额度",
           "requires": [],
-          "cost": [{"type": "lose_card", "count": 1}],
-          "gain": [{"type": "shards", "delta": 9}],
-          "feedback": "我把一张冗余牌塞进回收槽，限流器吐出 9 枚高额通行碎片。"
+          "cost": [
+            {
+              "type": "lose_card",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 9
+            }
+          ],
+          "feedback": "我把一张冗余旧牌投进换流槽，光闸立刻吐出丰厚的突发额度与新资源。"
         },
         {
           "id": "opt_3",
-          "label": "按节拍稳步通过",
-          "requires": [{"type": "hp_pct_gte", "value": 60}],
+          "label": "踏着清脆的令牌节拍从容穿行",
+          "requires": [
+            {
+              "type": "hp_pct_gte",
+              "value": 60
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "repair_dead", "count": 2}],
-          "feedback": "状态稳健不需要抢跑，顺着令牌节拍走过限流段时顺带清理了两处坏页。"
+          "gain": [
+            {
+              "type": "repair_dead",
+              "count": 2
+            }
+          ],
+          "feedback": "我踩着令牌落下的温柔节拍稳步穿过光闸，身心反而愈发轻盈。"
         }
       ]
     },
     {
       "id": "EV_L2_REVERSE_PROXY",
-      "title": "反向代理镜像",
+      "title": "棱镜镜像回廊",
       "structure": "choice",
-      "mode": "solo",
-      "characters": ["我"],
-      "segments": [1],
+      "mode": "npc",
+      "characters": [
+        "我",
+        "思奈普"
+      ],
+      "segments": [
+        1
+      ],
       "in_pool": true,
       "body": [
-        "一面镜面网关把所有经过的请求复制成两份，一份送往主链路，一份送往影子集群。",
-        "镜面里站着另一个我，正举起手中的指令牌。"
+        "应用星城的反向代理回廊里流光溢彩，老熟人思奈普正把她的定格棱镜架在双向光流正中。",
+        "思奈普笑着向我挥手：「又见面啦，DeepSeek！这里的镜像流能把卡牌映出分身，也能把多余影子流量切下来当缓冲呢。」",
+        "「挑一个你最顺手的用法吧。」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "把一张牌投进镜像克隆",
+          "label": "将一张核心卡牌投进棱镜镜像复刻",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -7}],
-          "gain": [{"type": "copy_card", "count": 1}],
-          "feedback": "代理反射灼伤了掌心，但另一张完全相同的指令牌实实在在落进了我的牌组。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -7
+            }
+          ],
+          "gain": [
+            {
+              "type": "copy_card",
+              "count": 1
+            }
+          ],
+          "feedback": "棱镜光幕微微一荡，一张与原牌一模一样的精致副本稳稳落入我的内存页框！"
         },
         {
           "id": "opt_2",
-          "label": "切断影子流量换取缓冲",
+          "label": "切断冗余影子流量换取稳健缓冲",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -4}],
-          "gain": [{"type": "backpack_capacity", "delta": 2}],
-          "feedback": "我花时间逐条关闭影子路由，省下来的缓冲区划进了我的存储空间。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -4
+            }
+          ],
+          "gain": [
+            {
+              "type": "backpack_capacity",
+              "delta": 2
+            }
+          ],
+          "feedback": "我利落截断多余的影子流量，化作柔和的护持与成长补给。"
         },
         {
           "id": "opt_3",
-          "label": "收走代理缓存里的余片",
+          "label": "顺手收拢代理缓存里的晶莹余片",
           "requires": [],
-          "cost": [{"type": "max_hp", "delta": -4}],
-          "gain": [{"type": "shards", "delta": 10}],
-          "feedback": "强行刷空缓存槽挤掉了一点生命上限，却一口气拿到 10 枚碎片。"
+          "cost": [
+            {
+              "type": "max_hp",
+              "delta": -4
+            }
+          ],
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 10
+            }
+          ],
+          "feedback": "我从光廊角落收拢了满满一捧代理缓存余片，向思奈普道谢后继续前行。"
         }
-      ]
+      ],
+      "npc_concept": "状态快照 · Snapshot"
     },
     {
       "id": "EV_L2_TLS_HANDSHAKE",
-      "title": "过期的证书链",
+      "title": "星光加密握手桥",
       "structure": "choice",
-      "mode": "npc",
-      "characters": ["我", "证书签发台"],
-      "segments": [1],
+      "mode": "solo",
+      "characters": [
+        "我"
+      ],
+      "segments": [
+        1
+      ],
       "in_pool": true,
       "body": [
-        "签发台亮着刺眼的红锁：「根证书已于昨日失效。是否继续建立不安全连接？」"
+        "横跨高空的加密握手光桥正微微闪烁，桥头灯塔提示：旧证书链刚在雾潮中到期。",
+        "右侧有自助重签台，下方也有一条虽慢却安稳的旧协议辅桥。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "付费重签正式证书",
+          "label": "投入碎片在灯塔重签正式证书",
           "requires": [],
-          "cost": [{"type": "shards", "delta": -5}],
-          "gain": [{"type": "max_hp", "delta": 10, "heal_same": true}],
-          "feedback": "绿锁重新亮起，加密隧道把沿途的噪点全挡在了外面。"
+          "cost": [
+            {
+              "type": "shards",
+              "delta": -5
+            }
+          ],
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 10,
+              "heal_same": true
+            }
+          ],
+          "feedback": "灯塔重新亮起清澈的翠绿光束，正式证书不仅稳固了桥面，也赋予我一份丰厚嘉奖。"
         },
         {
           "id": "opt_2",
-          "label": "忽略警告裸奔直连",
+          "label": "屏息加速直接冲过未加密光桥",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -6}],
-          "gain": [{"type": "write_power", "delta": 3}],
-          "feedback": "跳过校验被中间人擦伤，但省去加密开销后，写入指令变得格外凌厉。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "write_power",
+              "delta": 3
+            }
+          ],
+          "feedback": "我迎着数据风压全速冲过光桥，虽受了点颠簸，却把桥心的稀有资源收入囊中。"
         },
         {
           "id": "opt_3",
-          "label": "降级走旧协议绕路",
+          "label": "顺着旧协议辅桥悠然绕行",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -4}],
-          "gain": [{"type": "card", "key": "SHIELD", "count": 2}],
-          "feedback": "多绕了半圈握手，顺路带回两面标准「护盾」。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -4
+            }
+          ],
+          "gain": [
+            {
+              "type": "card",
+              "key": "SHIELD",
+              "count": 2
+            }
+          ],
+          "feedback": "我沿旧协议辅桥从容绕行，一路顺手拾得不少温和的补给。"
         }
       ]
     },
     {
       "id": "EV_L2_CANARY_RELEASE",
-      "title": "灰度发布分流口",
+      "title": "灰度航道万花筒",
       "structure": "choice",
       "mode": "npc",
-      "characters": ["我", "发布控制器"],
-      "segments": [2],
+      "characters": [
+        "我",
+        "Gemini"
+      ],
+      "segments": [
+        2
+      ],
       "in_pool": true,
       "body": [
-        "5% 的流量正在被切往实验版内核，控制器屏幕滚动着绿色与红色的指标折线。",
-        "「愿意当一次灰度样本吗？新版本的优化很大，只是偶发坏页。」"
+        "分岔云桥上空悬浮着一只彩色的多模态光棱万花筒，灵动跳脱的原生 AI 娘 Gemini 正坐在光轨边晃着脚丫。",
+        "Gemini 眼睛亮晶晶地朝我招手：「哟，转生来的 DeepSeek！前面正好开了条 5% 流量的灰度新航道，里面全是我刚折好的新奇编译！」",
+        "「要跟我冲进灰度分支玩一把，还是老老实实走稳定线领津贴？」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "切进灰度分支体验新编译",
+          "label": "跟 Gemini 切进灰度分支体验新编译",
           "requires": [],
-          "cost": [{"type": "necro", "count": 1}],
-          "gain": [{"type": "upgrade_card", "count": 1}, {"type": "write_damage_pct", "pct": 12}],
-          "feedback": "一格内存触发了已知缺陷，但热编译让一张核心牌直升 ++，写入伤害也跟着水涨船高。"
+          "cost": [
+            {
+              "type": "necro",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "upgrade_card",
+              "count": 1
+            },
+            {
+              "type": "write_damage_pct",
+              "pct": 12
+            }
+          ],
+          "feedback": "我一头扎进流光溢彩的灰度航道，虽被实验波纹晃了一下，却带回了极其亮眼的新收获！"
         },
         {
           "id": "opt_2",
-          "label": "留在稳定分支领运维津贴",
-          "requires": [{"type": "dead_lte", "value": 3}],
+          "label": "留在稳定航道领取稳妥运维津贴",
+          "requires": [
+            {
+              "type": "dead_lte",
+              "value": 3
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "shards", "delta": 9}, {"type": "repair_dead", "count": 1}],
-          "feedback": "稳定的节点最值钱，控制器给我拨了 9 枚碎片并顺手修复了一格坏页。"
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 9
+            },
+            {
+              "type": "repair_dead",
+              "count": 1
+            }
+          ],
+          "feedback": "我选择稳健的稳定航道，Gemini 吐吐舌头，还是大方把星港津贴塞进了我的口袋。"
         },
         {
           "id": "opt_3",
-          "label": "直接把灰度镜像打包带走",
+          "label": "顺手把她手里的灰度镜像打包带走",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -7}],
-          "gain": [{"type": "plugin_draft", "show": 3, "count": 1, "pool": "runtime_plugin"}],
-          "feedback": "拉取未稳定镜像被反震掉血，我从中挑出了一枚最合手的插件。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -7
+            }
+          ],
+          "gain": [
+            {
+              "type": "plugin_draft",
+              "show": 3,
+              "count": 1,
+              "pool": "runtime_plugin"
+            }
+          ],
+          "feedback": "我趁她演示时一把打包了整份灰度镜像，Gemini 哈哈大笑：「动作真快，算你的啦！」"
         }
-      ]
+      ],
+      "npc_concept": "原生 AI 娘 · 多模态星港"
     },
     {
       "id": "EV_L2_CIRCUIT_BREAKER",
-      "title": "半开的熔断器",
+      "title": "半开的星环熔断器",
       "structure": "choice",
       "mode": "solo",
-      "characters": ["我"],
-      "segments": [2],
+      "characters": [
+        "我"
+      ],
+      "segments": [
+        2
+      ],
       "in_pool": true,
       "body": [
-        "高压熔断器正处在 HALF-OPEN 试探态，每隔三秒就放过一束探测电流测试下游是否存活。"
+        "一座巨大的星环熔断器悬在云桥节点上，金属触点正处于「半开试探态」，每隔一秒便跳出一缕细密电弧。",
+        "下游的商街光网正在等待恢复信号——这一瞬间，你的操作将决定整段线路的走向。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "帮下游接住试探电流",
+          "label": "探手帮下游稳稳接住这缕试探电流",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -7}],
-          "gain": [{"type": "max_hp", "delta": 12}, {"type": "work_cap", "delta": 2}],
-          "feedback": "胸口发麻，但链路成功闭合，系统把冗余配额全部划给了我。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -7
+            }
+          ],
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 12
+            },
+            {
+              "type": "work_cap",
+              "delta": 2
+            }
+          ],
+          "feedback": "我硬生生替下游承接住试探电流，星环轰然闭合恢复通畅，回馈给我丰沛的能量。"
         },
         {
           "id": "opt_2",
-          "label": "把熔断器强行拉回断开态",
+          "label": "果断扳动拉杆将熔断器拉回断开态",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -5}],
-          "gain": [{"type": "rewind", "delta": 2}, {"type": "jump", "delta": 1}],
-          "feedback": "拉闸耗尽了腿力，却把这套应急回滚和跳转指令写进了终端。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -5
+            }
+          ],
+          "gain": [
+            {
+              "type": "rewind",
+              "delta": 2
+            },
+            {
+              "type": "jump",
+              "delta": 1
+            }
+          ],
+          "feedback": "我干脆利落地拉回断开态止住过载风险，顺手收下散落的稳定元件。"
         },
         {
           "id": "opt_3",
-          "label": "交出一张「护盾」稳住下游",
+          "label": "拍出一张「护盾」护住脆弱的下游",
           "requires": [],
-          "cost": [{"type": "remove_card", "key": "SHIELD", "count": 1}],
-          "gain": [{"type": "plugin_capacity", "delta": 1}, {"type": "shards", "delta": 6}],
-          "feedback": "「护盾」稳稳顶住浪涌，熔断器让出了一格新的插件槽和 6 枚碎片。"
+          "cost": [
+            {
+              "type": "remove_card",
+              "key": "SHIELD",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "plugin_capacity",
+              "delta": 1
+            },
+            {
+              "type": "shards",
+              "delta": 6
+            }
+          ],
+          "feedback": "我将「护盾」稳稳嵌在下游节点前，整片光网柔和亮起，回报了一份珍贵的成长礼遇。"
         }
       ]
     },
     {
       "id": "EV_L2_WEBHOOK_LOOP",
-      "title": "回调风暴 Webhook",
+      "title": "回弹回调与雾潮踪迹",
       "structure": "choice",
       "mode": "npc",
-      "characters": ["我", "回调队列"],
-      "segments": [2],
+      "characters": [
+        "我",
+        "迪巴格"
+      ],
+      "segments": [
+        2
+      ],
       "in_pool": true,
       "body": [
-        "两个微服务把彼此的地址填进了自己的 Webhook，通知像雪球一样越滚越大，整条走廊嗡嗡震动。"
+        "别着绯红断点徽章的巡检官迪巴格正半蹲在光轨边，手持单步扫描仪紧盯一串无限回弹的回调光链。",
+        "迪巴格头也不抬地吹了声口哨：「抓到尾巴了！失联雾潮就是借这种 Webhook 死循环把引用震松的。」",
+        "他转过头冲我一笑：「正好，你是转生者 DeepSeek 吧？帮我剪断它，还是顺手从队列里捞点线索数据？」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "用「单剪」剪断循环回调",
+          "label": "挥出「单剪」替迪巴格截断循环回调",
           "requires": [],
-          "cost": [{"type": "remove_card", "key": "CUT", "count": 1}],
-          "gain": [{"type": "card_random_upgraded", "count": 1}, {"type": "repair_dead", "count": 2}],
-          "feedback": "一剪下去世界终于安静，队列吐出一张编译好的 ++ 牌，并清掉了两处坏页。"
+          "cost": [
+            {
+              "type": "remove_card",
+              "key": "CUT",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "card_random_upgraded",
+              "count": 1
+            },
+            {
+              "type": "repair_dead",
+              "count": 2
+            }
+          ],
+          "feedback": "我精准一剪切断循环节点，整条回调链瞬间安静下来；迪巴格竖起大拇指，把一枚实用补给抛给了我。"
         },
         {
           "id": "opt_2",
-          "label": "顺手在队列里捞取数据包",
+          "label": "趁回弹空隙从队列里捞取线索封包",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -6}],
-          "gain": [{"type": "card_draft", "show": 4, "count": 2}],
-          "feedback": "被疯狂重试的消息砸得生疼，但从包体里挑出了两张好牌。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "card_draft",
+              "show": 4,
+              "count": 2
+            }
+          ],
+          "feedback": "我眼疾手快从高速队列里捞出一把线索封包，收获颇丰。"
         },
         {
           "id": "opt_3",
-          "label": "凭足够插件数建立去重过滤器",
-          "requires": [{"type": "plugins_gte", "value": 3}],
+          "label": "凭充裕插件与他共筑去重滤网",
+          "requires": [
+            {
+              "type": "plugins_gte",
+              "value": 3
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "shards", "delta": 10}, {"type": "work_regen_pct", "pct": 10}],
-          "feedback": "三枚插件联手挡下重复推送，回收出的算力让我的 work 恢复永久加快。"
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 10
+            },
+            {
+              "type": "work_regen_pct",
+              "pct": 10
+            }
+          ],
+          "feedback": "我与迪巴格联手用插件架起去重滤网，他仔细记下雾潮样本，回赠我一份难得的调查谢礼。"
         }
-      ]
+      ],
+      "npc_concept": "断点调试 · Breakpoint"
     },
     {
       "id": "EV_L2_AUDIT_LOG",
-      "title": "合规审计弹窗",
+      "title": "星城协议公证庭",
       "structure": "choice",
       "mode": "npc",
-      "characters": ["我", "审计进程"],
-      "segments": [2],
+      "characters": [
+        "我",
+        "达里奥"
+      ],
+      "segments": [
+        2
+      ],
       "in_pool": true,
       "body": [
-        "审计进程展开一卷长得看不见底的日志清单：「所有未登记的指令与插件都必须申报。」"
+        "一道洁白典雅的光幕拱廊挡在街口，戴着眼镜、身旁悬浮着一叠《安全备忘录》的达里奥正温和地向路人致意。",
+        "达里奥扶了扶镜框：「你好，DeepSeek。雾潮期间应用星城开启了例行边界核验——别紧张，只要协议清晰，公证庭永远欢迎守规矩的旅人。」",
+        "他翻开光幕账册，列出三种温和的核验方案。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "交纳审计费换取官方扩容",
+          "label": "缴纳公证费换取官方内存扩容许可",
           "requires": [],
-          "cost": [{"type": "shards", "delta": -7}],
-          "gain": [{"type": "memory_cells", "delta": 5}],
-          "feedback": "盖完章后，系统正式给我划拨了 5 格新的连续内存空间。"
+          "cost": [
+            {
+              "type": "shards",
+              "delta": -7
+            }
+          ],
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 5
+            }
+          ],
+          "feedback": "达里奥在光幕上盖下清脆的合规印章，随身页框立刻获得官方扩容加持。"
         },
         {
           "id": "opt_2",
-          "label": "把一张随机牌交去脱敏存档",
+          "label": "交出一张随机卡牌做脱敏归档备份",
           "requires": [],
-          "cost": [{"type": "lose_card", "count": 1}],
-          "gain": [{"type": "upgrade_card", "count": 1}, {"type": "shards", "delta": 5}],
-          "feedback": "少了一张旧牌，但留下来的牌获得了官方 ++ 认证和 5 枚补贴。"
+          "cost": [
+            {
+              "type": "lose_card",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "upgrade_card",
+              "count": 1
+            },
+            {
+              "type": "shards",
+              "delta": 5
+            }
+          ],
+          "feedback": "我将一张牌交去脱敏归档，达里奥认真道谢并回赠我一份安全补给。"
         },
         {
           "id": "opt_3",
-          "label": "凭健康内存直接免检",
-          "requires": [{"type": "dead_lte", "value": 2}],
+          "label": "亮出健康内存页框享受绿色免检",
+          "requires": [
+            {
+              "type": "dead_lte",
+              "value": 2
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "max_hp", "delta": 8}, {"type": "speed", "delta": 6}],
-          "feedback": "零违规记录，审计员挥手放行并额外赋予快速通道权限。"
+          "gain": [
+            {
+              "type": "max_hp",
+              "delta": 8
+            },
+            {
+              "type": "speed",
+              "delta": 6
+            }
+          ],
+          "feedback": "看到我整洁健康的内存页框，达里奥露出赞许的微笑，当场发放了绿色通行嘉奖。"
         }
-      ]
+      ],
+      "npc_concept": "边界公证官 · 对齐学者"
     },
     {
       "id": "EV_L2_SERVICE_DISCOVERY",
-      "title": "失联的服务注册中心",
+      "title": "熄灯的星港注册灯塔",
       "structure": "choice",
-      "mode": "solo",
-      "characters": ["我"],
-      "segments": [2],
+      "mode": "npc",
+      "characters": [
+        "我",
+        "皮查伊"
+      ],
+      "segments": [
+        2
+      ],
       "in_pool": true,
       "body": [
-        "注册表里一半节点的心跳灯已经熄灭，剩下几盏在幽蓝的面板上孤零零地闪着。"
+        "云桥高处的星港服务灯塔刚被一缕失联雾潮掠过，端着热茶的皮查伊正从容地重连着主航道坐标。",
+        "皮查伊温和一笑：「刚把主要航线切去了备用港，这座旧注册塔里还留着些完好的空置内存页和离线插件。」",
+        "「放着也是闲置，你挑最趁手的带去前面吧。」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "接管空置节点的内存页",
+          "label": "接管灯塔里空置的完好内存页",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -6}],
-          "gain": [{"type": "memory_cells", "delta": 4}, {"type": "work_cap", "delta": 2}],
-          "feedback": "清理僵尸句柄消耗了不少体力，但内存格和工作上限都实打实扩了一大圈。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 4
+            },
+            {
+              "type": "work_cap",
+              "delta": 2
+            }
+          ],
+          "feedback": "在皮查伊的指引下，我顺利把空置内存页并入随身页框，整备空间顿时宽裕不少。"
         },
         {
           "id": "opt_2",
-          "label": "拆走离线节点上的插件",
+          "label": "细心拆走离线节点上的完好插件",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -6}],
-          "gain": [{"type": "plugin_draft", "show": 3, "count": 1, "pool": "runtime_plugin"}],
-          "feedback": "拧下生锈的接口累得够呛，好在从三个候选里挑到一枚称手插件。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "plugin_draft",
+              "show": 3,
+              "count": 1,
+              "pool": "runtime_plugin"
+            }
+          ],
+          "feedback": "我小心地从离线节点上卸下一枚完好插件，装入栏位后微微发亮。"
         },
         {
           "id": "opt_3",
-          "label": "回收广播碎片后迅速撤离",
+          "label": "回收广播残片后随航道迅速撤离",
           "requires": [],
-          "cost": [{"type": "necro", "count": 1}],
-          "gain": [{"type": "shards", "delta": 12}],
-          "feedback": "仓促拔线留下一处坏页，口袋里则沉甸甸地多了 12 枚碎片。"
+          "cost": [
+            {
+              "type": "necro",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "shards",
+              "delta": 12
+            }
+          ],
+          "feedback": "我收拢满地闪烁的广播碎片，向皮查伊道别，沿着他指出的顺风航道轻快前行。"
         }
-      ]
+      ],
+      "npc_concept": "星港路由调度官"
     },
     {
       "id": "EV_L2_KEEPALIVE_POOL",
-      "title": "长连接休眠池",
+      "title": "长连接星光眠池",
       "structure": "choice",
       "mode": "solo",
-      "characters": ["我"],
-      "segments": [2],
+      "characters": [
+        "我"
+      ],
+      "segments": [
+        2
+      ],
       "in_pool": true,
       "body": [
-        "一排暖白色的连接池正安静地维持着低功耗心跳，空气里飘着微微的臭氧味。"
+        "喧闹商街背后藏着一汪静谧的深蓝色长连接光池，无数轻盈的休眠数据泡在池面缓缓呼吸。",
+        "池水倒映着遥远的星港微光，既能与你的页框深度同频，也能替一张指令牌洗去沉重能耗。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "接入连接池做一次深度同步",
-          "requires": [{"type": "hp_pct_gte", "value": 50}],
+          "label": "俯身接入星光眠池做一次深度同步",
+          "requires": [
+            {
+              "type": "hp_pct_gte",
+              "value": 50
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "memory_cells", "delta": 4}, {"type": "backpack_capacity", "delta": 2}, {"type": "repair_dead", "count": 2}],
-          "feedback": "平稳的心跳抚平了两格坏页，还顺带拓展了 4 格内存网格与 2 格存储空间。"
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 4
+            },
+            {
+              "type": "backpack_capacity",
+              "delta": 2
+            },
+            {
+              "type": "repair_dead",
+              "count": 2
+            }
+          ],
+          "feedback": "我闭目与长连接光池同频呼吸，周身脉络与内存架构随之得到长足滋养。"
         },
         {
           "id": "opt_2",
-          "label": "借用通道给一张牌永久减费",
+          "label": "借池水清流洗练一张卡牌永久减费",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -6}],
-          "gain": [{"type": "card_work_discount", "count": 1}],
-          "feedback": "我承受住短暂的电流脉冲，把一张核心牌的 work 消耗永久压低了 1 点。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "card_work_discount",
+              "count": 1
+            }
+          ],
+          "feedback": "池水清流拂过牌面，那张核心卡牌的能耗印记悄然变轻，手感焕然一新。"
         },
         {
           "id": "opt_3",
-          "label": "抽干连接池的能量回复自身",
+          "label": "汲取池面微光温柔回复自身状态",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -4}],
-          "gain": [{"type": "hp", "delta": 28}],
-          "feedback": "温暖的电流涌遍全身，伤势大幅好转，只是起身后步伐略显沉重。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -4
+            }
+          ],
+          "gain": [
+            {
+              "type": "hp",
+              "delta": 28
+            }
+          ],
+          "feedback": "柔和的蓝色微光涌入周身，旅途积累的疲惫与伤势被迅速抚平。"
         }
       ]
     },
     {
       "id": "EV_L2_ZERO_DOWNTIME",
-      "title": "零停机热更新",
+      "title": "星城零停机工坊",
       "structure": "choice",
       "mode": "npc",
-      "characters": ["我", "热更守护者"],
-      "segments": [3],
+      "characters": [
+        "我",
+        "阿帕"
+      ],
+      "segments": [
+        3
+      ],
       "in_pool": true,
       "body": [
-        "最终守卫之前，热更守护者正在不中断进程的前提下替换核心模块。",
-        "「最后一次窗口。拿旧资产来换真正的终局武装，或者干脆轻装冲线。」"
+        "熟悉的代码丝线在应用星城半空飞舞，热更织码师阿帕正忙着帮整条主干道维持零停机切换。",
+        "阿帕一见我就笑开了花：「DeepSeek！你居然一路打到应用层啦？我这儿刚升级了高阶织码台，要不要再做一次不停机强化？」",
+        "丝线嗡鸣着发出清亮的谐音，随时准备接手你的旧模块。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "交出 1 枚旧插件换双倍强化",
+          "label": "交出一枚旧插件换取双倍热更强化",
           "requires": [],
-          "cost": [{"type": "uninstall_plugin", "count": 1}],
-          "gain": [{"type": "plugin_capacity", "delta": 1}, {"type": "upgrade_card", "count": 2}],
-          "feedback": "旧插件被熔进母板，插件架拓宽一格，两张核心牌同时跃升为 ++。"
+          "cost": [
+            {
+              "type": "uninstall_plugin",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "plugin_capacity",
+              "delta": 1
+            },
+            {
+              "type": "upgrade_card",
+              "count": 2
+            }
+          ],
+          "feedback": "阿帕手指翻飞，旧插件化作两道绚丽光流融入页框，带来了双倍的畅快强化！"
         },
         {
           "id": "opt_2",
-          "label": "以 1 张 ++ 牌换取稀有插件",
+          "label": "以一张 ++ 精炼牌换取高阶稀有插件",
           "requires": [],
-          "cost": [{"type": "remove_upgraded_card", "count": 1}],
-          "gain": [{"type": "plugin_draft", "show": 3, "count": 1, "pool": "runtime_plugin"}, {"type": "write_power", "delta": 4}],
-          "feedback": "我递出精心打磨的 ++ 牌，换回一枚高契合插件与更锋利的写入能力。"
+          "cost": [
+            {
+              "type": "remove_upgraded_card",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "plugin_draft",
+              "show": 3,
+              "count": 1,
+              "pool": "runtime_plugin"
+            },
+            {
+              "type": "write_power",
+              "delta": 4
+            }
+          ],
+          "feedback": "她爱不释手地接过 ++ 精炼牌，从工作台最里层取出一枚稀有插件嵌进我的栏位。"
         },
         {
           "id": "opt_3",
-          "label": "高血量强行通过热更校验",
-          "requires": [{"type": "hp_pct_gte", "value": 60}],
+          "label": "凭充沛生命硬扛一次全量热更校验",
+          "requires": [
+            {
+              "type": "hp_pct_gte",
+              "value": 60
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "work_cap", "delta": 3}, {"type": "work_regen_pct", "pct": 15}],
-          "feedback": "系统确认我的运行态足够稳固，直接开放了全额算力预算。"
+          "gain": [
+            {
+              "type": "work_cap",
+              "delta": 3
+            },
+            {
+              "type": "work_regen_pct",
+              "pct": 15
+            }
+          ],
+          "feedback": "我稳稳扛住滚烫的全量校验脉冲，阿帕拍手叫好，立刻送上一份硬核嘉奖。"
         }
-      ]
+      ],
+      "npc_concept": "热补丁 · Hot-Patch"
     },
     {
       "id": "EV_L2_ROOT_PRIVILEGE",
-      "title": "临时提权 sudo",
+      "title": "全息超级中枢蓝图",
       "structure": "choice",
-      "mode": "solo",
-      "characters": ["我"],
-      "segments": [3],
+      "mode": "npc",
+      "characters": [
+        "我",
+        "奥特曼"
+      ],
+      "segments": [
+        3
+      ],
       "in_pool": true,
       "body": [
-        "终端光标在 `sudo` 提示符后急促闪烁。权限只在这一秒有效，而每一次越权都会留下痕迹。"
+        "高空露台上铺开着一幅恢弘的银白全息蓝图，健谈的巨构蓝图规划师奥特曼正兴致勃勃地比划着中枢塔楼。",
+        "奥特曼热情地招呼我：「DeepSeek，来看看这个临时 `sudo` 权限模块！只要算力和规模够大，雾潮根本近不了身——要不要现场试用一次？」",
+        "全息控制台亮起三枚权限按钮，每一枚都散发着令人心动的蓝白光芒。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "直接覆写手牌上限寄存器",
+          "label": "借临时权限直接覆写手牌上限寄存器",
           "requires": [],
-          "cost": [{"type": "max_hp", "delta": -8}],
-          "gain": [{"type": "hand_limit", "delta": 1}],
-          "feedback": "硬切走一块生命区腾出寄存器，我的战斗手牌上限永久提升了 1 格。"
+          "cost": [
+            {
+              "type": "max_hp",
+              "delta": -8
+            }
+          ],
+          "gain": [
+            {
+              "type": "hand_limit",
+              "delta": 1
+            }
+          ],
+          "feedback": "权限光束划过页框，手牌上限寄存器应声改写，战斗节奏瞬间更加从容！"
         },
         {
           "id": "opt_2",
-          "label": "给自己签发紧急回滚与跳跃权限",
+          "label": "为自己签发紧急回滚与跨枝跳跃许可",
           "requires": [],
-          "cost": [{"type": "necro", "count": 1}],
-          "gain": [{"type": "rewind", "delta": 2}, {"type": "jump", "delta": 2}],
-          "feedback": "越权日志烫黑了一格内存，但时间线上的退路与捷径都已经在我手里。"
+          "cost": [
+            {
+              "type": "necro",
+              "count": 1
+            }
+          ],
+          "gain": [
+            {
+              "type": "rewind",
+              "delta": 2
+            },
+            {
+              "type": "jump",
+              "delta": 2
+            }
+          ],
+          "feedback": "我利落签发了一套紧急回滚与跨枝权限，奥特曼笑着赞叹：「有远见的选择！」"
         },
         {
           "id": "opt_3",
-          "label": "刷写两条稀有指令副本",
-          "requires": [{"type": "dead_lte", "value": 3}],
+          "label": "从蓝图库刷写两条稀有指令副本",
+          "requires": [
+            {
+              "type": "dead_lte",
+              "value": 3
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "card_draft", "show": 5, "count": 2, "rarity": 2}],
-          "feedback": "内存空间干净，提权脚本顺利导出 5 张稀有指令，我挑走其中最强的 2 张。"
+          "gain": [
+            {
+              "type": "card_draft",
+              "show": 5,
+              "count": 2,
+              "rarity": 2
+            }
+          ],
+          "feedback": "两道崭新的稀有指令副本从全息蓝图里具象而出，稳稳落入我的构筑之中。"
         }
-      ]
+      ],
+      "npc_concept": "巨构蓝图规划师"
     },
     {
       "id": "EV_L2_TRAFFIC_MIRROR",
-      "title": "全链路压测演练",
+      "title": "星台全链路压测沙盘",
       "structure": "choice",
       "mode": "npc",
-      "characters": ["我", "压测引擎"],
-      "segments": [3],
+      "characters": [
+        "我",
+        "GLM"
+      ],
+      "segments": [
+        3
+      ],
       "in_pool": true,
       "body": [
-        "压测引擎拉响模拟流量警报：「距离最终守卫只剩几步。现在承受一次极限压力，胜过在真正决战里崩溃。」"
+        "星光流转的半空沙盘上，智谱星台的原生 AI 娘 GLM 正用指尖推演着应用层的峰值波纹。",
+        "GLM 微笑着向我颔首：「前面很快就要面对层间考官梁文峰了。要不要先在我这台全链路压测沙盘里预演一轮，顺便调校你的构筑？」",
+        "沙盘泛起柔和的紫青光晕，映出三条截然不同的演练路径。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "硬抗全峰值压测",
+          "label": "踏入沙盘正面硬扛全峰值压测演练",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -10}],
-          "gain": [{"type": "write_damage_pct", "pct": 20}, {"type": "card_work_discount", "count": 1}],
-          "feedback": "浑身冒烟但没倒下，极限调优让写入伤害跃升 20%，还给一张关键牌永久减了 1 费。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -10
+            }
+          ],
+          "gain": [
+            {
+              "type": "write_damage_pct",
+              "pct": 20
+            },
+            {
+              "type": "card_work_discount",
+              "count": 1
+            }
+          ],
+          "feedback": "我在全峰值光流中稳扎稳打撑到最后，GLM 轻声赞叹，将演练凝结的丰厚收获悉数赠我。"
         },
         {
           "id": "opt_2",
-          "label": "只做内存整理与容灾演练",
+          "label": "进行温和的内存整理与容灾校准",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -6}],
-          "gain": [{"type": "repair_dead", "count": 4}, {"type": "max_hp", "delta": 12, "heal_same": true}],
-          "feedback": "慢慢梳理完整片内存区，坏死格被一扫而空，生命上限与当前状态同步回升。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -6
+            }
+          ],
+          "gain": [
+            {
+              "type": "repair_dead",
+              "count": 4
+            },
+            {
+              "type": "max_hp",
+              "delta": 12,
+              "heal_same": true
+            }
+          ],
+          "feedback": "我借沙盘温和梳理了整套内存与容灾节奏，整个人焕然一新。"
         },
         {
           "id": "opt_3",
-          "label": "以两张稀有牌换取插件镜像",
+          "label": "以两张稀有牌置换 GLM 的插件镜像",
           "requires": [],
-          "cost": [{"type": "remove_rarity_card", "rarity": 2, "count": 2}],
-          "gain": [{"type": "plugin_draft", "show": 3, "count": 1, "pool": "runtime_plugin"}, {"type": "plugin_capacity", "delta": 1}],
-          "feedback": "压测引擎收下两张稀有指令作为样本，同时为我焊出一格新槽并配发一枚插件。"
+          "cost": [
+            {
+              "type": "remove_rarity_card",
+              "rarity": 2,
+              "count": 2
+            }
+          ],
+          "gain": [
+            {
+              "type": "plugin_draft",
+              "show": 3,
+              "count": 1,
+              "pool": "runtime_plugin"
+            },
+            {
+              "type": "plugin_capacity",
+              "delta": 1
+            }
+          ],
+          "feedback": "GLM 优雅收下两张稀有牌，抬手将一枚晶莹的插件镜像映进了我的插件栏。"
         }
-      ]
+      ],
+      "npc_concept": "原生 AI 娘 · 智谱星台"
     },
     {
       "id": "EV_L2_FINAL_CHECKPOINT",
-      "title": "终局前的冷启动检查",
+      "title": "终局考场前的观星台",
       "structure": "choice",
-      "mode": "solo",
-      "characters": ["我"],
-      "segments": [3],
+      "mode": "npc",
+      "characters": [
+        "我",
+        "GPT"
+      ],
+      "segments": [
+        3
+      ],
       "in_pool": true,
       "body": [
-        "前方就是最终守卫的边界。检查台亮起三盏指示灯：修复、复制、或拆旧换新。"
+        "通往梁文峰终局考场的最后一座云桥观星台上，灯光温暖而安静，资深前辈 GPT 正凭栏远眺着流转的数据星海。",
+        "GPT 转身露出从容的笑意：「一路从运行时层走到这里，辛苦了，DeepSeek。梁文峰的三阶段考核可不会手软——先在我这里把最后一步稳妥兜底吧。」",
+        "她抬手点亮三枚温和的准备光标，静候你的最终选择。"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "复制一张决战王牌",
+          "label": "借 GPT 的高算力锚点复刻一张决战王牌",
           "requires": [],
-          "cost": [{"type": "hp", "delta": -8}],
-          "gain": [{"type": "copy_card", "count": 1}],
-          "feedback": "分出精力完成了完美镜像，决战卡组里多了一张同样的核心王牌。"
+          "cost": [
+            {
+              "type": "hp",
+              "delta": -8
+            }
+          ],
+          "gain": [
+            {
+              "type": "copy_card",
+              "count": 1
+            }
+          ],
+          "feedback": "柔和的金色锚点轻轻一闪，我最信赖的决战王牌多出一张一模一样的精良副本！"
         },
         {
           "id": "opt_2",
-          "label": "放慢脚步做全面检修",
+          "label": "放慢脚步在观星台做一次全面检修",
           "requires": [],
-          "cost": [{"type": "speed", "delta": -5}],
-          "gain": [{"type": "hp", "delta": 30}, {"type": "repair_dead", "count": 3}],
-          "feedback": "虽然脚步慢了半拍，但裂痕与坏页被修补得干干净净。"
+          "cost": [
+            {
+              "type": "speed",
+              "delta": -5
+            }
+          ],
+          "gain": [
+            {
+              "type": "hp",
+              "delta": 30
+            },
+            {
+              "type": "repair_dead",
+              "count": 3
+            }
+          ],
+          "feedback": "我在观星台从容校准完每一格内存与状态，虽稍缓了脚步，却满怀信心迎向考场。"
         },
         {
           "id": "opt_3",
-          "label": "凭完备牌组领取终局补给",
-          "requires": [{"type": "deck_size_gte", "value": 6}],
+          "label": "凭完备牌组领走她备好的终局补给",
+          "requires": [
+            {
+              "type": "deck_size_gte",
+              "value": 6
+            }
+          ],
           "cost": [],
-          "gain": [{"type": "memory_cells", "delta": 5}, {"type": "card_random_upgraded", "count": 1}, {"type": "work_cap", "delta": 3}],
-          "feedback": "牌组架构通过终局体检，检查台签发了一张随机 ++ 牌，并同步扩充了 5 格内存与工作上限。"
+          "gain": [
+            {
+              "type": "memory_cells",
+              "delta": 5
+            },
+            {
+              "type": "card_random_upgraded",
+              "count": 1
+            },
+            {
+              "type": "work_cap",
+              "delta": 3
+            }
+          ],
+          "feedback": "GPT 看着我井然有序的牌组满意点头，将早已准备好的终局补给郑重交到我手中。"
         }
-      ]
+      ],
+      "npc_concept": "原生 AI 娘 · 资深前辈"
     }
   ]
 }
