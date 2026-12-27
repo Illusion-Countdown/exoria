@@ -20,6 +20,7 @@ TESTS = [
     "enemy_v06_test.py",
     "overdue_ui_test.py",
     "enemy_art_v06_test.py",
+    "elite_art_v09_test.py",
     "enemy_fx_test.py",
     "enemy_batch01_test.py",
     "player_stun_test.py",
