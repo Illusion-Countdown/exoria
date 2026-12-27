@@ -174,15 +174,15 @@ def _paragraphs(screen, paragraphs, x, y, max_w, size=24, color=WHITE,
 
 
 # ---------------------------------------------------------------- 部件
-def _button(screen, rect, label, color, enabled=True, selected=False, size=24):
+def _button(screen, rect, label, color, enabled=True, selected=False, size=24, hover=False):
     r = pygame.Rect(rect)
-    fill = (17, 24, 33) if enabled else (12, 14, 18)
+    fill = (24, 34, 46) if (hover and enabled) else ((17, 24, 33) if enabled else (12, 14, 18))
     if selected and enabled:
         fill = (22, 38, 44)
         glow(screen, r.centerx, r.centery, r.w * 0.48, color, 0.10)
     pygame.draw.rect(screen, fill, r, border_radius=12)
     pygame.draw.rect(screen, color if enabled else (46, 54, 66), r,
-                     3 if selected else 2, border_radius=12)
+                     3 if (selected or (hover and enabled)) else 2, border_radius=12)
     blit_text(screen, label, r.center, size,
               WHITE if enabled else DIM, bold=True, anchor="center")
     return r
@@ -206,47 +206,67 @@ def _background(screen, t, accent):
 def _status(screen, run):
     if run is None:
         return
-    text = "HP %.0f/%.0f   碎片 %d   移速 %.0f" % (
+    g = getattr(getattr(run, "deck", None), "grid", None)
+    mem_str = ("%d×%d(坏%d)" % (int(g.w), int(g.h), len(g.dead))) if g is not None else "--"
+    plg_str = "%d/%d" % (len(getattr(run, "plugins", []) or []),
+                         int(getattr(run, "plugin_capacity", 4) or 4))
+    text = "HP %.0f/%.0f   碎片 %d   内存 %s   插件 %s   移速 %.0f" % (
         float(run.hp), float(run.max_hp), int(getattr(run, "shards", 0)),
-        float(getattr(run, "speed", 0)))
-    blit_text(screen, text, (W - 160, 150), 20, TEXT_MID, anchor="topright", mono=True)
+        mem_str, plg_str, float(getattr(run, "speed", 0)))
+    blit_text(screen, text, (W - 160, 150), 19, TEXT_MID, anchor="topright", mono=True)
 
 
 def _option_card(screen, rect, label, cost, gain, accent, selected=False,
-                 unavailable=False, show_cost=True, cost_str=None, reason=""):
+                 unavailable=False, show_cost=True, cost_str=None, reason="",
+                 index=None, hover=False):
     r = pygame.Rect(rect)
-    fill = (19, 34, 38) if selected else ((12, 15, 20) if unavailable else (15, 20, 28))
+    if selected:
+        fill = (19, 34, 38)
+    elif unavailable:
+        fill = (12, 15, 20)
+    elif hover:
+        fill = (22, 31, 44)
+    else:
+        fill = (15, 20, 28)
     pygame.draw.rect(screen, fill, r, border_radius=14)
     pygame.draw.rect(screen, accent if not unavailable else (62, 70, 84), r,
-                     3 if selected else 2, border_radius=14)
-    blit_text(screen, label, (r.x + 24, r.y + (14 if show_cost else 22)), 24,
+                     3 if (selected or (hover and not unavailable)) else 2, border_radius=14)
+    prefix = ("[%d] " % (index + 1)) if index is not None else ""
+    title_x = r.x + 22
+    blit_text(screen, prefix + label, (title_x, r.y + (12 if show_cost else 20)), 22,
               WHITE if not unavailable else DIM, bold=True)
     if show_cost:
         c_text = cost_str if cost_str is not None else effects_text(cost)
-        c_lines = _wrap("代价/条件：" + c_text, 17, r.w - 48)
-        blit_text(screen, c_lines[0], (r.x + 24, r.y + 52), 17,
-                  COST_COLOR if not unavailable else (130, 118, 126))
-        gain_y = r.y + 82
+        c_lines = _wrap("代价/条件：" + c_text, 16, r.w - 44)[:2]
+        cy = r.y + 46
+        for ln in c_lines:
+            blit_text(screen, ln, (title_x, cy), 16,
+                      COST_COLOR if not unavailable else (130, 118, 126))
+            cy += 22
+        gain_y = cy + 4
     else:
-        gain_y = r.y + 72
-    g_lines = _wrap("收益：" + effects_text(gain), 17, r.w - 48)
-    blit_text(screen, g_lines[0], (r.x + 24, gain_y), 17,
-              GAIN_COLOR if not unavailable else DIM)
+        gain_y = r.y + 60
+    g_lines = _wrap("收益：" + effects_text(gain), 16, r.w - 44)[:2]
+    for ln in g_lines:
+        if gain_y + 18 <= r.bottom - 6:
+            blit_text(screen, ln, (title_x, gain_y), 16,
+                      GAIN_COLOR if not unavailable else DIM)
+            gain_y += 22
     if selected:
-        blit_text(screen, "已选", (r.right - 22, r.y + 16), 16, accent,
+        blit_text(screen, "已选", (r.right - 22, r.y + 14), 16, accent,
                   anchor="topright", bold=True)
     elif unavailable:
         badge_txt = reason if reason and len(reason) <= 18 else "条件未满足"
-        blit_text(screen, badge_txt, (r.right - 22, r.y + 16), 15, COST_COLOR,
+        blit_text(screen, badge_txt, (r.right - 22, r.y + 14), 15, COST_COLOR,
                   anchor="topright")
 
 
 # ---------------------------------------------------------------- 主入口
-def draw_runtime_session(screen, session, run, t=0.0):
+def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
     """绘制当前事件/奖励/惩罚会话；返回 {"options": [...], "confirm": Rect, ...}。"""
     if session.kind == "reward" or getattr(session, "picker", None) is not None:
         return reward_gallery.draw(screen, session, run, t,
-                                   effects_text, _localize_log)
+                                   effects_text, _localize_log, mouse=mouse)
     accent = (PUNISH_COLOR if session.kind == "punishment"
               else (EVENT_COLOR if session.kind == "event" else REWARD_COLOR))
     _background(screen, t, accent)
@@ -333,16 +353,18 @@ def draw_runtime_session(screen, session, run, t=0.0):
             blit_text(screen, "选择你要承担的惩罚", (rx, right.y + 38), 28, accent, bold=True)
             y = right.y + 100
             for i, opt in enumerate(session.options):
-                rect = pygame.Rect(rx, y, rw, 134)
+                rect = pygame.Rect(rx, y, rw, 152)
                 errors = event_effects.check_option(run, opt)
+                hov = mouse is not None and rect.collidepoint(mouse)
                 _option_card(screen, rect, opt.get("label", "?"), opt.get("cost") or [],
                              opt.get("gain") or [], accent,
                              selected=False, unavailable=bool(errors),
                              cost_str=option_cost_text(opt),
-                             reason=(errors[0] if errors else ""))
+                             reason=(errors[0] if errors else ""),
+                             index=i, hover=hov)
                 ui["options"].append(rect)
-                y += 152
-            blit_text(screen, "必须承担一项代价后才能继续前进。", (rx, right.bottom - 92),
+                y += 168
+            blit_text(screen, "数字键 1–3 或点击选择一项代价后继续。", (rx, right.bottom - 92),
                       19, DIM)
         elif session.phase == "intro":
             blit_text(screen, "系统惩罚", (rx, right.y + 38), 28, accent, bold=True)
@@ -370,16 +392,18 @@ def draw_runtime_session(screen, session, run, t=0.0):
             blit_text(screen, "你要怎么做？", (rx, right.y + 38), 28, WHITE, bold=True)
             y = right.y + 100
             for i, opt in enumerate(session.options):
-                rect = pygame.Rect(rx, y, rw, 134)
+                rect = pygame.Rect(rx, y, rw, 156)
                 errors = event_effects.check_option(run, opt)
+                hov = mouse is not None and rect.collidepoint(mouse)
                 _option_card(screen, rect, opt.get("label", "?"), opt.get("cost") or [],
                              opt.get("gain") or [], accent,
                              selected=False, unavailable=bool(errors),
                              cost_str=option_cost_text(opt),
-                             reason=(errors[0] if errors else ""))
+                             reason=(errors[0] if errors else ""),
+                             index=i, hover=hov)
                 ui["options"].append(rect)
-                y += 152
-            blit_text(screen, "先点选项查看代价与收益，再确认。", (rx, right.bottom - 92),
+                y += 172
+            blit_text(screen, "数字键 1–3 或点击选项预览代价与收益，再确认。", (rx, right.bottom - 92),
                       19, DIM)
         elif session.phase == "preview":
             preview = session.preview() or {}
@@ -393,11 +417,13 @@ def draw_runtime_session(screen, session, run, t=0.0):
             blit_text(screen, "选择前 · 收益", (rx, y), 21, GAIN_COLOR, bold=True)
             _paragraphs(screen, [effects_text(preview.get("gain"))], rx + 20, y + 40,
                         rw - 40, size=24, color=WHITE, line_h=40, gap=8)
-            blit_text(screen, "确认后立即结算，不能撤销。", (rx, right.y + 760), 20, DIM)
+            blit_text(screen, "确认后立即结算，不能撤销（Esc 返回重选）。", (rx, right.y + 760), 20, DIM)
             confirm = pygame.Rect(rx, right.bottom - 220, rw, 76)
-            _button(screen, confirm, "确认选择", accent, size=27)
+            _button(screen, confirm, "确认选择", accent, size=27,
+                    hover=(mouse is not None and confirm.collidepoint(mouse)))
             back = pygame.Rect(rx, right.bottom - 126, rw, 64)
-            _button(screen, back, "返回重选", (120, 132, 150), size=22)
+            _button(screen, back, "返回重选", (120, 132, 150), size=22,
+                    hover=(mouse is not None and back.collidepoint(mouse)))
             ui["confirm"] = confirm
             ui["back"] = back
         else:
@@ -408,7 +434,8 @@ def draw_runtime_session(screen, session, run, t=0.0):
             _paragraphs(screen, feedback.split("\n"), rx, right.y + 118, rw, size=26,
                         color=WHITE, line_h=46, gap=18)
             cont = pygame.Rect(rx, right.bottom - 130, rw, 72)
-            _button(screen, cont, "继续", accent, size=26)
+            _button(screen, cont, "继续", accent, size=26,
+                    hover=(mouse is not None and cont.collidepoint(mouse)))
             ui["continue"] = cont
 
     if session.error:

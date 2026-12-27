@@ -108,8 +108,10 @@ class InputMixin:
     def on_key(self, key, mods=0):
         if self.state != "playing":
             return
-        if pygame.K_1 <= key <= pygame.K_3:
+        if pygame.K_1 <= key <= pygame.K_5:
             self.select_slot(key - pygame.K_1)
+        elif pygame.K_KP1 <= key <= pygame.K_KP5:
+            self.select_slot(key - pygame.K_KP1)
         elif key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
             self.cycle_card(-1)
         elif key == pygame.K_SPACE:

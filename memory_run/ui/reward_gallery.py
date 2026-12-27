@@ -27,6 +27,8 @@ def category(kind):
     if kind in ("card_draft", "card", "card_random", "card_random_upgraded",
                 "upgrade_card", "copy_card", "remove_rarity_card", "remove_upgraded_card"):
         return "DECK", LILAC
+    if kind in ("memory_cells",):
+        return "MEMORY", MINT
     if kind in ("card_work_discount", "work_regen_pct", "work_cap", "speed", "hand_limit"):
         return "BOOST", BLUE
     if kind in ("write_power", "write_damage_pct"):
@@ -87,7 +89,25 @@ def badge(kind):
                 center = (x + cell / 2 - 4, y + cell / 2 - 4)
                 crystal(ring(*center, cell * 0.24, 4))
         return pygame.transform.smoothscale(s, (248, 248))
-    if label == "MODULE":
+    if label == "MEMORY":
+        # 3×3 发光内存页框矩阵图标（与普通模块芯片区分，一眼识别内存扩容）
+        cell, gap = 42, 10
+        span = 3 * cell + 2 * gap
+        ox = 180 - span // 2
+        oy = 180 - span // 2
+        for rr in range(3):
+            for cc in range(3):
+                bx = ox + cc * (cell + gap)
+                by = oy + rr * (cell + gap)
+                is_new = (rr == 2 or cc == 2)
+                panel(s, (bx, by, cell, cell), mid if is_new else low, cut=8)
+                panel(s, (bx, by, cell, cell), WHITE if is_new else c, 3 if is_new else 2, cut=8)
+                if is_new and rr == 2 and cc == 2:
+                    D.line(s, WHITE, (bx + cell // 2 - 9, by + cell // 2),
+                           (bx + cell // 2 + 9, by + cell // 2), 3)
+                    D.line(s, WHITE, (bx + cell // 2, by + cell // 2 - 9),
+                           (bx + cell // 2, by + cell // 2 + 9), 3)
+    elif label == "MODULE":
         for i in range(4):
             for j in (-1, 1):
                 a = 135 + i * 30
@@ -186,12 +206,13 @@ def lines(s, value, x, y, w, size, color):
         text(s, row, x, y + i * (size + 14), size, color)
 
 
-def tile(s, r, num, name, details, kind, selected, t):
+def tile(s, r, num, name, details, kind, selected, t, hover=False):
     label, c = category(kind)
     x, y, w, _h = r
     cx = r.centerx
-    panel(s, r, (13, 26, 41))
-    panel(s, r, c if selected else (58, 79, 102), 4 if selected else 2)
+    panel(s, r, (19, 36, 56) if (hover and not selected) else (13, 26, 41))
+    panel(s, r, c if (selected or hover) else (58, 79, 102),
+          4 if selected else (3 if hover else 2))
     D.line(s, c, (x + 28, y + 2), (x + 124, y + 2), 5)
     text(s, "%02d   /   %s" % (num, label), x + 32, y + 54, 23, c, True, "midleft")
     D.circle(s, c if selected else (73, 93, 113), (r.right - 50, y + 54), 19, 0 if selected else 2)
@@ -218,7 +239,7 @@ def tile(s, r, num, name, details, kind, selected, t):
         D.line(s, c, (cx - 64, r.bottom - 3), (cx + 64, r.bottom - 3), 6)
 
 
-def draw(screen, session, run, t, describe, localize):
+def draw(screen, session, run, t, describe, localize, mouse=None):
     ui = {"options": [], "back": None, "confirm": None}
     p = getattr(session, "picker", None)
     group = p.group if p else None
@@ -233,12 +254,17 @@ def draw(screen, session, run, t, describe, localize):
                   else ("REWARD L2   /   应用层补给" if session.content.get("layer") == "application"
                         else "REWARD   /   补给节点"))
     text(screen, header_tag, 144, 56, 24, MINT, True, "midleft")
+    g = getattr(getattr(run, "deck", None), "grid", None)
+    mem_txt = ("%d×%d" % (int(g.w), int(g.h))) if g is not None else "--"
+    plg_txt = "%d/%d" % (len(getattr(run, "plugins", []) or []),
+                         int(getattr(run, "plugin_capacity", 4) or 4))
     text(
         screen,
-        "生命  %d / %d       碎片  %d       移速  %d" % (run.hp, run.max_hp, run.shards, run.speed),
-        2416,
+        "生命 %d/%d   ·   碎片 %d   ·   内存 %s   ·   插件 %s   ·   移速 %d" % (
+            run.hp, run.max_hp, run.shards, mem_txt, plg_txt, run.speed),
+        2330,
         56,
-        25,
+        22,
         SUB,
         False,
         "midright",
@@ -265,9 +291,11 @@ def draw(screen, session, run, t, describe, localize):
 
     def button(key, rect, label, enabled=True, primary=False):
         r = pygame.Rect(rect)
-        panel(screen, r, MINT if enabled and primary else (22, 39, 54))
+        hov = mouse is not None and enabled and r.collidepoint(mouse)
+        bg = ((132, 255, 224) if hov else MINT) if (enabled and primary) else ((32, 54, 74) if hov else (22, 39, 54))
+        panel(screen, r, bg)
         if not primary:
-            panel(screen, r, (68, 98, 122), 2)
+            panel(screen, r, MINT if hov else (68, 98, 122), 3 if hov else 2)
         text(
             screen,
             label,
@@ -349,7 +377,8 @@ def draw(screen, session, run, t, describe, localize):
         for i, entry in enumerate(entries):
             x = 1280 - (count * width + (count - 1) * 32) // 2 + i * (width + 32)
             rect = pygame.Rect(x, 381 if entry[-1] else 404, width, 694)
-            tile(screen, rect, i + 1, *entry, t)
+            hov = mouse is not None and rect.collidepoint(mouse)
+            tile(screen, rect, i + 1, *entry, t, hover=hov)
             ui["options"].append(rect)
     text(screen, status, 144, 1220, 34, MINT, True, "midleft")
     if p:

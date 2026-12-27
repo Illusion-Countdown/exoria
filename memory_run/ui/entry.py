@@ -225,12 +225,12 @@ def _draw_pilot(screen, rect, girl, t):
     pygame.draw.line(screen, dim(accent, 0.22), (tx, foot_y), (right, foot_y), 1)
     blit_text(screen, "通用配置 // LOADOUT", (tx, foot_y + L.sy(14)),
               L.ss(12), dim(accent, 0.90), mono=True)
-    stats = "HP %d   ·   移速 %d   ·   工作回复 %g/s" % (
+    stats = "HP %d   ·   移速 %d   ·   内存 5×4   ·   工作回复 %g秒/点" % (
         int(GIRL_BASE_STATS["hp"]), int(GIRL_BASE_STATS["speed"]),
         float(GIRL_BASE_STATS["regen"]))
-    blit_text(screen, stats, (tx, foot_y + L.sy(43)), L.ss(17), WHITE)
-    blit_text(screen, "默认牌组  CUT / SWEEP / ECC", (tx, foot_y + L.sy(75)),
-              L.ss(15), DIM, mono=True)
+    blit_text(screen, stats, (tx, foot_y + L.sy(43)), L.ss(16), WHITE)
+    blit_text(screen, "默认牌组  CUT / STRIKE / SHIELD（初始 3 张，可扩容与合成 ++）",
+              (tx, foot_y + L.sy(75)), L.ss(14), DIM, mono=True)
 
 
 # ---------------------------------------------------------------- 主线剧情

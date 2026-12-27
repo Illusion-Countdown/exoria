@@ -259,12 +259,56 @@ def test_round3_and_round4_consistency_fixes():
     print("[ok] Round 3 & 4：WORK 上限同源、仓库分页、ESC 统一校验与商店会员实时折价")
 
 
+def test_round5_battle_keys_and_end_screen():
+    # 1. 战斗中 4/5 号键与小键盘 KP4/KP5 可正确选中第 4/5 张手牌
+    app = App(fullscreen=False, headless=True)
+    assert app.reroll_entry(seed=17) and app.start_formal_run()
+    app.run.hand_limit_bonus = 2
+    for k in ("HEAL", "SWEEP", "SLICE", "COMPRESS"):
+        app.run.deck.add(k, auto=True)
+    app.start_battle()
+    app.battle.state = "playing"
+    app.battle.intro_t = 0.0
+    assert app.battle.hand_limit == 5 and app.battle.hand.total() == 5
+    app.battle.on_key(pygame.K_4)
+    assert app.battle.selected == 3
+    app.battle.on_key(pygame.K_5)
+    assert app.battle.selected == 4
+    app.battle.on_key(pygame.K_KP4)
+    assert app.battle.selected == 3
+    # 2. 正式远征结束界面按 ESC 回标题，点「再来一局」正确回到正式入口而非空卡自定义关
+    app.end_run(False)
+    assert app.state == "end"
+    app.draw()
+    assert "again" in app.ui and "title" in app.ui
+    click(app, app.ui["again"].center)
+    assert app.state == "entry", app.state
+    app.state = "end"
+    app.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE}))
+    assert app.state == "title"
+    # 3. 偶遇事件与奖励房绘制（含悬停与多行收益）不报错
+    assert app.reroll_entry(seed=19) and app.start_formal_run()
+    ev_cid = next(cid for cid in app.map_state.commits
+                  if app.map_state.commit(cid).get("type") == "event")
+    rw_cid = next(cid for cid in app.map_state.commits
+                  if app.map_state.commit(cid).get("type") == "reward")
+    app.map_state.head = ev_cid
+    assert app.map_enter_node(ev_cid) and app.state == "runtime_room"
+    app.draw()
+    app.runtime_session = None
+    app.map_state.head = rw_cid
+    assert app.map_enter_node(rw_cid) and app.state == "runtime_room"
+    app.draw()
+    print("[ok] Round 5：4/5 号键选牌、正式远征结束页重开/ESC、事件与奖励房完整绘制")
+
+
 def main():
     test_manual_progressive_unlock_and_persistence()
     test_warehouse_sell_and_5card_fan_hand()
     test_plugin_run_hooks_and_layer2_content()
     test_round2_memory_regen_and_tuning()
     test_round3_and_round4_consistency_fixes()
+    test_round5_battle_keys_and_end_screen()
     pygame.quit()
     print("OVERHAUL REGRESSION OK")
     return 0

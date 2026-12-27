@@ -452,7 +452,7 @@ def draw_help(screen):
               bold=True)
     T.txt_px(screen, "引用图 · 卡牌 · 工作内存", (L.sx(94), L.sy(178)),
              L.ss(10), T.UI_AMBER_L)
-    blit_text(screen, "ESC 暂停 / 返回    M 静音    F11 全屏    G 弃牌",
+    blit_text(screen, "ESC 暂停 / 返回    H 教学手册    M 静音    F11 全屏    G 弃牌",
               (L.sx(1500), L.sy(115)), L.ss(14), DIM, mono=True,
               anchor="topright")
     back = _tbutton(screen, (L.sx(1560), L.sy(163), L.sx(204), L.sy(48)),
@@ -462,13 +462,13 @@ def draw_help(screen):
 
     left = [
         ("移动 / 冲刺", "WASD / 方向键；E 向鼠标方向冲刺"),
-        ("卡片", "1/2/3 选牌；SHIFT 上一张；SPACE 下一张"),
+        ("卡片", "1–5 选牌；滚轮 / SHIFT / SPACE 切牌"),
         ("目标", "按住卡拖过引用线/对象；CUT 剪断目标入边"),
         ("释放", "ECC / 压缩等自身卡：左键点战场任意处"),
         ("WRITE", "右键，对射程内的目标打一发，不耗卡；超距离无动作"),
-        ("手牌", "固定 3 张；用 1 抽 1；牌堆空后停抽"),
-        ("减速", "按住中键减速；E 冲刺"),
-        ("整备/商店", "代码保留，当前自定义关卡暂不接入口"),
+        ("手牌", "初始 3 张（扩容/插件最高 5 张）；用 1 抽 1；G 弃牌"),
+        ("减速 / 菜单", "按住中键减速；H 随时查看渐进式教学手册"),
+        ("整备 / 商店", "整备按 R 旋转、同名互拖免费 ++；商店含「系统调优」强化基础数值"),
     ]
     right = [
         ("refcount", "只数入边中的 STRONG 数量"),
@@ -1173,7 +1173,7 @@ def draw_end(screen, run, victory, t=0.0):
                 pygame.draw.rect(screen, g.owner[(r, c)].color, rr)
             else:
                 pygame.draw.rect(screen, (40, 30, 16), rr, 1)
-    blit_text(screen, f"{g.w}×{g.h}  ·  空闲 {g.free_count()}  ·  坏死 {len(g.dead)}",
+    blit_text(screen, f"{g.w}×{g.h}  ·  空闲 {g.free_count()}  ·  坏死 {len(g.dead)}  ·  插件 {len(getattr(run, 'plugins', []))}/{int(getattr(run, 'plugin_capacity', 4))}",
               (L.sx(91), gy + g.h * cell + L.sy(10)), L.ss(13), DIM,
               mono=True)
 

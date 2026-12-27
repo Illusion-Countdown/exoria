@@ -1880,12 +1880,19 @@ class App(AppOverlayMixin):
                 self.state = "title"
 
     def ev_end(self, ev):
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+            audio.play("ui")
+            self.state = "title"
+            return
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             k = self._hit(ev.pos)
             audio.play("ui")
             if k == "again":
-                self.new_run(self.levels[self.level_index],
-                             self.last_deck_keys)
+                if self.map_state is not None:
+                    self.open_entry()
+                else:
+                    self.new_run(self.levels[self.level_index],
+                                 self.last_deck_keys or list(DEFAULT_DECK))
             elif k == "title":
                 self.state = "title"
 
@@ -2181,7 +2188,8 @@ class App(AppOverlayMixin):
             self.ui = {}
             self.state = "map"
             return
-        self.ui = draw_runtime_session(self.screen, session, self.run, self.t)
+        self.ui = draw_runtime_session(
+            self.screen, session, self.run, self.t, mouse=self._mouse_pos())
 
     def ev_runtime_room(self, ev):
         """事件 / 奖励 / 惩罚面板输入：鼠标点选项，键盘 1-5 选、Enter 确认/继续、Esc 返回。"""
