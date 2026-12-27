@@ -1,0 +1,206 @@
+# -*- coding: utf-8 -*-
+"""渐进式《系统教学手册》静态目录（仅纯数据，不依赖 battle / ui / run）。
+
+设计原则（类原神式按遇收录）：
+- 玩家首次接触某个新机制时，由运行时自动将其纳入手册并弹出非阻塞提示；
+- 未遇到的机制不提前显示在手册列表中，避免剧透与信息过载；
+- 已收录词条永久保存（save/manual.json），随时可通过暂停菜单或按 H 回看。
+"""
+from dataclasses import dataclass
+
+MANUAL_VERSION = 1
+
+
+@dataclass(frozen=True)
+class ManualEntry:
+    id: str
+    title: str
+    en: str
+    category: str
+    summary: str
+    points: tuple
+    keys: tuple
+    diagram: str
+
+
+MANUAL_ENTRIES = (
+    ManualEntry(
+        id="REFCOUNT_CUT",
+        title="引用计数与剪断",
+        en="REFCOUNT & CUT",
+        category="核心战斗",
+        summary="战场是一张实时内存引用图：敌人的存活依赖指向它的 STRONG 强引用边。",
+        points=(
+            "只有青色 STRONG 强引用边计入 refcount；紫色 WEAK 弱引用边不计入。",
+            "选中「单剪」等剪线牌后，按住鼠标左键划过强引用边并松手即可剪断。",
+            "当一名敌人的 STRONG 入边全部归零时，会立刻触发 GC 垃圾回收并将其清除。",
+            "右键 WRITE 会朝鼠标方向发射写入攻击，不消耗手牌与工作内存。",
+        ),
+        keys=("左键划线  剪断强引用", "右键  WRITE 写入普攻", "1-5 / 滚轮  切换手牌"),
+        diagram="refcount",
+    ),
+    ManualEntry(
+        id="GC_CASCADE",
+        title="垃圾回收与级联冲击波",
+        en="GC CASCADE",
+        category="核心战斗",
+        summary="剪断上游核心节点的引用，可以让下游整片依赖子树一并归零回收。",
+        points=(
+            "任意节点被 GC 清除时，都会释放一次 GC 冲击波；子树越大越深，冲击波范围越广。",
+            "若先清理外围子节点，可缩小后续主节点的冲击波威胁，灵活控制战场风险。",
+            "部分重型目标（如大对象 LOH 或固定锚点）无法直接靠剪线清除，需要配合伤害或先解前置机制。",
+        ),
+        keys=("先断父引用  触发连锁 GC", "观察节点连线方向  预判冲击波"),
+        diagram="gc",
+    ),
+    ManualEntry(
+        id="MEMORY_WORK",
+        title="内存网格与工作内存",
+        en="MEMORY GRID & WORK",
+        category="内存资源",
+        summary="你的牌组就装在内存网格里，剩下的空闲格子就是每场战斗可用的 WORK 工作内存上限。",
+        points=(
+            "每张卡牌占据固定网格（如 1×1、1×2）；卡牌装得越满，留白越少，可用 WORK 越紧。",
+            "打出卡牌会占用对应点数的 WORK，随后随时间自动逐格恢复。",
+            "坏死格（红色叉格）会永久挤占网格空间，既不能放牌也不算空闲 WORK；可通过纠错码、事件或商店修复。",
+        ),
+        keys=("右侧 HUD  查看 WORK 与坏死格", "G 键  弃置当前手牌重抽"),
+        diagram="grid",
+    ),
+    ManualEntry(
+        id="QUALITY_CRASH",
+        title="画质资源与渲染崩溃",
+        en="QUALITY & CRASH",
+        category="内存资源",
+        summary="画面清晰度本身就是你的战略资源：高负载、坏死格与特定敌人会持续拉低画质。",
+        points=(
+            "当前 WORK 占用越高、坏死格越多，战场画质越低，画面会逐步进入像素化降采样。",
+            "画质低于 75% 时会触发低画质增伤加成（风险与输出并存）；但画质归零持续超过 0.8 秒将进入「渲染崩溃」并持续掉血。",
+            "使用「纠错码 ECC」或控制 WORK 释放节奏，可以迅速把画质拉回安全区间。",
+        ),
+        keys=("右上 QUAL 条  监控当前画质", "ECC 纠错码  净化污染并修坏死格"),
+        diagram="quality",
+    ),
+    ManualEntry(
+        id="DASH_FOCUS",
+        title="冲刺无敌与专注慢放",
+        en="DASH & FOCUS",
+        category="核心战斗",
+        summary="面对密集弹幕与精准划线时机，善用冲刺与时间减速是存活的关键。",
+        points=(
+            "按 E 键朝鼠标方向短距离冲刺，冲刺瞬间附带短暂无敌帧，可用来穿过敌方弹幕。",
+            "按住鼠标中键消耗右下角 FOCUS 条进入时间减速，方便从容观察引用线并精准划线剪断。",
+            "移动（WASD / 方向键）在冲刺与慢放期间依然灵敏响应。",
+        ),
+        keys=("WASD / 方向键  移动", "E  向鼠标方向冲刺", "按住鼠标中键  时间减速"),
+        diagram="dash",
+    ),
+    ManualEntry(
+        id="MAP_GIT_NAV",
+        title="Git 远征分支与节点",
+        en="GIT BRANCH MAP",
+        category="远征地图",
+        summary="整场远征是一张 15 列 30 节点的 Git 提交分支图，你需要规划通往守卫的最佳路线。",
+        points=(
+            "拖动地图空白处或按住中键可自由平移，滚轮缩放，按 F 快速回到当前 HEAD 位置。",
+            "节点包含：战斗、区段首领、偶遇事件、纯收益补给房、黑市商店、系统惩罚房与终点守卫。",
+            "点击任意节点会在右侧以浮层展开详情（不会挤压地图），点击「进入」推进 HEAD。",
+        ),
+        keys=("左键/中键拖拽  平移地图", "滚轮  缩放", "F  聚焦当前 HEAD", "Tab  图例浮层"),
+        diagram="map",
+    ),
+    ManualEntry(
+        id="DECK_LOADOUT",
+        title="整备、旋转装配与 ++ 合成",
+        en="LOADOUT & MERGE++",
+        category="整备进阶",
+        summary="只有放进左侧内存网格且未落入坏死格的卡牌，才会在战斗中进入你的牌堆。",
+        points=(
+            "从右侧仓库拖动卡牌到左侧内存网格；拖拽过程中按 R 键可旋转 90° 贴合空位。",
+            "将两张同名且未升级的卡牌互相拖到一起，或点击「合成 ++」，即可免费二合一升级为强力 ++ 形态！",
+            "不需要的卡牌可以直接拖到仓库右上角「回收换碎片」区出售，精简牌组并回笼资金。",
+        ),
+        keys=("左键拖拽  装配/移出", "拖拽中按 R  旋转 90°", "同名互拖  免费合成 ++"),
+        diagram="deck",
+    ),
+    ManualEntry(
+        id="SHOP_RECYCLE",
+        title="黑市商店、回收与维修",
+        en="BLACK MARKET",
+        category="远征地图",
+        summary="商店采用 2×2 货架，按路线前/中/后段动态提升高稀有卡牌与插件的刷新概率。",
+        points=(
+            "可消耗碎片购买卡牌、插件、回溯与跳跃行动；每家店最多消耗 1 碎片刷新 4 次。",
+            "点击底部「回收已有手牌」可随时出售不需要的卡牌换取碎片（至少保留 1 张牌）。",
+            "点击底部「修复坏死格」可直接付费清理内存坏页，保持健康的工作内存上限。",
+        ),
+        keys=("点击商品  购买 / 替换插件", "底部按钮  刷新 / 回收手牌 / 修格"),
+        diagram="shop",
+    ),
+    ManualEntry(
+        id="EVENT_REWARD_PUNISH",
+        title="事件条件、补给房与惩罚房",
+        en="EVENTS & ROOMS",
+        category="远征地图",
+        summary="除战斗外，路线上穿插着风险决策事件、纯收益补给节点与系统惩罚房间。",
+        points=(
+            "偶遇事件部分选项带有「条件：...（不消耗）」软门槛，达标即可无损领取收益，未达标时置灰。",
+            "补给节点（奖励房）全为纯收益；含自选目标的选项会弹出画廊让你亲手挑选卡牌或插件。",
+            "惩罚节点要求你从数种代价中选择最能承受的一项（且可通过地图回溯撤销）。",
+        ),
+        keys=("数字键 1-5 / 点击  选择", "Enter  确认", "Esc  返回上一层预览"),
+        diagram="event",
+    ),
+    ManualEntry(
+        id="PLUGINS_SETS",
+        title="插件系统与套装合成",
+        en="PLUGINS & SETS",
+        category="整备进阶",
+        summary="插件提供强力的跨战斗常驻加成或条件触发效果，初始上限 4 枚（最高可扩展至 6 枚）。",
+        points=(
+            "「复制」插件会镜像紧邻其前方的插件效果（含负面代价），注意插件架上的排列位置。",
+            "集齐守护进程三件套（内联缓存 + 冗余副本 + 校验位）会自动合成为终极「守护进程」，且只占 1 格槽位！",
+            "插件架满时，在商店购买新插件可选择替换旧插件；或在事件/奖励中扩展插件上限。",
+        ),
+        keys=("整备左侧下方  查看已装插件", "悬停插件  查看完整触发词条"),
+        diagram="plugin",
+    ),
+    ManualEntry(
+        id="REWIND_JUMP",
+        title="时间线回溯与支线跳跃",
+        en="REWIND & JUMP",
+        category="远征地图",
+        summary="回溯与跳跃是改写 Git 远征路线的核心策略工具，可在商店或事件/奖励中获得。",
+        points=(
+            "回溯（REWIND）：撤销刚刚完成的房间，退回上一个节点并恢复结算前的全部状态（血量/碎片/牌组）。",
+            "跳跃（JUMP）：在完成事件房后，可横向跳到同列的另一条支线未探索节点，既保住当前收益又切换路线。",
+            "注意：守卫战节点一旦通过不可回溯，请提前在整备界面调整好卡组状态。",
+        ),
+        keys=("点击地图节点  在右侧浮层触发", "顶部 HUD  查看回溯/跳跃余量"),
+        diagram="rewind",
+    ),
+    ManualEntry(
+        id="APP_LAYER",
+        title="第二层：应用层特性",
+        en="APPLICATION LAYER",
+        category="远征地图",
+        summary="击败第一层守卫后进入应用层，这里汇集了弹窗广告组、会话验证机制与全新高阶补给。",
+        points=(
+            "弹窗广告组：剪断金色供能线可让加载器停刷弹窗；剪断青色关闭线或击破弹窗可释放被锁住的手牌槽，并削盾破防广告源。",
+            "第二层拥有独立的 16 个应用层事件与 8 个高阶补给模板（包含永久手牌上限 +1、复制卡牌、双卡升 ++ 等）。",
+            "未走过的标记战斗节点可能会在最终守卫战中化作债务回声，合理平衡路线与成长。",
+        ),
+        keys=("剪金线  停刷弹窗", "剪青线  解锁被挡手牌槽"),
+        diagram="applayer",
+    ),
+)
+
+ENTRY_BY_ID = {e.id: e for e in MANUAL_ENTRIES}
+ENTRY_INDEX = {e.id: i for i, e in enumerate(MANUAL_ENTRIES)}
+CATEGORIES = ("核心战斗", "内存资源", "远征地图", "整备进阶")
+
+
+def entry_for_id(entry_id):
+    if not isinstance(entry_id, str):
+        return None
+    return ENTRY_BY_ID.get(entry_id.strip().upper())
