@@ -7,6 +7,13 @@
   "boss": false,
   "type": "battle",
   "shards": 0,
+  "status": "legacy_playtest",
+  "formal_entry": false,
+  "replaced_by": [
+    "l2_04_c8u",
+    "l2_06_c10u"
+  ],
+  "status_note": "历史自定义试玩关；正式入口已由第二层 l2_04_c8u / l2_06_c10u 接入弹窗广告组，本关不进入正式地图池。",
   "nodes": [
     {
       "id": "scope",

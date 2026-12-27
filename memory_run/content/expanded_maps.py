@@ -53,6 +53,11 @@ LAYERS = {
     },
 }
 
+# 正式入口实际使用的 17 场普通战斗关卡（第一层 9 + 第二层 8）；
+# 历史试玩关 rt_08_app_popup_ad / rt_09_app_login_verify 不在其中。
+FORMAL_BATTLE_LEVEL_CODES = tuple(
+    code for info in LAYERS.values() for code in info["levels"])
+
 # 退火搜索参数：硬约束（配额 / 路线总量 / 第一列）优先；满足后再压低排布聚集度。
 # 软能量 = 相邻同型次数（战斗 ×5 权重，优先打散连续战斗） + 整列同型列数 × 120。
 _STEPS = 16000

@@ -5,6 +5,13 @@ Alpha 阶段不保证存档/接口兼容。
 
 ## [Unreleased]
 
+### Added（2026-12-26 正式入口接入 #312 / #333）
+
+- 新增第一层双子守卫正式关卡 `twin_cat_guardian`，与本地展示关 `twin_cat_demo` 分离；`TWIN_A` / `TWIN_B` 仍为内部限定种类，公开编辑器保留原 23 种敌人
+- 第一层 5 张扩容图、旧兼容图与地图预览统一切到 `twin_cat` 守卫；第二层 5 张仍走 `runtime_layer_boss` → 梁文峰 `rt_07`
+- 正式入口可经第二层 `l2_04_c8u` / `l2_06_c10u` 实际进入弹窗广告组战斗；`rt_08_app_popup_ad` / `rt_09_app_login_verify` 标注为历史试玩/已废弃，不进入正式关卡池
+- 新增 `content/level_catalog.py` 统一 Boss 路由与正式/试玩关卡分类，新增 `tools/formal_entry_integration_test.py` 入口级回归
+
 ### Added（2026-12-14 v0.6 运行时层普通/精英敌人，#125）
 
 - 内容层接入 7 种新敌人：`RUNNER` / `BRUTE` / `MARKSMAN` / `SHORT` / `SPLITTER` / `GATE` / `LOH`；`KEEP_ENEMIES` 扩为 14 种，并补充分组、中文名与编辑器默认半径

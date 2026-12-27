@@ -1,0 +1,38 @@
+{
+  "entry_seed": 1,
+  "entry_layer_map_key": "switchback",
+  "layer1_map_key": "switchback",
+  "layer1_guardian": {
+    "commit": "02_c14_0",
+    "boss": "twin_cat",
+    "level_code": "twin_cat_guardian"
+  },
+  "twin_cat_battle_room": "twin_cat_guardian",
+  "twin_cat_kinds": [
+    "TWIN_A",
+    "TWIN_B",
+    "TWIN_SYNC"
+  ],
+  "layer2_map_key": "stack_ascent",
+  "layer2_battle_levels": [
+    "l2_01_c1l",
+    "l2_02_c4u",
+    "l2_03_c5l",
+    "l2_04_c8u",
+    "l2_05_c9u",
+    "l2_06_c10u",
+    "l2_07_c12u",
+    "l2_08_c14l"
+  ],
+  "layer2_guardian": {
+    "commit": "02_c14_0",
+    "boss": "runtime_layer_boss",
+    "level_code": "rt_07"
+  },
+  "popup_battle_room": "l2_06_c10u",
+  "popup_kinds": [
+    "AD_LOADER",
+    "AD_SERVER",
+    "POPUP"
+  ]
+}
