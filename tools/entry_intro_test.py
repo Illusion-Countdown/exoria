@@ -47,7 +47,7 @@ def _capture(girl_id="deepseek", t=1.0, seed=42361, layer=None):
 
 def test_titles_story_and_no_route_preview():
     ui, direct, wrapped = _capture("deepseek", t=1.0)
-    assert set(ui) == {"reroll", "enter", "back"}
+    assert set(ui) == {"enter", "back"}
     for s in ("正式远征", "第一层 · 运行时层", "法则：无人引用即消失。",
               "主线剧情 // 本局简报", "自机档案 // PILOT",
               "战斗特性 // KIT", "现在可以公布的情报:"):

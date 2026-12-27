@@ -21,12 +21,13 @@ def main():
     assert "formal" in app.ui, "标题缺少正式远征入口"
     assert "custom" in app.ui, "标题缺少自定义关卡入口"
 
-    # 入口可开；地图按 seed 生成
+    # 入口可开；已移除手动种子与重掷按钮，每局自动随机种子
     assert app.open_entry()
     assert app.state == "entry"
     app.draw()
-    for key in ("enter", "reroll", "back"):
+    for key in ("enter", "back"):
         assert key in app.ui, "入口缺少按钮 %s" % key
+    assert "reroll" not in app.ui, "入口不应再显示手动重掷种子按钮"
     layer = app.entry_layer
     assert isinstance(layer, dict) and layer.get("commits"), "入口没有地图数据"
     assert len(layer["commits"]) == 30, "第一层应为 30 节点扩容新地图"
@@ -45,7 +46,14 @@ def main():
     assert [c.get("type") for c in again["commits"]] == \
            [c.get("type") for c in layer["commits"]], "同 seed 结果不一致"
 
-    # 重掷换种子
+    # 正常连续新开两局时自动随机换种子
+    assert app.start_formal_run()
+    seed_run1 = app.entry_seed
+    assert app.start_formal_run()
+    seed_run2 = app.entry_seed
+    assert seed_run1 != seed_run2, "每次新开一局应自动生成新种子"
+
+    # 测试接口仍支持显式指定种子以便确定性回归
     app.reroll_entry(seed=424242)
     assert app.entry_seed == 424242
     assert app.entry_layer is not None
@@ -53,6 +61,7 @@ def main():
 
     # 进入第一层：接入现有地图流程
     assert app.start_formal_run()
+    assert app.entry_seed == 424242
     assert app.state == "map", "进入第一层后应停在 Git 地图"
     assert app.map_state is not None
     assert app.map_state.head == app.entry_layer["start"]

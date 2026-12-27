@@ -367,6 +367,45 @@ def test_round6_tutorial_avg_events_and_prep_layout():
     print("[ok] Round 6：DeepSeek 独立新手教学层、事件 AVG 对话→选项切换与三栏整备重排")
 
 
+def test_round7_event_choice_bars_and_hover_previews():
+    from memory_run.content import content_pools as cp
+    from memory_run.run.runtime_flow import RuntimeSession
+    app = App(fullscreen=False, headless=True)
+    assert app.reroll_entry(seed=23) and app.start_formal_run()
+    # 1. 卡牌事件（单人）：紧凑居中横向决策条 + 卡牌悬停预览子块
+    s_card = RuntimeSession("c01", "event", cp.get_event("EV_GC_EVE"), skip_dialogue=True)
+    app.runtime_session = s_card
+    app.state = "runtime_room"
+    app.draw()
+    assert len(app.ui["options"]) == 3
+    assert all(r.h <= 190 and r.w >= 1000 for r in app.ui["options"])
+    chips = app.ui.get("preview_chips") or []
+    assert chips and any(tip["tag"].startswith("CARD") for _, tip in chips)
+    app._mouse_pos = lambda: chips[0][0].center
+    app.draw()
+    # 2. 插件事件（带 NPC 立绘）：插件悬停预览子块 + 居中对称决策条
+    s_plg = RuntimeSession("c02", "event", cp.get_event("EV_LOH_PINNED"), skip_dialogue=True)
+    app.runtime_session = s_plg
+    app._mouse_pos = lambda: (0, 0)
+    app.draw()
+    chips2 = app.ui.get("preview_chips") or []
+    assert chips2 and any(tip["tag"].startswith("PLUGIN") for _, tip in chips2)
+    # 居中检查（含 NPC 时选项条严格水平居中于 2560 逻辑画布）
+    assert abs(app.ui["options"][0].centerx - 1280) <= 2
+    app._mouse_pos = lambda: chips2[0][0].center
+    app.draw()
+    # 3. 正式入口去除种子显示与重掷按钮，每开新局自动随机新种子
+    assert app.open_entry()
+    app.draw()
+    assert "reroll" not in app.ui and "enter" in app.ui
+    assert app.start_formal_run()
+    s1 = app.run.seed
+    assert app.start_formal_run()
+    s2 = app.run.seed
+    assert s1 != s2, (s1, s2)
+    print("[ok] Round 7：事件居中紧凑决策条、顶部无框渐变、卡牌/插件子块悬停预览与每局自动随机种子")
+
+
 def main():
     test_manual_progressive_unlock_and_persistence()
     test_warehouse_sell_and_5card_fan_hand()
@@ -375,6 +414,7 @@ def main():
     test_round3_and_round4_consistency_fixes()
     test_round5_battle_keys_and_end_screen()
     test_round6_tutorial_avg_events_and_prep_layout()
+    test_round7_event_choice_bars_and_hover_previews()
     pygame.quit()
     print("OVERHAUL REGRESSION OK")
     return 0

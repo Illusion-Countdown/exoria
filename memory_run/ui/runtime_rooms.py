@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""运行层事件 / 奖励 / 惩罚房间的面板绘制（AVG 对话先行 → 随后弹出决策选项卡片）。
+"""运行层事件 / 奖励 / 惩罚房间的面板绘制（AVG 对话先行 → 居中决策条 + 卡牌/插件悬停预览）。
 
 只读 ``RuntimeSession`` 与 ``RunState``，返回可点击区域 ``ui``；不改状态、不结算。
-复用现有游戏美术资源（自机高清立绘 + enemy_art 真实敌人/进程图集）。
+复用现有游戏美术资源（自机高清立绘 + enemy_art 真实敌人/进程图集 + tooltip 悬浮预览）。
 """
 import pygame
 
@@ -16,18 +16,19 @@ from memory_run.run import event_effects
 from memory_run.ui import dialogue_ui
 from memory_run.ui import redesign as R
 from memory_run.ui import reward_gallery
+from memory_run.ui.tooltip import card_tooltip_data, plugin_tooltip_data, draw_tooltip
 
 EVENT_COLOR = (110, 196, 245)
 REWARD_COLOR = (118, 214, 152)
 PUNISH_COLOR = (242, 106, 122)
 BG = (7, 10, 16)
-PANEL_BG = (10, 16, 25)
-PANEL_LINE = (46, 66, 86)
 TEXT_MID = (196, 210, 224)
 COST_COLOR = (255, 158, 146)
 GAIN_COLOR = (122, 240, 188)
 
-# 按事件/惩罚 ID 或 NPC 关键词映射到游戏内已有敌人贴图，充分复用美术资源。
+_GRADIENT_CACHE = {}
+
+# 按事件/惩罚 ID 映射到游戏内已有敌人贴图，充分复用美术资源。
 _NPC_ART_HINTS = (
     ("LOH", "LOH"),
     ("GATE", "GATE"),
@@ -158,6 +159,51 @@ def option_cost_text(opt, empty="无"):
     return "；".join(parts) if parts else empty
 
 
+def _option_preview_items(opt):
+    """提取选项里涉及的具体卡牌或插件，用于渲染可鼠标悬浮预览的子块标签。"""
+    out = []
+    seen = set()
+    for role, effs in (("cost", opt.get("cost") or []), ("gain", opt.get("gain") or [])):
+        for eff in effs:
+            if not isinstance(eff, dict):
+                continue
+            kind = eff.get("type")
+            if kind in ("card", "remove_card", "upgrade_card") and eff.get("key"):
+                ckey = str(eff["key"])
+                sig = ("card", ckey)
+                if sig in seen or ckey not in CARD_DEFS:
+                    continue
+                seen.add(sig)
+                d = CARD_DEFS[ckey]
+                tip = card_tooltip_data(ckey)
+                if tip:
+                    out.append({
+                        "kind": "card",
+                        "label": "卡牌 · %s" % (d.get("cn") or ckey),
+                        "accent": tuple(d.get("color", CYAN)[:3]),
+                        "tooltip": tip,
+                        "role": role,
+                    })
+            elif kind == "grant_plugin" and eff.get("id"):
+                pid = str(eff["id"])
+                sig = ("plugin", pid)
+                if sig in seen:
+                    continue
+                seen.add(sig)
+                pdef = plugin_pool.get_plugin(pid)
+                if pdef:
+                    tip = plugin_tooltip_data(pdef)
+                    if tip:
+                        out.append({
+                            "kind": "plugin",
+                            "label": "插件 · %s" % (pdef.get("name") or pid),
+                            "accent": tuple(tip.get("accent", GOLD)[:3]),
+                            "tooltip": tip,
+                            "role": role,
+                        })
+    return out
+
+
 def _localize_log(lines):
     """把结算器日志里的卡牌 key 换成玩家看到的中文卡名。"""
     out = []
@@ -228,15 +274,33 @@ def _parse_speaker(line, pilot_name, npc_name):
     """按对话内容智能判断说话人与站位（left=自机 / right=NPC / center=旁白）。"""
     s = str(line or "").strip()
     if npc_name:
-        if ("我问" in s or "我说" in s or "我答" in s or "我仰头" in s or s.startswith("「") and "我" in s and "它" not in s):
+        if ("我问" in s or "我说" in s or "我答" in s or "我仰头" in s
+                or (s.startswith("「") and "我" in s and "它" not in s)):
             return pilot_name, "left", "自机回应"
-        if ("「" in s and ("它" in s or "说" in s or "喊" in s or "问" in s or npc_name in s)):
+        if "「" in s and ("它" in s or "说" in s or "喊" in s or "问" in s or npc_name in s):
             return npc_name, "right", "现场对象"
     if s.startswith("「") and not npc_name:
         return "系统提示", "right", "TERMINAL"
     if "我" in s[:6]:
         return pilot_name, "left", "现场观察"
     return ("系统记录", "center", "EVENT LOG")
+
+
+def _v_gradient(w, h, top_alpha, bot_alpha, color=(5, 10, 18)):
+    """生成并缓存柔和无边框垂直透明渐变层，替代生硬的矩形框。"""
+    key = (w, h, top_alpha, bot_alpha, color)
+    surf = _GRADIENT_CACHE.get(key)
+    if surf is not None:
+        return surf
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    r, g, b = color
+    for yy in range(h):
+        k = yy / float(max(1, h - 1))
+        a = int(round(top_alpha + (bot_alpha - top_alpha) * k))
+        if a > 0:
+            pygame.draw.line(surf, (r, g, b, max(0, min(255, a))), (0, yy), (w, yy))
+    _GRADIENT_CACHE[key] = surf
+    return surf
 
 
 # ---------------------------------------------------------------- 部件
@@ -259,14 +323,12 @@ def _stage_bg(screen, run, accent, t):
     if run is not None and getattr(run, "map", None) is not None:
         layer = str((getattr(run.map, "data", None) or {}).get("layer") or "runtime")
     screen.blit(R.background(layer), (0, 0))
-    # 柔和暗化四周，突出中间立绘与下方对话/选项卡片
     veil = pygame.Surface((W, H), pygame.SRCALPHA)
-    veil.fill((4, 8, 15, 118))
+    veil.fill((4, 8, 15, 110))
     screen.blit(veil, (0, 0))
-    # 顶部标题条
-    top = pygame.Rect(0, 0, W, 138)
-    pygame.draw.rect(screen, (7, 12, 20), top)
-    pygame.draw.line(screen, dim(accent, 0.72), (100, 136), (W - 100, 136), 2)
+    # 顶部柔和渐变头带（取代厚重实心黑块）
+    screen.blit(_v_gradient(W, 180, 210, 0, (6, 11, 19)), (0, 0))
+    pygame.draw.line(screen, dim(accent, 0.45), (100, 134), (W - 100, 134), 1)
 
 
 def _header(screen, session, run, accent):
@@ -287,95 +349,142 @@ def _header(screen, session, run, accent):
     blit_text(screen, text, (W - 220, 82), 19, TEXT_MID, anchor="topright", mono=True)
 
 
-def _draw_stage_characters(screen, session, run, accent, speaking_side, t, compact=False):
+def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choice_mode=False):
+    """保持对话与决策阶段一致的大型核心角色立绘（左自机 DeepSeek/Claude，右敌人/NPC）。"""
     gid = str(getattr(run, "girl_id", "deepseek") or "deepseek")
     npc_name = _npc_name(session.content)
     npc_kind = _npc_enemy_kind(session.content)
-    foot_y = 660 if compact else 1130
-    max_h = 490 if compact else 810
-    left_cx = 390 if compact else 560
-    right_cx = 2160 if compact else 1960
-    right_cy = 415 if compact else 580
+    has_npc = bool(npc_kind or npc_name)
+    if choice_mode:
+        # 决策态：左右完整大立绘分列两侧，把舞台正中央优雅让给居中选项条！
+        left_cx = 365 if has_npc else 440
+        foot_y = 1230
+        max_h = 840
+        right_cx = 2195
+        right_cy = 600
+        right_size = 310
+    else:
+        left_cx = 560
+        foot_y = 1130
+        max_h = 810
+        right_cx = 1960
+        right_cy = 580
+        right_size = 300
 
     dialogue_ui.draw_pilot_stage(
         screen, girl_id=gid, cx=left_cx, foot_y=foot_y,
         max_h=max_h, active=(speaking_side in ("left", "both", "center")),
-        with_whale=(not compact), t=t,
+        with_whale=(not choice_mode), t=t,
     )
-    if npc_kind or npc_name:
+    if has_npc:
         dialogue_ui.draw_enemy_showcase(
             screen, npc_kind, cx=right_cx, cy=right_cy,
-            size=240 if compact else 300, accent=accent,
+            size=right_size, accent=accent,
             active=(speaking_side in ("right", "both")), t=t,
         )
         if npc_name:
-            nr = pygame.Rect(right_cx - 150, right_cy + (162 if compact else 200), 300, 40)
-            panel(screen, nr, fill=(10, 18, 28), line=dim(accent, 0.7), radius=10, width=1, alpha=224)
+            nr = pygame.Rect(right_cx - 146, right_cy + 198, 292, 40)
+            panel(screen, nr, fill=(10, 18, 28), line=dim(accent, 0.72), radius=12, width=1, alpha=220)
             blit_text(screen, npc_name, nr.center, 18, WHITE, bold=True, anchor="center")
 
 
-def _draw_choice_card(screen, rect, opt, index, accent, unavailable=False,
-                      reason="", hover=False):
-    """宽幅决策选项卡片（AVG 对话结束后在下半屏并排展开）。"""
+def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
+                     reason="", hover=False, mouse=None):
+    """AVG 经典居中横向决策条：字大清晰、严格居中、支持卡牌/插件子块悬停预览。"""
     r = pygame.Rect(rect)
     if unavailable:
-        fill = (11, 14, 19)
-        border = (56, 66, 80)
+        fill = (10, 14, 20)
+        border = (54, 64, 78)
     elif hover:
-        fill = mix((14, 24, 36), accent, 0.16)
+        fill = mix((13, 24, 38), accent, 0.22)
         border = accent
     else:
-        fill = (11, 19, 30)
-        border = dim(accent, 0.68)
-    panel(screen, r, fill=fill, line=border, radius=20,
-          width=3 if (hover and not unavailable) else 2, alpha=244)
-    pygame.draw.rect(screen, border if not unavailable else (56, 66, 80),
-                     (r.x + 20, r.y + 1, r.w - 40, 4), border_radius=2)
-    # 左上编号徽章
-    badge = pygame.Rect(r.x + 22, r.y + 22, 46, 36)
-    panel(screen, badge, fill=(18, 30, 44) if not unavailable else (16, 18, 22),
-          line=accent if not unavailable else (68, 76, 88), radius=10, width=1, alpha=240)
-    blit_text(screen, str(index + 1), badge.center, 20,
+        fill = (10, 19, 31)
+        border = dim(accent, 0.72)
+    if hover and not unavailable:
+        glow(screen, r.centerx, r.centery, int(r.w * 0.42), accent, 0.14)
+    panel(screen, r, fill=fill, line=border, radius=18,
+          width=3 if (hover and not unavailable) else 2, alpha=236)
+    # 左右柔和强调边线
+    side_col = border if not unavailable else (54, 64, 78)
+    pygame.draw.rect(screen, side_col, (r.x + 2, r.y + 18, 4, r.h - 36), border_radius=2)
+    pygame.draw.rect(screen, side_col, (r.right - 6, r.y + 18, 4, r.h - 36), border_radius=2)
+
+    # 左侧居中菱形/圆角数字序号
+    badge = pygame.Rect(r.x + 26, r.centery - 24, 48, 48)
+    panel(screen, badge,
+          fill=(18, 34, 50) if (hover and not unavailable) else (14, 22, 34),
+          line=accent if not unavailable else (66, 74, 86), radius=12, width=2 if hover else 1, alpha=245)
+    blit_text(screen, str(index + 1), badge.center, 22,
               WHITE if not unavailable else DIM, bold=True, mono=True, anchor="center")
+
+    # 右侧不可用原因或轻量操作提示
     if unavailable:
-        tag = reason if reason and len(reason) <= 18 else "条件未满足"
-        blit_text(screen, tag, (r.right - 22, r.y + 40), 15, COST_COLOR,
+        tag = reason if reason and len(reason) <= 16 else "条件未满足"
+        blit_text(screen, tag, (r.right - 26, r.y + 28), 16, COST_COLOR,
                   bold=True, anchor="midright")
+
+    # 预览子块（若该选项包含具体卡牌或插件）
+    previews = _option_preview_items(opt)
+    has_chips = bool(previews)
+
+    # 标题大字严格水平居中
+    title_y = r.y + (34 if has_chips else 42)
+    blit_text(screen, opt.get("label", "?"), (r.centerx, title_y), 28,
+              WHITE if not unavailable else DIM, bold=True, anchor="center")
+
+    # 代价/条件 + 预期收益（大字居中分两行或并排，紧凑无留白）
+    cost_txt = "代价：" + option_cost_text(opt)
+    gain_txt = "收益：" + effects_text(opt.get("gain") or [])
+    max_line_w = r.w - 190
+    if text_w(cost_txt + "    |    " + gain_txt, 19) <= max_line_w:
+        # 较短时合并居中展示，视觉更轻盈紧凑
+        row_y = r.y + (78 if has_chips else 100)
+        cw = text_w(cost_txt, 19)
+        sep_w = text_w("   ·   ", 19)
+        gw = text_w(gain_txt, 19)
+        start_x = r.centerx - (cw + sep_w + gw) // 2
+        blit_text(screen, cost_txt, (start_x, row_y), 19,
+                  COST_COLOR if not unavailable else (136, 124, 132), anchor="midleft")
+        blit_text(screen, "   ·   ", (start_x + cw, row_y), 19,
+                  (86, 104, 122), anchor="midleft")
+        blit_text(screen, gain_txt, (start_x + cw + sep_w, row_y), 19,
+                  GAIN_COLOR if not unavailable else DIM, anchor="midleft")
+        chip_y = row_y + 38
     else:
-        blit_text(screen, "点击 / 按 %d" % (index + 1), (r.right - 22, r.y + 40), 14,
-                  dim(accent, 0.88), mono=True, anchor="midright")
+        row1_y = r.y + (72 if has_chips else 84)
+        c_ln = _wrap(cost_txt, 18, max_line_w)[0]
+        g_ln = _wrap(gain_txt, 18, max_line_w)[0]
+        blit_text(screen, c_ln, (r.centerx, row1_y), 18,
+                  COST_COLOR if not unavailable else (136, 124, 132), anchor="center")
+        blit_text(screen, g_ln, (r.centerx, row1_y + 30), 18,
+                  GAIN_COLOR if not unavailable else DIM, anchor="center")
+        chip_y = row1_y + 62
 
-    # 选项标题（支持最多 2 行）
-    title_lines = _wrap(opt.get("label", "?"), 25, r.w - 48, bold=True)[:2]
-    ty = r.y + 74
-    for ln in title_lines:
-        blit_text(screen, ln, (r.x + 24, ty), 25, WHITE if not unavailable else DIM, bold=True)
-        ty += 34
-
-    pygame.draw.line(screen, (38, 56, 74), (r.x + 24, ty + 8), (r.right - 24, ty + 8), 1)
-    cy = ty + 24
-
-    # 代价 / 条件块
-    cost_txt = option_cost_text(opt)
-    blit_text(screen, "代价 / 条件", (r.x + 24, cy), 15,
-              COST_COLOR if not unavailable else (142, 126, 134), bold=True)
-    cy += 26
-    for ln in _wrap(cost_txt, 18, r.w - 48)[:3]:
-        blit_text(screen, ln, (r.x + 24, cy), 18,
-                  (246, 198, 192) if not unavailable else (128, 122, 128))
-        cy += 26
-
-    cy += 14
-    # 收益块
-    gain_effs = opt.get("gain") or []
-    blit_text(screen, "预期收益", (r.x + 24, cy), 15,
-              GAIN_COLOR if not unavailable else DIM, bold=True)
-    cy += 26
-    for ln in _wrap(effects_text(gain_effs), 18, r.w - 48)[:3]:
-        if cy + 20 <= r.bottom - 18:
-            blit_text(screen, ln, (r.x + 24, cy), 18,
-                      (178, 246, 214) if not unavailable else DIM)
-            cy += 26
+    # 居中渲染可悬停预览的卡牌/插件子块
+    chip_hits = []
+    if has_chips:
+        gap = 16
+        specs = []
+        for pv in previews[:3]:
+            lbl = pv["label"] + "（悬停预览）"
+            pw = max(180, int(text_w(lbl, 15, bold=True)) + 34)
+            specs.append((pv, lbl, pw))
+        total_w = sum(s[2] for s in specs) + gap * (len(specs) - 1)
+        cx0 = r.centerx - total_w // 2
+        cy = min(r.bottom - 24, chip_y)
+        for pv, lbl, pw in specs:
+            cr = pygame.Rect(cx0, cy - 18, pw, 36)
+            chov = mouse is not None and cr.collidepoint(mouse)
+            ac = pv["accent"]
+            panel(screen, cr, fill=mix((10, 18, 28), ac, 0.34 if chov else 0.16),
+                  line=ac if chov else dim(ac, 0.85), radius=10,
+                  width=2 if chov else 1, alpha=245)
+            blit_text(screen, lbl, cr.center, 15, WHITE if chov else ac,
+                      bold=True, anchor="center")
+            chip_hits.append((cr, pv["tooltip"]))
+            cx0 += pw + gap
+    return chip_hits
 
 
 # ---------------------------------------------------------------- 主入口
@@ -391,6 +500,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
     ui = {
         "options": [], "confirm": None, "back": None, "continue": None,
         "dialogue_next": None, "dialogue_skip": None, "dialogue_replay": None,
+        "preview_chips": [],
     }
     pilot = _pilot_name(run)
     npc = _npc_name(session.content)
@@ -401,7 +511,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
         idx = max(0, min(len(lines) - 1, int(getattr(session, "dialogue_idx", 0))))
         cur_line = lines[idx]
         speaker, side, tag = _parse_speaker(cur_line, pilot, npc)
-        _draw_stage_characters(screen, session, run, accent, side, t, compact=False)
+        _draw_stage_characters(screen, session, run, accent, side, t, choice_mode=False)
         is_last = (idx >= len(lines) - 1)
         box_ui = dialogue_ui.draw_avg_box(
             screen,
@@ -421,7 +531,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
 
     # ---- 无分支线性事件（保留兼容）
     if session.content.get("structure") == "linear":
-        _draw_stage_characters(screen, session, run, accent, "both", t, compact=False)
+        _draw_stage_characters(screen, session, run, accent, "both", t, choice_mode=False)
         text_seq = (session.content.get("after") if session.phase == "after"
                     else session.content.get("body")) or ["..."]
         body_txt = "\n".join(str(x) for x in text_seq[:3])
@@ -435,57 +545,81 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
             ui["continue"] = box_ui["choices"][0][1]
         return ui
 
-    # ---- 阶段 2：选项决策（上方立绘 + 对话摘要，下方 3 张宽幅决策卡）
+    # ---- 阶段 2：AVG 视觉小说居中决策态（左右保留完整核心立绘 + 顶部无框渐变台词 + 正中紧凑选项条）
     if session.phase == "choose":
-        _draw_stage_characters(screen, session, run, accent, "both", t, compact=True)
-        # 中上：精炼剧情摘要框 + 重看对话按钮
-        sum_r = pygame.Rect(690, 200, 1180, 410)
-        panel(screen, sum_r, fill=(8, 15, 25), line=dim(accent, 0.55), radius=22, width=2, alpha=232)
-        blit_text(screen, "SCENE SUMMARY  //  现场情势", (sum_r.x + 32, sum_r.y + 28),
-                  13, accent, bold=True, mono=True)
-        if lines:
-            rep_r = pygame.Rect(sum_r.right - 168, sum_r.y + 18, 144, 36)
-            rhov = mouse is not None and rep_r.collidepoint(mouse)
-            panel(screen, rep_r, fill=(22, 34, 48) if rhov else (12, 20, 32),
-                  line=accent if rhov else (66, 88, 110), radius=10, width=1, alpha=235)
-            blit_text(screen, "重看对话", rep_r.center, 15, WHITE if rhov else TEXT_MID,
-                      bold=True, anchor="center")
-            ui["dialogue_replay"] = rep_r
-        # 显示最后 3 段关键对话/现场描述
-        shown_paras = lines[-3:] if len(lines) > 3 else lines
-        _paragraphs(screen, shown_paras, sum_r.x + 32, sum_r.y + 66,
-                    sum_r.w - 64, size=21, color=(226, 236, 245), line_h=34, gap=10)
-        prompt = ("请选择一项要承担的代价：" if session.kind == "punishment"
-                  else "做出你的决策（点击或按数字键 1–3）：")
-        blit_text(screen, prompt, (140, 686), 24, WHITE, bold=True)
-
+        _draw_stage_characters(screen, session, run, accent, "both", t, choice_mode=True)
+        # 正中紧凑横向决策条参数（顶部语境台词、提示与底部重看按钮沿同一中心轴对齐）
         opts = session.options
         n = max(1, len(opts))
-        gap = 32
-        total_w = W - 280
-        cw = min(740, (total_w - gap * (n - 1)) // n)
-        ch = 510
-        x0 = W // 2 - (cw * n + gap * (n - 1)) // 2
-        y0 = 738
+        has_npc = bool(_npc_enemy_kind(session.content) or npc)
+        bar_w = 1040 if has_npc else 1120
+        bar_x = (W // 2 - bar_w // 2) if has_npc else (W // 2 - bar_w // 2 + 120)
+        axis_x = bar_x + bar_w // 2
+
+        # 顶部全宽无缝透明渐变语境提示（彻底去掉方框与左右硬边）
+        if lines:
+            top_grad = _v_gradient(W, 165, 145, 0, (6, 12, 22))
+            screen.blit(top_grad, (0, 136))
+            last_line = lines[-1]
+            wrapped = _wrap(last_line, 22, bar_w + 40)[:2]
+            ly = 194 if len(wrapped) == 1 else 176
+            for ln in wrapped:
+                blit_text(screen, ln, (axis_x, ly), 22, (224, 236, 248), anchor="center")
+                ly += 34
+
+        bar_heights = [178 if _option_preview_items(o) else 148 for o in opts]
+        gap = 22
+        total_h = sum(bar_heights) + gap * max(0, n - 1)
+        y_cur = max(310, (H - 120) // 2 - total_h // 2 + 30)
+
+        prompt = ("选择要承担的代价（点击或按 1–%d）" % n if session.kind == "punishment"
+                  else "做出你的决策（点击或按数字键 1–%d）" % n)
+        blit_text(screen, prompt, (axis_x, y_cur - 34), 20,
+                  dim(accent, 0.95), bold=True, anchor="center")
+
+        hovered_tooltip = None
         for i, opt in enumerate(opts):
-            cr = pygame.Rect(x0 + i * (cw + gap), y0, cw, ch)
+            bh = bar_heights[i]
+            cr = pygame.Rect(bar_x, y_cur, bar_w, bh)
             errors = event_effects.check_option(run, opt)
             hov = mouse is not None and cr.collidepoint(mouse)
-            _draw_choice_card(
+            chips = _draw_choice_bar(
                 screen, cr, opt, i, accent,
                 unavailable=bool(errors),
                 reason=(errors[0] if errors else ""),
                 hover=hov,
+                mouse=mouse,
             )
             ui["options"].append(cr)
+            for chip_rect, tip_data in chips:
+                ui["preview_chips"].append((chip_rect, tip_data))
+                if mouse is not None and chip_rect.collidepoint(mouse):
+                    hovered_tooltip = tip_data
+            y_cur += bh + gap
+
+        # 底部柔和透明渐变 + 轻量「重看对话」幽灵按钮
+        screen.blit(_v_gradient(W, 130, 0, 175, (5, 9, 16)), (0, H - 130))
+        if lines:
+            rep_r = pygame.Rect(bar_x + bar_w // 2 - 84, H - 76, 168, 40)
+            rhov = mouse is not None and rep_r.collidepoint(mouse)
+            panel(screen, rep_r, fill=(18, 30, 44) if rhov else (9, 16, 26),
+                  line=accent if rhov else dim(accent, 0.50), radius=12,
+                  width=2 if rhov else 1, alpha=210)
+            blit_text(screen, "重看前段对话", rep_r.center, 15,
+                      WHITE if rhov else TEXT_MID, bold=True, anchor="center")
+            ui["dialogue_replay"] = rep_r
+
         if session.error:
             blit_text(screen, _localize_log([session.error])[0],
-                      (W // 2, H - 72), 20, COST_COLOR, bold=True, anchor="center")
+                      (bar_x + bar_w // 2, y_cur + 16), 20, COST_COLOR, bold=True, anchor="center")
+        # 鼠标悬停在卡牌/插件子块上时，在最顶层绘制高清悬浮详情卡！
+        if hovered_tooltip is not None and mouse is not None:
+            draw_tooltip(screen, mouse, hovered_tooltip)
         return ui
 
     # ---- 强制单步惩罚 intro
     if session.kind == "punishment" and session.phase == "intro":
-        _draw_stage_characters(screen, session, run, accent, "right", t, compact=False)
+        _draw_stage_characters(screen, session, run, accent, "right", t, choice_mode=False)
         effs = list(session.content.get("cost") or session.content.get("effects") or [])
         body = "代价：" + effects_text(effs)
         box_ui = dialogue_ui.draw_avg_box(
@@ -497,34 +631,62 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
             ui["confirm"] = box_ui["choices"][0][1]
         return ui
 
-    # ---- 阶段 3：确认预览浮窗（确认选择 / 返回重选）
+    # ---- 阶段 3：确认预览浮窗（确认选择 / 返回重选 + 同样支持悬停预览卡牌/插件）
     if session.phase == "preview":
-        _draw_stage_characters(screen, session, run, accent, "both", t, compact=True)
+        _draw_stage_characters(screen, session, run, accent, "both", t, choice_mode=True)
         ov = pygame.Surface((W, H), pygame.SRCALPHA)
-        ov.fill((3, 6, 12, 148))
+        ov.fill((3, 6, 12, 156))
         screen.blit(ov, (0, 0))
         preview = session.preview() or {}
-        box = pygame.Rect(W // 2 - 580, 290, 1160, 740)
-        panel(screen, box, fill=(10, 17, 27), line=accent, radius=26, width=2, alpha=248)
+        box = pygame.Rect(W // 2 - 520, 320, 1040, 680)
+        panel(screen, box, fill=(10, 17, 27), line=accent, radius=24, width=2, alpha=248)
         pygame.draw.rect(screen, accent, (box.x + 28, box.y + 1, box.w - 56, 4), border_radius=2)
-        blit_text(screen, "CONFIRM DECISION  //  确认决策", (box.x + 44, box.y + 34),
-                  15, accent, bold=True, mono=True)
-        blit_text(screen, preview.get("label", ""), (box.x + 44, box.y + 72),
-                  36, WHITE, bold=True)
-        pygame.draw.line(screen, (42, 62, 82), (box.x + 44, box.y + 132),
-                         (box.right - 44, box.y + 132), 1)
-        yy = box.y + 162
-        blit_text(screen, "代价 / 条件", (box.x + 44, yy), 20, COST_COLOR, bold=True)
-        yy = _paragraphs(screen, [option_cost_text(preview)], box.x + 64, yy + 38,
-                         box.w - 128, size=24, color=WHITE, line_h=38, gap=10)
+        blit_text(screen, "CONFIRM DECISION  //  确认决策", (box.centerx, box.y + 38),
+                  15, accent, bold=True, mono=True, anchor="center")
+        blit_text(screen, preview.get("label", ""), (box.centerx, box.y + 88),
+                  36, WHITE, bold=True, anchor="center")
+        pygame.draw.line(screen, (42, 62, 82), (box.x + 56, box.y + 136),
+                         (box.right - 56, box.y + 136), 1)
+        yy = box.y + 172
+        blit_text(screen, "代价 / 条件", (box.centerx, yy), 19, COST_COLOR, bold=True, anchor="center")
+        yy += 38
+        for ln in _wrap(option_cost_text(preview), 24, box.w - 120)[:2]:
+            blit_text(screen, ln, (box.centerx, yy), 24, WHITE, anchor="center")
+            yy += 38
         yy += 24
-        blit_text(screen, "预期收益", (box.x + 44, yy), 20, GAIN_COLOR, bold=True)
-        _paragraphs(screen, [effects_text(preview.get("gain"))], box.x + 64, yy + 38,
-                    box.w - 128, size=24, color=(190, 248, 220), line_h=38, gap=10)
+        blit_text(screen, "预期收益", (box.centerx, yy), 19, GAIN_COLOR, bold=True, anchor="center")
+        yy += 38
+        for ln in _wrap(effects_text(preview.get("gain")), 24, box.w - 120)[:2]:
+            blit_text(screen, ln, (box.centerx, yy), 24, (190, 248, 220), anchor="center")
+            yy += 38
+
+        # 确认窗内也提供卡牌/插件悬停预览子块
+        previews = _option_preview_items(preview)
+        hovered_tooltip = None
+        if previews:
+            yy += 16
+            gap = 16
+            specs = [(pv, pv["label"] + "（悬停预览）",
+                      max(200, int(text_w(pv["label"] + "（悬停预览）", 16, bold=True)) + 36))
+                     for pv in previews[:3]]
+            cx0 = box.centerx - (sum(s[2] for s in specs) + gap * (len(specs) - 1)) // 2
+            for pv, lbl, pw in specs:
+                cr = pygame.Rect(cx0, yy, pw, 40)
+                chov = mouse is not None and cr.collidepoint(mouse)
+                ac = pv["accent"]
+                panel(screen, cr, fill=mix((10, 18, 28), ac, 0.34 if chov else 0.16),
+                      line=ac if chov else dim(ac, 0.85), radius=10,
+                      width=2 if chov else 1, alpha=245)
+                blit_text(screen, lbl, cr.center, 16, WHITE if chov else ac, bold=True, anchor="center")
+                ui["preview_chips"].append((cr, pv["tooltip"]))
+                if chov:
+                    hovered_tooltip = pv["tooltip"]
+                cx0 += pw + gap
+
         blit_text(screen, "确认后立即执行并不可撤销（按 Esc 返回重选）",
                   (box.centerx, box.bottom - 134), 18, DIM, anchor="center")
         back = pygame.Rect(box.x + 84, box.bottom - 96, 360, 68)
-        confirm = pygame.Rect(box.right - 564, box.bottom - 96, 480, 68)
+        confirm = pygame.Rect(box.right - 524, box.bottom - 96, 440, 68)
         _button(screen, back, "返回重选  ESC", (128, 146, 166), size=22,
                 hover=(mouse is not None and back.collidepoint(mouse)))
         _button(screen, confirm, "确认执行  Enter", accent, size=25,
@@ -534,17 +696,20 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
         if session.error:
             blit_text(screen, _localize_log([session.error])[0],
                       (box.centerx, box.bottom + 26), 20, COST_COLOR, bold=True, anchor="center")
+        if hovered_tooltip is not None and mouse is not None:
+            draw_tooltip(screen, mouse, hovered_tooltip)
         return ui
 
     # ---- 阶段 4：结算反馈（回到 AVG 对话框展示角色反应与实际数值变化）
-    _draw_stage_characters(screen, session, run, accent, "left", t, compact=False)
+    _draw_stage_characters(screen, session, run, accent, "left", t, choice_mode=False)
     feedback = ""
     if isinstance(session.selected, int) and 0 <= session.selected < len(session.options):
         feedback = session.options[session.selected].get("feedback", "")
     log_lines = _localize_log((session.result or {}).get("log") or [])
     if log_lines:
         log_bar = pygame.Rect(160, 892, W - 320, 74)
-        panel(screen, log_bar, fill=(9, 20, 30), line=dim(GAIN_COLOR if session.kind == "event" else accent, 0.72),
+        panel(screen, log_bar, fill=(9, 20, 30),
+              line=dim(GAIN_COLOR if session.kind == "event" else accent, 0.72),
               radius=14, width=1, alpha=236)
         blit_text(screen, "结算结果  ·  " + "  /  ".join(log_lines[:3]),
                   log_bar.center, 20, GAIN_COLOR if session.kind == "event" else COST_COLOR,

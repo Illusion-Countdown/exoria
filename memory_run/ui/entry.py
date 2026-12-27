@@ -59,7 +59,7 @@ INTEL_TIPS = (
     "卡牌占的格数，就是它在这套内存里的体积。",
     "画质降到低档，敌人和弹道会变慢，但画面也会开始模糊。",
     "第一次层守卫突破后，你会带着同一套牌组进入应用 / 运行时混合层，最大 HP +10 并回满。",
-    "同一个种子会长出同一张地图；不满意可以在出发前重掷。",
+    "每一次出发都会生成全新的提交图路线，事件、商店与奖励节点重新分布。",
     "全量回收不会给任何人面子：在它开始前，让某个东西依然引用你。",
     "这台机器不是在死去，它只是在换班；所有东西都在被回收，只有提交过的历史还在。",
     "CUT 只剪引用边；对象是不是还活着，要看你有没有剪掉它最后的 STRONG 入边。",
@@ -301,28 +301,14 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
 
     buttons = {}
 
-    # 种子：开局前最后一次选择，地图按 seed 生成。
-    seed_rect = pygame.Rect(x0, L.sy(562), L.sx(600), L.sy(82))
-    panel(screen, seed_rect, (9, 13, 20), dim(CYAN, 0.26), 6)
-    blit_text(screen, "本局种子", (seed_rect.x + L.sx(18),
-                                   seed_rect.y + L.sy(9)), L.ss(11),
-              DIM2, mono=True)
-    blit_text(screen, format_seed(seed), (seed_rect.x + L.sx(16),
-                                          seed_rect.y + L.sy(29)), L.ss(34),
-              WHITE, bold=True, mono=True)
-    seed_note = "占位地图 · 可重掷" if placeholder else "同种子同图"
-    blit_text(screen, seed_note, (seed_rect.x + L.sx(268),
-                                  seed_rect.y + L.sy(42)), L.ss(11),
-              AMBER if placeholder else DIM)
-    buttons["reroll"] = button(
-        screen, (seed_rect.right - L.sx(122), seed_rect.y + L.sy(19),
-                 L.sx(104), L.sy(44)), "重掷", DIM, size=L.ss(16))
-
-    y = seed_rect.bottom + L.sy(16)
+    y = L.sy(572)
+    if placeholder:
+        blit_text(screen, "当前使用占位地图", (x0, y - L.sy(18)),
+                  L.ss(12), AMBER, mono=True)
     buttons["enter"] = button(
         screen, (x0, y, L.sx(358), L.sy(84)),
-        "进入第一层", CYAN, "默认牌组 · 从 c00 出发", size=L.ss(28))
-    y = buttons["enter"].bottom + L.sy(12)
+        "进入第一层", CYAN, "默认牌组 · 每次出发自动随机路线", size=L.ss(28))
+    y = buttons["enter"].bottom + L.sy(14)
 
     if has_save:
         bits = []
@@ -335,13 +321,13 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
         buttons["continue"] = button(
             screen, (x0, y, L.sx(358), L.sy(58)), "继续上次远征", GREEN,
             sub, size=L.ss(20))
-        y = buttons["continue"].bottom + L.sy(10)
+        y = buttons["continue"].bottom + L.sy(12)
 
     buttons["back"] = button(screen, (x0, y, L.sx(358), L.sy(48)),
                              "返回标题", DIM, size=L.ss(16))
-    hint = "Enter 开始   ·   R 重掷种子   ·   Esc 返回"
+    hint = "Enter 开始   ·   Esc 返回"
     if has_save:
-        hint = "Enter 开始   ·   C 继续   ·   R 重掷   ·   Esc 返回"
+        hint = "Enter 开始   ·   C 继续   ·   Esc 返回"
     hint_y = buttons["back"].bottom + L.sy(16)
     blit_text(screen, hint, (x0, hint_y), L.ss(11), DIM2, mono=True)
 

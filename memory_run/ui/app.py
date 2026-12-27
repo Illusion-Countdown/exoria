@@ -44,7 +44,7 @@ from memory_run.ui.window_fx import WindowZoomer
 from memory_run.ui.deckui import DeckEditor
 from memory_run.ui.warehouse import WarehouseScene
 from memory_run.ui.guardian_notice import draw_guardian_notice
-from memory_run.ui.entry import draw_entry, format_seed, layer_for_seed
+from memory_run.ui.entry import draw_entry, layer_for_seed
 from memory_run.ui.level_editor_scene import LevelEditorScene
 from memory_run.ui.map_redesign import MapSceneRedesign as MapScene
 from memory_run.ui.map_scene import node_preview_info
@@ -152,8 +152,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.pause_from = "battle"
         self.notice = ""
         self.notice_t = 0.0
-        # 正式入口：开局前一次性决定种子与地图预览
+        # 正式入口：每次新局自动随机种子，不再在界面暴露手动种子/重掷
         self.entry_seed = random.randrange(1, 10 ** 6)
+        self._seed_pinned = False
+        self._generated_entry_layer = None
         self.entry_layer = None
         self.entry_placeholder = False
         self.entry_has_save = False
@@ -808,20 +810,28 @@ class App(AppOverlayMixin, AppTutorialMixin):
 
     # ================================================================ 正式入口
     def open_entry(self):
-        """进入正式远征入口：先按种子生成第一层预览。"""
-        if self.entry_layer is None:
-            self.reroll_entry(seed=self.entry_seed)
+        """进入正式远征入口：若未由测试显式指定种子，则自动刷新随机种子。"""
+        if not self._seed_pinned or self.entry_layer is None:
+            self.reroll_entry(seed=None)
         self._read_entry_save()
         self.state = "entry"
         return True
 
     def reroll_entry(self, seed=None):
-        """重掷种子：同种子同地图，开局后局内固定。"""
+        """生成新种子与地图；显式传 seed 供自动化测试复现，正常开局传 None 自动随机。"""
         if seed is None:
-            seed = random.randrange(1, 10 ** 6)
+            prev = int(getattr(self, "entry_seed", 0) or 0)
+            nxt = random.randrange(1, 10 ** 6)
+            if nxt == prev:
+                nxt = (nxt % (10 ** 6 - 1)) + 1
+            seed = nxt
+            self._seed_pinned = False
+        else:
+            self._seed_pinned = True
         self.entry_seed = int(seed)
         layer, fallback = layer_for_seed(self.entry_seed)
         self.entry_layer = layer
+        self._generated_entry_layer = layer
         self.entry_placeholder = bool(fallback) or layer is None
         return layer is not None
 
@@ -849,9 +859,21 @@ class App(AppOverlayMixin, AppTutorialMixin):
         gid = fields.get("girl_id") if isinstance(fields, dict) else None
         self.entry_save_girl = GIRL_BY_ID.get(gid) if gid else None
 
-    def start_formal_run(self):
-        """从入口开始正式远征：默认牌组 + 本局种子地图。"""
-        if self.entry_layer is None and not self.reroll_entry(self.entry_seed):
+    def start_formal_run(self, seed=None):
+        """从入口开始正式远征：每次新开一局自动随机生成新种子与地图。"""
+        if seed is not None:
+            ok = self.reroll_entry(seed=seed)
+            self._seed_pinned = False
+        elif (self.entry_layer is not None
+              and self.entry_layer is not self._generated_entry_layer):
+            # 兼容测试直接注入自定义 app.entry_layer 的情形
+            ok = True
+        elif self._seed_pinned and self.entry_layer is not None:
+            ok = True
+            self._seed_pinned = False
+        else:
+            ok = self.reroll_entry(seed=None)
+        if not ok or self.entry_layer is None:
             self.notice = "第一层地图不可用：先跑 tools/mapgen_test.py 检查骨架"
             self.notice_t = 3.0
             return False
@@ -862,7 +884,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice = "无法进入地图"
             self.notice_t = 2.0
             return False
-        self.notice = "正式远征：种子 %s，从起点出发" % format_seed(self.entry_seed)
+        self.notice = "正式远征已启动：从起点 c00 出发"
         self.notice_t = 2.6
         audio.play("gcstart")
         return True
@@ -1195,10 +1217,6 @@ class App(AppOverlayMixin, AppTutorialMixin):
             if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                 self.start_formal_run()
                 return
-            if ev.key == pygame.K_r:
-                audio.play("select")
-                self.reroll_entry()
-                return
             if ev.key == pygame.K_c:
                 self.continue_formal_run()
                 return
@@ -1209,9 +1227,6 @@ class App(AppOverlayMixin, AppTutorialMixin):
             if k == "enter":
                 audio.play("ui")
                 self.start_formal_run()
-            elif k == "reroll":
-                audio.play("select")
-                self.reroll_entry()
             elif k == "continue":
                 audio.play("ui")
                 self.continue_formal_run()

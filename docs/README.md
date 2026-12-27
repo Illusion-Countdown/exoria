@@ -28,7 +28,8 @@
 | [previews/objective_ui_335/README.md](previews/objective_ui_335/README.md) | 战斗目标正式 HUD、核心目标标记与限时/核心破坏反馈 2K/1080p 预览（#335） |
 | [previews/ad_group_art_332/README.md](previews/ad_group_art_332/README.md) | 弹窗广告组 3 kind 正式图集接入、六帧状态与真实 L2-4 2K/1080p 预览（#332） |
 | [previews/hardlink_ui_294/README.md](previews/hardlink_ui_294/README.md) | 引用图硬链双轨/流向/状态与 hover、CUT 选中、剪中反馈 2K/1080p 预览（#294） |
-| [worldbuilding/RE-AI_设定总稿.docx](worldbuilding/RE-AI_设定总稿.docx) | 计算机世界五层、AI 娘自机、现有玩法的世界观解释 |
+| [worldbuilding/RE-AI_设定总稿.docx](worldbuilding/RE-AI_设定总稿.docx) | 计算机世界五层、AI 娘自机、现有玩法的世界观解释（v1 归档参考） |
+| [worldbuilding/WORLDBUILDING_V2_DRAFT.md](worldbuilding/WORLDBUILDING_V2_DRAFT.md) | 世界观 v2.0 初步设计草案：AI 娘转生设定、抽象层级演化谱系（尊重生物多样性与 Boss 体型规范）、三类事件 NPC 体系（待团队确认） |
 | [design/FINAL_BOSS_P2_SWEEP.md](design/FINAL_BOSS_P2_SWEEP.md) | 最终 Boss P2 Sweep 遭遇、六技能占位表、标记挂载、Buff 与阶段过渡 |
 | [design/FINAL_BOSS_P3_COMPACT.md](design/FINAL_BOSS_P3_COMPACT.md) | 最终 Boss P3 Compact 遭遇、30% 锁定/回血、四标记受击与回收、十技能占位参数及调优表（数值暂定） |
 | [design/GAMEPLAY_AND_TWIN_CAT_BOSS.md](design/GAMEPLAY_AND_TWIN_CAT_BOSS.md) | v0.9 玩法说明，以及 #283 双子守卫 BOSS「！？极其猫？！」的暂定机制 |
@@ -49,4 +50,4 @@
 - 改标签/优先级 → `LABELS.md`
 - 改插件系统设计 → `PLUGIN_SYSTEM.md`
 - 改范围/版本 → 根目录 `ROADMAP.md` / `CHANGELOG.md`
-- 改世界观/层/自机身份 → `worldbuilding/RE-AI_设定总稿.docx`
+- 改世界观/层/自机身份 → `worldbuilding/WORLDBUILDING_V2_DRAFT.md`（草案定稿后同步归档）与 `worldbuilding/RE-AI_设定总稿.docx`

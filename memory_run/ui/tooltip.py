@@ -71,8 +71,17 @@ def draw_tooltip(screen, mouse, data, max_width=620):
     max_body_w = max_width - pad * 2
     lines = R.wrap_lines(str(data.get("body") or ""), body_font, max_body_w, 6) or [""]
     footer_lines = R.wrap_lines(str(data.get("footer") or ""), get_font(13), max_body_w, 2)
-    # 固定布局高度：标签 + 标题 + meta + 分割 + 正文行 + footer
-    height = 128 + len(lines) * 27 + (len(footer_lines) * 20 + 16 if footer_lines else 18)
+    # 自适应布局高度：标签 + 标题 + meta + 分割 + 正文行 + 间距 + footer，确保绝不重叠
+    body_line_h = 30
+    footer_line_h = 22
+    body_start = 142
+    body_end = body_start + len(lines) * body_line_h
+    if footer_lines:
+        footer_start = body_end + 16
+        height = footer_start + len(footer_lines) * footer_line_h + 12
+    else:
+        footer_start = body_end
+        height = body_end + 16
     width = max_width
     mx, my = int(mouse[0]), int(mouse[1])
     x = mx + 26
@@ -104,12 +113,15 @@ def draw_tooltip(screen, mouse, data, max_width=620):
               (159, 184, 202), anchor="midleft")
     pygame.draw.line(screen, dim(accent, .36), (x + pad, y + 116),
                      (x + width - pad, y + 116), 1)
-    ty = y + 137
+    ty = y + body_start
     for line in lines:
         blit_text(screen, line, (x + pad, ty), 18, (213, 228, 240), anchor="midleft")
-        ty += 27
-    fy = y + height - 19 - len(footer_lines) * 20
-    for i, line in enumerate(footer_lines):
-        blit_text(screen, line, (x + pad, fy + i * 20), 13,
-                  mix(accent, (226, 238, 248), .50), anchor="midleft")
+        ty += body_line_h
+    if footer_lines:
+        pygame.draw.line(screen, dim(accent, .20), (x + pad, y + body_end + 1),
+                         (x + width - pad, y + body_end + 1), 1)
+        fy = y + footer_start
+        for i, line in enumerate(footer_lines):
+            blit_text(screen, line, (x + pad, fy + i * footer_line_h), 13,
+                      mix(accent, (226, 238, 248), .52), anchor="midleft")
     return rect
