@@ -304,13 +304,13 @@ def test_triggers_uses_cooldown():
     run = _new_run()
     assert pr.install_plugin(run, "PLG_COND", data)["ok"]
     pr.begin_battle(run, catalog=data)
-    run.hp = 40
-    assert pr.check_conditions(run, catalog=data) and run.hp == 42
+    run.hp = 35
+    assert pr.check_conditions(run, catalog=data) and run.hp == 37
     assert pr.check_conditions(run, catalog=data) == []
     run.hp = 80
     assert pr.check_conditions(run, catalog=data) == []
-    run.hp = 40
-    assert pr.check_conditions(run, catalog=data) and run.hp == 42
+    run.hp = 35
+    assert pr.check_conditions(run, catalog=data) and run.hp == 37
     assert pr.check_conditions(run, catalog=data) == []
     pr.end_battle(run)
 

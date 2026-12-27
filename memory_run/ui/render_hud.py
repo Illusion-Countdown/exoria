@@ -78,6 +78,17 @@ class HudMixin:
         self.draw_hint(screen, b, mouse)
         self.draw_last_cast(screen, b)
         self.draw_banner(screen, b)
+        if getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
+            gr = pygame.Rect(45, 588, 396, 158)
+            T.panel_block(screen, gr, (8, 16, 26, 206), T.UI_CYAN)
+            T.txt_px(screen, "> QUICK_START", (gr.x + 16, gr.y + 12), 11, T.UI_CYAN, mono=True)
+            tips = [
+                "① 左键划过青色连线：剪断引用触发 GC",
+                "② 右键 WRITE 补伤 · 1-5/滚轮选牌",
+                "③ E 冲刺躲弹 · 中键慢放 · H 看手册",
+            ]
+            for i, line in enumerate(tips):
+                blit_text(screen, line, (gr.x + 16, gr.y + 44 + i * 34), 15, T.UI_WHITE)
 
     # ------------------------------------------------------------ 顶部
 

@@ -30,9 +30,9 @@ def test_catalog():
     assert pr.validate_catalog(data) == [], pr.validate_catalog(data)
     plugins = plugin_pool.load_plugins()
     defs = plugin_pool.plugin_map()
-    assert data["schema"] == 2 and len(plugins) == len(defs) == 22
+    assert data["schema"] == 2 and len(plugins) == len(defs) == 26
     direct = plugin_pool.direct_plugin_ids()
-    assert len(direct) == 21 and "PLG_DAEMON" not in direct
+    assert len(direct) == 25 and "PLG_DAEMON" not in direct
     assert set(plugin_pool.pool_ids("runtime_plugin")) == set(direct)
     assert plugin_pool.known_pool_ids() == ["runtime_plugin"]
 
@@ -145,7 +145,7 @@ def test_shop_config_and_draw():
     assert after_set and not ({x["id"] for x in after_set} & {
         "PLG_INLINE_CACHE", "PLG_REDUNDANT_COPY", "PLG_PARITY_BIT", "PLG_DAEMON"})
     # 全部已装时没有商品（不显示）。
-    _, none = offers(1, count=2, setup=lambda r: setattr(r, "plugin_capacity", 21)
+    _, none = offers(1, count=2, setup=lambda r: setattr(r, "plugin_capacity", len(plugin_pool.direct_plugin_ids()))
                      or [pr.install_plugin(r, pid) for pid in plugin_pool.direct_plugin_ids()])
     assert none == []
 

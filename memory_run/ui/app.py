@@ -399,7 +399,7 @@ class App(AppOverlayMixin):
         self._guardian_ack = set()
         self.state = "map"
         self.unlock_manual("MAP_GIT_NAV")
-        if str((map_data or {}).get("layer") or "runtime") == "application":
+        if str(((getattr(self.map_state, "data", None) or {}).get("layer")) or "runtime") == "application":
             self.unlock_manual("APP_LAYER")
         self._manual_observe_run()
         return True
@@ -550,7 +550,7 @@ class App(AppOverlayMixin):
                 self.notice_t = 2.0
         self.state = "map"
         self.unlock_manual("MAP_GIT_NAV")
-        if str((map_data or {}).get("layer") or "runtime") == "application":
+        if str(((getattr(self.map_state, "data", None) or {}).get("layer")) or "runtime") == "application":
             self.unlock_manual("APP_LAYER")
         self._manual_observe_run()
         return True
@@ -704,7 +704,7 @@ class App(AppOverlayMixin):
         self.map_layer_index = int(session.get("layer_index", 0))
         self.state = "map"
         self.unlock_manual("MAP_GIT_NAV")
-        if str((map_data or {}).get("layer") or "runtime") == "application":
+        if str(((getattr(self.map_state, "data", None) or {}).get("layer")) or "runtime") == "application":
             self.unlock_manual("APP_LAYER")
         self._manual_observe_run()
         return True
@@ -957,7 +957,7 @@ class App(AppOverlayMixin):
             self.ev_guardian_prompt(ev)
             return
         if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_h
-                and self.state in ("map", "battle", "deck", "shop", "runtime_room", "pause")
+                and self.state in ("title", "map", "battle", "deck", "shop", "runtime_room", "pause")
                 and not self.headless):
             audio.play("ui")
             self.open_manual(self.state)
@@ -2221,6 +2221,12 @@ class App(AppOverlayMixin):
 
     def draw_battle(self):
         mouse = self._mouse_pos()
+        self.renderer.rookie_guide = (
+            not self.headless
+            and hasattr(self, "manual")
+            and self.manual is not None
+            and not self.manual.is_unlocked("GC_CASCADE")
+        )
         self.renderer.draw(self.screen, self.battle, mouse, 1 / 60)
         if self.notice_t > 0:
             tab = pygame.Rect(W // 2 - 180, 80, 360, 28)

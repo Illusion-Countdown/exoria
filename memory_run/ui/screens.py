@@ -515,10 +515,12 @@ def draw_help(screen):
 
 def draw_pause(screen, t, from_state="battle", has_map=False):
     ov = pygame.Surface((W, H), pygame.SRCALPHA)
-    ov.fill((6, 6, 5, 214))
+    ov.fill((5, 7, 11, 218))
     screen.blit(ov, (0, 0))
     frame = pygame.Rect(L.sx(648), L.sy(210), L.sx(624), L.sy(646))
-    T.panel_block(screen, frame, (9, 8, 6, 244), T.UI_AMBER_L)
+    glow(screen, frame.centerx, frame.centery, L.sx(420), T.UI_AMBER, 0.09)
+    T.panel_block(screen, frame, (10, 12, 16, 246), T.UI_AMBER_L)
+    pygame.draw.rect(screen, T.UI_AMBER, (frame.x + 2, frame.y + 2, frame.w - 4, 4))
     T.corners(screen, frame, T.UI_AMBER, L.ss(24), 2)
     T.txt_px(screen, "> SYSTEM // PAUSED", (L.sx(679), L.sy(234)), L.ss(11),
              T.UI_AMBER_M)

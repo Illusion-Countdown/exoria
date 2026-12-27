@@ -44,11 +44,11 @@ def test_p2_rest_and_windup():
     assert 0.85 <= boss.data["final_action_t"] <= 0.98
     # 第一段打完后仍要在 gap 里等，第二段也不能立即重新起手。
     b.player_node.x, b.player_node.y = boss.x + 20.0, boss.y
-    b.hp = 106.0
+    b.hp = 80.0
     boss.data["final_action_t"] = 0.0
     b.final_p2_boss_ai(boss, 0.01)
     assert boss.data["final_stage"] == "gap"
-    assert abs((106.0 - b.hp) - 4.0 * b.final_overclock_mult()) < 0.01
+    assert abs((80.0 - b.hp) - 4.0 * b.final_overclock_mult()) < 0.01
     boss.data["final_action_t"] = 0.0
     b.final_p2_boss_ai(boss, 0.01)
     assert boss.data.get("final_action") is None

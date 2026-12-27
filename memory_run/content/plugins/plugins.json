@@ -7,7 +7,8 @@
       "PLG_DEBUG_VIEW", "PLG_UNATTENDED", "PLG_INLINE_CACHE", "PLG_REDUNDANT_COPY",
       "PLG_PARITY_BIT", "PLG_COPY", "PLG_COMPOUND_INTEREST", "PLG_CLEAR_REBATE",
       "PLG_EVENT_DIVIDEND", "PLG_SHOP_MEMBER", "PLG_FULL_POWER", "PLG_MEMORY_COMPRESS",
-      "PLG_CACHE_WARMUP"
+      "PLG_CACHE_WARMUP", "PLG_BRANCH_PREDICT", "PLG_WATCHDOG", "PLG_GC_RECLAIM",
+      "PLG_L1_PREFETCH"
     ]
   },
   "shop": {
@@ -183,7 +184,7 @@
     },
     {
       "id": "PLG_MEMORY_COMPRESS", "name": "内存压缩", "en": "MEMORY COMPRESS", "rarity": 1, "price": 7,
-      "desc": "所有伤害 +40%；代价：内存容量 ×0.5（5×5 → 4×3，最低 2×3）。",
+      "desc": "所有伤害 +40%；代价：内存容量 ×0.5（最低 2×3）。",
       "triggers": [{"type": "passive", "effects": [
         {"type": "stat", "stat": "all_damage", "op": "mul", "value": 1.4},
         {"type": "stat", "stat": "memory_capacity", "op": "mul", "value": 0.5}
@@ -194,6 +195,37 @@
       "desc": "每场战斗开始时一次：下一张使用的牌 Work 消耗 −2（最低 0），使用后消失。",
       "triggers": [{"type": "battle", "on": "BATTLE_DECK_ONLINE", "uses": {"max": 1, "per": "battle"}, "effects": [
         {"type": "buff", "stat": "card_work_cost", "op": "add", "value": -2, "stack_max": 1, "consume_on": "BATTLE_CARD_CAST"}
+      ]}]
+    },
+    {
+      "id": "PLG_BRANCH_PREDICT", "name": "分支预测", "en": "BRANCH PREDICT", "rarity": 2, "price": 9,
+      "desc": "手牌上限 +1（最高 5）；代价：移动速度 −8%。",
+      "triggers": [{"type": "passive", "effects": [
+        {"type": "stat", "stat": "hand_limit", "op": "add", "value": 1},
+        {"type": "stat", "stat": "speed", "op": "mul", "value": 0.92}
+      ]}]
+    },
+    {
+      "id": "PLG_WATCHDOG", "name": "看门狗定时器", "en": "WATCHDOG TIMER", "rarity": 1, "price": 7,
+      "desc": "战斗内生命低于 35% 时自动触发：回复 12 生命并修复 1 个坏死格；每场限 1 次。",
+      "triggers": [{"type": "condition", "condition": {"hp_pct": {"lt": 35}}, "uses": {"max": 1, "per": "battle"}, "effects": [
+        {"type": "heal", "amount": 12},
+        {"type": "repair_dead", "count": 1}
+      ]}]
+    },
+    {
+      "id": "PLG_GC_RECLAIM", "name": "回收红利", "en": "GC RECLAIM", "rarity": 1, "price": 7,
+      "desc": "每次触发 GC 回收震荡波时回复 1 生命；每场最多 8 次。",
+      "triggers": [{"type": "battle", "on": "BATTLE_GC_SHOCKWAVE", "uses": {"max": 8, "per": "battle"}, "effects": [
+        {"type": "heal", "amount": 1}
+      ]}]
+    },
+    {
+      "id": "PLG_L1_PREFETCH", "name": "L1 预取", "en": "L1 PREFETCH", "rarity": 0, "price": 5,
+      "desc": "每张牌每场使用次数 +1；代价：卡牌伤害 −10%。",
+      "triggers": [{"type": "passive", "effects": [
+        {"type": "stat", "stat": "card_uses", "op": "add", "value": 1},
+        {"type": "stat", "stat": "card_damage", "op": "mul", "value": 0.9}
       ]}]
     }
   ],

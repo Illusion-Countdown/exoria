@@ -28,6 +28,7 @@ PLUGIN_IDS = {
     "PLG_PARITY_BIT", "PLG_DAEMON", "PLG_COPY", "PLG_COMPOUND_INTEREST",
     "PLG_CLEAR_REBATE", "PLG_EVENT_DIVIDEND", "PLG_SHOP_MEMBER", "PLG_FULL_POWER",
     "PLG_MEMORY_COMPRESS", "PLG_CACHE_WARMUP",
+    "PLG_BRANCH_PREDICT", "PLG_WATCHDOG", "PLG_GC_RECLAIM", "PLG_L1_PREFETCH",
 }
 
 
@@ -70,12 +71,12 @@ def main():
     # 插件目录：22 枚（21 可直接获取 + 1 合成结果），直接喂给 main 的运行时校验。
     plugins = plugin_pool.load_plugins()
     assert {p["id"] for p in plugins} == PLUGIN_IDS
-    assert len(plugins) == 22
+    assert len(plugins) == 26
     from memory_run.run import plugin_runtime as pr
     catalog = load(ROOT / "memory_run" / "content" / "plugins" / "plugins.json")
     assert pr.validate_catalog(catalog) == []
     direct = [p for p in plugins if not p.get("synthesis_only")]
-    assert len(direct) == 21
+    assert len(direct) == 25
     for p in plugins:
         assert isinstance(p.get("rarity"), int) and p["rarity"] in (0, 1, 2)
         assert isinstance(p.get("price"), int) and p["price"] >= 0
