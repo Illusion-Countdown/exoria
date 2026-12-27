@@ -79,11 +79,18 @@ def test_art_manifest_and_fallback():
     assert twin_cat_art._art_object("TWIN_A")[0].get_size() == (210, 210)
     assert twin_cat_art._art_object("TWIN_B")[0].get_size() == (218, 218)
     assert twin_cat_art._art_frame("TWIN_SYNC")[0].get_size() == (72, 72)
+    right, rx, ry = twin_cat_art._art_object("TWIN_A")
+    left, lx, ly = twin_cat_art._LEFT_OBJECTS["TWIN_A"]
+    assert (lx, ly, rx, ry) == (96, 95, 114, 95)
+    assert tuple(left.get_bounding_rect(min_alpha=128)) == (23, 8, 166, 197)
+    assert pygame.image.tobytes(left, "RGBA") == pygame.image.tobytes(
+        pygame.transform.flip(right, True, False), "RGBA")
     # 图集目录丢失时仍可玩：回退程序化猫形/星标，不抛异常。
     old_dir = twin_cat_art._ART_DIR
     try:
         twin_cat_art._ART_DIR = old_dir / "__missing__"
         twin_cat_art.reset_art_cache()
+        assert not twin_cat_art._LEFT_OBJECTS
         assert twin_cat_art.missing_art_frames()
         b = make_battle()
         surf = pygame.Surface((W, H), pygame.SRCALPHA)

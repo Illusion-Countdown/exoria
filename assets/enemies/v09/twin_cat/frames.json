@@ -523,6 +523,7 @@
   "objects": {
     "TWIN_A": {
       "file": "flash.png",
+      "nativeFacing": "left",
       "source": [
         1254,
         1254
@@ -532,14 +533,14 @@
         210
       ],
       "pivot2k": [
-        107,
-        103
+        96,
+        95
       ],
       "visible2k": [
-        12,
-        5,
-        189,
-        203
+        23,
+        8,
+        166,
+        197
       ],
       "legacyRadius2k": 35
     },
