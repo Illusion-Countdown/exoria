@@ -246,7 +246,8 @@ class RunState:
         self.deck.rd_cap = (100, 75, 50)[self.rd_choice]
 
     def quality(self, work_used=0.0):
-        q = self.deck.quality(work_used)
+        extra = max(0, int(getattr(self, "backpack_capacity", 0) or 0))
+        q = self.deck.quality(work_used, extra_free=extra)
         if self.has("redundancy") and q < 25 and not self._redundancy_used_room():
             q = 50.0
         return q

@@ -128,7 +128,7 @@ def _remove_card(run, key, count=1):
     return "交出「%s」×%d" % (key, count)
 
 
-def _upgrade_card(run, key=None):
+def _upgrade_card(run, key=None, count=1):
     cards = [c for c in run.deck.cards if not getattr(c, "up", False)]
     if key:
         cards = [c for c in cards if c.key == key]
@@ -136,9 +136,11 @@ def _upgrade_card(run, key=None):
         return "没有可升级的牌"
     vault = set(id(c) for c in getattr(run.deck, "vault", []))
     cards.sort(key=lambda c: (0 if id(c) in vault else (1 if not getattr(c, "anchor", None) else 2)))
-    card = cards[0]
-    card.up = True
-    return "升级卡 %s++" % getattr(card, "key", "?")
+    n = max(1, int(count or 1))
+    picked = cards[:n]
+    for card in picked:
+        card.up = True
+    return "升级卡 " + "、".join("%s++" % getattr(c, "key", "?") for c in picked)
 
 
 def _normalize_replacements(value):
@@ -252,7 +254,8 @@ def _work_regen_pct(run, pct):
     pct = int(pct)
     if pct <= 0:
         raise EffectError("work 恢复速度加成必须为正整数")
-    run.work_regen = float(run.work_regen) / (1.0 + pct / 100.0)
+    # 设下限 1.2s/点，防止多次叠加导致工作内存恢复失控。
+    run.work_regen = max(1.2, float(run.work_regen) / (1.0 + pct / 100.0))
     return "work 恢复速度 +%d%%（%.2f 秒/点）" % (pct, float(run.work_regen))
 
 
@@ -273,7 +276,9 @@ def _write_damage_pct(run, pct):
 def _backpack_capacity(run, delta):
     delta = int(delta)
     run.backpack_capacity = max(0, int(getattr(run, "backpack_capacity", 0) or 0) + delta)
-    return "背包扩容 %+d 格（当前 +%d 格）" % (delta, int(run.backpack_capacity))
+    hand_bonus = min(2, int(run.backpack_capacity) // 2)
+    return "存储扩容 %+d 格（手牌上限 +%d、外置画质缓存 +%d 格）" % (
+        delta, hand_bonus, int(run.backpack_capacity))
 
 
 def _memory_cells(run, delta):
@@ -324,11 +329,12 @@ def _card_draft(run, eff):
 
 
 def _card_work_discount(run, eff):
-    """让若干张已有牌的 work 消耗永久 −1。当前按本局 RNG 自动选牌。"""
+    """让若干张已有牌的 work 消耗永久 −1（兼容统一 ++ 升级后的实际费用）。"""
+    from memory_run.content.card_defs import card_effective_work
     count = max(1, int(eff.get("count", 1) or 1))
     show = eff.get("show")
     cards = [c for c in run.deck.cards
-             if int(c.d.get("work", 0)) - int(getattr(c, "work_discount", 0) or 0) > 0]
+             if int(card_effective_work(c)) - int(getattr(c, "work_discount", 0) or 0) > 0]
     if not cards:
         return "没有可减费的牌"
     pool = list(cards)
@@ -415,7 +421,7 @@ _APPLY = {
     "repair_dead": lambda run, eff: _repair_dead(run, eff.get("count", 1)),
     "lose_card": lambda run, eff: _lose_card(run, eff.get("count", 1)),
     "remove_card": lambda run, eff: _remove_card(run, eff.get("key"), eff.get("count", 1)),
-    "upgrade_card": lambda run, eff: _upgrade_card(run, eff.get("key")),
+    "upgrade_card": lambda run, eff: _upgrade_card(run, eff.get("key"), eff.get("count", 1)),
     "grant_plugin": lambda run, eff: _grant_plugin(run, eff),
     "lose_plugin": lambda run, eff: _lose_plugin(run, eff.get("count", 1)),
     "plugin_capacity": lambda run, eff: _plugin_capacity(run, int(eff.get("delta", 0))),
