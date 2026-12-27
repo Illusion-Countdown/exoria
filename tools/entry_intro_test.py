@@ -54,7 +54,7 @@ def test_titles_story_and_no_route_preview():
         assert s in direct, s
     story = "\n".join(wrapped)
     assert "失联雾潮" in story and "梁文峰" in story
-    assert "唯一从现实转生" in story and "REF" in story
+    assert "转生到 DeepSeek 身上" in story and "REF" in story
     assert "换班" not in story
     assert not any("ROUTE" in s or "第一层路线" in s for s in direct + wrapped)
     assert not any("本局目标" in s for s in direct + wrapped)
