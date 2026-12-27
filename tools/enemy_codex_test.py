@@ -19,7 +19,8 @@ from memory_run.content.enemy_codex import (  # noqa: E402
     CODEX_ENTRIES, CODEX_VERSION, ENTRY_BY_KIND, canonical_kind, entry_for_kind,
 )
 from memory_run.content.level_schema import (  # noqa: E402
-    ENEMY_GROUPS, ENEMY_NAMES, KEEP_ENEMIES, new_level, normalize_level,
+    ENEMY_GROUPS, ENEMY_NAMES, KEEP_ENEMIES, load_levels, new_level,
+    normalize_level,
 )
 from memory_run.run.codex import CodexError, CodexStore  # noqa: E402
 from memory_run.ui import codex_ui  # noqa: E402
@@ -88,6 +89,126 @@ def test_catalog():
         for alias in entry.aliases:
             assert ENTRY_BY_KIND[alias] is entry
     print("[ok] 目录 26 条：23 个可编辑 kind + 引用风暴 + 双子守卫 + 梁文峰")
+
+
+# #348：广告组三条定稿，对齐 #337 之后的供能 / 弹窗 / 破盾易伤循环。
+AD_GROUP_COPY = {
+    "AD_SERVER": (
+        "广告源自己从不开火。它给加载器供能，每开一个弹窗，就给自己添 15 点护盾。",
+        "剪金线停掉对应加载器。关掉一个弹窗，广告源会失去 15 点护盾，接下来 3.5 秒受到的伤害提高 25%。",
+    ),
+    "AD_LOADER": (
+        "连着金色供能线时，每 4 秒尝试刷出一个弹窗。场上最多同时存在两个。",
+        "剪断金线或击破加载器可以停刷。已经出现的弹窗还得单独关闭。",
+    ),
+    "POPUP": (
+        "它占住手牌槽，还把护盾送给广告源。",
+        "剪断青色关闭线或直接击破弹窗，就能取回被挡住的手牌。若屏障吸收了这次剪断，再剪一次。",
+    ),
+}
+AD_GROUP_NAMES = {
+    "AD_SERVER": "广告服务", "AD_LOADER": "广告加载器", "POPUP": "弹窗",
+}
+AD_GROUP_RANKS = {
+    "AD_SERVER": "elite", "AD_LOADER": "normal", "POPUP": "normal",
+}
+AD_GROUP_REMOVED_HINTS = ("六秒", "履约", "条款", "锚点")
+
+
+def test_ad_group_copy_matches_current_mechanics():
+    """#348：三条介绍与对策采用定稿，键 / 名称 / 等级 / 图集键 / 别名保持不变。"""
+    for kind, (intro, response) in AD_GROUP_COPY.items():
+        entry = entry_for_kind(kind)
+        assert entry is not None and entry.kind == kind
+        assert entry.name == AD_GROUP_NAMES[kind]
+        assert entry.rank == AD_GROUP_RANKS[kind]
+        assert entry.atlas_key == kind and entry.aliases == ()
+        assert (entry.intro, entry.response) == (intro, response), kind
+        for removed in AD_GROUP_REMOVED_HINTS:
+            assert removed not in entry.intro, (kind, removed)
+            assert removed not in entry.response, (kind, removed)
+    print("[ok] 广告组三条图鉴与现行供能/弹窗/破盾易伤说明一致，无已删除条款提示")
+
+
+def open_codex_detail(app, index):
+    """选中目录下标并绘制一次，返回详情页全部绘制文本（去空白）。"""
+    app.codex_sel = index
+    app._codex_scroll_to_selected()
+    app.draw()
+    with capture_labels() as seen:
+        app.draw()
+    return flat("\n".join(seen))
+
+
+def test_l2_4_ad_group_intro_and_viewers_use_new_copy():
+    """#348：正式 L2-4 的首次遭遇与标题 / 暂停两处查阅共用同一份新文案。"""
+    levels = {lv["code"]: lv for lv in load_levels()}
+    level = levels["l2_04_c8u"]
+    ad_kinds = tuple(AD_GROUP_COPY)
+    store = CodexStore(None)
+    app = App(headless=True, codex_store=store)
+    app.new_run(level, ["CUT", "SWEEP", "ECC"])
+    assert app.state == "battle" and app.battle is not None
+    queue = ([app.codex_intro] if app.codex_intro is not None else []) \
+        + list(app.codex_intro_queue)
+    assert set(ad_kinds) <= {e.kind for e in queue}, "L2-4 开场应介绍广告组三条"
+
+    # 首次遭遇：逐条确认，弹窗绘制必须包含新介绍与新对策，且不出现旧条款字样。
+    seen_ad = []
+    for _ in range(12):
+        if app.codex_intro is None or len(seen_ad) == len(ad_kinds):
+            break
+        entry = app.codex_intro
+        if entry.kind in ad_kinds:
+            with capture_labels() as seen:
+                app.draw()
+            text = flat("\n".join(seen))
+            intro, response = AD_GROUP_COPY[entry.kind]
+            assert flat(intro) in text, entry.kind
+            assert flat(response) in text, entry.kind
+            for removed in AD_GROUP_REMOVED_HINTS:
+                assert removed not in text, (entry.kind, removed)
+            seen_ad.append(entry.kind)
+        assert entry.kind not in store.collected, "确认前不得收录"
+        key(app, pygame.K_RETURN)
+    assert seen_ad == list(ad_kinds), seen_ad
+    assert all(store.contains(kind) for kind in ad_kinds)
+
+    # 标题图鉴：从标题入口打开已收录详情。
+    app.end_run(True)
+    app.state = "title"
+    app.draw()
+    click(app, app.ui["codex"].center)
+    assert app.state == "codex" and app.codex_from == "title"
+    for index, kind in zip((14, 15, 16), ad_kinds):
+        assert entry_for_kind(kind).kind == CODEX_ENTRIES[index].kind
+        detail = open_codex_detail(app, index)
+        intro, response = AD_GROUP_COPY[kind]
+        assert flat(intro) in detail and flat(response) in detail, kind
+        for removed in AD_GROUP_REMOVED_HINTS:
+            assert removed not in detail, (kind, removed)
+    key(app, pygame.K_ESCAPE)
+    assert app.state == "title"
+
+    # 暂停第三行查阅：全目录已收录、无首次弹窗，文案仍与首次遭遇一致。
+    store_all = CodexStore(None)
+    for entry in CODEX_ENTRIES:
+        store_all.record(entry.kind)
+    paused = App(headless=True, codex_store=store_all)
+    paused.new_run(level, ["CUT", "SWEEP", "ECC"])
+    assert paused.codex_intro is None
+    key(paused, pygame.K_ESCAPE)
+    assert paused.state == "pause"
+    paused.draw()
+    click(paused, paused.ui["codex"].center)
+    assert paused.state == "codex" and paused.codex_from == "pause"
+    for index, kind in zip((14, 15, 16), ad_kinds):
+        detail = open_codex_detail(paused, index)
+        intro, response = AD_GROUP_COPY[kind]
+        assert flat(intro) in detail and flat(response) in detail, kind
+        for removed in AD_GROUP_REMOVED_HINTS:
+            assert removed not in detail, (kind, removed)
+    print("[ok] L2-4 首次遭遇、标题图鉴与暂停查阅三条广告组文案一致且无旧条款提示")
 
 
 def test_store_roundtrip():
@@ -403,6 +524,7 @@ def test_unavailable_viewer_and_missing_art():
 
 def main():
     test_catalog()
+    test_ad_group_copy_matches_current_mechanics()
     test_store_roundtrip()
     test_store_failures_are_explicit_and_rollback()
     test_title_entry_and_empty_viewer()
@@ -410,6 +532,7 @@ def main():
     test_dynamic_spawn_aliases_and_readonly_viewer()
     test_pause_entry_keeps_battle_frozen_and_returns_to_pause()
     test_unavailable_viewer_and_missing_art()
+    test_l2_4_ad_group_intro_and_viewers_use_new_copy()
     print("ENEMY CODEX OK")
 
 
