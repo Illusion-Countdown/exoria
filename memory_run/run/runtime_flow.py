@@ -16,7 +16,8 @@ class RuntimeSessionError(ValueError):
 
 
 class RuntimeSession:
-    def __init__(self, commit_id, kind, content, complete_node=True, exit_event=False):
+    def __init__(self, commit_id, kind, content, complete_node=True, exit_event=False,
+                 meta=None):
         if kind not in ("event", "reward"):
             raise RuntimeSessionError("未知房间类型: %r" % kind)
         if not isinstance(content, dict):
@@ -26,6 +27,7 @@ class RuntimeSession:
         self.content = content
         self.complete_node = bool(complete_node)
         self.exit_event = bool(exit_event)
+        self.meta = dict(meta or {})
         self.selected = None                  # 事件：选项下标；奖励：下标列表
         self.result = None
         self.error = ""
@@ -74,6 +76,23 @@ class RuntimeSession:
             self.phase = "choose"
             return True
         return False
+
+    def switch_choice(self, run, index):
+        """在确认前预览阶段切换到另一个合法选项；不修改 run。"""
+        if self.kind != "event" or self.phase != "preview":
+            return False
+        if isinstance(index, bool) or not isinstance(index, int) or \
+                index < 0 or index >= len(self.options):
+            self.error = "选项不存在"
+            return False
+        option = self.options[index]
+        errors = event_effects.check_option(run, option)
+        if errors:
+            self.error = errors[0]
+            return False
+        self.selected = index
+        self.error = ""
+        return True
 
     def confirm_event(self, run):
         """确认所选事件选项：原子结算；成功后进入只显示该分支反馈的阶段。"""

@@ -473,7 +473,8 @@ def _generate_cached(layer, key, seed):
     # 事件 / 奖励：复用现有内容池抽取（同 seed 不放回、可复现）。
     try:
         assigned = content_pools.draw_layer_slots(
-            [{"id": s["id"], "type": s["type"], "segment": s["segment"]} for s in slots], rng)
+            [{"id": s["id"], "type": s["type"], "segment": s["segment"]} for s in slots], rng,
+            guarantee_plugin_segment=3 if layer == "runtime" else None)
     except Exception as exc:  # 内容缺失时不让整张图生成失败，退化为占位节点。
         assigned = {}
     for slot in slots:

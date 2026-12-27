@@ -568,6 +568,14 @@ class App:
                 self.notice_t = 2.0
             self.state = "map"
             return True
+        event_meta = {}
+        map_data = getattr(self.map_state, "data", None) or {}
+        map_layer = map_data.get("layer")
+        segment = int(commit.get("segment") or 0)
+        segment_label = {1: "前段", 2: "中段", 3: "后段"}.get(segment)
+        if map_layer in ("runtime", "application") and segment_label:
+            event_meta["stage_label"] = "%s · %s" % (
+                "第一层" if map_layer == "runtime" else "第二层", segment_label)
         if ctype == "event":
             content = get_event(commit.get("event"))
             if content is None:
@@ -576,7 +584,7 @@ class App:
                 self.state = "map"
                 return False
             self.runtime_session = RuntimeSession(commit["id"], "event", content,
-                                                   complete_node=True)
+                                                   complete_node=True, meta=event_meta)
             self.state = "runtime_room"
             return True
         if ctype == "reward":
@@ -595,7 +603,7 @@ class App:
             if content is not None:
                 self.runtime_session = RuntimeSession(
                     commit["id"], "event", content,
-                    complete_node=False, exit_event=True)
+                    complete_node=False, exit_event=True, meta=event_meta)
                 self.state = "runtime_room"
                 return True
         if ctype not in ("battle", "boss", "guardian"):
@@ -2043,7 +2051,8 @@ class App:
             self.ui = {}
             self.state = "map"
             return
-        self.ui = draw_runtime_session(self.screen, session, self.run, self.t)
+        self.ui = draw_runtime_session(self.screen, session, self.run, self.t,
+                                       mouse=self._mouse_pos())
 
     def ev_runtime_room(self, ev):
         """事件 / 奖励面板输入：鼠标点选项，键盘 1-5 选、Enter 确认/继续、Esc 返回。"""
@@ -2094,7 +2103,16 @@ class App:
                         else:
                             audio.play("deny")
                 elif session.phase == "preview":
-                    if go:
+                    idx_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2,
+                               pygame.K_4: 3, pygame.K_KP1: 0, pygame.K_KP2: 1,
+                               pygame.K_KP3: 2, pygame.K_KP4: 3}
+                    idx = idx_map.get(key)
+                    if idx is not None and idx != session.selected:
+                        if session.switch_choice(self.run, idx):
+                            audio.play("ui")
+                        else:
+                            audio.play("deny")
+                    elif go:
                         if session.confirm_event(self.run):
                             audio.play("select")
                         else:
@@ -2128,6 +2146,20 @@ class App:
 
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             pos = ev.pos
+            # 事件预览态的确认 / 返回按钮位于展开的选项卡内部，必须先于选项卡命中。
+            if session.kind == "event" and session.phase == "preview":
+                confirm = self.ui.get("confirm")
+                if confirm is not None and confirm.collidepoint(pos):
+                    if session.confirm_event(self.run):
+                        audio.play("select")
+                    else:
+                        audio.play("deny")
+                    return
+                back = self.ui.get("back")
+                if back is not None and back.collidepoint(pos):
+                    if session.cancel_preview():
+                        audio.play("ui")
+                    return
             options = self.ui.get("options") or []
             for i, rect in enumerate(options):
                 if rect.collidepoint(pos):
@@ -2141,6 +2173,12 @@ class App:
                             audio.play("ui")
                         else:
                             audio.play("deny")
+                    elif session.kind == "event" and session.phase == "preview":
+                        if i != session.selected:
+                            if session.switch_choice(self.run, i):
+                                audio.play("ui")
+                            else:
+                                audio.play("deny")
                     return
             confirm = self.ui.get("confirm")
             if confirm is not None and confirm.collidepoint(pos):

@@ -68,6 +68,15 @@ def pool_event_ids():
             if event.get("in_pool", True)]
 
 
+def event_segments(event):
+    """事件模板可出现的段位（1 前 / 2 中 / 3 后）；未配置表示三段可用。"""
+    raw = event.get("segments")
+    if isinstance(raw, list):
+        return tuple(int(x) for x in raw if isinstance(x, int) and not isinstance(x, bool))
+    legacy = event.get("segment")
+    return (int(legacy),) if isinstance(legacy, int) and not isinstance(legacy, bool) else ()
+
+
 def reward_segments(reward):
     """奖励模板可出现的段位列表（1 前 / 2 中 / 3 后）。"""
     raw = reward.get("segments")
@@ -146,6 +155,126 @@ def get_reward(reward_id):
     return None
 
 
+def _positive_plugin_capacity(effect):
+    if not isinstance(effect, dict) or effect.get("type") != "plugin_capacity":
+        return False
+    delta = effect.get("delta")
+    if isinstance(delta, (int, float)) and not isinstance(delta, bool) and delta > 0:
+        return True
+    values = effect.get("stage_values")
+    return isinstance(values, list) and any(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in values)
+
+
+def content_has_plugin_expansion(kind, ref):
+    """事件 / 奖励模板是否包含正面的插件容量扩容收益。"""
+    if kind == "event":
+        item = get_event(ref)
+    elif kind == "reward":
+        base, _ = parse_reward_ref(ref)
+        item = get_reward(base)
+    else:
+        return False
+    if not isinstance(item, dict):
+        return False
+    return any(_positive_plugin_capacity(eff)
+               for opt in item.get("options") or []
+               for eff in opt.get("gain") or [])
+
+
+def _event_allowed(event, segment):
+    segs = event_segments(event)
+    return not segs or int(segment) in segs
+
+
+def _expansion_assignment(assigned):
+    if "event" in assigned:
+        return content_has_plugin_expansion("event", assigned["event"])
+    if "reward" in assigned:
+        return content_has_plugin_expansion("reward", assigned["reward"])
+    return False
+
+
+def ensure_plugin_expansion_in_segment(slots, assigned, rng, segment=3):
+    """保证指定段位的事件 / 奖励中至少出现一个含插件扩容的来源。
+
+    先尊重正常随机抽取结果；只有该段完全没有来源时才做一次最小修补：
+    - 后段有事件槽时：随机可落到事件或奖励（rng.choice 所有合法候选）；
+    - 只剩奖励槽时：回退到该段可用的插件扩容奖励模板。
+    只替换 / 交换槽位内容，不改变地图类型、事件与奖励数量，也不增加重复。
+    """
+    target_slots = [s for s in slots
+                    if s.get("type") in CONTENT_TYPES
+                    and int(s.get("segment") or 0) == int(segment)]
+    if not target_slots:
+        return False
+    for slot in target_slots:
+        if _expansion_assignment(assigned.get(slot["id"]) or {}):
+            return True
+
+    rewards = load_rewards()
+    events = [e for e in load_events() if e.get("in_pool", True)]
+    events_by_id = {e.get("id"): e for e in events}
+    candidates = []
+
+    # 奖励候选：该段位可用、含正面 plugin_capacity 的模板；直接替换一个后段奖励槽。
+    reward_slots = [s for s in target_slots if s.get("type") == "reward"]
+    used_rewards = set()
+    for slot in reward_slots:
+        got = assigned.get(slot["id"]) or {}
+        base, _ = parse_reward_ref(got.get("reward"))
+        if base:
+            used_rewards.add(base)
+    expansion_rewards = [r["id"] for r in rewards
+                         if int(segment) in reward_segments(r)
+                         and content_has_plugin_expansion("reward", r["id"])]
+    for slot in reward_slots:
+        for rid in expansion_rewards:
+            if rid not in used_rewards:
+                candidates.append(("reward_replace", slot["id"], rid))
+
+    # 事件候选：该段位可用的事件；若扩容事件还没被抽到，则替换一个后段事件槽，
+    # 若抽到了前 / 中段，则与后段事件槽交换，保持事件 ID 不重复。
+    event_slots = [s for s in slots
+                   if s.get("type") == "event" and s.get("id") in assigned]
+    location = {}
+    for slot in event_slots:
+        eid = (assigned.get(slot["id"]) or {}).get("event")
+        if eid:
+            location[eid] = slot
+    late_event_slots = [s for s in target_slots if s.get("type") == "event"]
+    expansion_events = [e for e in events
+                        if _event_allowed(e, segment)
+                        and content_has_plugin_expansion("event", e.get("id"))]
+    for slot in late_event_slots:
+        current = (assigned.get(slot["id"]) or {}).get("event")
+        for event in expansion_events:
+            eid = event.get("id")
+            if eid == current:
+                continue
+            if eid not in location:
+                candidates.append(("event_replace", slot["id"], eid))
+                continue
+            other = location[eid]
+            if other["id"] == slot["id"]:
+                continue
+            current_event = events_by_id.get(current)
+            other_seg = int(other.get("segment") or 0)
+            if current_event is not None and _event_allowed(current_event, other_seg):
+                candidates.append(("event_swap", slot["id"], other["id"]))
+
+    if not candidates:
+        raise ContentError("第 %s 段无法生成包含插件扩容的事件或奖励" % segment)
+    action, first, second = rng.choice(candidates)
+    if action == "reward_replace":
+        assigned[first] = {"reward": "%s@%d" % (second, int(segment))}
+    elif action == "event_replace":
+        assigned[first] = {"event": second}
+    elif action == "event_swap":
+        assigned[first], assigned[second] = assigned[second], assigned[first]
+    return True
+
+
 def get_exit_event():
     """出口前固定触发的无分支事件（当前为《歌词》）。"""
     data, events = _load_event_data()
@@ -169,7 +298,7 @@ def content_ready():
 
 
 # ---------------------------------------------------------------- 抽取
-def draw_layer_slots(slots, rng):
+def draw_layer_slots(slots, rng, guarantee_plugin_segment=None):
     """给地图内容槽抽具体内容。
 
     ``slots``：``[{"id", "type", "segment"}]``，只关心 event / reward。
@@ -205,6 +334,8 @@ def draw_layer_slots(slots, rng):
                 % (seg, len(seg_slots), len(ids)))
         for i, slot in enumerate(seg_slots):
             out[slot["id"]] = {"reward": "%s@%d" % (ids[i], seg)}
+    if guarantee_plugin_segment is not None:
+        ensure_plugin_expansion_in_segment(slots, out, rng, guarantee_plugin_segment)
     return out
 
 

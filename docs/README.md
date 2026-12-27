@@ -24,6 +24,7 @@
 | [previews/twin_cat_quality_ui_346/README.md](previews/twin_cat_quality_ui_346/README.md) | 极其猫战画质污染/防侵蚀徽标、QUAL 联动、上下文坍缩安全区与低画质暗角 2K/1080p 预览（#346） |
 | [previews/elite_art_298/README.md](previews/elite_art_298/README.md) | 三精英 v09 正式素材接入：状态映射、缺图回退与 2K/1080p 实战证据（#298） |
 | [previews/reward_ui_350/README.md](previews/reward_ui_350/README.md) | 第一层奖励房模板文案、效果中文、奖励/目标选择器与 2K/1080p 预览（#350） |
+| [previews/event_ui_redesign/README.md](previews/event_ui_redesign/README.md) | 事件节点三态界面：类型级代价 / 收益、点击预览、确认后人物交互；第一层后段插件扩容保底（2K 预览） |
 | [previews/title_scene_dual/README.md](previews/title_scene_dual/README.md) | 标题场景双人占位 2K 预览与接口标注（#219） |
 | [previews/objective_ui_335/README.md](previews/objective_ui_335/README.md) | 战斗目标正式 HUD、核心目标标记与限时/核心破坏反馈 2K/1080p 预览（#335） |
 | [previews/ad_group_art_332/README.md](previews/ad_group_art_332/README.md) | 弹窗广告组 3 kind 正式图集接入、六帧状态与真实 L2-4 2K/1080p 预览（#332） |

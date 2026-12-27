@@ -13,6 +13,7 @@ from memory_run.core.cards import CARD_DEFS
 from memory_run.content import plugin_pool
 from memory_run.run import event_effects
 from memory_run.ui import reward_gallery
+from memory_run.ui import event_gallery
 
 EVENT_COLOR = (110, 168, 232)
 REWARD_COLOR = (118, 198, 130)
@@ -212,11 +213,14 @@ def _option_card(screen, rect, label, cost, gain, accent, selected=False,
 
 
 # ---------------------------------------------------------------- 主入口
-def draw_runtime_session(screen, session, run, t=0.0):
+def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
     """绘制当前事件/奖励会话；返回 {"options": [...], "confirm": Rect, ...}。"""
     if session.kind == "reward":
         return reward_gallery.draw(screen, session, run, t,
                                    effects_text, _localize_log)
+    if session.kind == "event" and session.content.get("structure") != "linear":
+        return event_gallery.draw(screen, session, run, t, effects_text, _localize_log,
+                                  mouse=mouse)
     accent = EVENT_COLOR if session.kind == "event" else REWARD_COLOR
     _background(screen, t, accent)
     kind_label = "EVENT NODE  //  偶遇事件" if session.kind == "event" else "REWARD NODE  //  奖励房"
