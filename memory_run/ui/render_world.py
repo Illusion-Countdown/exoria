@@ -654,7 +654,7 @@ class WorldMixin:
             enemy_fx.draw_under_node(surf, b, n, x, y)
         if final_boss_art.draw_echo(surf, b, n, x, y):
             pass
-        # 旧敌人、四个新普通与三个新精英都使用 D 的 v06 图集。
+        # 旧敌人/四个新普通走 v06；三个新精英走 v09 正式图集，缺图回退 v06。
         elif n.kind in enemy_art.LEGACY_V06_KINDS and enemy_art.draw_v06_legacy(
                 surf, n, x, y):
             pass
