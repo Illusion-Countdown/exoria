@@ -25,6 +25,7 @@ TESTS = [
     "player_stun_test.py",
     "twin_cat_boss_test.py",
     "twin_cat_ui_test.py",
+    "twin_cat_quality_ui_test.py",
     "application_enemies_test.py",
     "application_ui_test.py",
     "ad_group_art_test.py",
