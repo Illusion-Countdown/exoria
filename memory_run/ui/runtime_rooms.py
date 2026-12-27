@@ -12,6 +12,7 @@ from memory_run.const import (
 from memory_run.core.cards import CARD_DEFS
 from memory_run.content import plugin_pool
 from memory_run.run import event_effects
+from memory_run.ui import reward_gallery
 
 EVENT_COLOR = (110, 168, 232)
 REWARD_COLOR = (118, 198, 130)
@@ -33,6 +34,27 @@ def effect_text(eff):
     kind = eff.get("type")
     delta = int(eff.get("delta", 0) or 0)
     count = int(eff.get("count", 1) or 1)
+    units = {"memory_cells": "内存格", "backpack_capacity": "背包容量",
+             "work_cap": "工作内存上限", "write_power": "写入基础伤害",
+             "jump": "跳跃次数", "rewind": "回溯次数"}
+    if kind in units:
+        suffix = "（仅记录）" if kind == "backpack_capacity" else ""
+        return "%s %+d%s" % (units[kind], delta, suffix)
+    if kind in ("write_damage_pct", "work_regen_pct"):
+        name = "写入伤害" if kind == "write_damage_pct" else "工作内存恢复速度"
+        return "%s %+d%%" % (name, eff["pct"])
+    if kind == "card_draft":
+        tier = eff.get("rarity")
+        tag = "稀有" if tier == 2 else ("稀有度≥%s" % tier if tier is not None else "")
+        return "%s牌 %d 选 %d%s" % (tag, eff.get("show", 4), count,
+                                  "（已升级）" if eff.get("upgraded") else "")
+    if kind == "card_work_discount":
+        source = "%d 张中" % eff["show"] if eff.get("show") else "已有牌中"
+        return "%s选 %d 张，工作内存消耗 −1" % (source, count)
+    if kind == "grant_set_piece":
+        return "选择套装组件 ×%d（集齐后改选插件）" % count
+    if kind == "uninstall_random_plugin":
+        return "卸下已装插件 ×%d" % count
     if kind == "hp":
         return "恢复 %d 点生命值" % delta if delta > 0 else "失去 %d 点生命值（最低剩 1 点）" % (-delta)
     if kind == "max_hp":
@@ -42,7 +64,7 @@ def effect_text(eff):
     if kind == "shards":
         return "获得碎片 ×%d" % delta if delta > 0 else "支付碎片 ×%d" % (-delta)
     if kind == "card":
-        return "获得「%s」×1" % _card_cn(eff.get("key"))
+        return "获得「%s」×%d" % (_card_cn(eff.get("key")), count)
     if kind == "card_random":
         return "随机获得 %d 张牌" % count
     if kind == "repair_dead":
@@ -80,7 +102,7 @@ def _localize_log(lines):
             text = text.replace("「%s」" % key, "「%s」" % _card_cn(key))
             text = text.replace(key, "「%s」" % _card_cn(key))
         text = text.replace("随机获得 「", "随机获得「")
-        out.append(text)
+        out.append(text.replace("work", "工作内存").replace("WRITE", "写入"))
     return out
 
 
@@ -179,10 +201,11 @@ def _option_card(screen, rect, label, cost, gain, accent, selected=False,
 # ---------------------------------------------------------------- 主入口
 def draw_runtime_session(screen, session, run, t=0.0):
     """绘制当前事件/奖励会话；返回 {"options": [...], "confirm": Rect, ...}。"""
-    accent = EVENT_COLOR if session.kind == "event" else REWARD_COLOR
+    if session.kind == "reward":
+        return reward_gallery.draw(screen, session, run, t, effects_text, _localize_log)
+    accent = EVENT_COLOR
     _background(screen, t, accent)
-    kind_label = "EVENT NODE  //  偶遇事件" if session.kind == "event" else "REWARD NODE  //  奖励房"
-    blit_text(screen, kind_label, (150, 96), 22, accent, bold=True, mono=False)
+    blit_text(screen, "EVENT NODE  //  偶遇事件", (150, 96), 22, accent, bold=True)
     blit_text(screen, session.title, (150, 126), 46, WHITE, bold=True)
     _status(screen, run)
 
@@ -199,53 +222,14 @@ def draw_runtime_session(screen, session, run, t=0.0):
             and session.phase == "after":
         lines = session.content.get("after") or []
 
-    if session.kind == "reward":
-        blit_text(screen, "R E W A R D", (left.centerx, left.y + 150), 58, accent,
-                  bold=True, mono=True, anchor="midtop")
-        blit_text(screen, session.title, (left.centerx, left.y + 235), 38, WHITE,
-                  bold=True, anchor="midtop")
-        y = left.y + 340
-        y = _paragraphs(screen, [
-            "奖励房的灯亮着，桌上放着几样东西。",
-            "从下列 %d 项奖励中选择 %d 项；奖励全部是纯收益，不需要支付任何代价。" % (
-                len(session.options), session.pick),
-        ], left.x + 110, y, left.w - 220, size=26, color=TEXT_MID, line_h=46, gap=24)
-        blit_text(screen, "选中后可再次点击取消；选够 %d 项即可领取。" % session.pick,
-                  (left.x + 110, y + 40), 22, DIM)
-    else:
-        y = left.y + 54
-        _paragraphs(screen, lines, left.x + 64, y, left.w - 128, size=25,
-                    color=WHITE, line_h=43, gap=17)
+    _paragraphs(screen, lines, left.x + 64, left.y + 54, left.w - 128, size=25,
+                color=WHITE, line_h=43, gap=17)
 
     # ------------------------------------------------------------ 右栏
     rx = right.x + 38
     rw = right.w - 76
 
-    if session.kind == "reward":
-        if session.phase == "choose":
-            blit_text(screen, "选择 %d 项" % session.pick, (rx, right.y + 38), 28,
-                      WHITE, bold=True)
-            y = right.y + 100
-            for i, opt in enumerate(session.options):
-                rect = pygame.Rect(rx, y, rw, 126)
-                _option_card(screen, rect, opt.get("label", "?"), [],
-                             opt.get("gain") or [], accent,
-                             selected=i in (session.selected or []), show_cost=False)
-                ui["options"].append(rect)
-                y += 146
-            confirm = pygame.Rect(rx, right.bottom - 130, rw, 72)
-            _button(screen, confirm, "确认领取（已选 %d/%d）" % (
-                len(session.selected or []), session.pick), accent,
-                enabled=session.reward_ready, size=26)
-            ui["confirm"] = confirm
-        else:
-            blit_text(screen, "奖励已领取", (rx, right.y + 54), 34, accent, bold=True)
-            _paragraphs(screen, _localize_log(session.result.get("log")) or ["奖励已入库。"],
-                        rx, right.y + 132, rw, size=24, color=WHITE, line_h=42, gap=14)
-            cont = pygame.Rect(rx, right.bottom - 130, rw, 72)
-            _button(screen, cont, "继续", accent, size=26)
-            ui["continue"] = cont
-    elif session.content.get("structure") == "linear":
+    if session.content.get("structure") == "linear":
         blit_text(screen, "出口前 · 无分支", (rx, right.y + 46), 28, accent, bold=True)
         if session.phase == "intro":
             cont = pygame.Rect(rx, right.bottom - 150, rw, 84)

@@ -1,0 +1,369 @@
+"""奖励节点：按效果分类的全屏选择与核对。"""
+
+from functools import lru_cache
+from math import cos, pi, sin
+
+import pygame
+
+from memory_run.const import WHITE, blit_text, glow, text_w
+from memory_run.core.cards import CARD_DEFS
+from memory_run.ui import reward_picker as picker
+
+MINT = (98, 246, 212)
+BLUE = (116, 194, 255)
+GOLD = (255, 199, 103)
+LILAC = (192, 155, 255)
+ROSE = (255, 126, 158)
+SUB = (166, 191, 212)
+DARK = (7, 15, 27)
+D = pygame.draw
+
+
+def category(kind):
+    if kind in CARD_DEFS:
+        return kind, CARD_DEFS[kind]["color"]
+    if kind in ("hp", "max_hp", "repair_dead"):
+        return "RESTORE", ROSE
+    if kind in ("card_draft", "card", "card_random", "upgrade_card"):
+        return "DECK", LILAC
+    if kind in ("card_work_discount", "work_regen_pct", "work_cap", "speed"):
+        return "BOOST", BLUE
+    if kind in ("write_power", "write_damage_pct"):
+        return "WRITE", GOLD
+    if kind in ("shards", "rewind"):
+        return "CACHE", GOLD
+    return "MODULE", MINT
+
+
+def tint(c, k):
+    return tuple(int(v * k) for v in c)
+
+
+def ring(cx, cy, radius, n, angle=0):
+    return [
+        (cx + radius * cos(angle + i * 2 * pi / n), cy + radius * sin(angle + i * 2 * pi / n))
+        for i in range(n)
+    ]
+
+
+def panel(s, r, color, stroke=0, cut=24):
+    x, y, w, h = r
+    D.polygon(
+        s,
+        color,
+        [(x + cut, y), (x + w, y), (x + w, y + h - cut), (x + w - cut, y + h), (x, y + h), (x, y + cut)],
+        stroke,
+    )
+
+
+@lru_cache(maxsize=24)
+def badge(kind):
+    label, c = category(kind)
+    s = pygame.Surface((360, 360), pygame.SRCALPHA)
+    low, mid = tint(c, 0.26), tint(c, 0.62)
+    for rad in [119, 151]:
+        D.circle(s, low, (180, 180), rad, 2)
+    for i, pt in enumerate(ring(180, 180, 151, 60)):
+        D.line(s, c if not i % 5 else low, pt, ring(180, 180, 141, 60)[i], 3 if not i % 5 else 1)
+    for a in (0.2, pi + 0.2):
+        D.arc(s, mid, (43, 43, 274, 274), a, a + 1.05, 4)
+
+    def crystal(points):
+        center = tuple(sum(t) / len(t) for t in zip(*points))
+        for i, p in enumerate(points):
+            D.polygon(s, (mid, c, low, mid)[i % 4], (p, points[i - 1], center))
+        D.lines(s, WHITE, True, points, 2)
+
+    if kind in CARD_DEFS:
+        w, h = CARD_DEFS[kind]["shape"]
+        cell = 92 if w * h > 1 else 126
+        for i in range(w):
+            for j in range(h):
+                x = 180 + (i - w / 2) * cell + 4
+                y = 180 + (j - h / 2) * cell + 4
+                panel(s, (x, y, cell - 8, cell - 8), low, cut=12)
+                panel(s, (x, y, cell - 8, cell - 8), c, 3, 12)
+                center = (x + cell / 2 - 4, y + cell / 2 - 4)
+                crystal(ring(*center, cell * 0.24, 4))
+        return pygame.transform.smoothscale(s, (248, 248))
+    if label == "MODULE":
+        for i in range(4):
+            for j in (-1, 1):
+                a = 135 + i * 30
+                D.line(s, c, (a, 180 + j * 72), (a, 180 + j * 93), 7)
+                D.line(s, c, (180 + j * 72, a), (180 + j * 93, a), 7)
+        panel(s, (106, 106, 148, 148), low)
+        panel(s, (106, 106, 148, 148), c, 4)
+        crystal(ring(180, 180, 53, 6, pi / 2))
+        D.circle(s, WHITE, (180, 180), 10)
+    elif label == "DECK":
+        for a in (-22, 0, 22):
+            pts = [
+                pygame.Vector2(x, y).rotate(a) + (180 + a * 1.7, 188)
+                for x, y in [(-46, -75), (46, -75), (46, 75), (-46, 75)]
+            ]
+            D.polygon(s, low, pts)
+            D.lines(s, c, True, pts, 4)
+        panel(s, (123, 85, 114, 161), DARK, cut=14)
+        panel(s, (123, 85, 114, 161), c, 4, 14)
+        crystal([(180, 112), (214, 163), (180, 217), (146, 163)])
+    elif label == "WRITE":
+        for rad in (81, 56):
+            D.circle(s, c, (180, 180), rad, 4)
+        for x, y in [(0, 1), (1, 0), (0, -1), (-1, 0)]:
+            D.polygon(
+                s,
+                c,
+                [
+                    (180 + x * 110 + y * 9, 180 + y * 110 + x * 9),
+                    (180 + x * 110 - y * 9, 180 + y * 110 - x * 9),
+                    (180 + x * 38, 180 + y * 38),
+                ],
+            )
+        crystal(ring(180, 180, 32, 4))
+    elif label == "BOOST":
+        for i in range(3):
+            y = 98 + i * 50
+            D.polygon(
+                s,
+                (c, mid, low)[i],
+                [(90, y + 51), (180, y), (270, y + 51), (250, y + 67), (180, y + 32), (110, y + 67)],
+            )
+    elif label == "RESTORE":
+        for w, h in [(164, 60), (60, 164)]:
+            D.rect(s, c, (180 - w // 2, 180 - h // 2, w, h), border_radius=6)
+        crystal(ring(180, 180, 34, 4))
+    else:
+        for x, y in [(123, 196), (237, 196), (180, 146)]:
+            crystal([(x, y - 74), (x + 40, y), (x, y + 74), (x - 40, y)])
+    return s
+
+
+@lru_cache(maxsize=1)
+def backdrop():
+    s = pygame.Surface((2560, 1440))
+    s.fill(DARK)
+    glow(s, 560, 270, 1000, BLUE, 0.085)
+    glow(s, 2130, 810, 1050, LILAC, 0.075)
+    for x in range(0, 2560, 80):
+        for y in range(0, 1440, 80):
+            D.circle(s, (35, 54, 71), (x, y), 2)
+    for y in (98, 1140):
+        D.line(s, (45, 70, 87), (144, y), (2416, y), 2)
+    for x in range(144, 294, 22):
+        D.line(s, MINT, (x, 98), (x + 8, 84), 5)
+    return s
+
+
+def text(s, value, x, y, size, color=WHITE, bold=False, anchor="center"):
+    blit_text(s, value, (x, y), size, color, bold=bold, anchor=anchor)
+
+
+@lru_cache(maxsize=256)
+def wrap(value, width, size):
+    rows = []
+    line = ""
+    for ch in value:
+        if line and text_w(line + ch, size) > width:
+            n = len(line) - 1 if ch in "。，！？、；：）】」" else len(line)
+            rows.append(line[:n])
+            line = line[n:]
+        line += ch
+    rows.append(line)
+    if len(rows) > 1 and len(rows[-1]) < 4 and len(rows[-2]) > 8:
+        tail = rows[-2] + rows[-1]
+        n = len(tail) // 2
+        while n > 0 and tail[n] in "。，！？、；：）】」":
+            n -= 1
+        if 0 < n and max(text_w(tail[:n], size), text_w(tail[n:], size)) <= width:
+            rows[-2:] = [tail[:n], tail[n:]]
+    return tuple(rows)
+
+
+def lines(s, value, x, y, w, size, color):
+    for i, row in enumerate(wrap(value, w, size)):
+        text(s, row, x, y + i * (size + 14), size, color)
+
+
+def tile(s, r, num, name, details, kind, selected, t):
+    label, c = category(kind)
+    x, y, w, _h = r
+    cx = r.centerx
+    panel(s, r, (13, 26, 41))
+    panel(s, r, c if selected else (58, 79, 102), 4 if selected else 2)
+    D.line(s, c, (x + 28, y + 2), (x + 124, y + 2), 5)
+    text(s, "%02d   /   %s" % (num, label), x + 32, y + 54, 23, c, True, "midleft")
+    D.circle(s, c if selected else (73, 93, 113), (r.right - 50, y + 54), 19, 0 if selected else 2)
+    if selected:
+        D.lines(
+            s, DARK, False, [(r.right - 60, y + 54), (r.right - 53, y + 61), (r.right - 40, y + 47)], 5
+        )
+    card = kind in CARD_DEFS
+    center = y + (191 if card else 255)
+    glow(s, cx, center, 214, c, 0.26 if selected else 0.12)
+    image = badge(kind)
+    s.blit(image, image.get_rect(center=(cx, center + int(4 * sin(t * 2 + num)))))
+    if card:
+        y -= 112
+    D.line(s, tint(c, 0.35), (x + 40, y + 436), (r.right - 40, y + 436), 2)
+    text(s, name, cx, y + 497, 33 if text_w(name, 36, True) > w - 40 else 36, WHITE, True)
+    for i, detail in enumerate(details):
+        size = 25 if not i else 22
+        top = y + 563 + i * 56
+        while size > 15 and (len(wrap(detail, w - 48, size)) - 1) * (size + 14) + top + 35 > r.bottom:
+            size -= 1
+        lines(s, detail, cx, top, w - 48, size, c if not i else SUB)
+    if selected:
+        D.line(s, c, (cx - 64, r.bottom - 3), (cx + 64, r.bottom - 3), 6)
+
+
+def draw(screen, session, run, t, describe, localize):
+    ui = {"options": [], "back": None, "confirm": None}
+    p = getattr(session, "picker", None)
+    group = p.group if p else None
+    receipt = session.can_finish or (p and not group)
+    screen.blit(backdrop(), (0, 0))
+    if p:
+        ui["picker_page"] = (p.step, p.page)
+    text(screen, "REWARD   /   补给节点", 144, 56, 24, MINT, True, "midleft")
+    text(
+        screen,
+        "生命  %d / %d       碎片  %d       移速  %d" % (run.hp, run.max_hp, run.shards, run.speed),
+        2416,
+        56,
+        25,
+        SUB,
+        False,
+        "midright",
+    )
+    title = (
+        "领取完成"
+        if session.can_finish
+        else "确认本次补给"
+        if receipt
+        else group["title"]
+        if group
+        else session.title
+    )
+    text(screen, title, 1280, 190, 57, WHITE, True)
+    if p or session.can_finish:
+        story = (
+            session.title
+            + "    /    "
+            + "   +   ".join(session.options[i]["label"] for i in session.selected)
+        )
+    else:
+        story = session.content.get("text") or "选择本次远征的补给。"
+    lines(screen, story, 1280, 277, 1850, 27, SUB)
+
+    def button(key, rect, label, enabled=True, primary=False):
+        r = pygame.Rect(rect)
+        panel(screen, r, MINT if enabled and primary else (22, 39, 54))
+        if not primary:
+            panel(screen, r, (68, 98, 122), 2)
+        text(
+            screen,
+            label,
+            *r.center,
+            30,
+            DARK if enabled and primary else WHITE if enabled else (113, 137, 161),
+            True,
+        )
+        ui[key] = r
+
+    if receipt:
+        if p:
+            rows = [
+                (g["title"], "、".join(item["name"] for item in g["items"] if item["id"] in chosen))
+                for g, chosen in zip(p.plan["groups"], p.picks)
+            ]
+            for idx in session.selected:
+                opt = session.options[idx]
+                extra = [e for e in opt["gain"] if e["type"] not in picker.TARGETS]
+                if extra:
+                    rows.append((opt["label"], describe(extra)))
+        else:
+            rows = [("已领取", v) for v in localize(session.result.get("log") or ["已入库"])]
+        for i, (label, detail) in enumerate(rows):
+            y = 735 + (i - (len(rows) - 1) / 2) * 166
+            panel(screen, (405, y - 70, 1750, 140), (18, 36, 51))
+            D.rect(screen, MINT, (405, y - 44, 6, 88))
+            text(screen, label, 478, y, 30, MINT, True, "midleft")
+            lines(screen, detail, 1440, y, 1290, 32, WHITE)
+        ready = True
+        status = "奖励已发放" if session.can_finish else "确认后将一次发放全部奖励"
+    else:
+        if group:
+            start = p.page * picker.PAGE
+            kind = next(
+                e["type"]
+                for idx in session.selected
+                for j, e in enumerate(session.options[idx]["gain"])
+                if (session.options[idx]["id"], j) == group["source"]
+            )
+            entries = [
+                (
+                    item["name"],
+                    item["lines"],
+                    item.get("card_key") or kind,
+                    item["id"] in p.picks[p.step],
+                )
+                for item in group["items"][start : start + picker.PAGE]
+            ]
+            ready = p.ready
+            status = "第 %d / %d 步     已选 %d / %d" % (
+                p.step + 1,
+                len(p.picks),
+                len(p.picks[p.step]),
+                group["count"],
+            )
+            if len(group["items"]) < group["count"]:
+                status = "可选目标不足，请返回改选"
+                if not entries:
+                    text(screen, "没有符合条件的目标", 1280, 725, 38, GOLD, True)
+            if p.pages > 1:
+                button("prev", (1000, 1180, 128, 72), "←", p.page > 0)
+                button("next", (1432, 1180, 128, 72), "→", p.page + 1 < p.pages)
+                text(screen, "%d / %d" % (p.page + 1, p.pages), 1280, 1216, 27)
+        else:
+            entries = [
+                (
+                    opt["label"],
+                    [describe([e]) for e in opt["gain"]],
+                    opt["gain"][0]["type"],
+                    i in session.selected,
+                )
+                for i, opt in enumerate(session.options)
+            ]
+            ready = session.reward_ready
+            status = "%d 项选 %d 项     已选 %d / %d" % (
+                len(entries),
+                session.pick,
+                len(session.selected),
+                session.pick,
+            )
+        count = len(entries)
+        width = min(562, (2340 - 32 * (count - 1)) // max(count, 1))
+        for i, entry in enumerate(entries):
+            x = 1280 - (count * width + (count - 1) * 32) // 2 + i * (width + 32)
+            rect = pygame.Rect(x, 381 if entry[-1] else 404, width, 694)
+            tile(screen, rect, i + 1, *entry, t)
+            ui["options"].append(rect)
+    text(screen, status, 144, 1220, 34, MINT, True, "midleft")
+    if p:
+        button("back", (1640, 1176, 222, 94), "返回")
+    label = (
+        "继续"
+        if session.can_finish
+        else "确定目标"
+        if group
+        else "选择目标"
+        if not p and picker.needs_targets(session)
+        else "确认领取"
+    )
+    button("continue" if session.can_finish else "confirm", (1894, 1176, 522, 94), label, ready, True)
+    hint = "Enter  继续" if session.can_finish else "数字键 / 点击选择     Enter  确认"
+    if p:
+        hint = "Esc  返回     Enter  确认" if not group else hint + "     Esc  返回     ← →  翻页"
+    text(screen, session.error or hint, 144, 1332, 25, GOLD if session.error else SUB, False, "midleft")
+    return ui

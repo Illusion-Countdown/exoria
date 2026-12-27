@@ -244,7 +244,8 @@ def test_app_shop_ui_and_map_actions():
 
             # App 地图回调：发库存 -> 完成 -> 回溯恢复；事件房 -> 跳跃。
             app2 = App(fullscreen=False, headless=True)
-            assert app2.reroll_entry(seed=0)
+            # #349 的奖励分段改变了种子 0 的首排，选取有事件入口的固定种子。
+            assert app2.reroll_entry(seed=1)
             assert app2.start_formal_run()
             assert len(app2.map_state.commits) == 30
             first = next(cid for cid in app2.map_state.reachable()

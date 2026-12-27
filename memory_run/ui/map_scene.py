@@ -37,7 +37,7 @@ TYPE_META = {
     "guardian": ("层守卫", GOLD, "层末守卫，通关进入下一层"),
     "event": ("事件", (110, 168, 232), "事件选择与代价"),
     "shop": ("商店", (236, 190, 92), "用碎片买卡/插件"),
-    "reward": ("奖励", (118, 198, 130), "三选一奖励"),
+    "reward": ("奖励", (118, 198, 130), "选择补给"),
     "punishment": ("惩罚房", (176, 122, 232), "惩罚房"),
 }
 LEGEND_KINDS = ("start", "battle", "boss", "guardian", "event", "shop",
@@ -141,6 +141,12 @@ def _node_level_code(commit):
     return ""
 
 
+@lru_cache(maxsize=64)
+def _segment_reward(ref):
+    from memory_run.content import content_pools
+    return content_pools.get_reward(ref)
+
+
 def node_preview_info(commit):
     """返回地图节点在 hover/右侧预览里显示的真实名称、概况和补充字段。"""
     if not isinstance(commit, dict):
@@ -176,7 +182,8 @@ def node_preview_info(commit):
                     facts.append(("代价", "含无代价选项"))
             return {"title": title, "summary": summary or type_desc, "facts": facts}
     elif kind == "reward":
-        reward = rewards.get(str(commit.get("reward") or ""))
+        ref = str(commit.get("reward") or "")
+        reward = _segment_reward(ref) if "@" in ref else rewards.get(ref)
         if reward:
             title = _clean_preview_text(reward.get("title")) or fallback
             options = reward.get("options") or []
@@ -185,8 +192,10 @@ def node_preview_info(commit):
                       if isinstance(o, dict) and o.get("label")]
             summary = type_desc
             if labels:
-                summary = "纯收益补给 · %d 选 %d：%s" % (
-                    len(labels), pick, " / ".join(labels))
+                trade = any(e.get("type") == "uninstall_random_plugin"
+                            for o in options for e in o.get("gain", []))
+                prefix = "含插件回收" if trade else "纯收益补给"
+                summary = "%s · %d 选 %d：%s" % (prefix, len(labels), pick, " / ".join(labels))
             facts = []
             if reward.get("segment") is not None:
                 facts.append(("档位", "第 %s 段" % reward.get("segment")))

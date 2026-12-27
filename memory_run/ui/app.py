@@ -44,6 +44,7 @@ from memory_run.ui.map_scene import node_preview_info
 from memory_run.ui import title_scene
 from memory_run.ui.render import BattleRenderer
 from memory_run.ui.runtime_rooms import draw_runtime_session
+from memory_run.ui import reward_picker
 from memory_run.ui.shopui import draw_shop_v2
 from memory_run.ui.settlement_scene import draw_settlement
 from memory_run.ui import objective_ui
@@ -2002,10 +2003,15 @@ class App:
         self.ui = draw_runtime_session(self.screen, session, self.run, self.t)
 
     def ev_runtime_room(self, ev):
-        """事件 / 奖励面板输入：鼠标点选项，键盘 1-4 选、Enter 确认/继续、Esc 返回。"""
+        """事件 / 奖励面板输入：鼠标点选项，键盘 1-5 选、Enter 确认/继续、Esc 返回。"""
         session = self.runtime_session
         if session is None:
             self.state = "map"
+            return
+        if session.kind == "reward" and session.phase == "choose":
+            sound = reward_picker.handle(session, self.run, ev, self.ui)
+            if sound:
+                audio.play(sound)
             return
         linear = session.kind == "event" and session.content.get("structure") == "linear"
 
@@ -2054,27 +2060,9 @@ class App:
                     self.finish_runtime_session()
                     audio.play("select")
                 return
-            if session.kind == "reward":
-                if session.phase == "choose":
-                    idx_map = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2,
-                               pygame.K_4: 3, pygame.K_KP1: 0, pygame.K_KP2: 1,
-                               pygame.K_KP3: 2, pygame.K_KP4: 3}
-                    if key in idx_map:
-                        if session.toggle_reward(idx_map[key]):
-                            audio.play("ui")
-                        else:
-                            audio.play("deny")
-                    elif go:
-                        if session.reward_ready and session.confirm_reward(self.run):
-                            audio.play("select")
-                        else:
-                            if not session.reward_ready:
-                                session.error = "还需要选择 %d 项" % (
-                                    session.pick - len(session.selected or []))
-                            audio.play("deny")
-                elif session.phase == "feedback" and go:
-                    self.finish_runtime_session()
-                    audio.play("select")
+            if session.kind == "reward" and session.can_finish and go:
+                self.finish_runtime_session()
+                audio.play("select")
                 return
 
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -2082,12 +2070,7 @@ class App:
             options = self.ui.get("options") or []
             for i, rect in enumerate(options):
                 if rect.collidepoint(pos):
-                    if session.kind == "reward":
-                        if session.toggle_reward(i):
-                            audio.play("ui")
-                        else:
-                            audio.play("deny")
-                    elif session.kind == "event" and session.phase == "choose":
+                    if session.kind == "event" and session.phase == "choose":
                         if session.choose(self.run, i):
                             audio.play("ui")
                         else:
@@ -2095,15 +2078,7 @@ class App:
                     return
             confirm = self.ui.get("confirm")
             if confirm is not None and confirm.collidepoint(pos):
-                if session.kind == "reward" and session.phase == "choose":
-                    if session.reward_ready and session.confirm_reward(self.run):
-                        audio.play("select")
-                    else:
-                        if not session.reward_ready:
-                            session.error = "还需要选择 %d 项" % (
-                                session.pick - len(session.selected or []))
-                        audio.play("deny")
-                elif session.kind == "event" and session.phase == "preview":
+                if session.kind == "event" and session.phase == "preview":
                     if session.confirm_event(self.run):
                         audio.play("select")
                     else:
