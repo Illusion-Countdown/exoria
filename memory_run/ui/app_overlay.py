@@ -287,11 +287,11 @@ class AppOverlayMixin:
         self.state = target
 
     def _global_pause_rect(self):
-        """非战斗界面的右上角统一暂停/菜单按钮（位于主 HUD 留白处）。"""
-        if self.state == "map":
-            return pygame.Rect(W - 196, 22, 140, 44)
-        if self.state in ("deck", "shop", "runtime_room"):
-            return pygame.Rect(W - 188, 12, 136, 40)
+        """非战斗界面的统一暂停/菜单按钮（避开顶部 LAYER 胶囊与商店返回键）。"""
+        if self.state in ("map", "deck"):
+            return pygame.Rect(W - 728, 46, 136, 48)
+        if self.state in ("shop", "runtime_room"):
+            return pygame.Rect(W - 196, 14, 136, 40)
         return None
 
     def _draw_global_pause_button(self):

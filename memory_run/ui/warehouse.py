@@ -470,11 +470,11 @@ class WarehouseScene:
         vault_n = len(run.deck.vault)
         for label, value, col in (("坏死格", str(len(g.dead)), (255, 128, 108)),
                                   ("空闲", str(g.free_count()), (184, 205, 220)),
-                                  ("已入网格", "%d 张" % placed, theme["green"]),
-                                  ("仓库待入", "%d 张" % vault_n, (196, 171, 255))):
+                                  ("已装配", "%d张" % placed, theme["green"]),
+                                  ("仓库", "%d张" % vault_n, (196, 171, 255))):
             pygame.draw.circle(screen, col, (sx + 5, yy), 5)
-            blit_text(screen, label, (sx + 20, yy), 15, (154, 178, 197), anchor="midleft")
-            blit_text(screen, value, (sx + 88, yy), 15, col, bold=True, anchor="midright")
+            blit_text(screen, label, (sx + 18, yy), 14, (154, 178, 197), anchor="midleft")
+            blit_text(screen, value, (x + w - 24, yy), 14, col, bold=True, anchor="midright")
             yy += 38
         pygame.draw.line(screen, (48, 82, 103), (sx, gy + 278), (sx + 88, gy + 278), 1)
         blit_text(screen, "网格上限", (sx, gy + 306), 13, (128, 154, 172), anchor="midleft")

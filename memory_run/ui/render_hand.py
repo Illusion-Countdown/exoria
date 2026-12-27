@@ -7,10 +7,10 @@ from memory_run.ui import application_ui
 # 2K 逻辑坐标（1920 基准 × 4/3）
 CARD_W, CARD_H = 264, 152
 SIDE_X = 224          # 基础相邻手牌水平中心距（< CARD_W 形成自然重叠交叉）
-BASE_Y = 1154         # 中心基准线（弧顶）
-LIFT = 46             # 选中卡上抬高度
-HOVER_LIFT = 22       # 悬停卡微抬高度
-ARC_DROP = 22.0       # 每偏离中心 1 格的二次弧线下沉像素
+BASE_Y = 1122         # 中心基准线（弧顶，给底部提示栏留出干净呼吸空间）
+LIFT = 44             # 选中卡上抬高度
+HOVER_LIFT = 20       # 悬停卡微抬高度
+ARC_DROP = 20.0       # 每偏离中心 1 格的二次弧线下沉像素
 FAN_DEG = 6.8         # 每偏离中心 1 格的倾角（度）
 SWAP_TIME = 0.20      # 换牌滑动时长（秒）
 SPAWN_TIME = 0.26     # 抽到新卡从下方飘入的时长
@@ -196,10 +196,10 @@ class HandMixin:
         key_hint = "/".join(str(i + 1) for i in range(max(1, n_slots)))
         T.txt(screen, "%s 选牌   SHIFT 上一张   SPACE 下一张   G 弃牌   "
                       "左键划线 CUT   右键 WRITE" % key_hint,
-              (W // 2, H - 56), 13, T.UI_AMBER_L, anchor="midtop")
+              (W // 2, H - 38), 13, T.UI_AMBER_L, anchor="midtop")
         # FOCUS
-        T.txt_px(screen, "FOCUS", (W - 381, H - 121), 13, T.UI_AMBER_L, mono=True)
-        T.seg_bar(screen, W - 381, H - 96, 279, b.focus / max(1, b.focus_max),
+        T.txt_px(screen, "FOCUS", (W - 381, H - 108), 13, T.UI_AMBER_L, mono=True)
+        T.seg_bar(screen, W - 381, H - 83, 279, b.focus / max(1, b.focus_max),
                   PURPLE, segs=10, h=9)
-        T.txt(screen, "中键减速  ·  E 冲刺", (W - 39, H - 56), 13,
+        T.txt(screen, "中键减速  ·  E 冲刺", (W - 39, H - 38), 13,
               T.UI_AMBER_X, anchor="topright", mono=True)

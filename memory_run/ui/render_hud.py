@@ -232,7 +232,8 @@ class HudMixin:
         T.txt(screen, f"PILE {len(b.pile)}   RECYCLE {b.returned}   "
                       f"USED {len(b.used)}", (x + 19, y + 304), 13,
               T.UI_AMBER_M, mono=True)
-        T.txt(screen, f"HAND {b.hand.total()}/3", (x + 19, y + 333), 13,
+        T.txt(screen, f"HAND {b.hand.total()}/{int(getattr(b, 'hand_limit', 3) or 3)}",
+              (x + 19, y + 333), 13,
               T.UI_AMBER_L, mono=True)
         if b.run.modules:
             names = " ".join(m["name"] for m in b.run.modules[-3:])
