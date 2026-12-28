@@ -437,6 +437,7 @@ class RunState:
                 "rarity": pdef.get("rarity", 0),
                 "name": pdef.get("name") or pid,
                 "desc": pdef.get("desc") or "",
+                "origin": pdef.get("origin") or "",
                 "layer": str(layer),
             })
         return items
