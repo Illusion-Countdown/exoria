@@ -82,6 +82,8 @@ def effect_text(eff):
         return "MERGE 合并 +%d" % delta
     if kind == "ref":
         return "REF 免死锚点 +%d" % delta
+    if kind == "shop_slots":
+        return "商店货架上限 +%d 格" % delta
     if kind == "card_draft":
         tier = eff.get("rarity")
         tag = ("稀有牌" if tier == 2
@@ -341,9 +343,9 @@ def _stage_bg(screen, run, accent, t):
 
 
 def _header(screen, session, run, accent):
-    kind_label = ("NODE EVENT  //  林海事件 · 惩罚" if session.kind == "punishment"
+    kind_label = ("NODE EVENT  //  林海事件 · 高危异变" if session.kind == "punishment"
                   else ("NODE EVENT  //  林海事件 · 奇遇" if session.kind == "event"
-                        else "NODE EVENT  //  林海事件 · 补给"))
+                        else "NODE EVENT  //  林海事件 · 澄光补给"))
     depth_tag = str((session.content or {}).get("_node_depth_label") or "").strip()
     if depth_tag:
         kind_label = "%s  ·  %s" % (kind_label, depth_tag)
@@ -468,9 +470,16 @@ def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
     blit_text(screen, opt.get("label", "?"), (r.centerx, title_y), 28,
               WHITE if not unavailable else DIM, bold=True, anchor="center")
 
-    # 代价/条件 + 预期收益（大字居中分两行或并排，紧凑无留白）
+    # 代价/条件 + 预期收益（高危异变选项突出显示小概率逆转暴击！）
     cost_txt = "代价：" + option_cost_text(opt)
-    gain_txt = "收益：" + effects_text(opt.get("gain") or [])
+    anom_chance = float(opt.get("anomaly_chance") or 0.0)
+    anom_gain = opt.get("anomaly_gain") or []
+    if anom_chance > 0.0 and anom_gain:
+        gain_txt = "逆转(%d%%)：免代价并%s" % (int(round(anom_chance * 100)), effects_text(anom_gain))
+        gain_col = GOLD if not unavailable else DIM
+    else:
+        gain_txt = "收益：" + effects_text(opt.get("gain") or [])
+        gain_col = GAIN_COLOR if not unavailable else DIM
     max_line_w = r.w - 190
     if text_w(cost_txt + "    |    " + gain_txt, 19) <= max_line_w:
         # 较短时合并居中展示，视觉更轻盈紧凑
@@ -484,7 +493,7 @@ def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
         blit_text(screen, "   ·   ", (start_x + cw, row_y), 19,
                   (86, 104, 122), anchor="midleft")
         blit_text(screen, gain_txt, (start_x + cw + sep_w, row_y), 19,
-                  GAIN_COLOR if not unavailable else DIM, anchor="midleft")
+                  gain_col, bold=(anom_chance > 0.0), anchor="midleft")
         chip_y = row_y + 38
     else:
         row1_y = r.y + (72 if has_chips else 84)
@@ -493,7 +502,7 @@ def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
         blit_text(screen, c_ln, (r.centerx, row1_y), 18,
                   COST_COLOR if not unavailable else (136, 124, 132), anchor="center")
         blit_text(screen, g_ln, (r.centerx, row1_y + 30), 18,
-                  GAIN_COLOR if not unavailable else DIM, anchor="center")
+                  gain_col, bold=(anom_chance > 0.0), anchor="center")
         chip_y = row1_y + 62
 
     # 居中渲染可悬停预览的卡牌/插件子块
@@ -609,7 +618,8 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
         total_h = sum(bar_heights) + gap * max(0, n - 1)
         y_cur = max(310, (H - 120) // 2 - total_h // 2 + 30)
 
-        prompt = ("选择要承担的代价（点击或按 1–%d）" % n if session.kind == "punishment"
+        prompt = ("高危异变博弈：选高危项搏逆转暴击，或选稳妥项止损（点击或按 1–%d）" % n
+                  if session.kind == "punishment"
                   else "做出你的决策（点击或按数字键 1–%d）" % n)
         blit_text(screen, prompt, (axis_x, y_cur - 34), 20,
                   dim(accent, 0.95), bold=True, anchor="center")
@@ -739,26 +749,28 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
 
     # ---- 阶段 4：结算反馈（回到 AVG 对话框展示角色反应与实际数值变化）
     _draw_stage_characters(screen, session, run, accent, "left", t, choice_mode=False)
+    anom_hit = bool(getattr(session, "anomaly_triggered", False))
     feedback = ""
     if isinstance(session.selected, int) and 0 <= session.selected < len(session.options):
-        feedback = session.options[session.selected].get("feedback", "")
+        opt_sel = session.options[session.selected]
+        feedback = (opt_sel.get("anomaly_feedback") or opt_sel.get("feedback", "")) if anom_hit else opt_sel.get("feedback", "")
     log_lines = _localize_log((session.result or {}).get("log") or [])
     if log_lines:
         log_bar = pygame.Rect(160, 892, W - 320, 74)
-        panel(screen, log_bar, fill=(9, 20, 30),
-              line=dim(GAIN_COLOR if session.kind == "event" else accent, 0.72),
-              radius=14, width=1, alpha=236)
-        blit_text(screen, "结算结果  ·  " + "  /  ".join(log_lines[:3]),
-                  log_bar.center, 20, GAIN_COLOR if session.kind == "event" else COST_COLOR,
-                  bold=True, anchor="center")
+        bar_col = GOLD if anom_hit else (GAIN_COLOR if session.kind == "event" else COST_COLOR)
+        panel(screen, log_bar, fill=(24, 20, 10) if anom_hit else (9, 20, 30),
+              line=dim(bar_col, 0.85), radius=14, width=2 if anom_hit else 1, alpha=242)
+        prefix = "异变逆转暴击  ·  " if anom_hit else "结算结果  ·  "
+        blit_text(screen, prefix + "  /  ".join(log_lines[:3]),
+                  log_bar.center, 20, bar_col, bold=True, anchor="center")
     box_ui = dialogue_ui.draw_avg_box(
         screen,
-        speaker=pilot if session.kind == "event" else "系统回执",
+        speaker=(pilot if (session.kind == "event" or anom_hit) else "系统回执"),
         text=feedback or ("；".join(log_lines) if log_lines else "已记录本次决策。"),
         t=t,
-        accent=GAIN_COLOR if session.kind == "event" else accent,
-        tag="SETTLED // 决策反馈",
-        choices=[("continue", "继续前进  Enter", accent)],
+        accent=GOLD if anom_hit else (GAIN_COLOR if session.kind == "event" else accent),
+        tag="OVERLOAD JACKPOT // 异变逆转" if anom_hit else "SETTLED // 决策反馈",
+        choices=[("continue", "继续前进  Enter", GOLD if anom_hit else accent)],
         next_label=None,
         mouse=mouse,
     )

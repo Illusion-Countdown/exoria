@@ -7,6 +7,7 @@ import pygame
 
 from memory_run.const import WHITE, blit_text, glow, text_w
 from memory_run.core.cards import CARD_DEFS
+from memory_run.ui import item_cards
 from memory_run.ui import reward_picker as picker
 
 MINT = (98, 246, 212)
@@ -207,6 +208,31 @@ def lines(s, value, x, y, w, size, color):
 
 
 def tile(s, r, num, name, details, kind, selected, t, hover=False):
+    # 卡牌候选统一使用全局 5:7 竖版实体卡牌外观；插件候选统一使用八角芯片外观
+    if kind in CARD_DEFS:
+        cw = min(r.w, 340)
+        ch = min(r.h, int(round(cw * 1.42)))
+        cr = pygame.Rect(r.centerx - cw // 2, r.centery - ch // 2, cw, ch)
+        upgraded = str(name).endswith("++")
+        item_cards.draw_unified_card(
+            s, cr, kind,
+            upgraded=upgraded,
+            selected=selected, hover=hover,
+            badge_text=("✓" if selected else "%02d" % num),
+            show_desc=True,
+        )
+        return
+    if kind in ("grant_set_piece", "plugin_draft", "uninstall_random_plugin", "grant_plugin"):
+        cw = min(r.w, 340)
+        ch = min(r.h, int(round(cw * 1.38)))
+        cr = pygame.Rect(r.centerx - cw // 2, r.centery - ch // 2, cw, ch)
+        desc = " ".join(str(x) for x in (details or []))
+        item_cards.draw_unified_plugin(
+            s, cr, str(name), str(name), desc,
+            rarity=1, selected=selected, hover=hover,
+            badge_text=("✓" if selected else "%02d" % num),
+        )
+        return
     label, c = category(kind)
     x, y, w, _h = r
     cx = r.centerx

@@ -14,6 +14,9 @@ from memory_run.const import clamp
 MAX_HP = 80
 REF_START = 1
 REF_MAX = 2
+SHOP_SLOTS_START = 4
+SHOP_SLOTS_MAX = 8
+SHOP_LOYALTY_STEP = 3
 EXPANSIONS = [(5, 4), (5, 5), (6, 5), (6, 6), (7, 6), (7, 7)]
 DEFAULT_DECK = ("CUT", "STRIKE", "SHIELD")
 
@@ -45,6 +48,9 @@ class RunState:
         self.hand_limit_bonus = 0        # 「线程派生」等永久手牌上限加成（基础 3，总计最多 5）
         self.shop_mem_expands = 0        # 商店页框扩容已购买次数（兼容字段）
         self.stat_upgrades = {}          # 商店系统调优已购买次数 {key: count}
+        self.shop_slot_count = SHOP_SLOTS_START  # 商店货架格数（初始 4，最高 8）
+        self.shop_purchases = 0          # 商店累计交易次数（每 3 次自动扩 1 槽）
+        self.shop_direct_expands = 0     # 在商店直接打点店主扩容的次数
         self.refs = REF_START
         self.ref_shop_bought = False     # 商店稀缺 REF 锚点整局限购标记
         self.pending_merge_buffs = []    # MERGE 触发的待生效战斗增益/冲突列表
@@ -246,6 +252,13 @@ class RunState:
             if self.deck.grid.auto_place(card):
                 self.deck.vault.remove(card)
 
+    def expand_shop_slots(self, delta=1):
+        """永久扩展商店货架槽位（上限 SHOP_SLOTS_MAX=8），返回实际新增格数。"""
+        before = max(SHOP_SLOTS_START, int(getattr(self, "shop_slot_count", SHOP_SLOTS_START) or SHOP_SLOTS_START))
+        after = min(SHOP_SLOTS_MAX, before + max(0, int(delta or 0)))
+        self.shop_slot_count = after
+        return after - before
+
     def next_memory_step(self):
         """预览下一次 +1 行/列 内存扩容后的目标尺寸（优先扩展较短边，上限 7×7）。"""
         g = self.deck.grid
@@ -362,6 +375,8 @@ class RunState:
     def _shop_price(self, base_price):
         """插件商店折扣：应用 ``shop_price`` 常驻修正后向下取整，最低 0。"""
         base = max(0.0, float(base_price))
+        if not getattr(self, "plugins", None):
+            return max(0, int(math.floor(base + 1e-9)))
         try:
             from memory_run.run import plugin_runtime as pr
             value = pr.stat_total(self, "shop_price", base)

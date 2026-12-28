@@ -4,14 +4,14 @@ from .render_deps import *
 from memory_run.ui import theme as T
 from memory_run.ui import application_ui
 
-# 2K 逻辑坐标（1920 基准 × 4/3）
-CARD_W, CARD_H = 264, 152
-SIDE_X = 224          # 基础相邻手牌水平中心距（< CARD_W 形成自然重叠交叉）
-BASE_Y = 1122         # 中心基准线（弧顶，给底部提示栏留出干净呼吸空间）
+# 2K 逻辑坐标：全局统一竖版实体卡牌比例（约 5:7），自然弧形弯曲并叠放交叉
+CARD_W, CARD_H = 188, 248
+SIDE_X = 162          # 基础相邻手牌水平中心距（< CARD_W 形成自然重叠交叉）
+BASE_Y = 1136         # 中心基准线（弧顶，底部留出舒适空间，不遮挡战场）
 LIFT = 44             # 选中卡上抬高度
 HOVER_LIFT = 20       # 悬停卡微抬高度
-ARC_DROP = 20.0       # 每偏离中心 1 格的二次弧线下沉像素
-FAN_DEG = 6.8         # 每偏离中心 1 格的倾角（度）
+ARC_DROP = 15.0       # 每偏离中心 1 格的二次弧线下沉像素
+FAN_DEG = 6.2         # 每偏离中心 1 格的倾角（度）
 SWAP_TIME = 0.20      # 换牌滑动时长（秒）
 SPAWN_TIME = 0.26     # 抽到新卡从下方飘入的时长
 SPAWN_STAGGER = 0.035 # 多张同时入场时的错开间隔
@@ -29,7 +29,7 @@ class HandMixin:
         sel_idx = int(getattr(b, "selected", 0) or 0)
         reading = bool(getattr(b, "reading", False))
         # 根据手牌数量动态微调水平间距，保证 3/4/5 张都有舒适重叠交叉且不超界
-        spacing = {1: 0, 2: 230, 3: 224, 4: 198, 5: 176}.get(n, max(144, int(860 / max(1, n))))
+        spacing = {1: 0, 2: 174, 3: 162, 4: 148, 5: 136}.get(n, max(124, int(740 / max(1, n))))
         center_f = (n - 1) / 2.0
         out = []
         for idx, card in enumerate(slots):

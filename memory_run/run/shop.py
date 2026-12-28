@@ -1,20 +1,23 @@
 # -*- coding: utf-8 -*-
-"""正式远征的 2×2 商店库存与经济（一局内可复现、刷新有硬上限）。
+"""正式远征商店库存与经济（初始 4 槽可扩容至 8 槽、系统调优并入随机池、熟客扩柜）。
 
-每轮 4 个商品格按当前段位（1 前端 / 2 中段 / 3 后端）取分类权重：
-    段 1：card 55% / plugin 15% / rewind 15% / jump 15%
-    段 2：card 45% / plugin 25% / rewind 15% / jump 15%
-    段 3：card 35% / plugin 35% / rewind 15% / jump 15%
-抽中卡牌后，稀有档（rarity == 2）的条件概率按段位为 40% / 55% / 70%；
-稀有与非稀有组内继续保留“已拥有 55 / 未拥有 20”的权重。
-同一轮里回退/跳跃各最多 1 个；卡牌不重复同 key、插件不重复同 id。
-插件档位内继续沿用 plugins.json 的层权重（runtime 60/30/10 等）。
+分类权重（按段位 1/2/3）：
+    段 1：card 42% / plugin 14% / tuning 22% / rewind 11% / jump 11%
+    段 2：card 35% / plugin 22% / tuning 21% / rewind 11% / jump 11%
+    段 3：card 28% / plugin 29% / tuning 21% / rewind 11% / jump 11%
+
+货架扩容机制：
+- 初始每家商店刷新 4 格（``SHOP_SLOTS_START = 4``），最高可扩至 8 格（``SHOP_SLOTS_MAX = 8``）；
+- 商店累计交易每满 3 次自动解锁 +1 货架槽（熟客机制），当前商店立刻补刷出新槽商品；
+- 也可直接打点店主扩充货架，或在林海事件中偶遇商店老板永久解锁货架槽。
 """
 import copy
 
 from memory_run.core.cards import CARD_DEFS
 from memory_run.run.mapstate import MERGE_LIMIT, REVERT_LIMIT, REWIND_LIMIT, JUMP_LIMIT
-from memory_run.run.runstate import REF_MAX
+from memory_run.run.runstate import (
+    REF_MAX, SHOP_LOYALTY_STEP, SHOP_SLOTS_MAX, SHOP_SLOTS_START,
+)
 
 
 def _segment_number(value):
@@ -29,12 +32,7 @@ def _segment_number(value):
 
 
 def infer_shop_segment(map_state):
-    """从地图进度推导段位，供整备商店与旧存档回退使用。
-
-    内容节点自带 ``segment`` 时直接采用；起点/Boss/守卫没有段位字段，
-    此时取 HEAD 之后最近内容槽的段位（刚过第一个 Boss 即中段）。
-    旧 25 节点地图没有 segment，统一回退第 1 段。
-    """
+    """从地图进度推导段位，供整备商店与旧存档回退使用。"""
     if map_state is None:
         return 1
     commits = getattr(map_state, "commits", None) or {}
@@ -75,8 +73,52 @@ def resolve_shop_segment(segment=None, map_state=None, fallback=None):
     return value
 
 
+SHOPKEEPERS = {
+    "runtime": (
+        {
+            "name": "哈希",
+            "concept": "哈希表 · 键值典藏师",
+            "greet": "O(1) 瞬取，绝不排队。多照顾几单，我就把后面暗格也给你打开。",
+            "buy": "爽快！键值对落袋为安，随时回整备台塞进内存格里。",
+            "poor": "碎片不太够呀——点右下角进整备把用不上的旧牌回收换点钱？",
+            "expand": "老熟客待遇！新货架已经腾出来摆上新货了，慢慢挑。",
+        },
+        {
+            "name": "巴菲",
+            "concept": "缓冲区 · 帧率缓冲馆",
+            "greet": "歇口气再走吧，货架上的卡牌、芯片和调优件都是刚清点好的。",
+            "buy": "收好啦，需要整理网格或者修坏页，直接点「打开整备」就行。",
+            "poor": "手头有点紧？先去整备界面拆两张多余的牌回回血。",
+            "expand": "给你加开一格贵宾展柜！以后每家分店都会按新容量补货。",
+        },
+    ),
+    "application": (
+        {
+            "name": "MiniMax",
+            "concept": "原生 AI 娘 · 冷静交易官",
+            "greet": "别误会，咱俩只是等价交换。高阶插件和稀缺锚点都在池子里。",
+            "buy": "交易成立。货款两清，别忘了去整备把新东西装配上线。",
+            "poor": "碎片差了点。我不赊账，想凑钱去整备台回收冗余卡牌。",
+            "expand": "成交量达标，按协议给你开放更多陈列位——下次刷新同样生效。",
+        },
+        {
+            "name": "哈希",
+            "concept": "哈希表 · 星城分柜主理",
+            "greet": "应用层的货可比浅层烈得多，偶尔还能摸到限购的 REF 免死锚点。",
+            "buy": "漂亮，这笔买卖稳赚。要调卡组直接点整备，出来货架还在。",
+            "poor": "差几枚碎片呢，去整备卖掉不顺手的牌或者打一间再回来也行。",
+            "expand": "新柜门开了！货架扩容全林海通用，越往后越划算。",
+        },
+    ),
+}
+
+
 class ShopSession:
-    SLOT_COUNT = 4
+    SLOT_COUNT = SHOP_SLOTS_START
+    MAX_SLOT_COUNT = SHOP_SLOTS_MAX
+    LOYALTY_STEP = SHOP_LOYALTY_STEP
+    EXPAND_SLOT_BASE_PRICE = 6
+    EXPAND_SLOT_STEP_PRICE = 2
     REFRESH_LIMIT = 4
     REFRESH_COST = 1
     REWIND_PRICE = 2
@@ -86,32 +128,32 @@ class ShopSession:
     MEM_EXPAND_STEP_PRICE = 2
     TUNING_SPECS = (
         {"key": "memory", "name": "页框扩容", "en": "ALLOC PAGE",
-         "base_price": 5, "step_price": 2, "limit": 4,
+         "base_price": 5, "step_price": 2, "limit": 4, "weight": 26,
          "desc": "永久扩充一行或一列内存格（上限 7×7），提高容牌与工作上限。"},
         {"key": "max_hp", "name": "进程生命扩容", "en": "HEAP GUARD",
-         "base_price": 4, "step_price": 2, "limit": 5,
+         "base_price": 4, "step_price": 2, "limit": 5, "weight": 18,
          "desc": "生命上限永久 +12，并立即回复 12 点生命。"},
         {"key": "work_cap", "name": "算力上限扩容", "en": "WORK CAP",
-         "base_price": 5, "step_price": 2, "limit": 5,
+         "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
          "desc": "战斗工作内存上限永久 +2，连续出牌更充裕。"},
         {"key": "work_regen", "name": "总线恢复提速", "en": "BUS CLOCK",
-         "base_price": 5, "step_price": 2, "limit": 5,
+         "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
          "desc": "工作内存恢复速度永久 +18%（下限 2.0 秒/点）。"},
         {"key": "write_power", "name": "写入总线超频", "en": "WRITE BUS",
-         "base_price": 5, "step_price": 2, "limit": 5,
+         "base_price": 5, "step_price": 2, "limit": 5, "weight": 12,
          "desc": "右键 WRITE 基础伤害永久 +2，补伤与破盾更高效。"},
         {"key": "speed", "name": "线程调度提速", "en": "SCHED SPEED",
-         "base_price": 4, "step_price": 2, "limit": 4,
+         "base_price": 4, "step_price": 2, "limit": 4, "weight": 12,
          "desc": "基础移动速度永久 +12，走位躲弹更顺手。"},
     )
+    # 商店随机货架分类权重：系统调优/扩容已并入主商品池
     TYPE_WEIGHTS_BY_SEGMENT = {
-        1: (("card", 55), ("plugin", 15), ("rewind", 15), ("jump", 15)),
-        2: (("card", 45), ("plugin", 25), ("rewind", 15), ("jump", 15)),
-        3: (("card", 35), ("plugin", 35), ("rewind", 15), ("jump", 15)),
+        1: (("card", 42), ("plugin", 14), ("tuning", 22), ("rewind", 11), ("jump", 11)),
+        2: (("card", 35), ("plugin", 22), ("tuning", 21), ("rewind", 11), ("jump", 11)),
+        3: (("card", 28), ("plugin", 29), ("tuning", 21), ("rewind", 11), ("jump", 11)),
     }
     # 抽到卡牌后，这张卡属于稀有档（rarity == 2）的条件概率。
     RARE_CHANCE_BY_SEGMENT = {1: 0.40, 2: 0.55, 3: 0.70}
-    # 兼容旧引用：段 2 的分类权重与调整前一致。
     TYPE_WEIGHTS = TYPE_WEIGHTS_BY_SEGMENT[2]
 
     def __init__(self, run, map_state=None, layer="runtime", name="黑市",
@@ -122,27 +164,95 @@ class ShopSession:
         self.name = str(name or "黑市")
         self.segment = resolve_shop_segment(segment, map_state)
         self.refresh_used = 0
+        self.npc = self._pick_npc()
+        self.npc_line = self.npc["greet"]
         self.items = self._roll_stock()
+
+    def _pick_npc(self):
+        pool = SHOPKEEPERS.get(self.layer) or SHOPKEEPERS["runtime"]
+        idx = sum(ord(ch) for ch in self.name) % len(pool)
+        return dict(pool[idx])
+
+    @property
+    def slot_count(self):
+        cur = int(getattr(self.run, "shop_slot_count", self.SLOT_COUNT) or self.SLOT_COUNT)
+        return max(self.SLOT_COUNT, min(self.MAX_SLOT_COUNT, cur))
 
     @property
     def refresh_left(self):
         return max(0, self.REFRESH_LIMIT - int(self.refresh_used))
 
     def type_weights(self):
-        """当前段位的分类权重（card / plugin / rewind / jump）。"""
+        """当前段位的分类权重（card / plugin / tuning / rewind / jump）。"""
         return self.TYPE_WEIGHTS_BY_SEGMENT[self.segment]
 
     def rare_chance(self):
         """当前段位下，抽到卡牌时为稀有档的条件概率。"""
         return float(self.RARE_CHANCE_BY_SEGMENT[self.segment])
 
+    def sync_slots(self):
+        """若本局商店货架容量已扩容（来自交易熟客或事件），立刻为新槽补货。"""
+        target = self.slot_count
+        if len(self.items) >= target:
+            return 0
+        need = target - len(self.items)
+        used_cards = {it["key"] for it in self.items if isinstance(it, dict) and it.get("kind") == "card"}
+        used_plugins = {it["id"] for it in self.items if isinstance(it, dict) and it.get("kind") == "plugin"}
+        used_tuning = {it["key"] for it in self.items if isinstance(it, dict) and it.get("kind") == "tuning"}
+        used_special = {it["kind"] for it in self.items if isinstance(it, dict) and it.get("kind") in ("rewind", "jump")}
+        added_items = self._roll_items(
+            need,
+            used_cards=used_cards,
+            used_plugins=used_plugins,
+            used_tuning=used_tuning,
+            used_special=used_special,
+        )
+        while len(added_items) < need:
+            added_items.append(None)
+        self.items.extend(added_items[:need])
+        return need
+
+    def loyalty_status(self):
+        """返回熟客自动扩容进度 (purchases_in_cycle, step, can_expand_more)。"""
+        purchases = max(0, int(getattr(self.run, "shop_purchases", 0) or 0))
+        can_more = self.slot_count < self.MAX_SLOT_COUNT
+        return (purchases % self.LOYALTY_STEP, self.LOYALTY_STEP, can_more)
+
+    def expand_shelf_price(self):
+        used = max(0, int(getattr(self.run, "shop_direct_expands", 0) or 0))
+        return self.run._shop_price(self.EXPAND_SLOT_BASE_PRICE + self.EXPAND_SLOT_STEP_PRICE * used)
+
+    def can_expand_shelf(self):
+        if self.slot_count >= self.MAX_SLOT_COUNT:
+            return False, "商店货架已达上限（%d/%d 格）" % (self.slot_count, self.MAX_SLOT_COUNT)
+        price = self.expand_shelf_price()
+        if int(self.run.shards) < price:
+            return False, "碎片不足：扩充货架需要 %d 碎片" % price
+        return True, ""
+
+    def expand_shelf(self):
+        """主动向店主付费扩容 1 格货架（全林海商店永久生效，当前店立即可刷出新货）。"""
+        ok, reason = self.can_expand_shelf()
+        if not ok:
+            self.npc_line = self.npc["poor"]
+            return False, reason
+        price = self.expand_shelf_price()
+        self.run.shards -= price
+        self.run.shop_direct_expands = int(getattr(self.run, "shop_direct_expands", 0) or 0) + 1
+        added = self.run.expand_shop_slots(1)
+        if added > 0:
+            self.sync_slots()
+        self.npc_line = self.npc["expand"]
+        return True, "货架已永久扩容至 %d/%d 格，新槽位已上架商品！" % (
+            self.slot_count, self.MAX_SLOT_COUNT)
+
     def _special_available(self, kind):
         if self.map_state is None:
             return False
         if kind == "rewind":
-            return int(self.map_state.rewind_left) < REWIND_LIMIT
+            return int(self.map_state.revert_left) < REVERT_LIMIT
         if kind == "jump":
-            return int(self.map_state.jump_left) < JUMP_LIMIT
+            return int(self.map_state.merge_left) < MERGE_LIMIT
         return False
 
     def _weighted_card_pairs(self, used_keys):
@@ -186,7 +296,6 @@ class ShopSession:
         }
 
     def _choose_plugin(self, used_plugins):
-        # 复用现有 make_shop_plugin_items：排除已装、按层稀有度权重、无放回。
         for _ in range(4):
             offers = self.run.make_shop_plugin_items(count=2, layer=self.layer)
             fresh = [item for item in offers
@@ -197,34 +306,72 @@ class ShopSession:
                 break
         return None
 
+    def _choose_tuning(self, used_tuning):
+        """从系统调优池（+ 极稀缺 REF 免死锚点）随机抽 1 件商品放入货架。"""
+        candidates = []
+        weights = []
+        spec_w = {s["key"]: int(s.get("weight", 15)) for s in self.TUNING_SPECS}
+        for ent in self.tuning_entries():
+            if ent["maxed"] or ent["key"] in used_tuning:
+                continue
+            candidates.append(ent)
+            weights.append(spec_w.get(ent["key"], 15))
+        ref_ent = self.ref_anchor_entry()
+        if (not ref_ent["maxed"]) and ("ref_anchor" not in used_tuning):
+            candidates.append({
+                "key": "ref_anchor",
+                "name": ref_ent["name"],
+                "en": ref_ent["en"],
+                "price": int(ref_ent["price"]),
+                "desc": "稀缺保底：战中生命归零时原地免死并回复 50% HP（整局限购 1 次）。",
+                "preview": "持有 %d/%d" % (ref_ent["held"], ref_ent["limit"]),
+            })
+            # 极稀缺权重：段 2/3 略高于段 1
+            weights.append(7 if self.segment == 1 else 11)
+        if not candidates:
+            return None
+        picked = self.run.rng.choices(candidates, weights=weights, k=1)[0]
+        return {
+            "kind": "tuning",
+            "key": picked["key"],
+            "name": picked["name"],
+            "en": picked.get("en", "TUNING"),
+            "price": int(picked["price"]),
+            "desc": picked.get("desc", ""),
+            "preview": picked.get("preview", ""),
+            "layer": self.layer,
+        }
+
     def _rewind_item(self):
         return {
             "kind": "rewind", "id": "rewind", "name": "REVERT · 提交回退",
             "price": self.REWIND_PRICE, "layer": self.layer,
-            "desc": "撤销刚刚结算的最后 1 个节点，退回上一位置并还原进房前的状态。"
-                    "次数不随快照返还，守卫不可撤销；每轮最多出现一次。",
+            "desc": "撤销刚刚结算的最后 1 个节点，退回上一位置并还原进房前的状态。",
         }
 
     def _jump_item(self):
         return {
             "kind": "jump", "id": "jump", "name": "MERGE · 分支合并",
             "price": self.JUMP_PRICE, "layer": self.layer,
-            "desc": "从任意已结算节点向同区段同列/下一列支线拉出金色合并线，"
-                    "随机掷出 1 条合并效应（35% 概率伴生轻度合并冲突）；每轮最多一次。",
+            "desc": "向同区段支线拉出金色合并线，必得 1 条随机效应（35% 概率伴生冲突）。",
         }
 
-    def _roll_items(self, count):
+    def _roll_items(self, count, used_cards=None, used_plugins=None,
+                    used_tuning=None, used_special=None):
         out = []
-        used_cards, used_plugins = set(), set()
-        used_special = set()
+        used_cards = set(used_cards or ())
+        used_plugins = set(used_plugins or ())
+        used_tuning = set(used_tuning or ())
+        used_special = set(used_special or ())
+        max_tuning = max(2, (self.slot_count + 1) // 2)
         while len(out) < int(count):
             available = []
             for kind, weight in self.type_weights():
-                if kind == "rewind":
+                if kind in ("rewind", "jump"):
                     if kind in used_special or not self._special_available(kind):
                         continue
-                elif kind == "jump":
-                    if kind in used_special or not self._special_available(kind):
+                elif kind == "tuning":
+                    if len(used_tuning) >= max_tuning:
                         continue
                 available.append((kind, weight))
             if not available:
@@ -232,32 +379,15 @@ class ShopSession:
             kinds = [k for k, _w in available]
             weights = [w for _k, w in available]
             kind = self.run.rng.choices(kinds, weights=weights, k=1)[0]
-            item = None
-            if kind == "card":
-                item = self._choose_card(used_cards)
-            elif kind == "plugin":
-                item = self._choose_plugin(used_plugins)
-            elif kind == "rewind":
-                item = self._rewind_item()
-            elif kind == "jump":
-                item = self._jump_item()
+            item = self._make_item_of_kind(kind, used_cards, used_plugins, used_tuning)
             if item is None:
-                # 该分类当前无可用候选（例如插件全已装）：从备选里换一个，
-                # 避免空槽；下一轮骰子继续按其余权重走。
-                available = [(k, w) for k, w in available if k != kind]
-                if not available:
-                    break
-                kinds = [k for k, _w in available]
-                weights = [w for _k, w in available]
-                kind = self.run.rng.choices(kinds, weights=weights, k=1)[0]
-                if kind == "card":
-                    item = self._choose_card(used_cards)
-                elif kind == "plugin":
-                    item = self._choose_plugin(used_plugins)
-                elif kind == "rewind":
-                    item = self._rewind_item()
-                elif kind == "jump":
-                    item = self._jump_item()
+                for alt_kind, _w in available:
+                    if alt_kind == kind:
+                        continue
+                    item = self._make_item_of_kind(alt_kind, used_cards, used_plugins, used_tuning)
+                    if item is not None:
+                        kind = alt_kind
+                        break
             if item is None:
                 break
             out.append(item)
@@ -265,16 +395,34 @@ class ShopSession:
                 used_cards.add(item["key"])
             elif kind == "plugin":
                 used_plugins.add(item["id"])
+            elif kind == "tuning":
+                used_tuning.add(item["key"])
             else:
                 used_special.add(kind)
         return out
 
+    def _make_item_of_kind(self, kind, used_cards, used_plugins, used_tuning):
+        if kind == "card":
+            return self._choose_card(used_cards)
+        if kind == "plugin":
+            return self._choose_plugin(used_plugins)
+        if kind == "tuning":
+            return self._choose_tuning(used_tuning)
+        if kind == "rewind":
+            return self._rewind_item()
+        if kind == "jump":
+            return self._jump_item()
+        return None
+
     def _roll_stock(self, existing=None):
+        target = self.slot_count
         if existing is None:
-            slots = [None] * self.SLOT_COUNT
-            indices = list(range(self.SLOT_COUNT))
+            slots = [None] * target
+            indices = list(range(target))
         else:
             slots = list(existing)
+            if len(slots) < target:
+                slots.extend([None] * (target - len(slots)))
             indices = [i for i, it in enumerate(slots) if it is not None]
         fresh = self._roll_items(len(indices))
         for i, item in zip(indices, fresh):
@@ -293,10 +441,12 @@ class ShopSession:
     def refresh(self):
         ok, reason = self.can_refresh()
         if not ok:
+            self.npc_line = self.npc["poor"] if "碎片不足" in reason else reason
             return False, reason
         self.run.shards -= self.REFRESH_COST
         self.refresh_used += 1
         self.items = self._roll_stock(existing=self.items)
+        self.npc_line = "刚从后台又拎出一批新货，看看有没有顺眼的。"
         return True, "商店已刷新（剩余 %d 次）" % self.refresh_left
 
     def item_at(self, index):
@@ -304,16 +454,41 @@ class ShopSession:
             return self.items[index]
         return None
 
+    def _on_purchase_loyalty(self):
+        """累计商店交易，每满 3 笔自动永久扩充 1 格货架并在本店立即可见。"""
+        self.run.shop_purchases = int(getattr(self.run, "shop_purchases", 0) or 0) + 1
+        if (self.run.shop_purchases % self.LOYALTY_STEP == 0
+                and self.slot_count < self.MAX_SLOT_COUNT):
+            added = self.run.expand_shop_slots(1)
+            if added > 0:
+                self.sync_slots()
+                self.npc_line = self.npc["expand"]
+                return " · 熟客晋升！商店货架永久 +1 格（%d/%d）" % (
+                    self.slot_count, self.MAX_SLOT_COUNT)
+        self.npc_line = self.npc["buy"]
+        return ""
+
     def buy(self, index, replace_id=None):
         item = self.item_at(index)
         if item is None:
             return False, "该商品已售罄"
         kind = item.get("kind")
+        if kind == "tuning":
+            ok, msg = self.buy_tuning(item.get("key"))
+            if ok:
+                self.items[index] = None
+                self.reprice_stock()
+                msg += self._on_purchase_loyalty()
+            else:
+                if "碎片不足" in msg:
+                    self.npc_line = self.npc["poor"]
+            return ok, msg
         if kind in ("rewind", "jump"):
             if self.map_state is None:
-                return False, "该行动只能在正式远征地图购买"
+                return False, "该行动只能在林海远征地图购买"
             price = int(item.get("price", 0))
             if self.run.shards < price:
+                self.npc_line = self.npc["poor"]
                 return False, "碎片不足"
             if kind == "rewind":
                 added = self.map_state.grant_revert(1)
@@ -327,7 +502,8 @@ class ShopSession:
                 return False, "%s持有已达上限（%d/%d）" % (label, held, limit)
             self.run.shards -= price
             self.items[index] = None
-            return True, "已购入 %s ×1（持有 %d/%d）" % (label, held, limit)
+            bonus = self._on_purchase_loyalty()
+            return True, "已购入 %s ×1（持有 %d/%d）%s" % (label, held, limit, bonus)
         ok, msg = self.run.buy_shop_item(item, replace_id=replace_id)
         if ok:
             self.items[index] = None
@@ -341,12 +517,17 @@ class ShopSession:
                 })
             except Exception:
                 pass
+            msg += self._on_purchase_loyalty()
+        elif "碎片不足" in msg:
+            self.npc_line = self.npc["poor"]
         return ok, msg
 
     def reprice_stock(self):
-        """购买折扣插件（如商店会员）后，立即重算货架上剩余商品的价格。"""
+        """购买折扣插件或调优项后，实时刷新货架上剩余商品的价格与预览。"""
         from memory_run.content import plugin_pool
-        for item in self.items:
+        tuning_map = {e["key"]: e for e in self.tuning_entries()}
+        ref_ent = self.ref_anchor_entry()
+        for idx, item in enumerate(self.items):
             if not isinstance(item, dict):
                 continue
             kind = item.get("kind")
@@ -360,12 +541,21 @@ class ShopSession:
                 if pdef:
                     base = plugin_pool.plugin_price_base(pdef)
                     item["price"] = self.run._shop_price(base)
+            elif kind == "tuning":
+                tkey = item.get("key")
+                if tkey == "ref_anchor":
+                    item["price"] = int(ref_ent["price"])
+                    item["preview"] = "持有 %d/%d" % (ref_ent["held"], ref_ent["limit"])
+                elif tkey in tuning_map:
+                    ent = tuning_map[tkey]
+                    item["price"] = int(ent["price"])
+                    item["preview"] = ent["preview"]
 
     def repair_price(self):
         return self.run._shop_price(2)
 
     def repair_dead(self):
-        """商店内存维修服务：付费修复 1 个坏死格。"""
+        """兼容接口：付费修复 1 个坏死格（现已由整备界面直接承担）。"""
         if not self.run.deck.grid.dead:
             return False, "当前没有坏死格需要修复"
         price = self.repair_price()
@@ -400,7 +590,6 @@ class ShopSession:
         return True, ""
 
     def expand_memory(self):
-        """商店常驻页框扩容服务：永久扩充一行或一列内存网格。"""
         return self.buy_tuning("memory")
 
     def _tuning_counts(self):
@@ -413,7 +602,7 @@ class ShopSession:
         return ups
 
     def tuning_entries(self):
-        """返回商店「系统调优」6 项基础数值强化的实时状态列表。"""
+        """返回 6 项基础数值强化的实时状态列表（现随机出现在商店货架池中）。"""
         ups = self._tuning_counts()
         r = self.run
         out = []
@@ -429,25 +618,25 @@ class ShopSession:
                 nw, nh, added = r.next_memory_step()
                 if added <= 0:
                     maxed = True
-                    preview = "当前 %d×%d（已达上限）" % (gw, gh)
+                    preview = "%d×%d（已满）" % (gw, gh)
                 else:
-                    preview = "%d×%d → %d×%d（+%d 格）" % (gw, gh, nw, nh, added)
+                    preview = "%d×%d → %d×%d" % (gw, gh, nw, nh)
             elif key == "max_hp":
-                preview = "HP上限 %d → %d（并回血 +12）" % (int(r.max_hp), int(r.max_hp) + 12)
+                preview = "上限 %d → %d" % (int(r.max_hp), int(r.max_hp) + 12)
             elif key == "work_cap":
                 cur_b = int(getattr(r, "max_work_bonus", 0) or 0)
-                preview = "WORK 加成 +%d → +%d" % (cur_b, cur_b + 2)
+                preview = "WORK +%d → +%d" % (cur_b, cur_b + 2)
             elif key == "work_regen":
                 cur_reg = float(r.work_regen)
                 nxt_reg = max(2.0, cur_reg / 1.18)
                 if cur_reg <= 2.001:
                     maxed = True
-                    preview = "%.2f 秒/点（已达最快下限）" % cur_reg
+                    preview = "%.1fs（最快）" % cur_reg
                 else:
-                    preview = "%.2f → %.2f 秒/点" % (cur_reg, nxt_reg)
+                    preview = "%.1fs → %.1fs" % (cur_reg, nxt_reg)
             elif key == "write_power":
                 cur_wp = 11.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0)
-                preview = "WRITE 伤害 %.0f → %.0f" % (cur_wp, cur_wp + 2.0)
+                preview = "WRITE %.0f → %.0f" % (cur_wp, cur_wp + 2.0)
             elif key == "speed":
                 preview = "移速 %.0f → %.0f" % (float(r.speed), float(r.speed) + 12.0)
             can = (not maxed) and (r.shards >= price)
@@ -472,7 +661,7 @@ class ShopSession:
         elif full:
             status = "持有已满（%d/%d）" % (held, REF_MAX)
         else:
-            status = "持有 %d/%d · 战中原地免死并恢复 50%% HP" % (held, REF_MAX)
+            status = "持有 %d/%d · 战中原地免死" % (held, REF_MAX)
         return {
             "key": "ref_anchor",
             "name": "REF 免死锚点",
@@ -487,7 +676,7 @@ class ShopSession:
         }
 
     def buy_tuning(self, key):
-        """购买一项系统调优基础属性强化（或整局限购的 REF 免死锚点）。"""
+        """购买一项系统调优强化（或稀缺 REF 免死锚点）。"""
         if key == "ref_anchor":
             ent = self.ref_anchor_entry()
             if ent["bought"]:
@@ -548,7 +737,7 @@ class ShopSession:
         return True, msg
 
     def sell_card(self, card):
-        """商店卡牌回收服务：卖掉已有卡牌换取碎片，至少保留 1 张牌。"""
+        """兼容接口：出售已有卡牌换取碎片（现主要通过整备界面拖拽出售）。"""
         if card is None or card not in self.run.deck.cards:
             return False, "该卡牌已不在牌组中"
         if len(self.run.deck.cards) <= 1:
@@ -589,9 +778,12 @@ class ShopSession:
                                           int(data.get("refresh_used", 0))))
         except (TypeError, ValueError):
             obj.refresh_used = 0
+        obj.npc = obj._pick_npc()
+        obj.npc_line = obj.npc["greet"]
         items = data.get("items")
-        if isinstance(items, list) and len(items) == cls.SLOT_COUNT:
+        if isinstance(items, list) and cls.SLOT_COUNT <= len(items) <= cls.MAX_SLOT_COUNT:
             obj.items = copy.deepcopy(items)
+            obj.sync_slots()
         else:
             obj.items = obj._roll_stock()
         return obj

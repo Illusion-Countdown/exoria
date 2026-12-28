@@ -1444,9 +1444,13 @@
             {
               "type": "memory_cells",
               "delta": 3
+            },
+            {
+              "type": "shop_slots",
+              "delta": 1
             }
           ],
-          "feedback": "高负载脉冲烧坏了我一格页框，但 MiniMax 极其守信，当场结清一大笔碎片和 3 格扩充内存。"
+          "feedback": "高负载脉冲烧坏了我一格页框，但 MiniMax 极其守信，结清碎片与内存扩容，还给我在黑市多留了一格陈列位（商店货架 +1）。"
         },
         {
           "id": "opt_2",

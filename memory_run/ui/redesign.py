@@ -31,14 +31,16 @@ THEMES = {
 }
 
 TYPE_COLOR = {
-    "start": (139, 233, 255), "event": (97, 200, 255),
+    "start": (139, 233, 255),
+    "event": (106, 186, 245),       # 天青：常规林海事件
+    "reward": (92, 224, 158),       # 翠绿：澄光事件（偏向正面补给）
+    "punishment": (216, 112, 232),  # 绯紫：异变事件（高危博弈·可逆转暴击）
     "battle": (255, 136, 120), "boss": (255, 106, 203),
     "guardian": (255, 209, 102), "shop": (255, 189, 96),
-    "reward": (123, 234, 166),
 }
-TYPE_CN = {"start": "起点", "event": "事件", "battle": "战斗",
+TYPE_CN = {"start": "起点", "event": "林海事件", "battle": "战斗",
            "boss": "区 BOSS", "guardian": "层守卫", "shop": "商店",
-           "reward": "奖励"}
+           "reward": "澄光事件", "punishment": "异变事件"}
 
 
 def theme_for(layer):
@@ -241,7 +243,8 @@ def draw_type_icon(screen, kind, cx, cy, rr, col, width=2):
     if kind == "start":
         pygame.draw.circle(screen, col, (int(cx), int(cy)), int(r * .52), width)
         pygame.draw.circle(screen, col, (int(cx), int(cy)), max(2, int(r * .16)))
-    elif kind == "event":
+    elif kind in ("event", "reward", "punishment"):
+        # 事件、澄光补给、高危异变统一为菱形「林海事件」图标，以颜色区隔信号倾向
         pts = [(cx, cy - r * .68), (cx + r * .62, cy), (cx, cy + r * .68), (cx - r * .62, cy)]
         pygame.draw.lines(screen, col, True, pts, width)
         pygame.draw.line(screen, col, (cx, cy - r * .30), (cx, cy + r * .12), width)

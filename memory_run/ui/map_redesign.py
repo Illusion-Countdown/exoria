@@ -38,6 +38,7 @@ class MapSceneRedesign(_LegacyMapScene):
     # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
     # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
     WORLD_SCALE = 1.42
+    HIDE_UNVISITED_EVENTS = True
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
                  merge_fn=None, revert_fn=None, rewind_fn=None, jump_fn=None,
@@ -451,8 +452,9 @@ class MapSceneRedesign(_LegacyMapScene):
                 pygame.draw.lines(screen, (223, 255, 241), False,
                                   [(bx - br * .42, by), (bx - br * .1, by + br * .34),
                                    (bx + br * .48, by - br * .35)], 2)
-            # 标签：关键节点 / 当前分支 / hover
-            info = node_preview_info(c)
+            # 标签：关键节点 / 当前分支 / hover（未通关的事件/澄光/异变统一以信号显示，不提前剧透）
+            revealed = (cid in self.map.cleared)
+            info = node_preview_info(c, revealed=revealed)
             show = (state in ("head", "reachable") or cid == self.hover or cid == self.selected
                     or kind in ("shop", "boss", "guardian"))
             if not show:
@@ -503,9 +505,9 @@ class MapSceneRedesign(_LegacyMapScene):
         pygame.draw.line(screen, (42, 64, 82), (x + 32, y + 116), (x + w - 32, y + 116), 1)
         yy = y + 150
         descs = {"start": "本层路的出发点", "battle": "常规战斗，清场后写入提交",
-                 "boss": "区段闸门，带增益与危险", "guardian": "本层终点，不可回溯",
-                 "event": "剧情选择，含代价或条件", "shop": "买牌/插件、卖卡与修格",
-                 "reward": "纯收益补给，自选强化", "punishment": "系统惩戒，代价择一"}
+                 "boss": "区段闸门，带增益与危险", "guardian": "本层终点，不可撤销",
+                 "event": "天青事件：常规奇遇与抉择", "shop": "货架可扩容，支持进整备",
+                 "reward": "翠绿事件：高概率正向补给", "punishment": "绯紫异变：高危但可逆转暴击"}
         for kind in ("start", "battle", "boss", "guardian", "event", "shop", "reward", "punishment"):
             col = R.TYPE_COLOR.get(kind, primary)
             pr = pygame.Rect(x + 28, yy, 60, 34)
@@ -556,7 +558,7 @@ class MapSceneRedesign(_LegacyMapScene):
         x, y, w, h = 1938, 152, 570, 1130
         cid = self.selected if self.selected in self.map.commits else self.map.head
         commit = self.map.commits.get(cid, {})
-        info = node_preview_info(commit)
+        info = node_preview_info(commit, revealed=(cid in self.map.cleared))
         kind = commit.get("type", "event")
         col = R.TYPE_COLOR.get(kind, primary)
         R.draw_panel(screen, pygame.Rect(x, y, w, h), primary, alpha=228, radius=30)
@@ -581,10 +583,10 @@ class MapSceneRedesign(_LegacyMapScene):
         # badges（按实际节点类型动态展示，避免硬编码错误提示）
         bx = x + 38
         extra_badge = {
-            "event": ("3 个分支", th["amber"]),
-            "reward": ("纯收益补给", th["green"]),
-            "punishment": ("系统惩罚", (238, 108, 128)),
-            "shop": ("2×2 货架/卖卡", GOLD),
+            "event": ("天青 · 常规信号", col),
+            "reward": ("翠绿 · 澄光信号", col),
+            "punishment": ("绯紫 · 高危可逆转", col),
+            "shop": ("货架可扩 / 进整备", GOLD),
             "battle": ("常规战斗", col),
             "boss": ("区段首领", GOLD),
             "guardian": ("守卫决战", (255, 130, 120)),
@@ -631,7 +633,8 @@ class MapSceneRedesign(_LegacyMapScene):
                 continue
             target = link.get("to")
             if target in self.map.commits:
-                tinfo = node_preview_info(self.map.commits[target])
+                tinfo = node_preview_info(self.map.commits[target],
+                                          revealed=(target in self.map.cleared))
                 if tinfo.get("title") not in children:
                     children.append(tinfo.get("title"))
         if children:

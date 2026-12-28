@@ -4,6 +4,7 @@ import pygame
 
 from memory_run.const import W, H, blit_text, text_w, get_font, panel, dim, mix, glow, GREEN
 from memory_run.core.cards import CARD_DEFS
+from memory_run.ui import item_cards
 from memory_run.ui import redesign as R
 from memory_run.ui.tooltip import draw_tooltip, card_tooltip_data
 
@@ -21,46 +22,13 @@ def _rarity_cn(v):
 
 
 def _draw_card(screen, rect, key, selected, pick_index=None, hover=False):
-    d = CARD_DEFS.get(key, {})
-    col = tuple(d.get("color", (160, 200, 220))[:3])
-    fill = mix((9, 19, 32), col, .18 if selected else (.14 if hover else .09))
-    line = col if (selected or hover) else mix((38, 62, 80), col, .48)
-    R.draw_panel(screen, rect, line, fill=fill, alpha=252, radius=22,
-                 width=4 if selected else (3 if hover else 2))
-    pygame.draw.line(screen, col, (rect.x + 4, rect.y + 4), (rect.right - 4, rect.y + 4), 4)
-    blit_text(screen, "CARD  ·  %s" % _rarity_cn(d.get("rarity", 0)),
-              (rect.x + 24, rect.y + 38), 12, dim(col, .92), mono=True, anchor="midleft")
-    # 形状小格
-    sw, sh = d.get("shape", (1, 1))
-    cell, gap = 14, 4
-    ox = rect.right - 24 - (sw * cell + (sw - 1) * gap)
-    oy = rect.y + 23
-    for rr in range(sh):
-        for cc in range(sw):
-            bx = ox + cc * (cell + gap)
-            by = oy + rr * (cell + gap)
-            pygame.draw.rect(screen, dim(col, .48), (bx, by, cell, cell), 0, border_radius=3)
-            pygame.draw.rect(screen, col, (bx, by, cell, cell), 1, border_radius=3)
-    blit_text(screen, d.get("cn") or key, (rect.x + 24, rect.y + 98), 38,
-              (245, 251, 255), bold=True, anchor="midleft")
-    blit_text(screen, d.get("en") or key, (rect.x + 26, rect.y + 143), 13,
-              dim(col, .92), mono=True, anchor="midleft")
-    pygame.draw.line(screen, mix((42, 64, 78), col, .35),
-                     (rect.x + 24, rect.y + 170), (rect.right - 24, rect.y + 170), 1)
-    desc = str(d.get("desc") or "")
-    lines = R.wrap_lines(desc, get_font(19), rect.w - 48, 3)
-    for i, line in enumerate(lines):
-        blit_text(screen, line, (rect.x + 24, rect.y + 198 + i * 30), 19,
-                  (188, 208, 223), anchor="midleft")
-    tags = "%s  ·  Work %s  ·  %d×%d" % (
-        _rarity_cn(d.get("rarity", 0)), d.get("work", 0), sw, sh)
-    blit_text(screen, tags, (rect.x + 24, rect.bottom - 32), 13,
-              dim(col, .86), anchor="midleft")
-    if selected:
-        badge = pygame.Rect(rect.right - 80, rect.y + 22, 56, 34)
-        panel(screen, badge, fill=(255, 218, 143), line=None, radius=17, width=0, alpha=255)
-        blit_text(screen, str(pick_index or 1), badge.center, 19, (34, 27, 15),
-                  bold=True, mono=True, anchor="center")
+    item_cards.draw_unified_card(
+        screen, rect, key,
+        selected=selected,
+        hover=hover,
+        badge_text=(str(pick_index) if selected else None),
+        show_desc=True,
+    )
 
 
 def draw_settlement(screen, run, settlement, choices=None, picked=None,
@@ -130,10 +98,10 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
                   (x + 54, y + 344), 19, (184, 207, 223), anchor="midleft")
         cards = list(choices[:5])
         if cards:
-            cw, ch, gap = 368, 388, 26
+            cw, ch, gap = 318, 438, 32
             total = len(cards) * cw + (len(cards) - 1) * gap
             start_x = x + (w - total) // 2
-            cy = y + 386
+            cy = y + 372
             for i, key in enumerate(cards):
                 cr = pygame.Rect(start_x + i * (cw + gap), cy, cw, ch)
                 ui["cards"][i] = cr

@@ -182,38 +182,46 @@ def test_round2_memory_regen_and_tuning():
     sh_before = r.shards
     ok, _msgs = ee.apply_effects(r, [{"type": "memory_cells", "delta": 4}])
     assert ok and r.shards == sh_before + 4
-    # 3. 商店「系统调优」6 项基础属性强化 + 存档往返 + UI 弹窗交互
+    # 3. 商店「系统调优」已并入商店随机商品池，测试通过货架购买 + 存档往返 + 商店直达整备
     app = App(fullscreen=False, headless=True)
     assert app.reroll_entry(seed=11) and app.start_formal_run()
     app.run.shards = 60
     app.enter_shop("map_shop")
     app.draw()
-    assert "tuning_open" in app.ui
-    click(app, app.ui["tuning_open"].center)
-    assert app.shop_tuning_open
+    assert "open_prep" in app.ui and "expand_shelf" in app.ui
+    assert "tuning_open" not in app.ui and "sell_open" not in app.ui and "repair_dead" not in app.ui
+    # 把系统调优项放到货架直接购买并验证持久化
+    sess = app.shop_session
+    sess.items[0] = {"kind": "tuning", "key": "memory", "name": "页框扩容", "price": 5, "desc": "", "preview": ""}
+    sess.items[1] = {"kind": "tuning", "key": "max_hp", "name": "进程生命扩容", "price": 4, "desc": "", "preview": ""}
+    sess.items[2] = {"kind": "tuning", "key": "work_regen", "name": "总线恢复提速", "price": 5, "desc": "", "preview": ""}
+    sess.items[3] = {"kind": "tuning", "key": "write_power", "name": "写入总线超频", "price": 5, "desc": "", "preview": ""}
     app.draw()
-    for tkey in ("memory", "max_hp", "work_cap", "work_regen", "write_power", "speed"):
-        assert ("tuning_" + tkey) in app.ui
-    click(app, app.ui["tuning_memory"].center)
+    click(app, app.ui[0].center)
     assert (app.run.deck.grid.w, app.run.deck.grid.h) == (5, 5)
     assert app.manual.is_unlocked("MEMORY_EXPANSION")
-    click(app, app.ui["tuning_max_hp"].center)
+    click(app, app.ui[1].center)
     assert app.run.max_hp == 92
-    click(app, app.ui["tuning_work_regen"].center)
+    click(app, app.ui[2].center)
     assert app.run.work_regen < 9.0
-    click(app, app.ui["tuning_write_power"].center)
+    # 满 3 次购买后熟客自动扩容货架：4 -> 5 格
+    assert app.run.shop_slot_count == 5 and len(sess.items) == 5
+    click(app, app.ui[3].center)
     assert app.run.write_power_bonus == 2.0
     snap = mapsave.capture_run(app.run)
     r2 = RunState(seed=1, deck_keys=[])
     mapsave.restore_run(r2, snap)
     assert r2.stat_upgrades.get("memory") == 1 and r2.stat_upgrades.get("max_hp") == 1
-    # 4. 整备界面保持纯手动拼图（无一键整理按钮）
-    app.shop_tuning_open = False
-    app.state = "map"
-    app.open_map_prep()
+    assert r2.shop_slot_count == 5 and r2.shop_purchases == 4
+    # 4. 从商店点「打开整备界面」进入纯手动拼图整备，再返回商店
+    app.draw()
+    click(app, app.ui["open_prep"].center)
+    assert app.state == "deck" and app.prep_context == "shop"
     app.draw()
     assert "auto" not in app.ui
-    print("[ok] Round 2：5×4 内存起步、9.0s 工作恢复、商店系统调优 6 项强化、均衡扩容上限与手动整备")
+    app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+    assert app.state == "shop"
+    print("[ok] Round 2：5×4 内存起步、9.0s 工作恢复、商店随机调优池+熟客扩槽、均衡扩容与整备联动")
 
 
 def test_round3_and_round4_consistency_fixes():

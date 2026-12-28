@@ -8,6 +8,9 @@
 
 会话只做选择与调 :mod:`memory_run.run.event_effects`；不负责切换 App 状态或保存。
 """
+import hashlib
+import random
+
 from memory_run.run import event_effects
 
 
@@ -29,6 +32,7 @@ class RuntimeSession:
         self.exit_event = bool(exit_event)
         self.selected = None                  # 事件/惩罚：选项下标；奖励：下标列表
         self.result = None
+        self.anomaly_triggered = False        # 高危异变事件是否触发小概率逆转暴击
         self.error = ""
         body_lines = [ln for ln in (content.get("body") or []) if str(ln).strip()]
         self.dialogue_idx = 0
@@ -149,9 +153,20 @@ class RuntimeSession:
         self._emit_event_finished(run)
         return True
 
-    # ------------------------------------------------------------ 惩罚房
+    # ------------------------------------------------------------ 高危异变（原惩罚房）
+    def _roll_anomaly(self, run, option):
+        """基于本局 seed + 节点 ID + 选项 ID 的确定性判定（防反复进出刷概率）。"""
+        chance = float(option.get("anomaly_chance") or 0.0)
+        if chance <= 0.0 or not option.get("anomaly_gain"):
+            return False
+        seed = int(getattr(run, "seed", 0) or 0)
+        raw = "%s:%s:%s" % (seed, str(self.commit_id), str(option.get("id") or ""))
+        digest = hashlib.blake2b(raw.encode("utf-8"), digest_size=8).digest()
+        val = int.from_bytes(digest, "big") / float(1 << 64)
+        return val < chance
+
     def choose_punishment(self, run, index):
-        """选择惩罚房的一项代价并直接结算（所有选项均保证可承受，失败会回退）。"""
+        """高危异变结算：高概率承受代价，小概率（25%-30%）触发异变逆转免疫代价并获得强力正面增强。"""
         if self.kind != "punishment" or self.phase != "choose":
             return False
         if isinstance(index, bool) or not isinstance(index, int) or \
@@ -163,10 +178,20 @@ class RuntimeSession:
         if errors:
             self.error = errors[0]
             return False
+        self.anomaly_triggered = False
+        if self._roll_anomaly(run, option):
+            log, errs = event_effects.apply_effects(run, list(option.get("anomaly_gain") or []))
+            if not errs:
+                self.anomaly_triggered = True
+                self.result = {"ok": True, "log": log, "errors": [], "anomaly_triggered": True}
+                self.selected = index
+                self.error = ""
+                self.phase = "feedback"
+                return True
         result = event_effects.apply_option(run, option)
         self.result = result
         if not result.get("ok"):
-            self.error = "；".join(result.get("errors") or ["惩罚结算失败"])
+            self.error = "；".join(result.get("errors") or ["结算失败"])
             return False
         self.selected = index
         self.error = ""

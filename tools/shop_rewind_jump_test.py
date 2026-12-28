@@ -48,9 +48,9 @@ def test_stock_rules_and_probabilities():
     assert ShopSession.REFRESH_LIMIT == 4 and ShopSession.REFRESH_COST == 1
     assert ShopSession.REWIND_PRICE == 2 and ShopSession.JUMP_PRICE == 3
     expected_weights = {
-        1: {"card": 55, "plugin": 15, "rewind": 15, "jump": 15},
-        2: {"card": 45, "plugin": 25, "rewind": 15, "jump": 15},
-        3: {"card": 35, "plugin": 35, "rewind": 15, "jump": 15},
+        1: {"card": 42, "plugin": 14, "tuning": 22, "rewind": 11, "jump": 11},
+        2: {"card": 35, "plugin": 22, "tuning": 21, "rewind": 11, "jump": 11},
+        3: {"card": 28, "plugin": 29, "tuning": 21, "rewind": 11, "jump": 11},
     }
     assert {segment: dict(weights) for segment, weights
             in ShopSession.TYPE_WEIGHTS_BY_SEGMENT.items()} == expected_weights
@@ -71,18 +71,20 @@ def test_stock_rules_and_probabilities():
             assert kinds.count("jump") <= 1, kinds
             cards = [it["key"] for it in session.items if it["kind"] == "card"]
             plugins = [it["id"] for it in session.items if it["kind"] == "plugin"]
+            tunings = [it["key"] for it in session.items if it["kind"] == "tuning"]
             assert len(cards) == len(set(cards)), cards
             assert len(plugins) == len(set(plugins)), plugins
+            assert len(tunings) == len(set(tunings)), tunings
         for kind, pct in expected.items():
             got = first[kind] / float(samples)
             assert abs(got - pct / 100.0) < 0.07, (segment, kind, got, pct)
-    seed2 = ShopSession(_run(2), _map(), "runtime", "测试店", segment=2)
-    assert {it["kind"] for it in seed2.items} == {
-        "card", "plugin", "rewind", "jump"}
-    plugin = next(it for it in seed2.items if it["kind"] == "plugin")
-    assert plugin["rarity"] in (0, 1, 2) and plugin["name"] and plugin["desc"]
-    print("[ok] 4 格/三段分类权重 55-45-35 与插件 15-25-35/同轮回退跳跃各最多1次/"
-          "卡牌与插件不重复")
+    # 在若干种子内，5 类商品（card/plugin/tuning/rewind/jump）均应能刷出
+    seen_kinds = set()
+    for seed in range(20):
+        s = ShopSession(_run(seed), _map(), "runtime", "测试店", segment=2)
+        seen_kinds.update(it["kind"] for it in s.items)
+    assert {"card", "plugin", "tuning", "rewind", "jump"} <= seen_kinds, seen_kinds
+    print("[ok] 初始4格/三段分类权重含调优池/同轮回退合并各最多1次/卡牌插件调优均不重复")
 
 
 def test_rare_card_chances_by_segment():
@@ -338,23 +340,22 @@ def test_app_shop_ui_and_map_actions():
             assert app.run.plugins[0] == "PLG_WRITE_THROUGH"
             assert session.items[0] is None
 
-            # 商店卖卡弹窗与修复坏死格测试
-            app.run.deck.grid.dead.add((0, 0))
-            app.run.shards = 10
+            # 商店底部精简为「刷新商品」与「打开整备界面」（不再出现卖卡/修格/调优三按钮）
+            app.run.shards = 20
             app.draw()
-            assert "sell_open" in app.ui and "repair_dead" in app.ui
-            _click(app, app.ui["repair_dead"].center)
-            assert len(app.run.deck.grid.dead) == 0 and app.run.shards == 8
-            before_cards = len(app.run.deck.cards)
-            _click(app, app.ui["sell_open"].center)
-            assert app.shop_sell_open is True
+            assert "open_prep" in app.ui and "expand_shelf" in app.ui
+            assert "sell_open" not in app.ui and "repair_dead" not in app.ui and "tuning_open" not in app.ui
+            _click(app, app.ui["open_prep"].center)
+            assert app.state == "deck" and app.prep_context == "shop"
             app.draw()
-            assert "sell_card_0" in app.ui
-            _click(app, app.ui["sell_card_0"].center)
-            assert len(app.run.deck.cards) == before_cards - 1 and app.run.shards > 8
+            assert app.editor.start_label == "返回商店"
+            app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+            assert app.state == "shop"
+            # 商店直接打点店主扩容货架（4 -> 5 格，新槽位立即可见）
+            before_slots = len(session.items)
             app.draw()
-            _click(app, app.ui["sell_close"].center)
-            assert app.shop_sell_open is False
+            _click(app, app.ui["expand_shelf"].center)
+            assert len(session.items) == before_slots + 1 and app.run.shop_slot_count == before_slots + 1
 
             # App 地图回调：发库存 -> 完成 -> 回溯恢复；事件房 -> 跳跃。
             app2 = App(fullscreen=False, headless=True)

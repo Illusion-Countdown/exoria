@@ -256,7 +256,11 @@ def test_ui():
         app_pun.draw()
         assert len(app_pun.ui["options"]) == 3
         click(app_pun, app_pun.ui["options"][0])
-        assert app_pun.runtime_session.phase == "feedback" and app_pun.run.hp == 50.0
+        assert app_pun.runtime_session.phase == "feedback"
+        if getattr(app_pun.runtime_session, "anomaly_triggered", False):
+            assert app_pun.run.hp == 70.0
+        else:
+            assert app_pun.run.hp == 50.0
         app_pun.draw()
         click(app_pun, "continue")
         assert app_pun.state == "map" and cid in app_pun.map_state.cleared

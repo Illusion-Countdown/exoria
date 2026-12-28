@@ -1,34 +1,40 @@
 {
   "schema": 3,
   "pool": "punishment_pool",
-  "note": "两层通用与分层惩罚房（#302）：玩家必须承担一项代价，每间至少保留永不死锁的基础代价（扣血/坏死格/降移速），且全部可随地图回溯快照恢复、通关后不重复结算。",
+  "note": "两层高危异变事件（原惩罚房改造）：统一归入「林海事件 · 异变信号（绯紫）」。高概率承受负面代价，但高危选项带 25%–30% 异变逆转概率——触发时免疫代价并直接爆发强力正面增强；每间保留 1 项稳妥止损选项防死锁。",
   "punishments": [
     {
       "id": "PUN_OOM_KILLER",
-      "title": "OOM 强制回收警报",
+      "title": "OOM 过载奇点",
       "layers": ["runtime", "application"],
       "body": [
-        "系统内存压力飙红，OOM Killer 的红框瞬间锁定了你的进程句柄。",
-        "「必须立刻释放一部分占用，否则整页强制终止。」"
+        "系统内存压力瞬间飙红，OOM Killer 的红框锁死了周围整片页框——但核心深处正渗出一缕罕见的未分配高阶内存脉冲。",
+        "「必须立刻释放占用……或者趁警报失稳的一瞬，强行反吞它的扩容配额。」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "硬扛一次强制页面截断",
+          "label": "逆向接入 OOM 回收脉冲（高危博弈）",
           "cost": [{"type": "hp", "delta": -10}],
           "gain": [],
-          "feedback": "剧痛闪过，生命被削去 10 点，但牌组和内存布局都保住了。"
+          "anomaly_chance": 0.28,
+          "anomaly_gain": [{"type": "memory_cells", "delta": 5}, {"type": "hp", "delta": 10}],
+          "feedback": "脉冲瞬间反噬，生命被削去 10 点，但牌组和内存布局都保住了。",
+          "anomaly_feedback": "异变逆转！你顺着回收脉冲反客为主，直接吞下了系统预留的 5 格扩容内存并回复 10 HP！"
         },
         {
           "id": "opt_2",
-          "label": "放弃 2 格内存写入权",
+          "label": "拿两格页框当诱饵钓取核心代码（高危博弈）",
           "cost": [{"type": "necro", "count": 2}],
           "gain": [],
-          "feedback": "两格内存被标为不可用坏页，OOM 警报终于解除。"
+          "anomaly_chance": 0.30,
+          "anomaly_gain": [{"type": "card_random_upgraded", "count": 1}, {"type": "work_cap", "delta": 2}],
+          "feedback": "诱饵没能卡住内核，两格内存被烧成坏页，警报随之解除。",
+          "anomaly_feedback": "异变逆转！未受任何坏页损伤，反而从核心里拽出 1 张随机 ++ 牌并永久 +2 WORK 上限！"
         },
         {
           "id": "opt_3",
-          "label": "缴纳 6 枚碎片买通调度器",
+          "label": "缴纳 6 枚碎片稳妥安抚调度器（稳妥止损）",
           "cost": [{"type": "shards", "delta": -6}],
           "gain": [],
           "feedback": "6 枚碎片迅速填平了资源缺口，你毫发无伤地离开了警报区。"
@@ -37,30 +43,36 @@
     },
     {
       "id": "PUN_MEM_LEAK_TAX",
-      "title": "内存泄漏罚单",
+      "title": "悬垂税单与暗流金库",
       "layers": ["runtime", "application"],
       "body": [
-        "通道尽头的监控探针闪出刺目红光，打印出一张长长的未释放对象清单。",
-        "「检测到悬垂残留，请立即清偿资源债务。」"
+        "通道尽头的审计探针亮起刺目紫光，甩出一张长长的悬垂占用清单，清单背面却漏出一串未加密的算力金库密钥。",
+        "「清偿资源债务——或者冒着被重罚的风险强拆金库。」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "承受算力降频",
+          "label": "强行超频绕过审计锁（高危博弈）",
           "cost": [{"type": "speed", "delta": -10}],
           "gain": [],
-          "feedback": "时间片配额被临时削减，步伐变得沉重了许多。"
+          "anomaly_chance": 0.28,
+          "anomaly_gain": [{"type": "speed", "delta": 14}, {"type": "work_regen_pct", "pct": 20}],
+          "feedback": "超频失败触发限速惩罚，步伐明显沉重了许多。",
+          "anomaly_feedback": "异变逆转！你反锁了审计探针，顺走高优先级时间片，永久移速 +14、工作恢复 +20%！"
         },
         {
           "id": "opt_2",
-          "label": "削减生命上限填补缺口",
+          "label": "抵押生命区撬开暗流金库（高危博弈）",
           "cost": [{"type": "max_hp", "delta": -6}],
           "gain": [],
-          "feedback": "一块生命区被划走充公，其余资产安然无恙。"
+          "anomaly_chance": 0.26,
+          "anomaly_gain": [{"type": "max_hp", "delta": 16, "heal_same": true}, {"type": "shards", "delta": 10}],
+          "feedback": "金库防护弹反，一块生命上限被划走充公。",
+          "anomaly_feedback": "异变逆转！暗流金库轰然洞开——生命上限暴涨 +16 并回血，再白捡 10 枚碎片！"
         },
         {
           "id": "opt_3",
-          "label": "随机销毁一张多余牌抵债",
+          "label": "随机销毁一张多余牌清账（稳妥止损）",
           "cost": [{"type": "lose_card", "count": 1}],
           "gain": [],
           "feedback": "探针抽走了一张牌烧成灰烬，清单随之清零。"
@@ -69,30 +81,36 @@
     },
     {
       "id": "PUN_DEADLOCK_WATCHDOG",
-      "title": "看门狗超时熔断",
+      "title": "看门狗失控熔断",
       "layers": ["runtime"],
       "body": [
-        "Watchdog 定时器倒数归零，未及时喂狗的惩戒协议当场触发。",
-        "「超时未响应：选择一项回退代价以恢复执行。」"
+        "Watchdog 定时器倒数归零，高压电弧在走廊劈啪作响；但它的重置引脚恰好裸露在外。",
+        "「老老实实吃罚单重启，还是伸手摸一把它的重置引脚？」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "硬接看门狗电击",
+          "label": "徒手短接看门狗重置引脚（高危博弈）",
           "cost": [{"type": "hp", "delta": -8}, {"type": "necro", "count": 1}],
           "gain": [],
-          "feedback": "看门狗电流带走 8 点生命并灼黑一格内存，随后通道重新打开。"
+          "anomaly_chance": 0.28,
+          "anomaly_gain": [{"type": "ref", "delta": 1}, {"type": "repair_dead", "count": 2}],
+          "feedback": "高压电弧带走 8 点生命并灼黑一格内存，通道随后重新打开。",
+          "anomaly_feedback": "异变逆转！看门狗把你认作主控线程，不仅免除伤害并修好坏页，还奉上 1 枚稀缺 REF 免死锚点！"
         },
         {
           "id": "opt_2",
-          "label": "交出 5 枚碎片重置定时器",
+          "label": "拿碎片干扰定时器换取高阶货道（高危博弈）",
           "cost": [{"type": "shards", "delta": -5}],
           "gain": [],
-          "feedback": "5 枚碎片化作喂狗信号，看门狗安静地缩回了阴影。"
+          "anomaly_chance": 0.30,
+          "anomaly_gain": [{"type": "shop_slots", "delta": 1}, {"type": "shards", "delta": 10}],
+          "feedback": "5 枚碎片化作喂狗信号，看门狗安静地缩回了阴影。",
+          "anomaly_feedback": "异变逆转！定时器吐出整袋罚没碎片（+10），还顺手解锁了 1 格永久商店货架！"
         },
         {
           "id": "opt_3",
-          "label": "永久降低移速换取平缓重启",
+          "label": "切入慢速安全模式平缓重启（稳妥止损）",
           "cost": [{"type": "speed", "delta": -8}],
           "gain": [],
           "feedback": "你在慢速安全模式下完成了重启，没有留下伤痕。"
@@ -101,94 +119,115 @@
     },
     {
       "id": "PUN_POPUP_HIJACK",
-      "title": "恶意弹窗劫持",
+      "title": "暗网弹窗劫持点",
       "layers": ["application"],
       "body": [
-        "整面墙突然弹出无法跳过的全屏推广窗，后台脚本正在疯狂吞噬你的带宽与生命余量。"
+        "整面墙突然跳出刺目的全屏推广窗，但后台脚本写得漏洞百出——似乎藏着黑产私吞的高阶强化包。",
+        "「强杀进程可能被炸一手，但若反劫持成功，就能端了他们的老窝。」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "强杀推广进程（承受反噬）",
+          "label": "强杀并反侵入推广母进程（高危博弈）",
           "cost": [{"type": "hp", "delta": -12}],
           "gain": [],
-          "feedback": "进程树崩塌的冲击砸掉 12 点生命，满屏广告终于熄灭。"
+          "anomaly_chance": 0.28,
+          "anomaly_gain": [{"type": "write_power", "delta": 6}, {"type": "card_random_upgraded", "count": 1}],
+          "feedback": "进程树崩塌的反噬砸掉 12 点生命，满屏广告终于熄灭。",
+          "anomaly_feedback": "异变逆转！你顺手端掉黑产缓存池，WRITE 基础伤害永久 +6，并白捡 1 张随机 ++ 牌！"
         },
         {
           "id": "opt_2",
-          "label": "支付 8 枚碎片跳过会员拦截",
-          "cost": [{"type": "shards", "delta": -8}],
+          "label": "用内存隔离区反向钓鱼（高危博弈）",
+          "cost": [{"type": "necro", "count": 2}],
           "gain": [],
-          "feedback": "8 枚碎片瞬间消失，弹窗礼貌地收起并让出通道。"
+          "anomaly_chance": 0.30,
+          "anomaly_gain": [{"type": "memory_cells", "delta": 5}, {"type": "shards", "delta": 9}],
+          "feedback": "广告垃圾冲垮了两格隔离区，留下 2 个坏死格。",
+          "anomaly_feedback": "异变逆转！反钓鱼大获全胜，不仅毫发无损，还缴获 5 格扩容内存与 9 枚碎片！"
         },
         {
           "id": "opt_3",
-          "label": "放任写入隔离区（坏死格 +2）",
-          "cost": [{"type": "necro", "count": 2}],
+          "label": "支付 8 枚碎片直接跳过拦截（稳妥止损）",
+          "cost": [{"type": "shards", "delta": -8}],
           "gain": [],
-          "feedback": "你把广告垃圾锁进两格内存隔离，虽多了坏页，但保住了血量。"
+          "feedback": "8 枚碎片瞬间消失，弹窗礼貌地收起并让出通道。"
         }
       ]
     },
     {
       "id": "PUN_AUTH_REVOKED",
-      "title": "风控异常封禁",
+      "title": "风控黑盒审计闸口",
       "layers": ["application"],
       "body": [
-        "风控网关把你标记为高危爬虫：「检测到异常高频剪断行为，已冻结通行权限。」"
+        "风控网关突然把你标为高危进程，红蓝警示灯闪成一片——而闸口旁恰巧挂着一张未锁死的管理员临时白名单。",
+        "「老实交押金过关，还是顺手把自己的签名写进白名单？」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "交出 1 张牌作为申诉押金",
-          "cost": [{"type": "lose_card", "count": 1}],
+          "label": "硬闯审计线篡改白名单（高危博弈）",
+          "cost": [{"type": "hp", "delta": -8}, {"type": "speed", "delta": -6}],
           "gain": [],
-          "feedback": "申诉系统收走了一张牌，解封通知在三秒后亮起。"
+          "anomaly_chance": 0.28,
+          "anomaly_gain": [{"type": "ref", "delta": 1}, {"type": "max_hp", "delta": 14, "heal_same": true}],
+          "feedback": "硬闯黑名单吃了两记警告电击，步伐也慢了下来。",
+          "anomaly_feedback": "异变逆转！白名单签发成功——获得 1 枚稀缺 REF 免死锚点，并提升 14 点生命上限且回血！"
         },
         {
           "id": "opt_2",
-          "label": "承受风控限速与掉血",
-          "cost": [{"type": "hp", "delta": -8}, {"type": "speed", "delta": -6}],
+          "label": "拆解特征区伪装顶级权限（高危博弈）",
+          "cost": [{"type": "max_hp", "delta": -8}],
           "gain": [],
-          "feedback": "硬闯黑名单吃了两记警告电击，步伐也慢了下来。"
+          "anomaly_chance": 0.28,
+          "anomaly_gain": [{"type": "work_cap", "delta": 3}, {"type": "shop_slots", "delta": 1}, {"type": "shards", "delta": 8}],
+          "feedback": "伪装没瞒过复检，一块生命上限被削去作为罚金。",
+          "anomaly_feedback": "异变逆转！网关向你开放了特权通道：WORK 上限 +3、商店货架 +1、再领 8 枚碎片！"
         },
         {
           "id": "opt_3",
-          "label": "缩减生命上限绕过风控审计",
-          "cost": [{"type": "max_hp", "delta": -8}],
+          "label": "交出 1 张牌作为申诉押金（稳妥止损）",
+          "cost": [{"type": "lose_card", "count": 1}],
           "gain": [],
-          "feedback": "你裁掉一部分特征区重新伪装进程，顺利通过闸口。"
+          "feedback": "申诉系统收走了一张牌，解封通知在三秒后亮起。"
         }
       ]
     },
     {
       "id": "PUN_DOWNSAMPLE_SURGE",
-      "title": "画质雪崩回流",
+      "title": "压缩逆流与超采样奇点",
       "layers": ["runtime", "application"],
       "body": [
-        "走廊里的压缩器发生逆流，低码率噪点铺天盖地涌来，强迫你交出一部分稳定性。"
+        "走廊里的画质压缩器发生剧烈逆流，低码率噪点铺天盖地涌来；但风暴正中心却凝结出一颗罕见的无损超采样光核。",
+        "「避开风暴吃点小亏，还是迎着噪点把那颗超采样光核抢下来？」"
       ],
       "options": [
         {
           "id": "opt_1",
-          "label": "用血肉挡住压缩冲击",
+          "label": "迎着逆流强抢超采样光核（高危博弈）",
           "cost": [{"type": "hp", "delta": -9}],
           "gain": [],
-          "feedback": "噪点刮掉 9 点生命，但所有格子和牌都保持完好。"
+          "anomaly_chance": 0.30,
+          "anomaly_gain": [{"type": "upgrade_card", "count": 2}, {"type": "hp", "delta": 14}],
+          "feedback": "噪点刮掉 9 点生命，光核在指尖碎散了。",
+          "anomaly_feedback": "异变逆转！无损光核融入牌组，直接把 2 张卡牌免费升级为 ++ 形态，并恢复 14 HP！"
         },
         {
           "id": "opt_2",
-          "label": "任由噪点侵蚀两格内存",
+          "label": "用内存页框硬吞压缩波（高危博弈）",
           "cost": [{"type": "necro", "count": 2}],
           "gain": [],
-          "feedback": "两格内存发黑失真，你趁机冲出了压缩回流区。"
+          "anomaly_chance": 0.28,
+          "anomaly_gain": [{"type": "memory_cells", "delta": 5}, {"type": "write_damage_pct", "pct": 18}],
+          "feedback": "两格内存发黑失真，你趁机冲出了压缩回流区。",
+          "anomaly_feedback": "异变逆转！压缩波反过来撑大了你的页框（内存 +5 格），并令 WRITE 伤害永久 +18%！"
         },
         {
           "id": "opt_3",
-          "label": "丢出 5 枚碎片吸引噪点",
+          "label": "丢出 5 枚碎片吸引噪点脱身（稳妥止损）",
           "cost": [{"type": "shards", "delta": -5}],
           "gain": [],
-          "feedback": "5 枚碎片成了替罪羊，你顺利脱身。"
+          "feedback": "5 枚碎片成了替罪羊，你毫发无损地脱身了。"
         }
       ]
     }

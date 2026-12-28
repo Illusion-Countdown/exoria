@@ -1645,35 +1645,19 @@ class App(AppOverlayMixin, AppTutorialMixin):
             audio.play("ui")
             self._leave_shop()
             return True
-        if k == "sell_open":
-            if len(self.run.deck.cards) <= 1:
-                self.notice = "至少保留 1 张卡牌，无法出售"
-                self.notice_t = 2.0
-                audio.play("deny")
-            else:
-                self.shop_sell_open = True
-                self.shop_sell_page = 0
-                audio.play("ui")
-            return True
-        if k == "repair_dead":
-            ok, msg = session.repair_dead()
-            self.notice = msg
-            self.notice_t = 2.0
-            audio.play("place" if ok else "deny")
-            if ok:
-                self._after_shop_change()
-            return True
-        if k == "tuning_open":
-            self.shop_tuning_open = True
+        if k == "open_prep":
             audio.play("ui")
+            self.open_prep(
+                "shop",
+                "商店整备：拖卡排版（R 旋转）、拖右上角卖卡换碎片、修坏死格、同名免费 ++；完成后点「返回商店」。",
+            )
             return True
-        if k == "expand_memory":
-            ok, msg = session.expand_memory()
+        if k == "expand_shelf":
+            ok, msg = session.expand_shelf()
             self.notice = msg
-            self.notice_t = 2.2
+            self.notice_t = 2.6
             audio.play("place" if ok else "deny")
             if ok:
-                self.unlock_manual("MEMORY_EXPANSION")
                 self._after_shop_change()
             return True
         if k == "refresh":
@@ -1694,9 +1678,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 return True
             ok, msg = session.buy(k)
             self.notice = msg
-            self.notice_t = 2.0
+            self.notice_t = 2.4
             audio.play("place" if ok else "deny")
             if ok:
+                if item.get("kind") == "tuning" and item.get("key") == "memory":
+                    self.unlock_manual("MEMORY_EXPANSION")
                 self._after_shop_change()
         return True
 
@@ -1727,14 +1713,17 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.prep_context = context
         self.safehouse = context in ("postreward", "reward")
         self.state = "deck"
-        if context in ("map", "map_initial") and self.map_state is not None:
+        if context in ("map", "map_initial", "shop") and self.map_state is not None:
             self.editor = WarehouseScene(self.run, self.map_state, self.girl_id)
         else:
             self.editor = DeckEditor(self.run)
-        self.editor.start_label = ("返回地图"
-                                   if context in ("map", "map_initial")
-                                   else "开始战斗")
-        if context in ("map", "map_initial") and self.map_state is not None:
+        if context == "shop":
+            self.editor.start_label = "返回商店"
+        elif context in ("map", "map_initial"):
+            self.editor.start_label = "返回地图"
+        else:
+            self.editor.start_label = "开始战斗"
+        if context in ("map", "map_initial", "shop") and self.map_state is not None:
             self.editor.context_text = "林海远征 · 当前节点 %s" % self.map_state.head
         self.editor.say(msg or "整备：拖卡入网格（按 R 旋转）、同名卡互拖免费升级、修坏死格、拖右上角卖卡。")
         self.unlock_manual("DECK_LOADOUT")
@@ -1753,7 +1742,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
 
     def _leave_deck(self):
         """整备界面的返回/ESC：统一校验网格合法性，按打开来源回到对应界面。"""
-        if self.prep_context in ("map", "map_initial", "postreward", "reward") and self.run is not None:
+        if self.prep_context in ("map", "map_initial", "shop", "postreward", "reward") and self.run is not None:
             d = self.run.deck
             if d.grid.free_count() < 1:
                 audio.play("deny")
@@ -1763,7 +1752,17 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 audio.play("deny")
                 self.editor.say("内存网格为空：请至少装配 1 张卡牌再离开整备。")
                 return
-        if self.prep_context == "reward":
+        if self.prep_context == "shop":
+            self.prep_context = "initial"
+            self.safehouse = False
+            self.state = "shop"
+            if self.shop_session is not None:
+                self.shop_session.reprice_stock()
+            if self.map_state is not None:
+                self.save_map_session()
+            self.notice = "整备完成，已返回商店"
+            self.notice_t = 1.6
+        elif self.prep_context == "reward":
             self.return_to_reward()
         elif self.prep_context == "postreward":
             self.deck_start()
@@ -1791,6 +1790,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.editor.say("网格里没有可抽的卡。")
             return
         audio.play("gcstart")
+        if self.prep_context == "shop":
+            self._leave_deck()
+            return
         if self.prep_context == "reward":
             self.return_to_reward()
             return
@@ -2047,20 +2049,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     sell_page=self.shop_sell_page,
                     tuning_open=self.shop_tuning_open,
                     mouse=self._mouse_pos())
-                if self.shop_tuning_open:
-                    self.ui = {}
-                    for tkey, r in raw.get("tuning_items") or []:
-                        self.ui["tuning_" + tkey] = r
-                    if raw.get("tuning_close") is not None:
-                        self.ui["tuning_close"] = raw["tuning_close"]
-                elif self.shop_sell_open:
-                    self.ui = {}
-                    for ci, r in raw.get("sell_cards") or []:
-                        self.ui["sell_card_%d" % ci] = r
-                    for key in ("sell_close", "sell_prev", "sell_next"):
-                        if raw.get(key) is not None:
-                            self.ui[key] = raw[key]
-                elif self.shop_replace_item is not None:
+                if self.shop_replace_item is not None:
                     self.ui = {}
                     for i, r in enumerate(raw.get("replace") or []):
                         self.ui["replace_%d" % i] = r
@@ -2070,9 +2059,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     self.ui = {
                         "back": raw["back"],
                         "refresh": raw["refresh"],
-                        "sell_open": raw["sell_open"],
-                        "repair_dead": raw["repair_dead"],
-                        "tuning_open": raw["tuning_open"],
+                        "open_prep": raw["open_prep"],
+                        "expand_shelf": raw["expand_shelf"],
                     }
                     for i, r in enumerate(raw["items"]):
                         if r is not None:

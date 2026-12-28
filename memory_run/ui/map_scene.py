@@ -141,8 +141,12 @@ def _node_level_code(commit):
     return ""
 
 
-def node_preview_info(commit):
-    """返回地图节点在 hover/右侧预览里显示的真实名称、概况和补充字段。"""
+def node_preview_info(commit, revealed=True):
+    """返回地图节点在 hover/右侧预览里显示的真实名称、概况和补充字段。
+
+    ``revealed=False`` 时，对未进入的 event / reward / punishment 节点统一隐藏具体标题，
+    只展示按色相区分的「林海事件」信号倾向（防止提前剧透或无脑绕开异变节点）。
+    """
     if not isinstance(commit, dict):
         return {"title": "未知节点", "summary": "", "facts": []}
     kind = commit.get("type", "battle")
@@ -155,6 +159,24 @@ def node_preview_info(commit):
                     "facts": []}
         return {"title": fallback, "summary": "占位房间：内容暂未开放。",
                 "facts": []}
+    if not revealed and kind in ("event", "reward", "punishment"):
+        if kind == "reward":
+            return {
+                "title": "澄光事件",
+                "summary": "泛着翡翠微光的林海事件信号：高概率为正向补给与成长强化，进入后揭晓具体内容。",
+                "facts": [("信号色相", "翠绿 · 澄光"), ("收益倾向", "偏向正向补给")],
+            }
+        if kind == "punishment":
+            return {
+                "title": "异变事件",
+                "summary": "剧烈脉动的绯紫异常信号：高概率需承受系统代价，但小概率（25%–30%）触发异变逆转，免疫代价并爆发强力增强！",
+                "facts": [("信号色相", "绯紫 · 高危异变"), ("博弈机制", "约 25-30% 逆转暴击")],
+            }
+        return {
+            "title": "林海事件",
+            "summary": "林海中的天青事件信号：可能偶遇原住民、交易官或未知奇遇，进入后揭晓。",
+            "facts": [("信号色相", "天青 · 常规事件"), ("收益倾向", "随机奇遇与抉择")],
+        }
     events, rewards, levels = _preview_tables()
     if kind == "event":
         event = events.get(str(commit.get("event") or ""))
@@ -288,6 +310,7 @@ def _dashed_polyline(screen, color, pts, dash=12.0, gap=9.0, width=2):
 
 class MapScene:
     """Git 路线图渲染与交互。"""
+    HIDE_UNVISITED_EVENTS = False
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
                  merge_fn=None, revert_fn=None, rewind_fn=None, jump_fn=None):
@@ -948,7 +971,8 @@ class MapScene:
         kind = commit.get("type", "battle")
         label, col, _desc = TYPE_META.get(kind, ("未知", DIM, ""))
         state = self._state_of(cid)
-        info = node_preview_info(commit)
+        revealed = (not getattr(self, "HIDE_UNVISITED_EVENTS", False)) or (cid in self.map.cleared)
+        info = node_preview_info(commit, revealed=revealed)
         title = info["title"]
         summary = info.get("summary") or ""
         summary_lines = self._wrap_text(summary, 13, 380, max_lines=2) if summary else []

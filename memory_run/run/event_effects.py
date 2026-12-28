@@ -25,6 +25,7 @@ KNOWN_TYPES = (
     "grant_set_piece", "uninstall_random_plugin", "rewind", "jump",
     "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
     "card_random_upgraded", "plugin_draft", "hand_limit", "copy_card",
+    "shop_slots", "ref",
 )
 KNOWN_REQUIRES = (
     "shards_gte", "dead_lte", "max_hp_gte", "deck_size_gte",
@@ -32,7 +33,8 @@ KNOWN_REQUIRES = (
 )
 _SIGNED_INT_TYPES = ("max_hp", "hp", "speed", "shards", "plugin_capacity",
                      "work_cap", "write_power", "memory_cells",
-                     "backpack_capacity", "rewind", "jump", "hand_limit")
+                     "backpack_capacity", "rewind", "jump", "hand_limit",
+                     "shop_slots", "ref")
 _COUNT_TYPES = ("card_random", "repair_dead", "lose_card", "necro", "remove_card",
                 "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
                 "card_random_upgraded", "copy_card")
@@ -569,6 +571,38 @@ def _copy_card(run, count=1):
     return "复制卡牌：" + "、".join(names)
 
 
+def _shop_slots(run, delta):
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("商店货架扩容必须为正整数")
+    from memory_run.run.runstate import SHOP_SLOTS_MAX, SHOP_SLOTS_START
+    if hasattr(run, "expand_shop_slots"):
+        added = run.expand_shop_slots(delta)
+    else:
+        before = int(getattr(run, "shop_slot_count", SHOP_SLOTS_START) or SHOP_SLOTS_START)
+        after = min(SHOP_SLOTS_MAX, before + delta)
+        run.shop_slot_count = after
+        added = after - before
+    cur = int(getattr(run, "shop_slot_count", SHOP_SLOTS_START) or SHOP_SLOTS_START)
+    if added <= 0:
+        return "商店货架已达上限（%d/%d 格）" % (cur, SHOP_SLOTS_MAX)
+    return "商店货架 +%d 格（当前 %d/%d 格）" % (added, cur, SHOP_SLOTS_MAX)
+
+
+def _ref_anchor(run, delta):
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("REF 数量必须为正整数")
+    from memory_run.run.runstate import REF_MAX
+    before = int(getattr(run, "refs", 0) or 0)
+    after = min(REF_MAX, before + delta)
+    run.refs = after
+    added = after - before
+    if added <= 0:
+        return "REF 免死锚点已满（%d/%d）" % (after, REF_MAX)
+    return "获得 REF 免死锚点 +%d（当前 %d/%d）" % (added, after, REF_MAX)
+
+
 _APPLY = {
     "max_hp": lambda run, eff: _max_hp(run, int(eff.get("delta", 0)), bool(eff.get("heal_same", False))),
     "hp": lambda run, eff: _hp(run, int(eff.get("delta", 0))),
@@ -603,6 +637,8 @@ _APPLY = {
     "plugin_draft": lambda run, eff: _plugin_draft(run, eff),
     "hand_limit": lambda run, eff: _hand_limit(run, eff.get("delta", 1)),
     "copy_card": lambda run, eff: _copy_card(run, eff.get("count", 1)),
+    "shop_slots": lambda run, eff: _shop_slots(run, eff.get("delta", 1)),
+    "ref": lambda run, eff: _ref_anchor(run, eff.get("delta", 1)),
 }
 
 
@@ -881,7 +917,8 @@ def _snapshot(run):
     for name in ("hp", "max_hp", "speed", "shards", "plugins", "plugin_capacity",
                  "plugin_state", "work_regen", "plugin_base_grid",
                  "max_work_bonus", "write_power_bonus", "write_damage_pct",
-                 "backpack_capacity", "hand_limit_bonus"):
+                 "backpack_capacity", "hand_limit_bonus",
+                 "shop_slot_count", "refs"):
         if hasattr(run, name):
             snap[name] = copy.deepcopy(getattr(run, name))
     map_state = getattr(run, "map", None)
@@ -897,7 +934,8 @@ def _restore(run, snap):
     for name in ("deck", "stats", "last_room", "hp", "max_hp", "speed", "shards",
                  "plugins", "plugin_capacity", "plugin_state", "work_regen",
                  "plugin_base_grid", "max_work_bonus", "write_power_bonus",
-                 "write_damage_pct", "backpack_capacity", "hand_limit_bonus"):
+                 "write_damage_pct", "backpack_capacity", "hand_limit_bonus",
+                 "shop_slot_count", "refs"):
         if name in snap:
             setattr(run, name, snap[name])
     map_state = getattr(run, "map", None)
