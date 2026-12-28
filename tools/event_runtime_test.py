@@ -147,7 +147,7 @@ def test_engine():
             assert res["ok"], (e["id"], o["label"], res)
             assert 1 <= r.hp <= r.max_hp and r.shards >= 0 and r.speed >= 40 and len(r.plugins) <= r.plugin_capacity
             n += 1
-    assert n == (18 + 16) * 3
+    assert n == (23 + 21) * 3
     for pun in cp.load_punishments():
         for o in pun["options"]:
             r = RunState(seed=300, deck_keys=["CUT", "SWEEP"])
@@ -176,7 +176,7 @@ def test_engine():
 
 
 def test_pool_and_sessions():
-    assert cp.content_ready() and len(cp.event_ids()) == 18 and len(cp.pool_event_ids()) == 18
+    assert cp.content_ready() and len(cp.event_ids()) == 23 and len(cp.pool_event_ids()) == 23
     assert cp.get_exit_event() is None
     data = mapgen.generate(0)
     nodes = [c for c in data["commits"] if c["type"] == "event"]

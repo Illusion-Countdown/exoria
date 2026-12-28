@@ -16,7 +16,8 @@ EVENTS_L2_FILE = ROOT / "memory_run" / "content" / "events" / "events_layer2.jso
 REWARDS_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards.json"
 REWARDS_L2_FILE = ROOT / "memory_run" / "content" / "rewards" / "rewards_layer2.json"
 PUNISHMENTS_FILE = ROOT / "memory_run" / "content" / "events" / "punishments.json"
-SOLO = {"EV_READONLY_BACKSIDE", "EV_LAST_STACK_FRAME", "EV_GC_EVE"}
+SOLO = {"EV_READONLY_BACKSIDE", "EV_LAST_STACK_FRAME", "EV_GC_EVE",
+        "EV_ECNU_RB_TREE", "EV_ROOT_CLOCK_TOWER"}
 ALLOWED_FIXED_CARDS = {"COMPRESS", "SWEEP", "SHIELD", "STRIKE", "RECHARGE", "REGEN", "CUT"}
 ALLOWED_EFFECTS = set(event_effects.KNOWN_TYPES)
 PLUGIN_IDS = {
@@ -98,10 +99,10 @@ def main():
 
     data = load(EVENTS_FILE)
     events = data["events"]
-    assert data["schema"] == 3 and data["pool"] == "runtime_event_pool" and len(events) == 18
-    assert len({e["id"] for e in events}) == 18 and {e["id"] for e in events} >= SOLO
-    assert sum(e["mode"] == "npc" for e in events) == 15
-    assert sum(e["mode"] == "solo" for e in events) == 3
+    assert data["schema"] == 3 and data["pool"] == "runtime_event_pool" and len(events) == 23
+    assert len({e["id"] for e in events}) == 23 and {e["id"] for e in events} >= SOLO
+    assert sum(e["mode"] == "npc" for e in events) == 18
+    assert sum(e["mode"] == "solo" for e in events) == 5
     assert {e["id"] for e in events if e["mode"] == "solo"} == SOLO
     # 每个 NPC 事件均遵守「角色主名 + 下方小字概念注释」规范
     for e in events:
@@ -129,11 +130,14 @@ def main():
             # 后段不再奖励碎片
             if e["segments"] == [3]:
                 assert all(x["type"] != "shards" for x in o["gain"]), where + " 后段不应给碎片"
-    assert seg_counts == {1: 8, 2: 7, 3: 3}, seg_counts
-    # 验证第二层独立事件池（16 条）
+    assert seg_counts == {1: 11, 2: 8, 3: 4}, seg_counts
+    # 验证第二层独立事件池（21 条）
     data2 = load(EVENTS_L2_FILE)
     events2 = data2["events"]
-    assert data2["schema"] == 3 and len(events2) == 16 and len({e["id"] for e in events2}) == 16
+    assert data2["schema"] == 3 and len(events2) == 21 and len({e["id"] for e in events2}) == 21
+    for e in events2:
+        if e["mode"] == "npc":
+            assert str(e.get("npc_concept") or "").strip(), "%s 缺少 npc_concept 概念注释" % e["id"]
     for e in events2:
         assert e["structure"] == "choice" and len(e["options"]) == 3 and e["body"]
         for o in e["options"]:
@@ -204,7 +208,7 @@ def main():
     assert get_reward("reward_l2_microarch_clock@3")["options"][1]["gain"][0]["pct"] == 20
     assert get_reward("reward_l2_service_mesh@2") is not None and get_reward("reward_l2_service_mesh@3") is None
     assert get_reward("reward_l2_cold_backup@3") is not None and get_reward("reward_l2_cold_backup@2") is None
-    print("EVENT CONTENT OK：第一层 18 事件 + 第二层 16 事件 + 6 惩罚房 / 两层 18 奖励模板")
+    print("EVENT CONTENT OK：第一层 23 事件 + 第二层 21 事件 + 6 惩罚房 / 两层 18 奖励模板")
     print("PLUGIN CONTENT OK：22 枚插件（21 直接获取 + 守护进程合成结果）/ 套装 SET_DAEMON / 商店权重配置")
     return 0
 

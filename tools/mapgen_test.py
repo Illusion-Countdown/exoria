@@ -123,7 +123,7 @@ def check_generated(seed, data, skeleton, rules):
         elif ctype == "guardian":
             assert not commit.get("event"), "重写版没有固定无分支出口事件"
     assert len(event_ids) == 6 and len(set(event_ids)) == 6
-    assert len(mapgen.content_pools.pool_event_ids()) == 18
+    assert len(mapgen.content_pools.pool_event_ids()) == 23
 
 
 def check_p0(path):

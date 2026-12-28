@@ -30,7 +30,8 @@
 | [previews/hardlink_ui_294/README.md](previews/hardlink_ui_294/README.md) | 引用图硬链双轨/流向/状态与 hover、CUT 选中、剪中反馈 2K/1080p 预览（#294） |
 | [worldbuilding/WORLD_OVERVIEW.md](worldbuilding/WORLD_OVERVIEW.md) | **世界观概览（一页简明版）**：正式双语片名、数字植被与地标、华东师大计科主角转生、权限困局与统一节点事件规则 |
 | [worldbuilding/WORLDBUILDING.md](worldbuilding/WORLDBUILDING.md) | **官方世界观详细总设定（v2.1 正式定稿）**：完整数字生态植被、标志性建筑、人际关系谱系、反派/固定守卫与强制命名规范 |
-| [worldbuilding/EVENT_EXPANSION_PROPOSAL.md](worldbuilding/EVENT_EXPANSION_PROPOSAL.md) | 节点事件自然口语化改版 + 10 篇新增事件方案（含 Grok / MiniMax / 华东师大红黑树彩蛋 / 新地标，待审阅） |
+| [worldbuilding/MAIN_STORY_NARRATION.md](worldbuilding/MAIN_STORY_NARRATION.md) | **主角叙事脉络与正式关卡旁白脚本**：清晰梳理主角三层动机与使命，附两层可直接挂载的简短关卡旁白 |
+| [worldbuilding/EVENT_EXPANSION_PROPOSAL.md](worldbuilding/EVENT_EXPANSION_PROPOSAL.md) | 节点事件自然口语化改版 + 10 篇新增事件方案（已实装归档） |
 | [worldbuilding/EVENT_REWRITE_PROPOSAL.md](worldbuilding/EVENT_REWRITE_PROPOSAL.md) | 首批 34 篇地图事件剧情与人物分配方案（已实装归档） |
 | [worldbuilding/RE-AI_设定总稿.docx](worldbuilding/RE-AI_设定总稿.docx) | 旧版世界观设定总稿（v1 历史归档参考，已由 `WORLDBUILDING.md` 取代） |
 | [design/FINAL_BOSS_P2_SWEEP.md](design/FINAL_BOSS_P2_SWEEP.md) | 最终 Boss P2 Sweep 遭遇、六技能占位表、标记挂载、Buff 与阶段过渡 |
