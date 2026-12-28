@@ -47,7 +47,8 @@ def main():
     layer = generate(42361)
 
     _surface, ui, seen = draw_and_capture(layer, has_save=False)
-    assert set(ui) == {"enter", "back"}, ui
+    assert {"enter", "back"} <= set(ui), ui
+    assert len([k for k in ui if k.startswith("starter_")]) == 6
     assert_clean_buttons(ui)
     for kept in ("林海远征", "第一层 · 运行时层", "法则：无人引用即消失。",
                  "主线剧情 // 本局简报", "自机档案 // PILOT",
@@ -62,12 +63,12 @@ def main():
     assert not any("ROUTE" in s or "路线" in s for s in seen)
     assert not hasattr(entry, "_draw_route_v2")
     assert not any("mount content/" in s or "generate(" in s for s in seen)
-    assert len(seen) < 50, len(seen)
+    assert len(seen) < 65, len(seen)
 
     _surface, ui, seen = draw_and_capture(
         layer, has_save=True, progress={"head": "c1", "gop": 3},
         save_girl={"name": "DeepSeek"})
-    assert set(ui) == {"enter", "continue", "back"}, ui
+    assert {"enter", "continue", "back"} <= set(ui), ui
     assert_clean_buttons(ui)
     assert "主线剧情 // 本局简报" in seen
 
@@ -78,7 +79,7 @@ def main():
 
     # layer 不再参与本页视觉：无 layer 时也能完整画出同一份入口。
     _surface2, ui2, seen2 = draw_and_capture(None, has_save=False)
-    assert set(ui2) == {"enter", "back"}
+    assert {"enter", "back"} <= set(ui2)
     assert "主线剧情 // 本局简报" in seen2
     assert "自机档案 // PILOT" in seen2
     print("ENTRY LAYOUT OK")

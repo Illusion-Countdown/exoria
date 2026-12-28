@@ -27,7 +27,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -115,7 +115,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -8
             }
           ],
           "gain": [
@@ -214,7 +214,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -291,7 +291,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -350,7 +350,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -438,7 +438,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -10
             }
           ],
           "gain": [
@@ -526,7 +526,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -10
             }
           ],
           "gain": [
@@ -621,7 +621,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -731,7 +731,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -3
+              "delta": -6
             }
           ],
           "gain": [
@@ -862,7 +862,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -8
             }
           ],
           "gain": [
@@ -962,7 +962,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -8
             }
           ],
           "gain": [
@@ -1018,7 +1018,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -8
             }
           ],
           "gain": [
@@ -1120,7 +1120,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -8
             }
           ],
           "gain": [
@@ -1200,7 +1200,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -8
             }
           ],
           "gain": [
@@ -1257,7 +1257,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -4
+              "delta": -8
             }
           ],
           "gain": [
@@ -1500,7 +1500,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -10
             }
           ],
           "gain": [
@@ -1608,7 +1608,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -1670,7 +1670,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -1811,7 +1811,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -10
             }
           ],
           "gain": [
@@ -1855,7 +1855,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -8
+              "delta": -16
             },
             {
               "type": "necro",

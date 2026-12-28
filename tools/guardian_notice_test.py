@@ -24,7 +24,7 @@ def main():
     state = app.map_state
     gid = next(cid for cid, c in state.commits.items()
                if c.get("type") == "guardian")
-    assert app.run.plugin_capacity == 4
+    assert app.run.plugin_capacity == 3
     # 测试直达守卫入口；真实游戏中需要走到该节点。
     state.head = gid
     state.visited.add(gid)

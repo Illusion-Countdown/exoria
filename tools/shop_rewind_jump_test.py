@@ -184,7 +184,7 @@ def test_refresh_cap_cost_and_sold_slots():
         assert ok, msg
         assert run.shards == before - 1
         assert session.refresh_left == 4 - n
-        assert session.items[sold] is None, "已售出格子刷新后应保持售罄"
+        assert session.items[sold] is not None, "刷新应重新补满全部货架槽位（含已售出格）"
     before = run.shards
     ok, msg = session.refresh()
     assert not ok and "已用完" in msg and run.shards == before
@@ -193,7 +193,7 @@ def test_refresh_cap_cost_and_sold_slots():
     s0 = ShopSession(poor, _map(), "runtime", "测试店")
     ok, msg = s0.refresh()
     assert not ok and "碎片不足" in msg and poor.shards == 0
-    print("[ok] 刷新每次1碎片/最多4次/售罄格不回填/余额不足与用尽拒绝")
+    print("[ok] 刷新每次1碎片/最多4次/全部槽位重刷补满/余额不足与用尽拒绝")
 
 
 def test_action_purchase_caps_and_plugin_replace():
@@ -230,7 +230,7 @@ def test_action_purchase_caps_and_plugin_replace():
 
     full = _run(3)
     full.shards = 60
-    for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_COPY"):
+    for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_COPY"):
         assert pr.install_plugin(full, pid)["ok"]
     fs = ShopSession(full, state, "runtime", "测试店")
     new_item = {"kind": "plugin", "id": "PLG_WRITE_THROUGH", "price": 5,
@@ -320,10 +320,9 @@ def test_app_shop_ui_and_map_actions():
                                                 key=pygame.K_ESCAPE))
             assert app.state == "deck" and app.shop_from == "deck"
 
-            # 满插件架购买 -> 打开替换选择框并画出取消/替换项。
+            # 满插件架购买 -> 打开替换选择框并画出取消/替换项（初始插件上限 3 格）。
             app.run.shards = 40
-            for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER",
-                        "PLG_DEBUG_VIEW", "PLG_COPY"):
+            for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW"):
                 assert pr.install_plugin(app.run, pid)["ok"]
             app.enter_shop("deck")
             session = app.shop_session

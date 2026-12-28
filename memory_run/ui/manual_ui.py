@@ -205,6 +205,8 @@ def draw_manual_panel(screen, store, t, selected_index=0, scroll=0, mouse=None):
                      (frame.right - 36, frame.y + 128), 1)
 
     ui = {"close": close_r, "rows": []}
+    from memory_run.ui import codex_ui as _cui
+    ui.update(_cui.draw_archive_tabs(screen, "manual", mouse=mouse, cy=frame.y + 70))
     if not unlocked:
         blit_text(screen, "尚未收录任何机制词条",
                   (frame.centerx, frame.centery - 24), 32, WHITE, bold=True, anchor="center")

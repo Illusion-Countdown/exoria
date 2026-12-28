@@ -56,13 +56,13 @@ def test_engine():
     run.hp = 50
     gift = cp.get_event("EV_RETRY_THIRTEEN")["options"][0]
     assert gift["gain"][0] == {"type": "grant_plugin", "id": "PLG_CRON_WRITE"}
-    assert ee.apply_option(run, gift)["ok"] and run.plugins == ["PLG_CRON_WRITE"] and run.hp == 44.0
+    assert ee.apply_option(run, gift)["ok"] and run.plugins == ["PLG_CRON_WRITE"] and run.hp == 38.0
     after = snapshot(run)
     assert not ee.apply_option(run, gift)["ok"] and snapshot(run) == after
-    run.plugins = ["PLG_COPY", "PLG_PARITY_BIT", "PLG_MEM_DEFRAG", "PLG_CRON_WRITE"]
+    run.plugins = ["PLG_COPY", "PLG_PARITY_BIT", "PLG_CRON_WRITE"]
     before = snapshot(run)
     assert not ee.apply_option(run, gift)["ok"] and snapshot(run) == before
-    assert ee.apply_effects(run, [{"type": "plugin_capacity", "delta": 1}])[1] == [] and run.plugin_capacity == 5
+    assert ee.apply_effects(run, [{"type": "plugin_capacity", "delta": 1}])[1] == [] and run.plugin_capacity == 4
     pool_run = RunState(seed=6, deck_keys=["CUT"])
     assert ee.apply_effects(pool_run, [{"type": "grant_plugin", "pool": "runtime_plugin"}])[1] == []
     assert len(pool_run.plugins) == 1 and pool_run.plugins[0].startswith("PLG_")
@@ -74,7 +74,7 @@ def test_engine():
     # #258：满容量 grant_plugin 需要替换；取消/非法替换不扣代价并完整回滚，包括套标记。
     run = RunState(seed=11, deck_keys=["CUT"])
     run.hp = 80
-    run.plugins = ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_COPY"]
+    run.plugins = ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_COPY"]
     plain_opt = {"cost": [{"type": "hp", "delta": -6}],
                  "gain": [{"type": "grant_plugin", "id": "PLG_STATIC_INLINE"}]}
     before = snapshot(run)
@@ -85,8 +85,8 @@ def test_engine():
     assert not bad_replace["ok"] and snapshot(run) == before
     replaced = ee.apply_option(run, plain_opt, replacements="PLG_COPY")
     assert replaced["ok"], replaced
-    assert run.plugins == ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_STATIC_INLINE"]
-    assert run.hp == 74.0 and run.plugin_capacity == 4
+    assert run.plugins == ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_STATIC_INLINE"]
+    assert run.hp == 74.0 and run.plugin_capacity == 3
     # 新第一层热插拔 A：自选卸下 1 枚旧插件 -> 插件容量 +1 + 随机 ++ 牌
     def _hot_run():
         r = RunState(seed=12, deck_keys=["CUT"])
@@ -102,7 +102,7 @@ def test_engine():
     res1, res2 = ee.apply_option(r1, hot_opt), ee.apply_option(r2, hot_opt)
     assert res1["ok"] and res2["ok"], (res1, res2)
     assert r1.plugins == r2.plugins and len(r1.plugins) == 1
-    assert r1.plugin_capacity == 5 and any(c.up for c in r1.deck.cards)
+    assert r1.plugin_capacity == 4 and any(c.up for c in r1.deck.cards)
     fresh = RunState(seed=12, deck_keys=["CUT"])
     before = snapshot(fresh)
     assert ee.check_option(fresh, hot_opt), "没有已装插件时热插拔不可选"
@@ -120,7 +120,7 @@ def test_engine():
     ex.map = MapState(mapgen.generate(0))
     init_max_hp = ex.max_hp
     assert ee.apply_option(ex, expand["options"][0])["ok"]
-    assert ex.max_hp == init_max_hp - 6 and ex.plugin_capacity == 5 and ex.hp <= ex.max_hp
+    assert ex.max_hp == init_max_hp - 6 and ex.plugin_capacity == 4 and ex.hp <= ex.max_hp
     assert ee.apply_option(ex, expand["options"][1])["ok"]
     assert ex.speed == 258 and ex.map.rewind_left >= 2
     # 软条件 requires 校验：不满足不可选且零消耗；满足后可选且不消耗条件资源
@@ -138,6 +138,7 @@ def test_engine():
             r = RunState(seed=100 + n, deck_keys=["CUT", "SWEEP", "SHIELD", "STRIKE", "FULL_GC", "TIMESTOP"])
             r.deck.cards[0].up = True
             r.hp, r.max_hp, r.shards = 100, 100, 20
+            r.plugin_capacity = 4
             r.map = MapState(mapgen.generate(0))
             assert ee.apply_effects(r, [
                 {"type": "grant_plugin", "id": "PLG_DEBUG_VIEW"},

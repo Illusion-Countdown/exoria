@@ -13,7 +13,7 @@ SPEED_FLOOR = 40.0
 MAX_CARD_DRAW = 3
 MAX_PLUGIN_GRANT = 2
 MAX_PLUGIN_CAPACITY = 6
-PLUGIN_CAPACITY_START = 4
+PLUGIN_CAPACITY_START = 3
 
 KNOWN_TYPES = (
     "max_hp", "hp", "speed", "shards", "card", "card_random", "upgrade_card",
@@ -247,7 +247,7 @@ def _grant_plugin(run, spec, pending_replacements=None):
 
 
 def _plugin_capacity(run, delta):
-    current = int(getattr(run, "plugin_capacity", 4))
+    current = int(getattr(run, "plugin_capacity", PLUGIN_CAPACITY_START))
     value = current + delta
     if value < 1:
         raise EffectError("插件名额不能少于 1")
@@ -703,17 +703,17 @@ def require_text(req):
     kind = req.get("type")
     val = int(req.get("value", 0) or 0)
     if kind == "shards_gte":
-        return "条件：当前碎片 ≥%d（不消耗）" % val
+        return "需碎片 ≥%d" % val
     if kind == "dead_lte":
-        return "条件：当前坏死格 ≤%d（不消耗）" % val
+        return "需坏死格 ≤%d" % val
     if kind == "max_hp_gte":
-        return "条件：生命上限 ≥%d（不消耗）" % val
+        return "需生命上限 ≥%d" % val
     if kind == "deck_size_gte":
-        return "条件：当前牌组 ≥%d 张（不消耗）" % val
+        return "需牌数 ≥%d" % val
     if kind == "plugins_gte":
-        return "条件：当前插件数 ≥%d（不消耗）" % val
+        return "需插件 ≥%d" % val
     if kind == "hp_pct_gte":
-        return "条件：当前生命值 ≥%d%%（不消耗）" % val
+        return "需生命 ≥%d%%" % val
     return str(kind)
 
 

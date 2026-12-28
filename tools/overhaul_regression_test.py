@@ -68,8 +68,8 @@ def test_manual_progressive_unlock_and_persistence():
     click(app, app.ui["global_pause"].center)
     assert app.state == "pause" and app.pause_from == "deck"
     app.draw()
-    assert "manual" in app.ui and "menu" in app.ui
-    click(app, app.ui["manual"].center)
+    assert "archive" in app.ui and "menu" in app.ui
+    click(app, app.ui["archive"].center)
     assert app.state == "manual"
     app.draw()
     assert app.ui.get("close") is not None and len(app.ui.get("rows") or []) >= 2
@@ -103,7 +103,11 @@ def test_warehouse_sell_and_5card_fan_hand():
     wh = app.editor
     before_n = len(app.run.deck.cards)
     before_sh = app.run.shards
-    click(app, wh._sell_rect.center)
+    # 边缘拖拽回收（星铁货币战争风格）：将仓库第 1 张牌拖至屏幕边缘松手回收
+    vault_pos = wh._vault_slots[0][0].center
+    wh.click(vault_pos)
+    wh.mouse_move((18, 700))
+    wh.release((18, 700))
     assert len(app.run.deck.cards) == before_n - 1
     assert app.run.shards > before_sh
     # 5 张手牌弧形叠放渲染与命中测试 + 战斗暂停按钮
@@ -154,8 +158,9 @@ def test_plugin_run_hooks_and_layer2_content():
     assert len(l2_events) == 7 and all(e.startswith("EV_L2_") for e in l2_events)
     assert len(l2_rewards) == 4 and all(r.startswith("reward_l2_") for r in l2_rewards)
     assert len(l2_puns) == 2 and all(cp.get_punishment(p) is not None for p in l2_puns)
-    # 窗口缩放动效推进验证
+    # 窗口缩放动效推进验证（先设初始态 map，再打开 pause 触发缩放展开）
     wz = WindowZoomer(instant=False, duration=0.2)
+    wz.notify("map")
     wz.notify("pause")
     assert wz.active
     wz.update(0.25)
@@ -201,13 +206,13 @@ def test_round2_memory_regen_and_tuning():
     assert (app.run.deck.grid.w, app.run.deck.grid.h) == (5, 5)
     assert app.manual.is_unlocked("MEMORY_EXPANSION")
     click(app, app.ui[1].center)
-    assert app.run.max_hp == 92
+    assert app.run.max_hp == 98
     click(app, app.ui[2].center)
     assert app.run.work_regen < 9.0
     # 满 3 次购买后熟客自动扩容货架：4 -> 5 格
     assert app.run.shop_slot_count == 5 and len(sess.items) == 5
     click(app, app.ui[3].center)
-    assert app.run.write_power_bonus == 2.0
+    assert app.run.write_power_bonus == 4.0
     snap = mapsave.capture_run(app.run)
     r2 = RunState(seed=1, deck_keys=[])
     mapsave.restore_run(r2, snap)
@@ -234,17 +239,38 @@ def test_round3_and_round4_consistency_fixes():
     app.start_battle()
     assert app.battle.work_cap() == max(8, app.battle.deck.grid.free_count()) + 4
     app.draw()
-    # 2. 仓库超过 9 张牌分页展示 + ESC 离开整备统一校验空网格
+    # 2. 仓库容量上限 4 张 + 随身道具仓（REF/MERGE/REVERT）+ 边缘拖拽红光回收 + ESC 校验
     app.state = "map"
     app.open_map_prep()
-    for _ in range(12):
+    for _ in range(4):
         app.run.deck.add("HEAL", auto=False)
     app.draw()
     wh = app.editor
-    assert len(wh._vault_slots) == 9 and wh._vault_next_rect is not None
-    assert wh.scroll_vault(1)
-    app.draw()
-    assert len(wh._vault_slots) == 3
+    assert app.run.deck.vault_limit() == 4 and app.run.deck.vault_full()
+    # 4. 仓库上限 4 张 + 随身道具仓按持有个数逐件展示（开局 1 REF + 1 MERGE = 2 件）
+    assert len(wh._vault_slots) == 4 and len(wh._item_slots) == 2
+    # 满仓时从网格拖牌进仓库被拦截并保持 4/4
+    gcard = app.run.deck.grid.all_cards()[0]
+    app.run.deck.grid.remove(gcard)
+    wh.held = gcard
+    wh._origin = "grid"
+    wh.release(wh._warehouse_rect.center)
+    assert len(app.run.deck.vault) == 4 and gcard.anchor is not None
+    # 商店悬浮插件不崩溃（修复 plugin_tooltip_data 传 str 崩溃）
+    from memory_run.ui import shopui, boss_intro
+    s_test = ShopSession(app.run, map_state=app.map_state, layer="runtime", name="测试黑市")
+    plug_offers = app.run.make_shop_plugin_items(count=1, layer="runtime")
+    if plug_offers:
+        s_test.items[0] = plug_offers[0]
+        raw_s = shopui.draw_shop_v2(app.screen, app.run, s_test, mouse=(10, 10))
+        shopui.draw_shop_v2(app.screen, app.run, s_test, mouse=raw_s["items"][0].center)
+    # 守卫 Boss 出场 Cut-in 正常渲染
+    bi = boss_intro.BossIntroOverlay()
+    assert bi.start("twin_cat") and bi.active
+    bi.update(0.6)
+    bi.draw(app.screen)
+    bi.skip()
+    assert not bi.active
     # 清空网格后按 ESC 不能绕过校验直接回到地图
     for c in list(app.run.deck.grid.all_cards()):
         app.run.deck.grid.remove(c)
@@ -370,8 +396,10 @@ def test_round6_tutorial_avg_events_and_prep_layout():
     app.state = "map"
     app.open_map_prep()
     app.draw()
-    assert app.ui["back"].x >= app.editor._char_rect.x
-    assert app.ui["merge"].x >= app.editor._char_rect.x
+    # 返回按钮位于左下角（与地图左下角「整备」同位），修复/合成位于内存网格正下方
+    assert app.ui["back"].x < app.editor._char_rect.x
+    assert app.ui["merge"].x < app.editor._char_rect.x
+    assert app.ui["repair"].x < app.editor._char_rect.x
     print("[ok] Round 6：DeepSeek 独立新手教学层、事件 AVG 对话→选项切换与三栏整备重排")
 
 

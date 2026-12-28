@@ -52,15 +52,22 @@ class MapSceneRedesign(_LegacyMapScene):
         self._right_panel_rect = pygame.Rect(1938, 152, 570, 1130)
         self.pan_x = 0.0
         self.pan_y = 0.0
+        self._pan_vx = 0.0
+        self._pan_vy = 0.0
+        self._target_zoom = 1.0
         self.prep_rect = None
         self._theme = R.theme_for((map_state.data.get("layer") if map_state else "runtime"))
         self.variant = variant_for_map(map_state.data if map_state else {})
         self._norm = {}
+        self._travel = None
+        self._trail_fade = None
         super().__init__(map_state, enter_fn=enter_fn, leave_fn=leave_fn,
                          merge_fn=merge_fn, revert_fn=revert_fn,
                          rewind_fn=rewind_fn, jump_fn=jump_fn)
         self.pan_x = self.pan_y = 0.0
+        self._pan_vx = self._pan_vy = 0.0
         self.zoom = 1.0
+        self._target_zoom = 1.0
         self._rebuild_layout()
         if self._norm and self.map is not None:
             self._focus_on(self.map.head)
@@ -164,15 +171,20 @@ class MapSceneRedesign(_LegacyMapScene):
         if dx or dy:
             self.pan_x += dx
             self.pan_y += dy
+            # 记录拖尾惯性速度，松手后在星图上丝滑滑行减速
+            self._pan_vx = max(-1400.0, min(1400.0, dx * 34.0))
+            self._pan_vy = max(-1400.0, min(1400.0, dy * 34.0))
             self._clamp_pan()
         self._drag_last = pos
 
     def _zoom_at(self, pos, direction):
-        old = self.zoom
+        old = float(getattr(self, "_target_zoom", self.zoom))
         new = max(0.80, min(1.8, old * (1.12 ** int(direction))))
         if abs(new - old) < 1e-5:
             return
-        self.zoom = new
+        self._target_zoom = new
+        if pygame.display.get_driver() == "dummy":
+            self.zoom = new
         self._clamp_pan()
         self.hover = None
         self.hover_action = None
@@ -233,9 +245,71 @@ class MapSceneRedesign(_LegacyMapScene):
                 return key
         return None
 
+    def _try_enter(self, cid):
+        if cid is None:
+            return
+        if self._travel is not None:
+            # 正在播放移动轨迹时再次确认可直接跳过并进入
+            self._finish_travel()
+            return
+        if cid in self.map.reachable():
+            audio.play("select")
+            headless = (pygame.display.get_driver() == "dummy"
+                        or not self._norm
+                        or self.map.head not in self._norm
+                        or cid not in self._norm)
+            if headless or not self.enter_fn:
+                if self.enter_fn:
+                    self.enter_fn(cid)
+                return
+            # 播放玩家沿 Git 枝干前往下一节点的平滑移动轨迹动画
+            src = self.map.head
+            edge_idx = 0
+            for idx, link in enumerate(self.map._links()):
+                if link.get("from") == src and link.get("to") == cid:
+                    edge_idx = idx
+                    break
+            self.right_open = False
+            self._travel = {
+                "from": src,
+                "to": cid,
+                "idx": edge_idx,
+                "t": 0.0,
+                "dur": 0.44,
+            }
+            audio.play("travel")
+            return
+        audio.play("deny")
+        self.notice = "不可到达：先沿路径前进"
+        self.notice_t = 1.4
+
+    def _finish_travel(self):
+        tr = self._travel
+        if tr is None:
+            return
+        self._travel = None
+        self._trail_fade = {
+            "from": tr["from"], "to": tr["to"], "idx": tr["idx"],
+            "t": 0.0, "dur": 0.55,
+        }
+        try:
+            from memory_run.ui import ui_feel
+            tx, ty = self._node_screen(tr["to"])
+            # 地图落点只给柔和扩散光环，不震屏、不爆重火花
+            ui_feel.FX.click_ripple((tx, ty), self._theme["primary"], 0.85)
+        except Exception:
+            pass
+        if self.enter_fn:
+            self.enter_fn(tr["to"])
+
     # ------------------------------------------------------------ 输入
     def handle(self, ev):
         self._sync_head()
+        if self._travel is not None:
+            if (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE)) or (
+                    ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1):
+                self._finish_travel()
+            return None
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
                 if self.right_open:
@@ -429,6 +503,11 @@ class MapSceneRedesign(_LegacyMapScene):
             state = self._state_of(cid)
             active = state in ("head", "cleared", "reachable")
             rr = self._node_radius(cid)
+            # 当持有 MERGE 时，给可跨分支合并的目标节点加上醒目的金色外环提示
+            if int(getattr(self.map, "merge_left", 0) or 0) > 0 and self.map.can_merge(cid)[0]:
+                pulse_m = 0.65 + 0.35 * math.sin(float(getattr(self, "t", 0.0) or 0.0) * 3.8)
+                glow(screen, int(x), int(y), int(rr * 2.2), GOLD, 0.24 * pulse_m)
+                pygame.draw.circle(screen, GOLD, (int(x), int(y)), int(rr + 8), 2)
             if active:
                 glow(screen, int(x), int(y), int(rr * 2.4), col, .46 if state != "head" else .58)
             fill = mix((7, 14, 24), col, .30 if active else .18)
@@ -481,8 +560,70 @@ class MapSceneRedesign(_LegacyMapScene):
                 pr = pygame.Rect(int(x - bw / 2 - 10), int(by), int(bw + 20), 22)
                 panel(screen, pr, fill=(8, 22, 31), line=dim(col, .62), radius=11, width=1, alpha=235)
                 blit_text(screen, badge, (x, by + 11), 13, col, anchor="center")
+        # 节点移动轨迹动效（前进中 + 到达余韵）
+        self._draw_travel_fx(screen)
         if self.hover is not None and self.hover in self.map.commits:
             self._tooltip(screen, self.hover)
+
+    def _draw_travel_fx(self, screen):
+        th = self._theme
+        primary = th["primary"]
+        gold = th["amber"]
+        if self._trail_fade is not None:
+            tf = self._trail_fade
+            if tf["from"] in self._norm and tf["to"] in self._norm:
+                pts = self._curve(tf["from"], tf["to"], tf["idx"])
+                k = max(0.0, 1.0 - tf["t"] / max(0.01, tf["dur"]))
+                if len(pts) >= 2 and k > 0.02:
+                    pygame.draw.lines(screen, dim(primary, 0.55 * k), False, pts,
+                                      max(2, int(5 * self.zoom * k)))
+        tr = self._travel
+        if tr is None or tr["from"] not in self._norm or tr["to"] not in self._norm:
+            return
+        pts = self._curve(tr["from"], tr["to"], tr["idx"])
+        if len(pts) < 2:
+            return
+        p = max(0.0, min(1.0, tr["t"] / max(0.01, tr["dur"])))
+        e = WFX.ease_in_out_cubic(p)
+        pos_f = e * (len(pts) - 1)
+        idx = int(pos_f)
+        frac = pos_f - idx
+        if idx >= len(pts) - 1:
+            hx, hy = pts[-1]
+            traced = list(pts)
+        else:
+            hx = pts[idx][0] + (pts[idx + 1][0] - pts[idx][0]) * frac
+            hy = pts[idx][1] + (pts[idx + 1][1] - pts[idx][1]) * frac
+            traced = list(pts[:idx + 1]) + [(hx, hy)]
+        if len(traced) >= 2:
+            # 双层辉光轨迹线
+            pygame.draw.lines(screen, dim(primary, 0.42), False, traced,
+                              max(6, int(11 * self.zoom)))
+            pygame.draw.lines(screen, primary, False, traced,
+                              max(3, int(4 * self.zoom)))
+            pygame.draw.aalines(screen, (235, 252, 255), False, traced)
+        # 尾迹光点
+        for s in range(1, 7):
+            back = max(0.0, pos_f - s * 1.15)
+            bi = min(len(pts) - 2, int(back))
+            bf = back - bi
+            bx = pts[bi][0] + (pts[bi + 1][0] - pts[bi][0]) * bf
+            by = pts[bi][1] + (pts[bi + 1][1] - pts[bi][1]) * bf
+            rad = max(2, int(round((7 - s) * 0.9 * self.zoom)))
+            col = mix(primary, gold, s / 7.0)
+            pygame.draw.circle(screen, dim(col, 0.85 - s * 0.1), (int(bx), int(by)), rad)
+        # 主光核（代表玩家移动中的指针）
+        glow(screen, int(hx), int(hy), max(28, int(44 * self.zoom)), primary, 0.85)
+        pygame.draw.circle(screen, (244, 253, 255), (int(hx), int(hy)),
+                           max(6, int(round(9 * self.zoom))))
+        pygame.draw.circle(screen, gold, (int(hx), int(hy)),
+                           max(10, int(round(14 * self.zoom))), 2)
+        # 临近目标时的扩散到达波纹
+        if p > 0.70:
+            ap = (p - 0.70) / 0.30
+            tx, ty = pts[-1]
+            rr = int((18 + 38 * WFX.ease_out_cubic(ap)) * self.zoom)
+            pygame.draw.circle(screen, dim(gold, 1.0 - ap * 0.7), (int(tx), int(ty)), rr, 2)
 
     def _font_wrap(self, text, size, maxw, max_lines):
         return R.wrap_lines(text, get_font(size), maxw, max_lines)
@@ -576,10 +717,11 @@ class MapSceneRedesign(_LegacyMapScene):
         pygame.draw.circle(screen, dim(col, .86), (cx, cy), rr, 2)
         R.draw_type_icon(screen, kind, cx, cy, rr * .60, col, 2)
         title = info.get("title") or cid
-        blit_text(screen, title, (x + 144, y + 92), 36 if len(title) <= 11 else 31,
+        blit_text(screen, title, (x + 144, y + 96), 36 if len(title) <= 11 else 31,
                   (247, 251, 255), bold=True, anchor="midleft")
-        blit_text(screen, (info.get("summary") or "")[:55], (x + 145, y + 138), 12,
-                  dim(col, .84), anchor="midleft", mono=False)
+        sub_short = str(info.get("tag") or R.TYPE_CN.get(kind, "节点"))
+        blit_text(screen, sub_short, (x + 145, y + 140), 15,
+                  dim(col, .90), anchor="midleft", mono=False)
         # badges（按实际节点类型动态展示，避免硬编码错误提示）
         bx = x + 38
         extra_badge = {
@@ -702,11 +844,18 @@ class MapSceneRedesign(_LegacyMapScene):
             blit_text(screen, cta[0] + "  →", pr.center, 25, (245, 252, 255), bold=True, anchor="center")
             self._action_rects["enter"] = pr
         else:
-            panel(screen, pr, fill=(10, 24, 38), line=dim(col, .42), radius=20, width=1, alpha=220)
-            blit_text(screen, "当前 HEAD" if cid == self.map.head else "已通关节点", pr.center,
-                      21, dim(col, .88), anchor="center")
-        blit_text(screen, "点击节点查看  ·  Esc 收起右侧", (x + w / 2, y + h - 34), 13,
-                  (125, 150, 171), anchor="center")
+            st = self._state_of(cid)
+            if st == "head":
+                status_txt, status_col = "当前位置（HEAD）", primary
+            elif st == "cleared":
+                status_txt, status_col = "已通关节点", th["green"]
+            else:
+                status_txt, status_col = "尚未抵达 · 需先沿路径前进", (166, 188, 206)
+            panel(screen, pr, fill=(10, 24, 38), line=dim(status_col, .48), radius=20, width=1, alpha=220)
+            blit_text(screen, status_txt, pr.center,
+                      20, status_col, anchor="center")
+        blit_text(screen, "点击节点查看  ·  Esc 收起右侧", (x + w / 2, y + h - 34), 15,
+                  (152, 176, 196), anchor="center")
 
     def _draw_tabs(self, screen):
         th = self._theme
@@ -741,10 +890,36 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def draw(self, screen, t, dt=0.0):
         self._sync_head()
+        # 地图专属丝滑惯性滑行 + 指数平滑缩放（无抖动、无突兀跳变）
+        if dt > 0.0 and pygame.display.get_driver() != "dummy":
+            dt_c = min(0.05, float(dt))
+            if not self.dragging and (abs(self._pan_vx) > 4.0 or abs(self._pan_vy) > 4.0):
+                self.pan_x += self._pan_vx * dt_c
+                self.pan_y += self._pan_vy * dt_c
+                damp = math.exp(-9.0 * dt_c)
+                self._pan_vx *= damp
+                self._pan_vy *= damp
+                if abs(self._pan_vx) <= 4.0:
+                    self._pan_vx = 0.0
+                if abs(self._pan_vy) <= 4.0:
+                    self._pan_vy = 0.0
+            tz = float(getattr(self, "_target_zoom", self.zoom))
+            if abs(tz - self.zoom) > 0.001:
+                self.zoom += (tz - self.zoom) * (1.0 - math.exp(-14.0 * dt_c))
+            else:
+                self.zoom = tz
         self._clamp_pan()
         self.t = t
         if self.notice_t > 0:
             self.notice_t = max(0.0, self.notice_t - dt)
+        if self._travel is not None:
+            self._travel["t"] += max(0.0, float(dt))
+            if self._travel["t"] >= self._travel["dur"]:
+                self._finish_travel()
+        if self._trail_fade is not None:
+            self._trail_fade["t"] += max(0.0, float(dt))
+            if self._trail_fade["t"] >= self._trail_fade["dur"]:
+                self._trail_fade = None
         # 无头/静态渲染时瞬时到位，正常实时运行时平滑缩放展开/收起
         instant = bool(dt <= 0.0 or pygame.display.get_driver() == "dummy")
         self._left_anim = WFX.step_progress(self._left_anim, self.left_open, dt, instant=instant)
@@ -764,26 +939,34 @@ class MapSceneRedesign(_LegacyMapScene):
             self._draw_panel_overlay(screen, self._right_panel_rect,
                                      self._draw_right_panel, self._right_anim, "midright")
         self._draw_tabs(screen)
-        chip = pygame.Rect(W // 2 - 186, 42, 372, 54)
-        R.draw_panel(screen, chip, self._theme["primary"], fill=(8, 20, 32),
-                     alpha=224, radius=20, width=1)
-        pygame.draw.circle(screen, self._theme["primary"],
-                           (chip.x + 24, chip.centery), 5)
+        # 顶部正中：透明无框地图标题（光点 + 精致渐变底线）
         layer_cn = "运行时层" if layer == "runtime" else "应用层"
-        blit_text(screen, "%s  ·  %s" % (self.variant.get("name", "地图"), layer_cn),
-                  (chip.centerx + 10, chip.centery), 19, (236, 248, 255),
-                  bold=True, anchor="center")
+        title_txt = "%s  ·  %s" % (self.variant.get("name", "地图"), layer_cn)
+        tw_t = int(text_w(title_txt, 22, bold=True))
+        ty_c = 66
+        glow(screen, W // 2 - tw_t // 2 - 18, ty_c, 22, self._theme["primary"], 0.45)
+        pygame.draw.circle(screen, self._theme["primary"],
+                           (W // 2 - tw_t // 2 - 18, ty_c), 5)
+        blit_text(screen, title_txt, (W // 2 + 6, ty_c), 22, (238, 249, 255),
+                  bold=True, anchor="center", shadow=1)
+        # 极淡两端渐隐的装饰底线
+        line_w = tw_t + 88
+        line_s = pygame.Surface((line_w, 2), pygame.SRCALPHA)
+        for lx in range(line_w):
+            frac = 1.0 - abs((lx / float(max(1, line_w - 1))) * 2.0 - 1.0)
+            a = int(115 * (frac ** 1.4))
+            line_s.set_at((lx, 0), self._theme["primary"] + (a,))
+            line_s.set_at((lx, 1), self._theme["primary"] + (a // 2,))
+        screen.blit(line_s, (W // 2 - line_w // 2, ty_c + 20))
         self.prep_rect = self._calc_prep_rect()
         R.draw_prep_button(screen, self.prep_rect, self._theme)
-        # 底部操作提示
+        # 底部操作提示：透明无框轻语
         hint = "拖动平移（空白处 / 中键）  ·  滚轮缩放  ·  F 聚焦当前  ·  点击节点展开详情"
-        tw = text_w(hint, 16)
-        pr = pygame.Rect(W // 2 - tw // 2 - 22, H - 57, tw + 44, 38)
-        panel(screen, pr, fill=(6, 14, 25), line=dim(self._theme["primary"], .22), radius=19,
-              width=1, alpha=195)
-        blit_text(screen, hint, (W // 2, H - 38), 16, (173, 196, 214), anchor="center")
+        blit_text(screen, hint, (W // 2, H - 34), 15, (164, 192, 214),
+                  anchor="center", shadow=1)
         if self.notice_t > 0 and self.notice:
-            blit_text(screen, self.notice, (W // 2, H - 84), 16, self._theme["amber"], anchor="center")
+            blit_text(screen, self.notice, (W // 2, H - 72), 16, self._theme["amber"],
+                      anchor="center", shadow=1)
 
     def __getattr__(self, name):
         # 兼容旧测试/调用对 legacy 私有方法的访问（在 super().__init__ 之前不会触发）

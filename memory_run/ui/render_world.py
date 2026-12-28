@@ -766,7 +766,14 @@ class WorldMixin:
                                (int(x), int(y)), int(rr), 3)
             label = "BOSS P1 标记"
             tw = T.txt_w(label, 12, mono=True)
-            tag = pygame.Rect(int(x - tw / 2 - 18), int(y - n.r - 58),
+            # 若该节点同时是「核心目标」，将 P1 标记上移避开核心血条，避免文字重叠
+            is_core = False
+            try:
+                is_core = bool(b.is_core_node(n))
+            except Exception:
+                is_core = False
+            tag_y = int(y - n.r - (106 if is_core else 58))
+            tag = pygame.Rect(int(x - tw / 2 - 18), tag_y,
                               int(tw + 36), 29)
             pygame.draw.rect(surf, (34, 23, 9), tag, border_radius=5)
             pygame.draw.rect(surf, GOLD, tag, 2, border_radius=5)

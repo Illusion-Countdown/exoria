@@ -13,7 +13,7 @@ PLUGIN_FILE = Path(__file__).resolve().parent / "plugins" / "plugins.json"
 PLUGIN_POOL_ID = "runtime_plugin"
 
 # 与 run/event_effects.py 的 MAX_PLUGIN_CAPACITY、run/plugin_runtime.py 的初始容量一致。
-PLUGIN_CAPACITY_START = 4
+PLUGIN_CAPACITY_START = 3
 PLUGIN_CAPACITY_MIN = 1
 PLUGIN_CAPACITY_MAX = 6
 PLUGIN_SHOP_SLOTS_MAX = 2

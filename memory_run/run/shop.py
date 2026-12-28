@@ -132,19 +132,19 @@ class ShopSession:
          "desc": "永久扩充一行或一列内存格（上限 7×7），提高容牌与工作上限。"},
         {"key": "max_hp", "name": "进程生命扩容", "en": "HEAP GUARD",
          "base_price": 4, "step_price": 2, "limit": 5, "weight": 18,
-         "desc": "生命上限永久 +12，并立即回复 12 点生命。"},
+         "desc": "生命上限永久 +18，并立即回复 18 点生命。"},
         {"key": "work_cap", "name": "算力上限扩容", "en": "WORK CAP",
          "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
-         "desc": "战斗工作内存上限永久 +2，连续出牌更充裕。"},
+         "desc": "战斗工作内存上限永久 +3，连续出牌更充裕。"},
         {"key": "work_regen", "name": "总线恢复提速", "en": "BUS CLOCK",
          "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
          "desc": "工作内存恢复速度永久 +18%（下限 2.0 秒/点）。"},
         {"key": "write_power", "name": "写入总线超频", "en": "WRITE BUS",
          "base_price": 5, "step_price": 2, "limit": 5, "weight": 12,
-         "desc": "右键 WRITE 基础伤害永久 +2，补伤与破盾更高效。"},
+         "desc": "右键 WRITE 基础伤害永久 +4，后期火力显著跃升。"},
         {"key": "speed", "name": "线程调度提速", "en": "SCHED SPEED",
          "base_price": 4, "step_price": 2, "limit": 4, "weight": 12,
-         "desc": "基础移动速度永久 +12，走位躲弹更顺手。"},
+         "desc": "基础移动速度永久 +16，走位躲弹更顺手。"},
     )
     # 商店随机货架分类权重：系统调优/扩容已并入主商品池
     TYPE_WEIGHTS_BY_SEGMENT = {
@@ -434,8 +434,6 @@ class ShopSession:
             return False, "本店刷新次数已用完（最多 4 次）"
         if self.run.shards < self.REFRESH_COST:
             return False, "碎片不足：刷新需要 1 碎片"
-        if not any(item is not None for item in self.items):
-            return False, "本店商品已售罄，没有可刷新的商品"
         return True, ""
 
     def refresh(self):
@@ -445,9 +443,10 @@ class ShopSession:
             return False, reason
         self.run.shards -= self.REFRESH_COST
         self.refresh_used += 1
-        self.items = self._roll_stock(existing=self.items)
-        self.npc_line = "刚从后台又拎出一批新货，看看有没有顺眼的。"
-        return True, "商店已刷新（剩余 %d 次）" % self.refresh_left
+        # 刷新全部货架槽位（含已售罄槽位一律补满新货）
+        self.items = self._roll_stock(existing=None)
+        self.npc_line = "刚从后台又拎出一批新货，全部货架都补满了！"
+        return True, "商店已刷新全部货架（剩余 %d 次）" % self.refresh_left
 
     def item_at(self, index):
         if isinstance(index, int) and 0 <= index < len(self.items):
@@ -504,6 +503,10 @@ class ShopSession:
             self.items[index] = None
             bonus = self._on_purchase_loyalty()
             return True, "已购入 %s ×1（持有 %d/%d）%s" % (label, held, limit, bonus)
+        if kind == "card" and not self.run.deck.can_accept_card(item.get("key")):
+            self.npc_line = "你的内存与仓库都装满了，先去整备室清理一下再来挑货吧。"
+            return False, "网格与仓库均已满（%d/%d），请先去整备界面回收或合成卡牌" % (
+                len(self.run.deck.vault), self.run.deck.vault_limit())
         ok, msg = self.run.buy_shop_item(item, replace_id=replace_id)
         if ok:
             self.items[index] = None
@@ -622,10 +625,10 @@ class ShopSession:
                 else:
                     preview = "%d×%d → %d×%d" % (gw, gh, nw, nh)
             elif key == "max_hp":
-                preview = "上限 %d → %d" % (int(r.max_hp), int(r.max_hp) + 12)
+                preview = "上限 %d → %d" % (int(r.max_hp), int(r.max_hp) + 18)
             elif key == "work_cap":
                 cur_b = int(getattr(r, "max_work_bonus", 0) or 0)
-                preview = "WORK +%d → +%d" % (cur_b, cur_b + 2)
+                preview = "WORK +%d → +%d" % (cur_b, cur_b + 3)
             elif key == "work_regen":
                 cur_reg = float(r.work_regen)
                 nxt_reg = max(2.0, cur_reg / 1.18)
@@ -636,9 +639,9 @@ class ShopSession:
                     preview = "%.1fs → %.1fs" % (cur_reg, nxt_reg)
             elif key == "write_power":
                 cur_wp = 11.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0)
-                preview = "WRITE %.0f → %.0f" % (cur_wp, cur_wp + 2.0)
+                preview = "WRITE %.0f → %.0f" % (cur_wp, cur_wp + 4.0)
             elif key == "speed":
-                preview = "移速 %.0f → %.0f" % (float(r.speed), float(r.speed) + 12.0)
+                preview = "移速 %.0f → %.0f" % (float(r.speed), float(r.speed) + 16.0)
             can = (not maxed) and (r.shards >= price)
             out.append({
                 "key": key, "name": spec["name"], "en": spec["en"],
@@ -706,21 +709,21 @@ class ShopSession:
                 return False, "内存网格已达上限 7×7"
             msg = "内存已扩容：%d×%d → %d×%d（+%d 格）" % (ow, oh, nw, nh, added)
         elif key == "max_hp":
-            r.max_hp = int(r.max_hp) + 12
-            r.hp = min(float(r.max_hp), float(r.hp) + 12.0)
-            msg = "生命上限 +12（当前 %.0f/%d）" % (r.hp, int(r.max_hp))
+            r.max_hp = int(r.max_hp) + 18
+            r.hp = min(float(r.max_hp), float(r.hp) + 18.0)
+            msg = "生命上限 +18（当前 %.0f/%d）" % (r.hp, int(r.max_hp))
         elif key == "work_cap":
-            r.max_work_bonus = max(0, int(getattr(r, "max_work_bonus", 0) or 0) + 2)
-            msg = "WORK 上限永久 +2（当前加成 +%d）" % int(r.max_work_bonus)
+            r.max_work_bonus = max(0, int(getattr(r, "max_work_bonus", 0) or 0) + 3)
+            msg = "WORK 上限永久 +3（当前加成 +%d）" % int(r.max_work_bonus)
         elif key == "work_regen":
             r.work_regen = max(2.0, float(r.work_regen) / 1.18)
             msg = "WORK 恢复提速 +18%%（当前 %.2f 秒/点）" % float(r.work_regen)
         elif key == "write_power":
-            r.write_power_bonus = float(getattr(r, "write_power_bonus", 0.0) or 0.0) + 2.0
-            msg = "WRITE 基础伤害 +2（当前加成 +%.0f）" % float(r.write_power_bonus)
+            r.write_power_bonus = float(getattr(r, "write_power_bonus", 0.0) or 0.0) + 4.0
+            msg = "WRITE 基础伤害 +4（当前加成 +%.0f）" % float(r.write_power_bonus)
         elif key == "speed":
-            r.speed = float(r.speed) + 12.0
-            msg = "基础移速 +12（当前 %.0f）" % float(r.speed)
+            r.speed = float(r.speed) + 16.0
+            msg = "基础移速 +16（当前 %.0f）" % float(r.speed)
         r.shards -= price
         ups = self._tuning_counts()
         ups[key] = int(ups.get(key, 0) or 0) + 1

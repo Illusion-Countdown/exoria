@@ -32,16 +32,21 @@ def roster():
 
 def button(screen, rect, label, color=CYAN, sub="", on=True, size=24):
     r = pygame.Rect(*rect)
-    fill = (13, 18, 26) if on else (10, 12, 16)
-    pygame.draw.rect(screen, fill, r, border_radius=7)
-    pygame.draw.rect(screen, color if on else (40, 48, 58), r, 2, border_radius=7)
+    s = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
+    fill = (13, 21, 32, 224) if on else (10, 13, 18, 180)
+    pygame.draw.rect(s, fill, s.get_rect(), border_radius=14)
+    pygame.draw.rect(s, (color if on else (48, 58, 70)) + (210 if on else 120,),
+                     s.get_rect(), 2 if on else 1, border_radius=14)
+    screen.blit(s, r.topleft)
     if on:
-        glow(screen, r.centerx, r.centery, r.w * 0.55, color, 0.10)
-    blit_text(screen, label, (r.centerx, r.centery - (10 if sub else 0)),
+        glow(screen, r.centerx, r.centery, r.w * 0.50, color, 0.10)
+    top_off = (14 if size >= 28 else 10) if sub else 0
+    sub_off = 28 if size >= 28 else 20
+    blit_text(screen, label, (r.centerx, r.centery - top_off),
               size, WHITE if on else DIM, bold=True, anchor="center")
     if sub:
-        blit_text(screen, sub, (r.centerx, r.centery + 19), 12, DIM,
-                  anchor="center")
+        blit_text(screen, sub, (r.centerx, r.centery + sub_off), 13,
+                  (174, 198, 218), anchor="center")
     return r
 
 
@@ -441,22 +446,21 @@ def draw_card_select(screen, counts, level, t=0.0):
     return buttons
 
 
-def draw_help(screen):
+def draw_help(screen, mouse=None):
     screen.fill((9, 8, 6))
     draw_title_bg(screen, 1.0)
     frame = pygame.Rect(L.sx(58), L.sy(58), W - L.sx(115), H - L.sy(115))
     T.panel_block(screen, frame, (8, 7, 6, 236), T.UI_AMBER_L)
-    T.txt_px(screen, "> MANUAL // CONTROLS & RULES", (L.sx(94), L.sy(82)),
+    T.txt_px(screen, "> ARCHIVE // CONTROLS & RULES", (L.sx(94), L.sy(82)),
              L.ss(11), T.UI_AMBER_M)
-    blit_text(screen, "操作与规则", (L.sx(89), L.sy(103)), L.ss(46), WHITE,
+    blit_text(screen, "操作速查", (L.sx(89), L.sy(103)), L.ss(46), WHITE,
               bold=True)
     T.txt_px(screen, "引用图 · 卡牌 · 工作内存", (L.sx(94), L.sy(178)),
              L.ss(10), T.UI_AMBER_L)
-    blit_text(screen, "ESC 暂停 / 返回    H 教学手册    M 静音    F11 全屏    G 弃牌",
-              (L.sx(1500), L.sy(115)), L.ss(14), DIM, mono=True,
-              anchor="topright")
-    back = _tbutton(screen, (L.sx(1560), L.sy(163), L.sx(204), L.sy(48)),
+    back = _tbutton(screen, (L.sx(1560), L.sy(110), L.sx(204), L.sy(48)),
                     "返回  ESC", DIM, L.ss(16))
+    from memory_run.ui import codex_ui as _cui
+    tabs = _cui.draw_archive_tabs(screen, "help", mouse=mouse, cy=L.sy(134))
     T.dotted(screen, (L.sx(94), L.sy(214)), (W - L.sx(94), L.sy(214)),
              T.UI_AMBER_X, 8, 3)
 
@@ -510,51 +514,112 @@ def draw_help(screen):
              T.UI_AMBER_X, 8, 3)
     blit_text(screen, "> 画质既是血也是伤害：画质越低伤害加成越高，但拿不到完美。",
               (L.sx(96), L.sy(919)), L.ss(16), T.UI_AMBER_M)
-    return {"back": back}
+    res = {"back": back}
+    res.update(tabs)
+    return res
 
 
-def draw_pause(screen, t, from_state="battle", has_map=False):
+def _pause_item(screen, rect, title, sub, accent, primary=False, hover=False):
+    """现代极简圆角玻璃暂停条（去简陋方框，左光条 + 阻尼弹簧悬停右移 + 流光扫过）。"""
+    from memory_run.ui import ui_feel
+    key = ("pause_item", title)
+    k = ui_feel.FX.spring(key, hover, speed=18.0)
+    r = pygame.Rect(rect).move(int(round(10 * k)), 0)
+    hover = hover or k > 0.5
+    s = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
+    if primary:
+        bg = mix((10, 26, 38), accent, 0.28 if hover else 0.16)
+        a = 236 if hover else 212
+        bd = accent + (230 if hover else 160,)
+    else:
+        bg = mix((10, 16, 25), accent, 0.18 if hover else 0.05)
+        a = 216 if hover else 158
+        bd = accent + (190 if hover else 78,)
+    pygame.draw.rect(s, bg + (a,), s.get_rect(), border_radius=16)
+    pygame.draw.rect(s, bd, s.get_rect(), 2 if (hover or primary) else 1, border_radius=16)
+    pygame.draw.rect(s, accent + (235 if (hover or primary) else 150,),
+                     (4, 14, 4, r.h - 28), border_radius=2)
+    screen.blit(s, r.topleft)
+    if sub:
+        blit_text(screen, title, (r.x + 28, r.centery - 11), 22 if primary else 20,
+                  WHITE if (hover or primary) else (228, 238, 248), bold=True, anchor="midleft")
+        blit_text(screen, sub, (r.x + 28, r.centery + 15), 13,
+                  dim(accent, 0.92) if hover else (146, 170, 192), anchor="midleft")
+    else:
+        blit_text(screen, title, (r.x + 28, r.centery), 23 if primary else 20,
+                  WHITE if (hover or primary) else (228, 238, 248), bold=True, anchor="midleft")
+    if hover or primary:
+        blit_text(screen, "→", (r.right - 26, r.centery), 20, accent, bold=True, anchor="midright")
+    ui_feel.FX.draw_sheen(screen, r, key, hover, color=accent, radius=16)
+    return r
+
+
+def draw_pause(screen, t, from_state="battle", has_map=False, mouse=None):
+    """精简归一化暂停菜单：合并手册/图鉴/速查为「档案与指南」，现代半透明圆角玻璃形态。"""
+    from memory_run.platform import audio as _aud
     ov = pygame.Surface((W, H), pygame.SRCALPHA)
-    ov.fill((5, 7, 11, 218))
+    ov.fill((4, 8, 15, 198))
     screen.blit(ov, (0, 0))
-    frame = pygame.Rect(L.sx(648), L.sy(210), L.sx(624), L.sy(646))
-    glow(screen, frame.centerx, frame.centery, L.sx(420), T.UI_AMBER, 0.09)
-    T.panel_block(screen, frame, (10, 12, 16, 246), T.UI_AMBER_L)
-    pygame.draw.rect(screen, T.UI_AMBER, (frame.x + 2, frame.y + 2, frame.w - 4, 4))
-    T.corners(screen, frame, T.UI_AMBER, L.ss(24), 2)
-    T.txt_px(screen, "> SYSTEM // PAUSED", (L.sx(679), L.sy(234)), L.ss(11),
-             T.UI_AMBER_M)
-    blit_text(screen, "暂停", (L.sx(679), L.sy(256)), L.ss(48), WHITE,
-              bold=True)
-    sub = ("世界已冻结。可随时查看手册/图鉴，或返回主菜单。"
-           if from_state == "battle"
-           else "系统菜单。可随时查阅教学手册、图鉴或保存返回主菜单。")
-    blit_text(screen, sub, (L.sx(682), L.sy(323)), L.ss(14), DIM)
-    T.dotted(screen, (L.sx(679), L.sy(354)), (L.sx(1241), L.sy(354)),
-             T.UI_AMBER_X, 8, 3)
-    out = {}
-    y = 374
-    out["resume"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
-                                      L.sy(58)), "继续游戏", CYAN, L.ss(20))
-    y += 70
-    out["manual"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
-                                      L.sy(50)), "教学手册", GREEN, L.ss(17))
-    y += 62
-    out["codex"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
-                                     L.sy(50)), "敌人图鉴", AMBER, L.ss(17))
-    y += 62
-    out["help"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
-                                    L.sy(50)), "操作速查", DIM, L.ss(17))
-    y += 62
-    menu_lbl = "保存并返回主菜单" if has_map else "返回主菜单"
-    out["menu"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
-                                    L.sy(50)), menu_lbl, GOLD, L.ss(17))
-    y += 62
-    if from_state == "battle":
-        out["abandon"] = _tbutton(screen, (L.sx(679), L.sy(y), L.sx(562),
-                                           L.sy(50)), "放弃本局", RED, L.ss(17))
-    T.txt_px(screen, "> ESC 继续  ·  M 静音", (L.sx(679), L.sy(814)),
-             L.ss(10), T.UI_AMBER_X)
+
+    in_battle = (from_state == "battle")
+    fh = 646 if in_battle else 558
+    fw = 640
+    frame = pygame.Rect(W // 2 - fw // 2, H // 2 - fh // 2, fw, fh)
+    glow(screen, frame.centerx, frame.centery, 460, CYAN, 0.11)
+
+    # 现代柔和圆角深色磨砂玻璃面板 + 顶缘渐变青光丝
+    bg = pygame.Surface((fw, fh), pygame.SRCALPHA)
+    pygame.draw.rect(bg, (8, 15, 25, 236), bg.get_rect(), border_radius=28)
+    pygame.draw.rect(bg, dim(CYAN, 0.45) + (140,), bg.get_rect(), 1, border_radius=28)
+    lw = fw - 120
+    for lx in range(lw):
+        f = 1.0 - abs((lx / float(max(1, lw - 1))) * 2.0 - 1.0)
+        bg.set_at((60 + lx, 1), CYAN + (int(220 * (f ** 1.2)),))
+        bg.set_at((60 + lx, 2), CYAN + (int(120 * (f ** 1.2)),))
+    screen.blit(bg, frame.topleft)
+
+    x0 = frame.x + 44
+    bw = frame.w - 88
+    blit_text(screen, "SYSTEM  //  PAUSED", (x0, frame.y + 38), 13, CYAN, bold=True, mono=True)
+    blit_text(screen, "暂停", (x0, frame.y + 62), 48, WHITE, bold=True)
+    sub_top = "当前画面已冻结，可随时调整设置或查阅档案。" if in_battle else "系统菜单 · 进度安全保护中。"
+    blit_text(screen, sub_top, (x0, frame.y + 124), 15, (154, 180, 202))
+
+    # 右上轻量声音开关胶囊（归一化系统设置，不额外占主按钮行）
+    muted = _aud.is_muted()
+    mute_r = pygame.Rect(frame.right - 166, frame.y + 52, 122, 42)
+    mhov = mouse is not None and mute_r.collidepoint(mouse)
+    mcol = RED if muted else GREEN
+    ms = pygame.Surface((mute_r.w, mute_r.h), pygame.SRCALPHA)
+    pygame.draw.rect(ms, mix((10, 18, 28), mcol, 0.24 if mhov else 0.10) + (215,),
+                     ms.get_rect(), border_radius=12)
+    pygame.draw.rect(ms, mcol + (200 if mhov else 115,), ms.get_rect(), 1, border_radius=12)
+    screen.blit(ms, mute_r.topleft)
+    blit_text(screen, "已静音" if muted else "声音开", mute_r.center, 15,
+              WHITE if mhov else mcol, bold=True, anchor="center")
+
+    pygame.draw.line(screen, (36, 56, 74), (x0, frame.y + 162), (frame.right - 44, frame.y + 162), 1)
+
+    out = {"mute": mute_r}
+    y = frame.y + 188
+    items = [
+        ("resume", "继续游戏", "按 ESC 立刻返回当前画面", CYAN, True, 78),
+        ("archive", "档案与指南", "教学手册 · 敌人图鉴 · 操作速查（可页内切换）", GREEN, False, 74),
+        ("menu", "保存并返回主菜单" if has_map else "返回主菜单",
+         "自动保存当前林海远征进度" if has_map else "回到 EXORIA 主居室", GOLD, False, 74),
+    ]
+    if in_battle:
+        items.append(("abandon", "放弃本局", "立即结束本次远征并结算", RED, False, 70))
+
+    for key, title, sub, col, is_pri, bh in items:
+        r = pygame.Rect(x0, y, bw, bh)
+        hov = mouse is not None and r.collidepoint(mouse)
+        out[key] = _pause_item(screen, r, title, sub, col, primary=is_pri, hover=hov)
+        y += bh + 18
+
+    blit_text(screen, "ESC 继续  ·  H 教学手册  ·  M 静音",
+              (frame.centerx, frame.bottom - 30), 13, (124, 150, 174),
+              mono=True, anchor="center")
     return out
 
 
@@ -1173,7 +1238,7 @@ def draw_end(screen, run, victory, t=0.0):
                 pygame.draw.rect(screen, g.owner[(r, c)].color, rr)
             else:
                 pygame.draw.rect(screen, (40, 30, 16), rr, 1)
-    blit_text(screen, f"{g.w}×{g.h}  ·  空闲 {g.free_count()}  ·  坏死 {len(g.dead)}  ·  插件 {len(getattr(run, 'plugins', []))}/{int(getattr(run, 'plugin_capacity', 4))}",
+    blit_text(screen, f"{g.w}×{g.h}  ·  空闲 {g.free_count()}  ·  坏死 {len(g.dead)}  ·  插件 {len(getattr(run, 'plugins', []))}/{int(getattr(run, 'plugin_capacity', 3))}",
               (L.sx(91), gy + g.h * cell + L.sy(10)), L.ss(13), DIM,
               mono=True)
 

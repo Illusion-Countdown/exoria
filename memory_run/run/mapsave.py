@@ -41,7 +41,8 @@ def capture_run(run):
     deck = run.deck
     return {
         "plugins": copy.deepcopy(getattr(run, "plugins", [])),
-        "plugin_capacity": int(getattr(run, "plugin_capacity", 4)),
+        "plugin_vault": copy.deepcopy(getattr(run, "plugin_vault", [])),
+        "plugin_capacity": int(getattr(run, "plugin_capacity", 3)),
         "plugin_base_grid": list(getattr(
             run, "plugin_base_grid", (run.deck.grid.w, run.deck.grid.h))),
         "plugin_state": copy.deepcopy(getattr(
@@ -81,11 +82,12 @@ def restore_run(run, data):
     run.stats = copy.deepcopy(data.get("stats", run.stats))
     run.log = copy.deepcopy(data.get("log", []))
     run.plugins = [str(pid) for pid in data.get("plugins", [])]
+    run.plugin_vault = [str(pid) for pid in data.get("plugin_vault", [])]
     try:
         run.plugin_capacity = max(len(run.plugins),
-                                  int(data.get("plugin_capacity", 4)))
+                                  int(data.get("plugin_capacity", 3)))
     except (TypeError, ValueError):
-        run.plugin_capacity = max(len(run.plugins), 4)
+        run.plugin_capacity = max(len(run.plugins), 3)
     state = data.get("plugin_state")
     if not isinstance(state, dict):
         state = {}

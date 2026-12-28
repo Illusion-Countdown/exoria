@@ -102,6 +102,8 @@ class AppOverlayMixin:
                                             self.manual_scroll - int(ev.y)))
             return
         elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            if self._handle_archive_tab(ev.pos):
+                return
             close_r = self.ui.get("close") if isinstance(self.ui, dict) else None
             if close_r is not None and close_r.collidepoint(ev.pos):
                 audio.play("ui")
@@ -262,6 +264,8 @@ class AppOverlayMixin:
                 self.codex_page(1)
             return
         if ev.type == pygame.MOUSEBUTTONDOWN and getattr(ev, "button", None) == 1:
+            if self._handle_archive_tab(ev.pos):
+                return
             back = self.ui.get("back")
             if back is not None and back.collidepoint(ev.pos):
                 audio.play("ui")
@@ -273,6 +277,30 @@ class AppOverlayMixin:
                     self.codex_sel = int(idx)
                     self._codex_scroll_to_selected()
                     return
+
+    def _handle_archive_tab(self, pos):
+        """在教学手册 / 敌人图鉴 / 操作速查之间点击顶部标签无缝切换，并继承原返回来源。"""
+        if not isinstance(self.ui, dict):
+            return False
+        origin = (self.manual_from if self.state == "manual"
+                  else (self.codex_from if self.state == "codex"
+                        else getattr(self, "help_from", "title")))
+        if origin in ("manual", "codex", "help"):
+            origin = "title"
+        for tkey, target in (("tab_manual", "manual"), ("tab_codex", "codex"), ("tab_help", "help")):
+            r = self.ui.get(tkey)
+            if r is not None and r.collidepoint(pos):
+                if self.state != target:
+                    audio.play("ui")
+                    if target == "manual":
+                        self.open_manual(origin)
+                    elif target == "codex":
+                        self.open_codex(origin)
+                    else:
+                        self.help_from = origin
+                        self.state = "help"
+                return True
+        return False
 
     # ================================================================ 全场景暂停菜单
     def open_pause(self, from_state=None):
@@ -291,11 +319,11 @@ class AppOverlayMixin:
         self.state = target
 
     def _global_pause_rect(self):
-        """非战斗界面的统一暂停/菜单按钮（避开顶部 LAYER 胶囊与商店返回键）。"""
+        """非战斗界面的统一轻量菜单按钮（与透明顶部 HUD 对齐，不遮挡层数）。"""
         if self.state in ("map", "deck"):
-            return pygame.Rect(W - 728, 46, 136, 48)
+            return pygame.Rect(W - 600, 44, 120, 44)
         if self.state in ("shop", "runtime_room"):
-            return pygame.Rect(W - 196, 14, 136, 40)
+            return pygame.Rect(W - 196, 16, 124, 40)
         return None
 
     def _draw_global_pause_button(self):
@@ -307,15 +335,17 @@ class AppOverlayMixin:
                 or getattr(self, "shop_tuning_open", False)):
             return
         hov = pr.collidepoint(self._mouse_pos())
-        fill = (24, 34, 48) if hov else (10, 16, 24)
-        line = CYAN if hov else (88, 122, 148)
-        panel(self.screen, pr, fill=fill, line=line, radius=10,
-              width=2 if hov else 1, alpha=224)
+        s = pygame.Surface((pr.w, pr.h), pygame.SRCALPHA)
+        pygame.draw.rect(s, (22, 34, 48, 200) if hov else (9, 16, 26, 126),
+                         s.get_rect(), border_radius=12)
+        pygame.draw.rect(s, (CYAN if hov else (106, 146, 174)) + (210 if hov else 96,),
+                         s.get_rect(), 1, border_radius=12)
+        self.screen.blit(s, pr.topleft)
         ix, iy = pr.x + 18, pr.centery - 7
         pygame.draw.rect(self.screen, WHITE if hov else CYAN, (ix, iy, 4, 14), border_radius=1)
         pygame.draw.rect(self.screen, WHITE if hov else CYAN, (ix + 8, iy, 4, 14), border_radius=1)
         blit_text(self.screen, "菜单", (pr.x + 42, pr.centery), 16,
-                  WHITE if hov else (210, 228, 242), bold=True, anchor="midleft")
+                  WHITE if hov else (214, 232, 246), bold=True, anchor="midleft")
         if isinstance(self.ui, dict):
             self.ui["global_pause"] = pr
 
@@ -326,10 +356,16 @@ class AppOverlayMixin:
             return
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             k = self._hit(ev.pos)
+            if k is None:
+                return
             audio.play("ui")
             if k == "resume":
                 self.close_pause()
-            elif k == "manual":
+            elif k == "mute":
+                muted = audio.toggle_mute()
+                self.notice = "已静音" if muted else "声音已开启"
+                self.notice_t = 1.2
+            elif k in ("archive", "manual"):
                 self.open_manual("pause")
             elif k == "help":
                 self.help_from = "pause"

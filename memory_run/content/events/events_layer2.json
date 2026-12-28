@@ -50,7 +50,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -131,7 +131,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -10
             }
           ],
           "gain": [
@@ -267,7 +267,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -5
+              "delta": -10
             }
           ],
           "gain": [
@@ -342,7 +342,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -7
+              "delta": -14
             }
           ],
           "gain": [
@@ -435,7 +435,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -537,7 +537,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -7
+              "delta": -14
             }
           ],
           "gain": [
@@ -577,7 +577,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -7
+              "delta": -14
             }
           ],
           "gain": [
@@ -688,7 +688,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -834,7 +834,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -940,7 +940,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [
@@ -1167,7 +1167,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -10
+              "delta": -20
             }
           ],
           "gain": [
@@ -1258,7 +1258,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -8
+              "delta": -16
             }
           ],
           "gain": [
@@ -1372,7 +1372,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -8
+              "delta": -16
             }
           ],
           "gain": [
@@ -1648,7 +1648,7 @@
           "cost": [
             {
               "type": "hp",
-              "delta": -6
+              "delta": -12
             }
           ],
           "gain": [

@@ -62,7 +62,8 @@ class RunState:
         # 插件系统（#260）：有序插件架、可变名额、持久计数与套装完成标记。
         # 战斗内临时状态放在 run.plugin_session，不进存档。
         self.plugins = []
-        self.plugin_capacity = 4
+        self.plugin_vault = []
+        self.plugin_capacity = 3
         self.plugin_state = {
             "uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": [],
         }

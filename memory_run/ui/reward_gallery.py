@@ -283,7 +283,7 @@ def draw(screen, session, run, t, describe, localize, mouse=None):
     g = getattr(getattr(run, "deck", None), "grid", None)
     mem_txt = ("%d×%d" % (int(g.w), int(g.h))) if g is not None else "--"
     plg_txt = "%d/%d" % (len(getattr(run, "plugins", []) or []),
-                         int(getattr(run, "plugin_capacity", 4) or 4))
+                         int(getattr(run, "plugin_capacity", 3) or 3))
     text(
         screen,
         "生命 %d/%d   ·   碎片 %d   ·   内存 %s   ·   插件 %s   ·   移速 %d" % (

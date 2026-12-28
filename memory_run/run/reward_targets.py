@@ -68,7 +68,7 @@ def _fingerprint(run, session):
         sel_sig,
         deck_sig,
         plugins_sig,
-        int(getattr(run, "plugin_capacity", 4)),
+        int(getattr(run, "plugin_capacity", 3)),
         int(getattr(run, "shards", 0)),
     )
 
@@ -357,7 +357,7 @@ def prepare(run, session):
     rng = _preview_rng(run, session, fp)
 
     # 预估同次结算里插件扩容 / 卸下后可用插件空位，避免组合选法被误拦截。
-    cap = int(getattr(run, "plugin_capacity", 4))
+    cap = int(getattr(run, "plugin_capacity", 3))
     used_slots = len(getattr(run, "plugins", []) or [])
     for idx in selected:
         if 0 <= idx < len(options):

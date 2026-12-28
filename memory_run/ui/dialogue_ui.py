@@ -142,105 +142,168 @@ def draw_avg_box(screen, speaker, text, t=0.0, accent=CYAN, tag="",
                  progress="", choices=None, skip_label=None,
                  next_label="点击 / Space 继续", mouse=None, box_rect=None,
                  speaker_sub=""):
-    """绘制底部 AVG 视觉小说风格对话框，返回热区字典 ``{"box", "skip", "choices"}``。"""
-    r = pygame.Rect(box_rect) if box_rect is not None else pygame.Rect(160, 998, W - 320, 356)
-    # 柔和半透明玻璃暗底 + 顶部科技高光线
-    panel(screen, r, fill=(7, 13, 22), line=dim(accent, 0.82), radius=22, width=2, alpha=240)
-    pygame.draw.rect(screen, accent, (r.x + 28, r.y + 1, r.w - 56, 4), border_radius=2)
-    # 左上说话人铭牌（支持「主名 + 下方小字计算机概念注释」双行展示）
+    """成熟 AVG 风格底部半透明渐变对话带（紧凑无厚重方框、字大舒适、铭牌绝不撞车）。"""
+    has_choices = bool(choices)
+    if box_rect is not None:
+        r = pygame.Rect(box_rect)
+    else:
+        bh = 268 if has_choices else 224
+        r = pygame.Rect(140, H - bh - 52, W - 280, bh)
+
+    # 1. 左右柔化的全宽半透明深色渐变对话带（告别大而空的笨重方框）
+    band = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
+    for xx in range(r.w):
+        edge_f = min(1.0, xx / 120.0, (r.w - 1 - xx) / 120.0)
+        a = int(212 * (edge_f ** 0.7))
+        pygame.draw.line(band, (6, 12, 22, a), (xx, 0), (xx, r.h - 1))
+    screen.blit(band, r.topleft)
+
+    # 顶部极细柔和光丝（中间亮、两端自然渐隐）
+    hl = pygame.Surface((r.w, 2), pygame.SRCALPHA)
+    for xx in range(r.w):
+        edge_f = min(1.0, xx / 180.0, (r.w - 1 - xx) / 180.0)
+        a = int(205 * (edge_f ** 0.85))
+        hl.set_at((xx, 0), accent + (a,))
+        hl.set_at((xx, 1), accent + (a // 2,))
+    screen.blit(hl, (r.x, r.y))
+
+    # 2. 左上无框排版式说话人铭牌（支持主名 + 计算机概念副注；彻底消除方框感）
     sp_txt = str(speaker or "SYSTEM")
     sub_txt = str(speaker_sub or "").strip()
+    name_x = r.x + 88
     if sub_txt:
-        sp_w = max(230, int(text_w(sp_txt, 24, bold=True)) + 68,
-                   int(text_w(sub_txt, 13)) + 68)
-        name_r = pygame.Rect(r.x + 34, r.y - 44, sp_w, 68)
-        panel(screen, name_r, fill=(11, 22, 36), line=accent, radius=14, width=2, alpha=250)
-        pygame.draw.circle(screen, accent, (name_r.x + 22, name_r.y + 24), 6)
-        blit_text(screen, sp_txt, (name_r.x + 40, name_r.y + 23), 24, WHITE,
-                  bold=True, anchor="midleft")
-        blit_text(screen, sub_txt, (name_r.x + 40, name_r.y + 50), 13,
-                  mix(accent, WHITE, 0.35), anchor="midleft")
+        # 柔暗文字托底光雾，无边框
+        mist = pygame.Surface((520, 74), pygame.SRCALPHA)
+        for mx in range(520):
+            f = 1.0 - (mx / 520.0) ** 1.3
+            pygame.draw.line(mist, (5, 10, 18, int(175 * f)), (mx, 0), (mx, 73))
+        screen.blit(mist, (name_x - 24, r.y - 76))
+        pygame.draw.rect(screen, accent, (name_x - 14, r.y - 64, 4, 50), border_radius=2)
+        blit_text(screen, sp_txt, (name_x + 4, r.y - 52), 28, WHITE,
+                  bold=True, anchor="midleft", shadow=2)
+        blit_text(screen, sub_txt, (name_x + 4, r.y - 22), 14,
+                  mix(accent, WHITE, 0.32), anchor="midleft", shadow=1)
     else:
-        sp_w = max(210, int(text_w(sp_txt, 26, bold=True)) + 64)
-        name_r = pygame.Rect(r.x + 34, r.y - 34, sp_w, 56)
-        panel(screen, name_r, fill=(11, 22, 36), line=accent, radius=14, width=2, alpha=250)
-        pygame.draw.circle(screen, accent, (name_r.x + 22, name_r.centery), 6)
-        blit_text(screen, sp_txt, (name_r.x + 40, name_r.centery), 25, WHITE,
-                  bold=True, anchor="midleft")
-    if tag:
-        blit_text(screen, tag, (name_r.right + 20, r.y - 12), 15, dim(accent, 0.92),
-                  mono=True, anchor="midleft")
+        mist = pygame.Surface((420, 56), pygame.SRCALPHA)
+        for mx in range(420):
+            f = 1.0 - (mx / 420.0) ** 1.3
+            pygame.draw.line(mist, (5, 10, 18, int(170 * f)), (mx, 0), (mx, 55))
+        screen.blit(mist, (name_x - 24, r.y - 58))
+        pygame.draw.rect(screen, accent, (name_x - 14, r.y - 46, 4, 34), border_radius=2)
+        blit_text(screen, sp_txt, (name_x + 4, r.y - 30), 28, WHITE,
+                  bold=True, anchor="midleft", shadow=2)
 
+    # 顶部右侧元信息区：tag / progress / skip 整齐右对齐，与左侧说话人绝不重叠！
     ui = {"box": r, "skip": None, "choices": []}
-
-    # 右上进度 + 跳过按钮
-    right_x = r.right - 32
+    right_x = r.right - 84
     if skip_label:
-        sw = max(150, int(text_w(skip_label, 16, bold=True)) + 38)
-        sr = pygame.Rect(right_x - sw, r.y + 18, sw, 42)
+        sw = max(144, int(text_w(skip_label, 15, bold=True)) + 34)
+        sr = pygame.Rect(right_x - sw, r.y - 46, sw, 36)
         shov = mouse is not None and sr.collidepoint(mouse)
-        panel(screen, sr, fill=(24, 34, 48) if shov else (12, 20, 32),
-              line=accent if shov else (68, 92, 114), radius=10,
-              width=2 if shov else 1, alpha=235)
-        blit_text(screen, skip_label, sr.center, 16,
-                  WHITE if shov else (186, 204, 220), bold=True, anchor="center")
+        s_surf = pygame.Surface((sr.w, sr.h), pygame.SRCALPHA)
+        pygame.draw.rect(s_surf, (26, 40, 58, 210) if shov else (10, 18, 30, 148),
+                         s_surf.get_rect(), border_radius=10)
+        pygame.draw.rect(s_surf, (accent if shov else dim(accent, 0.55)) + (210 if shov else 125,),
+                         s_surf.get_rect(), 1, border_radius=10)
+        screen.blit(s_surf, sr.topleft)
+        blit_text(screen, skip_label, sr.center, 15,
+                  WHITE if shov else (198, 218, 234), bold=True, anchor="center")
         ui["skip"] = sr
-        right_x = sr.x - 18
+        right_x = sr.x - 20
     if progress:
-        blit_text(screen, progress, (right_x, r.y + 39), 15, dim(accent, 0.85),
-                  mono=True, anchor="midright")
+        blit_text(screen, progress, (right_x, r.y - 28), 15, dim(accent, 0.92),
+                  mono=True, anchor="midright", shadow=1)
+        right_x -= int(text_w(progress, 15, mono=True)) + 24
+    if tag:
+        blit_text(screen, tag, (right_x, r.y - 28), 14, dim(accent, 0.88),
+                  mono=True, anchor="midright", shadow=1)
 
-    # 正文多行渲染
-    body_lines = _wrap_dialogue(text, 27, r.w - 110)
-    ty = r.y + 72
-    for ln in body_lines[:4]:
-        blit_text(screen, ln, (r.x + 54, ty), 27, (238, 246, 252))
-        ty += 46
+    # 3. 舒适大字正文（29px，行距宽松，紧凑充满对话带）
+    body_lines = _wrap_dialogue(text, 29, r.w - 196)
+    max_lines = 3 if has_choices else 3
+    shown = body_lines[:max_lines]
+    if has_choices:
+        ty = r.y + 34
+    else:
+        # 垂直居中偏上，避免大片空洞
+        block_h = len(shown) * 48
+        ty = r.y + max(28, (r.h - block_h) // 2 - 6)
+    for ln in shown:
+        blit_text(screen, ln, (r.x + 92, ty), 29, (242, 248, 254), shadow=1)
+        ty += 48
 
-    # 内嵌按钮（用于欢迎浮窗/课后选择）或右下角继续提示
-    if choices:
+    # 4. 内嵌操作按钮或右下继续箭头
+    if has_choices:
         n = len(choices)
         gap = 24
-        bw = min(460, (r.w - 108 - gap * (n - 1)) // max(1, n))
-        bh = 58
+        bw = min(420, (r.w - 180 - gap * (n - 1)) // max(1, n))
+        bh = 56
         total_w = bw * n + gap * (n - 1)
         bx0 = r.centerx - total_w // 2
-        by = r.bottom - bh - 24
+        by = r.bottom - bh - 20
         for i, item in enumerate(choices):
             key, label, col = item[0], item[1], item[2]
             cr = pygame.Rect(bx0 + i * (bw + gap), by, bw, bh)
             hov = mouse is not None and cr.collidepoint(mouse)
-            panel(screen, cr, fill=mix((12, 22, 34), col, 0.28 if hov else 0.14),
-                  line=col if hov else dim(col, 0.82), radius=14,
-                  width=3 if hov else 2, alpha=248)
-            blit_text(screen, label, cr.center, 20, WHITE, bold=True, anchor="center")
+            # 无框通透光带按钮（告别丑陋实心胶囊，悬停柔光淡入 + 底部细光丝）
+            bs = pygame.Surface((cr.w, cr.h), pygame.SRCALPHA)
+            peak_a = 92 if hov else 28
+            for lx in range(cr.w):
+                edge_f = min(1.0, lx / 56.0, (cr.w - 1 - lx) / 56.0)
+                a = int(peak_a * (edge_f ** 0.9))
+                pygame.draw.line(bs, col + (a,), (lx, 4), (lx, cr.h - 4))
+                # 底部极细渐变光丝
+                la = int((225 if hov else 125) * (edge_f ** 0.85))
+                bs.set_at((lx, cr.h - 2), col + (la,))
+                if hov:
+                    bs.set_at((lx, cr.h - 3), col + (la // 2,))
+            screen.blit(bs, cr.topleft)
+            pulse = 0.72 + 0.28 * abs(math.sin(t * 3.4))
+            tcol = WHITE if hov else mix(WHITE, col, 0.25)
+            blit_text(screen, label, cr.center, 22 if hov else 20, tcol,
+                      bold=True, anchor="center", shadow=2)
+            if n == 1:
+                # 单一继续项右侧加呼吸小三角，自然融入对话带
+                tw_l = int(text_w(label, 22 if hov else 20, bold=True))
+                ax = cr.centerx + tw_l // 2 + 18 + int(math.sin(t * 4.5) * 3)
+                ay = cr.centery
+                acol = tuple(int(c * pulse) for c in col)
+                pygame.draw.polygon(screen, acol, [(ax - 4, ay - 6), (ax + 5, ay), (ax - 4, ay + 6)])
             ui["choices"].append((key, cr))
     elif next_label:
         pulse = 0.55 + 0.45 * abs(math.sin(t * 3.6))
         ncol = tuple(int(c * pulse) for c in accent)
-        blit_text(screen, next_label, (r.right - 74, r.bottom - 34), 17,
-                  dim(accent, 0.92), anchor="midright")
-        # 右下动态倒三角提示
-        cx, cy = r.right - 46, r.bottom - 34 + int(math.sin(t * 5.0) * 3)
-        pygame.draw.polygon(screen, ncol, [(cx - 8, cy - 5), (cx + 8, cy - 5), (cx, cy + 6)])
+        blit_text(screen, next_label, (r.right - 116, r.bottom - 30), 16,
+                  dim(accent, 0.92), anchor="midright", shadow=1)
+        cx, cy = r.right - 90, r.bottom - 30 + int(math.sin(t * 5.0) * 3)
+        pygame.draw.polygon(screen, ncol, [(cx - 7, cy - 5), (cx + 7, cy - 5), (cx, cy + 5)])
     return ui
 
 
 def draw_title_tutorial_button(screen, t=0.0, done=False, mouse=None):
-    """在标题顶栏图鉴左侧空白处绘制「新手教学」入口按钮，避免压住右侧隐藏键。"""
-    r = pygame.Rect(1124, 24, 266, 70)
+    """融入标题居室场景的「新手教学」交互图形（绑定茶几左侧双热茶杯，与操作与规则/自定义关卡三件并列）。"""
+    r = pygame.Rect(1408, 1118, 224, 248)
     hov = mouse is not None and r.collidepoint(mouse)
-    col = CYAN if not done else (154, 198, 214)
+    col = CYAN if not done else (238, 212, 168)
+    cx = 1520
+    cy_lbl = 1346
+    # 茶杯周围柔和微光（首次游玩轻缓呼吸提醒，悬停提亮，无突兀顶栏方框）
+    if hov or not done:
+        pulse = 0.16 if hov else (0.06 + 0.05 * (0.5 + 0.5 * math.sin(t * 2.8)))
+        glow(screen, cx, 1216, 128, col, pulse)
+    if hov:
+        # 悬停时柔和光圈轻描茶杯底座
+        ring = pygame.Surface((196, 46), pygame.SRCALPHA)
+        pygame.draw.ellipse(ring, col + (135,), ring.get_rect(), 2)
+        screen.blit(ring, (cx - 98, 1252))
+    # 与「操作与规则」「自定义关卡」完全一致的居室桌面文字排布
+    label = "新手教学"
+    blit_text(screen, label, (cx, cy_lbl), 27,
+              WHITE if hov else (236, 240, 246), bold=True, anchor="center", shadow=2)
     if not done:
-        pulse = 0.10 + 0.08 * (0.5 + 0.5 * math.sin(t * 3.2))
-        glow(screen, r.centerx, r.centery, 118, CYAN, pulse)
-    panel(screen, r, fill=(14, 30, 44) if hov else (9, 19, 30),
-          line=col if (hov or not done) else (62, 86, 106),
-          radius=14, width=2 if (hov or not done) else 1, alpha=232)
-    pygame.draw.circle(screen, CYAN if not done else GREEN, (r.x + 28, r.centery), 7)
-    title = "新手教学" if done else "新手教学 · 推荐"
-    blit_text(screen, title, (r.x + 48, r.centery - 9), 18, WHITE, bold=True, anchor="midleft")
-    sub = "重温 DeepSeek 引导" if done else "DeepSeek 亲自演示"
-    blit_text(screen, sub, (r.x + 48, r.centery + 15), 12,
-              dim(col, 0.92), anchor="midleft")
+        # 极小的青色未读星点，不加框
+        pygame.draw.circle(screen, CYAN, (cx - 72, cy_lbl), 5)
+    elif hov:
+        blit_text(screen, "重温 DeepSeek 引导", (cx, cy_lbl + 28), 13,
+                  dim(col, 0.92), anchor="center", shadow=1)
     return r

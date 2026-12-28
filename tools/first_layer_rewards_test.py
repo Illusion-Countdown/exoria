@@ -125,7 +125,7 @@ def test_effects_and_rules():
     assert r.write_damage_pct == 18.0
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_final_throne@3"), [3, 0])["ok"]
-    assert r.write_power_bonus == 9.0 and r.plugin_capacity == 5
+    assert r.write_power_bonus == 9.0 and r.plugin_capacity == 4
     r = _run()
     assert ee.apply_reward(r, cp.get_reward("reward_spirit_sanctum@2"), [3])["ok"]
     assert abs(r.work_regen - 9.0 / 1.25) < 1e-9

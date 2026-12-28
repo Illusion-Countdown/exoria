@@ -43,6 +43,7 @@ from memory_run.ui import dialogue_ui
 from memory_run.ui.app_overlay import AppOverlayMixin
 from memory_run.ui.app_tutorial import AppTutorialMixin
 from memory_run.ui.window_fx import WindowZoomer
+from memory_run.ui import boss_intro
 from memory_run.ui.deckui import DeckEditor
 from memory_run.ui.warehouse import WarehouseScene
 from memory_run.ui.guardian_notice import draw_guardian_notice
@@ -169,6 +170,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.shot_mode = False
         self.card_press = None
         self.window_fx = WindowZoomer(instant=bool(headless))
+        self.boss_intro = boss_intro.BossIntroOverlay()
+        from memory_run.ui import ui_feel
+        self.feel = ui_feel.FX
+        self.feel.set_instant(bool(headless))
+        self._feel_sig = None
         # 敌人图鉴（#292）：记录跨局保存在 save/codex.json。无头模式默认
         # 不弹阻塞式首次介绍、只用内存记录，避免旧的自动化流程被弹窗卡住
         # 或把遭遇写进真实存档；显式传 codex_store / codex_path 即启用完整
@@ -242,6 +248,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.safehouse = False
         self.card_press = None
         audio.play("gcstart", 0.7)
+        if hasattr(self, "boss_intro"):
+            self.boss_intro.skip()
+            if not self.headless:
+                bid = boss_intro.detect_boss_id(self.battle)
+                if bid:
+                    self.boss_intro.start(bid)
         self._codex_observe_battle()
         self.unlock_manual("REFCOUNT_CUT")
         self.unlock_manual("MEMORY_WORK", toast=False)
@@ -437,7 +449,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             return False
         preview = self.map_state.commit(target) or {}
         if (cid is not None and preview.get("type") == "guardian"
-                and int(getattr(self.run, "plugin_capacity", 4) or 4) == 4
+                and int(getattr(self.run, "plugin_capacity", 3) or 3) == 3
                 and target not in self._guardian_ack):
             # 入口确认：尚未 map_state.enter / 扣任何资源；取消后仍是未挑战节点。
             try:
@@ -896,8 +908,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice = "第一层地图不可用：先跑 tools/mapgen_test.py 检查骨架"
             self.notice_t = 3.0
             return False
+        picks = list(getattr(self, "entry_starter_picks", None) or ("STRIKE", "SHIELD"))
+        starter_deck = ["CUT"] + picks[:2]
         self.run = RunState(level=self.levels[0] if self.levels else None,
-                            deck_keys=list(DEFAULT_DECK), girl_id=self.girl_id,
+                            deck_keys=starter_deck, girl_id=self.girl_id,
                             seed=self.entry_seed)
         if not self.start_map(self.entry_layer):
             self.notice = "无法进入地图"
@@ -983,6 +997,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.quit()
         if self.state == "boot":
             self.ev_boot(ev)
+            return
+        if self.state == "battle" and getattr(self, "boss_intro", None) and self.boss_intro.active:
+            if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1) or (
+                    ev.type == pygame.KEYDOWN and ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE)):
+                self.boss_intro.skip()
             return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_F11:
@@ -1157,7 +1176,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     audio.play("ui")
                 return
             if ev.key == pygame.K_ESCAPE:
-                self.quit()
+                # ESC 永不直接退出游戏；退出仅通过点击界面明确的「退出」按钮触发
                 return
             if ev.key in (pygame.K_LEFT, pygame.K_a):
                 self.girl_id = "claude"
@@ -1169,7 +1188,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 return
             if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 self.open_entry()
-                audio.play("gcstart")
+                audio.play("ui")
                 return
             if ev.key in (pygame.K_h, pygame.K_TAB):
                 title_scene.activate("hints", self.t)
@@ -1196,7 +1215,6 @@ class App(AppOverlayMixin, AppTutorialMixin):
             audio.play("ui")
             if k in ("formal", "gate"):
                 self.open_entry()
-                audio.play("gcstart")
             elif k == "custom":
                 self.state = "level"
             elif k == "help":
@@ -1250,11 +1268,25 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 audio.play("ui")
                 self.continue_formal_run()
             elif k == "back":
-                audio.play("ui")
+                audio.play("back")
                 self.state = "title"
+            elif isinstance(k, str) and k.startswith("starter_"):
+                ckey = k[len("starter_"):]
+                picks = list(getattr(self, "entry_starter_picks", None) or ["STRIKE", "SHIELD"])
+                if ckey in picks:
+                    if len(picks) > 1:
+                        picks.remove(ckey)
+                else:
+                    if len(picks) >= 2:
+                        picks.pop(0)
+                    picks.append(ckey)
+                self.entry_starter_picks = picks
+                audio.play("select")
 
     def ev_help(self, ev):
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            if self._handle_archive_tab(ev.pos):
+                return
             if self._hit(ev.pos) == "back":
                 audio.play("ui")
                 self.state = self.help_from
@@ -1379,11 +1411,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
             if self.editor.held is not None:
                 self.editor.release(ev.pos)
                 if getattr(self.editor, "last_merge_ok", False):
-                    audio.play("meta")
+                    audio.play("merge_up")
                     if self.map_state is not None:
                         self.save_map_session()
                 elif getattr(self.editor, "last_sell_ok", False):
-                    audio.play("place")
+                    audio.play("sell")
                     if self.map_state is not None:
                         self.save_map_session()
             return
@@ -1421,7 +1453,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             if k == "upgrade":
                 self.editor.say("拖动一张同名基础卡到另一张上即可免费升级 ++")
                 return
-            if k == "back":
+            if k in ("back", "close_x"):
+                audio.play("back")
                 self._leave_deck()
                 return
             self.editor.click(ev.pos, 1)
@@ -1636,27 +1669,27 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.notice_t = 2.0
                 if ok:
                     self.shop_replace_item = None
-                    audio.play("place")
+                    audio.play("buy")
                     self._after_shop_change()
                 else:
                     audio.play("deny")
             return True
         if k == "back":
-            audio.play("ui")
+            audio.play("back")
             self._leave_shop()
             return True
         if k == "open_prep":
             audio.play("ui")
             self.open_prep(
                 "shop",
-                "商店整备：拖卡排版（R 旋转）、拖右上角卖卡换碎片、修坏死格、同名免费 ++；完成后点「返回商店」。",
+                "商店整备：拖卡排版（R 旋转）、拖至屏幕边缘红光区卖卡、修坏死格、同名免费 ++；完成后点「返回商店」。",
             )
             return True
         if k == "expand_shelf":
             ok, msg = session.expand_shelf()
             self.notice = msg
             self.notice_t = 2.6
-            audio.play("place" if ok else "deny")
+            audio.play("buy" if ok else "deny")
             if ok:
                 self._after_shop_change()
             return True
@@ -1679,7 +1712,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             ok, msg = session.buy(k)
             self.notice = msg
             self.notice_t = 2.4
-            audio.play("place" if ok else "deny")
+            audio.play("buy" if ok else "deny")
             if ok:
                 if item.get("kind") == "tuning" and item.get("key") == "memory":
                     self.unlock_manual("MEMORY_EXPANSION")
@@ -1725,7 +1758,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.editor.start_label = "开始战斗"
         if context in ("map", "map_initial", "shop") and self.map_state is not None:
             self.editor.context_text = "林海远征 · 当前节点 %s" % self.map_state.head
-        self.editor.say(msg or "整备：拖卡入网格（按 R 旋转）、同名卡互拖免费升级、修坏死格、拖右上角卖卡。")
+        self.editor.say(msg or "整备：拖卡入网格（按 R 旋转）、同名卡互拖免费升级、修坏死格、拖至屏幕边缘红光区卖卡。")
         self.unlock_manual("DECK_LOADOUT")
         self._manual_observe_run()
 
@@ -1789,14 +1822,16 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if not any(c.anchor for c in d.cards):
             self.editor.say("网格里没有可抽的卡。")
             return
-        audio.play("gcstart")
         if self.prep_context == "shop":
+            audio.play("back")
             self._leave_deck()
             return
         if self.prep_context == "reward":
+            audio.play("back")
             self.return_to_reward()
             return
         if self.prep_context in ("map", "map_initial"):
+            audio.play("back")
             self.prep_context = "initial"
             self.safehouse = False
             self.state = "map"
@@ -1804,9 +1839,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice_t = 1.6
             return
         if self.prep_context == "postreward":
+            audio.play("back")
             self.prep_context = "initial"
             self.finish_room(skip_safehouse=True)
             return
+        audio.play("gcstart")
         self.start_battle()
 
     def deck_upgrade(self):
@@ -1961,6 +1998,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.manual_toast_age += max(0.0, float(dt))
         if hasattr(self, "window_fx"):
             self.window_fx.update(dt)
+        if hasattr(self, "feel"):
+            self.feel.update(dt)
         if self.state == "boot":
             self.boot_t = min(startup_scene.BOOT_TOTAL,
                               self.boot_t + max(0.0, float(dt)))
@@ -1972,6 +2011,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if self.codex_intro is not None:
             return
         if self.state == "battle" and self.battle:
+            if getattr(self, "boss_intro", None) and self.boss_intro.active:
+                self.boss_intro.update(dt)
+                return
             b = self.battle
             if not (b.state == "playing" and b.clock.hitstop > 0):
                 b.fx.update(dt)
@@ -2001,7 +2043,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
     # ================================================================ 绘制
     def draw(self):
         if hasattr(self, "window_fx"):
-            self.window_fx.notify(self.state, self.screen)
+            anchor = None
+            prev = getattr(self.window_fx, "_last_key", None)
+            if (self.state == "deck" or prev == "deck") and self.map_scene is not None:
+                anchor = getattr(self.map_scene, "prep_rect", None)
+            self.window_fx.notify(self.state, self.screen, anchor_rect=anchor)
         self.screen.fill((6, 8, 12))
         if self.state == "boot":
             startup_scene.draw(self.screen, self.boot_t)
@@ -2026,9 +2072,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 layer=self.entry_layer, has_save=self.entry_has_save,
                 progress=self.entry_progress,
                 placeholder=self.entry_placeholder,
-                save_girl=self.entry_save_girl)
+                save_girl=self.entry_save_girl,
+                starter_picks=getattr(self, "entry_starter_picks", None),
+                mouse=self._mouse_pos())
         elif self.state == "help":
-            self.ui = draw_help(self.screen)
+            self.ui = draw_help(self.screen, mouse=self._mouse_pos())
         elif self.state == "level":
             self.ui = draw_level_select(self.screen, self.levels,
                                         self.level_index, self.t)
@@ -2072,6 +2120,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     self.ui[i] = r
         elif self.state == "battle":
             self.draw_battle()
+            if getattr(self, "boss_intro", None) and self.boss_intro.active:
+                self.boss_intro.draw(self.screen)
         elif self.state == "pause":
             src = getattr(self, "pause_from", "battle") or "battle"
             if src == "battle" and self.battle is not None:
@@ -2095,7 +2145,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ui = draw_pause(
                 self.screen, self.t,
                 from_state=src,
-                has_map=(self.map_state is not None))
+                has_map=(self.map_state is not None),
+                mouse=self._mouse_pos())
         elif self.state == "retry":
             self.draw_retry()
         elif self.state == "end":
@@ -2140,9 +2191,56 @@ class App(AppOverlayMixin, AppTutorialMixin):
         elif not self.audio_ok:
             blit_text(self.screen, "NO AUDIO · 按 F2 测试设备", (W // 2, H - 6),
                       9, RED, anchor="midbottom", mono=True)
+        if hasattr(self, "feel"):
+            self._feel_watch()
+            # 仅在非窗口过渡、非地图/暂停状态下允许极少量高权重微震（如 ++ 合成 / 异变逆转）
+            win_busy = hasattr(self, "window_fx") and self.window_fx.active
+            if not win_busy and self.state in ("deck", "runtime_room"):
+                ox, oy = self.feel.shake_offset()
+                if ox or oy:
+                    self.screen.scroll(ox, oy)
+            self.feel.draw(self.screen)
         if hasattr(self, "window_fx"):
             self.window_fx.compose(self.screen)
         self._present()
+
+    def _feel_watch(self):
+        """状态差分观察器：不侵入各业务分支，只在关键数值变化的那一帧触发力量感反馈。"""
+        run = self.run
+        sess = self.runtime_session
+        if run is None:
+            self._feel_sig = None
+            return
+        deck = run.deck
+        sig = {
+            "state": self.state,
+            "shards": int(getattr(run, "shards", 0) or 0),
+            "cards": len(deck.cards),
+            "ups": sum(1 for c in deck.cards if c.up),
+            "plugins": len(getattr(run, "plugins", []) or []),
+            "phase": getattr(sess, "phase", None) if sess is not None else None,
+            "sess": id(sess) if sess is not None else None,
+            "slots": int(getattr(run, "shop_slot_count", 0) or 0),
+        }
+        prev = self._feel_sig
+        self._feel_sig = sig
+        if prev is None or prev["state"] != sig["state"]:
+            return
+        m = self._mouse_pos()
+        d_sh = sig["shards"] - prev["shards"]
+        if sig["ups"] > prev["ups"]:
+            self.feel.impact(m, GOLD, 1.25, "++ 合成成功", slash=True)
+        elif self.state == "deck" and d_sh > 0 and sig["cards"] < prev["cards"]:
+            self.feel.impact(m, (255, 108, 118), 1.05, "+◆%d 碎片" % d_sh)
+        elif self.state == "deck" and d_sh < 0:
+            self.feel.impact(m, (120, 236, 182), 0.9, "已修复")
+        elif self.state == "shop" and d_sh < 0:
+            label = "货架扩容！" if sig["slots"] > prev["slots"] else "-◆%d" % (-d_sh)
+            self.feel.impact(m, GOLD, 1.0, label)
+        if (self.state == "runtime_room" and sess is not None
+                and sig["sess"] == prev["sess"] and sig["phase"] != prev["phase"]
+                and sig["phase"] == "feedback" and getattr(sess, "anomaly_triggered", False)):
+            self.feel.impact((W // 2, H // 2 + 180), GOLD, 1.5, "异变逆转！", slash=True)
 
     def draw_deck(self):
         if isinstance(self.editor, WarehouseScene):
@@ -2454,18 +2552,21 @@ class App(AppOverlayMixin, AppTutorialMixin):
 
     def draw_notice(self):
         if self.notice_t > 0 and self.notice:
-            # 按场景避让底部快捷键提示栏与顶部标题栏，彻底消除文字重叠
+            # 轻盈无框渐变提示条，置于顶部 HUD 与主面板之间的留白区，绝不压挡面板边缘
             if self.state == "battle":
-                cy = 122
+                cy = 104
             elif self.state == "shop":
-                cy = H - 72
+                cy = H - 36
             else:
-                cy = 134
-            tw = max(340, min(920, int(text_w(self.notice, 14)) + 48))
-            rect = pygame.Rect(W // 2 - tw // 2, cy - 17, tw, 34)
-            panel(self.screen, rect, (10, 16, 24), (72, 134, 168), 10, alpha=232)
-            blit_text(self.screen, self.notice, rect.center, 14, WHITE,
-                      anchor="center")
+                cy = 104
+            tw = max(320, min(920, int(text_w(self.notice, 15)) + 72))
+            s = pygame.Surface((tw, 34), pygame.SRCALPHA)
+            for lx in range(tw):
+                f = min(1.0, lx / 56.0, (tw - 1 - lx) / 56.0)
+                pygame.draw.line(s, (9, 17, 28, int(210 * (f ** 0.8))), (lx, 0), (lx, 33))
+            self.screen.blit(s, (W // 2 - tw // 2, cy - 17))
+            blit_text(self.screen, self.notice, (W // 2, cy), 15, (236, 248, 255),
+                      anchor="center", shadow=1)
 
     # ================================================================ 杂项
     def toggle_fullscreen(self):

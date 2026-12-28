@@ -217,9 +217,9 @@ def draw_unified_plugin(dst, rect, plugin_id, name, desc="", *, rarity=0,
               max(9, int(round(11 * scale))), dim(c, 0.92), bold=True, mono=True, anchor="center")
 
     # 中央硬件芯片实体（带四面金手指引脚，预留未来芯片贴图位）
-    chip_sz = max(56, min(int(r.w * 0.48), int(r.h * 0.34)))
+    chip_sz = max(52, min(int(r.w * 0.44), int(r.h * 0.30)))
     cx = r.centerx
-    cy = r.y + int(round(36 * scale)) + chip_sz // 2 + int(round(12 * scale))
+    cy = r.y + int(round(32 * scale)) + chip_sz // 2 + int(round(10 * scale))
     chip_r = pygame.Rect(cx - chip_sz // 2, cy - chip_sz // 2, chip_sz, chip_sz)
     pin_len = max(7, int(round(12 * scale)))
     pin_w = max(2, int(round(3 * scale)))

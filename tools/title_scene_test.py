@@ -193,18 +193,19 @@ def test_names_and_selection_flow():
     key(app, pygame.K_RETURN)
     assert app.state == "entry"
 
-    # 返回标题仍保留当前选择。
+    # 返回标题仍保留当前选择；ESC 在标题页永不直接退出游戏（需点明确退出按钮）。
     app.state = "title"
     app.draw()
     assert app.girl_id == "deepseek"
     old_quit = app.quit
+    app.esc_quit = False
     app.quit = lambda: setattr(app, "esc_quit", True)
     try:
         key(app, pygame.K_ESCAPE)
-        assert app.esc_quit
+        assert not app.esc_quit
     finally:
         app.quit = old_quit
-    print("[ok] 名字点击、左右选人、Enter 进远征、Esc 仍接原流程")
+    print("[ok] 名字点击、左右选人、Enter 进远征、Esc 不误退游戏")
 
 
 def test_p_hide_ui():

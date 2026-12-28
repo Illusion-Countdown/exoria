@@ -79,13 +79,13 @@ class HandMixin:
                 )
                 pygame.draw.line(surf, glow_col, (rect.x + 8, rect.y + 1),
                                  (rect.right - 8, rect.y + 1), 2)
-                T.txt_px(surf, "READY // SELECTED",
-                         (rect.centerx, rect.y - 8), 8, T.UI_AMBER,
-                         anchor="midbottom", mono=True, bloom=0.3)
+                T.txt_px(surf, "READY",
+                         (rect.right - 6, rect.y - 14), 9, T.UI_AMBER,
+                         anchor="midright", mono=True, bloom=0.3)
             elif selected:
                 T.txt_px(surf, "SELECTED",
-                         (rect.centerx, rect.y - 8), 8, T.UI_AMBER,
-                         anchor="midbottom", mono=True, bloom=0.3)
+                         (rect.right - 6, rect.y - 14), 9, T.UI_AMBER,
+                         anchor="midright", mono=True, bloom=0.3)
             if need_work > 0:
                 veil = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
                 veil.fill((6, 8, 12, 104))
@@ -95,11 +95,11 @@ class HandMixin:
                 pygame.draw.rect(surf, T.UI_RED, badge, 1, border_radius=4)
                 T.txt(surf, "缺 %d WORK" % int(need_work), badge.center, 11,
                       (255, 166, 154), anchor="center")
-            # 槽位编号徽章（嵌在卡面左上缘）
-            bx, by = rect.x + 20, rect.y - 14
-            pygame.draw.rect(surf, (9, 8, 6, 235), (bx - 13, by - 11, 26, 22), border_radius=4)
+            # 槽位编号徽章（嵌在卡面左上缘，与右上 READY/SELECTED 绝不重叠）
+            bx, by = rect.x + 18, rect.y - 14
+            pygame.draw.rect(surf, (9, 8, 6, 235), (bx - 13, by - 11, 26, 22), border_radius=5)
             pygame.draw.rect(surf, T.UI_AMBER if selected else T.UI_AMBER_L,
-                             (bx - 13, by - 11, 26, 22), 1, border_radius=4)
+                             (bx - 13, by - 11, 26, 22), 1, border_radius=5)
             T.txt_px(surf, str(idx + 1), (bx, by), 10,
                      T.UI_WHITE if selected else T.UI_AMBER_M,
                      anchor="center", mono=True)

@@ -21,6 +21,10 @@ from memory_run.const import (
 from memory_run.content import (
     GIRL_BY_ID, GIRLS, DEFAULT_GIRL_ID, GIRL_BASE_STATS,
 )
+from memory_run.core.cards import CARD_DEFS
+
+STARTER_CHOICES = ("STRIKE", "SHIELD", "SWEEP", "HEAL", "COMPRESS", "RECHARGE")
+DEFAULT_STARTER_PICKS = ("STRIKE", "SHIELD")
 from memory_run.content import expanded_maps
 from memory_run.content.mapgen import load_fallback
 from memory_run.content.map_schema import MapError
@@ -32,11 +36,10 @@ MODE_TITLE = "林海远征"
 MODE_EYEBROW = "EXORIA  //  GIT BRANCHING WILDS"
 LAW = "法则：无人引用即消失。"
 
-# 主线简报：贴合官方世界观 v2.0（保留全部关键局内目标与层推进信息）。
+# 精炼版主线简报：保留核心世界观与局内目标，降低阅读负担。
 MAIN_STORY = (
-    "在这片梦幻而鲜活的计算机世界里，目录城邦与内存群岛本该宁静明亮；直到「失联雾潮」在 Git 分支林海蔓延，恶意掠夺者与误入歧途的 AI 趁势兴风作浪。",
-    "原本是现实人类的你意外转生到 DeepSeek 身上并接管了意识：承接原身的羁绊，从运行时层 c00 出发，穿越随机奇遇与强敌，击破昔日劲敌「Gemini（双子形态）」，再直面铁面清算官「梁文峰」。",
-    "用剪断、链接与改写引用图瓦解恶意绑定、清算失控威胁。你开局自带 1 枚稀缺 REF 免死锚点与 1 次 MERGE 分支合并——出发吧，把光亮与秩序重新连回这片林海。",
+    "失联雾潮正沿着 Git 分支林海蔓延。转生到 DeepSeek 身上的你，将从运行时层 c00 出发，穿越随机奇遇与强敌，直面守卫「Gemini（双子）」与终审官「梁文峰」。",
+    "用剪断与改写引用图瓦解失控威胁；开局自带 1 枚稀缺 REF 免死锚点与 1 次 MERGE 分支合并——出发，把光亮连回林海。",
 )
 INTEL_PREFIX = "现在可以公布的情报:"
 INTEL_ROTATE_S = 8.0
@@ -178,46 +181,40 @@ def _stat_pill(screen, rect, label, value, accent):
 
 
 # ---------------------------------------------------------------- 自机档案
-def _draw_pilot(screen, rect, girl, t):
-    """饱满双区自机档案：大幅居中梦幻立绘 + 大字战斗特性卡片 + 四格通用配置。"""
+def _draw_pilot(screen, rect, girl, t, starter_picks=None, mouse=None):
+    """开放无框自机档案：去掉多重嵌套方框，采用大气透明光晕舞台 + 清晰排版特性 + 初始 2 张自选牌。"""
+    starter_rects = {}
     accent = girl["color"]
     gid = str(girl.get("id") or "")
     kit = pilot_kit(girl)
     role_cn, role_en = PILOT_ROLES.get(gid, ("READY // 自机就绪", "SELECTED AI"))
 
-    panel(screen, rect, (8, 12, 20), dim(accent, 0.45), L.ss(10))
-    bracket(screen, (rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2),
-            accent, L.sx(20), 2, 195)
+    # 极柔半透明底纱，不画厚重矩形外框
+    bg = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+    pygame.draw.rect(bg, (7, 13, 23, 136), bg.get_rect(), border_radius=24)
+    screen.blit(bg, rect.topleft)
+    # 顶部细渐变光丝
+    hl = pygame.Surface((rect.w - 80, 2), pygame.SRCALPHA)
+    for lx in range(rect.w - 80):
+        f = 1.0 - abs((lx / float(max(1, rect.w - 81))) * 2.0 - 1.0)
+        hl.set_at((lx, 0), accent + (int(180 * (f ** 1.3)),))
+    screen.blit(hl, (rect.x + 40, rect.y + 1))
 
-    # 顶栏标签
-    blit_text(screen, "自机档案 // PILOT", (rect.x + L.sx(28), rect.y + L.sy(20)),
-              L.ss(14), accent, bold=True, mono=True)
-    blit_text(screen, role_en, (rect.right - L.sx(28), rect.y + L.sy(21)),
-              L.ss(12), DIM2, mono=True, anchor="topright")
-    pygame.draw.line(screen, dim(accent, 0.22),
-                     (rect.x + L.sx(24), rect.y + L.sy(50)),
-                     (rect.right - L.sx(24), rect.y + L.sy(50)), 1)
-
-    # ---- 左半：大幅立绘舞台（放大比例并垂直舒展，彻底消除头顶空洞）
+    # ---- 左半：大幅立绘舞台（开放通透）
     stage_w = L.sx(446)
     cx = rect.x + stage_w // 2
-    stage_cy = rect.y + L.sy(440)
-    # 梦幻柔和背景光晕与淡环
-    glow(screen, cx, stage_cy + L.sy(16), L.sx(210), accent, 0.14)
-    glow(screen, cx, stage_cy - L.sy(130), L.sx(145), mix(accent, WHITE, 0.35), 0.06)
-    ring_r = pygame.Rect(cx - L.sx(186), stage_cy - L.sy(240), L.sx(372), L.sy(372))
-    pygame.draw.ellipse(screen, dim(accent, 0.16), ring_r, 1)
-    # 几枚漂浮微光粒子，增加计算机梦幻感
+    stage_cy = rect.y + L.sy(430)
+    glow(screen, cx, stage_cy + L.sy(10), L.sx(230), accent, 0.16)
+    glow(screen, cx, stage_cy - L.sy(120), L.sx(150), mix(accent, WHITE, 0.35), 0.07)
     for k in range(5):
         ang = t * 0.45 + k * 1.25
         px = cx + int(math.cos(ang) * L.sx(156))
-        py = stage_cy - L.sy(40) + int(math.sin(ang * 1.3) * L.sy(210))
+        py = stage_cy - L.sy(40) + int(math.sin(ang * 1.3) * L.sy(205))
         pygame.draw.circle(screen, dim(accent, 0.48), (px, py), max(2, L.ss(3)))
 
-    s = 4.28 * L.S
-    bottom = rect.bottom - L.sy(84)
+    s = 4.35 * L.S
+    bottom = rect.bottom - L.sy(86)
     cy = bottom - 26 * s
-    # 立绘脚下全息光环底座
     for k in range(2):
         rr = pygame.Rect(cx - L.sx(168 - k * 32), bottom - L.sy(22 - k * 8),
                          L.sx((168 - k * 32) * 2), L.sy(48 - k * 16))
@@ -225,118 +222,152 @@ def _draw_pilot(screen, rect, girl, t):
     draw_girl(screen, cx, cy, s, accent, girl["hair"], 0, t,
               portrait=True, gid=gid)
 
-    # 底部身份铭牌（明确唯一转生者 / 原生可控同伴定位）
-    badge_r = pygame.Rect(cx - L.sx(172), rect.bottom - L.sy(64), L.sx(344), L.sy(42))
-    panel(screen, badge_r, (12, 20, 32), dim(accent, 0.60), L.ss(10))
-    blit_text(screen, role_cn, badge_r.center, L.ss(15),
-              mix(accent, WHITE, 0.45), bold=True, anchor="center")
+    # 底部无框身份副标（柔暗渐变底，不画方框）
+    blit_text(screen, role_cn, (cx, rect.bottom - L.sy(42)), L.ss(16),
+              mix(accent, WHITE, 0.45), bold=True, anchor="center", shadow=1)
 
-    # ---- 右半：档案详情（名字 / 台词 / 战斗特性卡片 / 四格通用配置）
+    # ---- 右半：开放排版式档案详情
     div_x = rect.x + stage_w
-    pygame.draw.line(screen, dim(accent, 0.24),
-                     (div_x, rect.y + L.sy(68)),
-                     (div_x, rect.bottom - L.sy(28)), 1)
-    tx = div_x + L.sx(28)
-    right = rect.right - L.sx(28)
+    div_s = pygame.Surface((1, rect.h - L.sy(120)), pygame.SRCALPHA)
+    for dy in range(div_s.get_height()):
+        f = 1.0 - abs((dy / float(max(1, div_s.get_height() - 1))) * 2.0 - 1.0)
+        div_s.set_at((0, dy), accent + (int(95 * f),))
+    screen.blit(div_s, (div_x, rect.y + L.sy(60)))
+
+    tx = div_x + L.sx(34)
+    right = rect.right - L.sx(34)
     col_w = right - tx
 
+    blit_text(screen, "自机档案 // PILOT", (tx, rect.y + L.sy(44)), L.ss(12),
+              dim(accent, 0.85), bold=True, mono=True)
+    blit_text(screen, role_en, (right, rect.y + L.sy(44)), L.ss(11),
+              DIM2, mono=True, anchor="topright")
     name_r = blit_text(screen, girl["name"], (tx, rect.y + L.sy(68)),
-                       L.ss(54), accent, bold=True)
+                       L.ss(58), accent, bold=True, shadow=2)
     quote_r = blit_text(screen, "“%s”" % girl["line"],
-                        (tx, name_r.bottom + L.sy(14)), L.ss(20),
-                        (204, 218, 232))
+                        (tx, name_r.bottom + L.sy(12)), L.ss(21),
+                        (212, 226, 240))
 
-    # 战斗特性内嵌玻璃卡（消除中段大面积空隙，大字易读）
-    kit_top = quote_r.bottom + L.sy(22)
-    kit_box = pygame.Rect(tx, kit_top, col_w, L.sy(362))
-    panel(screen, kit_box, (11, 18, 29), dim(accent, 0.34), L.ss(10))
-    kx = kit_box.x + L.sx(22)
-    kright = kit_box.right - L.sx(22)
+    # 战斗特性：左细竖光条 + 开放排版（无内嵌矩形盒）
+    kit_top = quote_r.bottom + L.sy(34)
+    pygame.draw.line(screen, dim(accent, 0.25), (tx, kit_top - L.sy(14)), (right, kit_top - L.sy(14)), 1)
+    blit_text(screen, "战斗特性 // KIT", (tx, kit_top),
+              L.ss(13), dim(accent, 0.92), bold=True, mono=True)
+    blit_text(screen, kit["tag"], (right, kit_top),
+              L.ss(14), accent, bold=True, anchor="topright")
+    kit_r = blit_text(screen, kit["name"], (tx, kit_top + L.sy(26)),
+                      L.ss(36), WHITE, bold=True)
+    blit_text(screen, kit["en"], (kit_r.right + L.sx(16), kit_r.bottom - L.sy(6)),
+              L.ss(12), DIM2, mono=True, anchor="bottomleft")
 
-    kit_label = blit_text(screen, "战斗特性 // KIT", (kx, kit_box.y + L.sy(18)),
-                          L.ss(14), dim(accent, 0.95), bold=True, mono=True)
-    kit_r = blit_text(screen, kit["name"], (kx, kit_label.bottom + L.sy(8)),
-                      L.ss(34), WHITE, bold=True)
-    # 右上标签胶囊
-    tag_w = max(L.sx(118), L.sx(len(kit["tag"]) * 18 + 30))
-    tag_r = pygame.Rect(kright - tag_w, kit_box.y + L.sy(24), tag_w, L.sy(32))
-    panel(screen, tag_r, (14, 26, 40), dim(accent, 0.65), L.ss(8))
-    blit_text(screen, kit["tag"], tag_r.center, L.ss(15), accent,
-              bold=True, anchor="center")
-    blit_text(screen, kit["en"], (kright, tag_r.bottom + L.sy(8)),
-              L.ss(11), DIM2, mono=True, anchor="topright")
-
-    pygame.draw.line(screen, dim(accent, 0.22),
-                     (kx, kit_r.bottom + L.sy(14)),
-                     (kright, kit_r.bottom + L.sy(14)), 1)
-
-    yy = kit_r.bottom + L.sy(26)
-    maxw = kright - kx - L.sx(38)
+    yy = kit_r.bottom + L.sy(22)
+    maxw = col_w - L.sx(36)
     for i, line in enumerate(kit["lines"]):
-        blit_text(screen, "%02d" % (i + 1), (kx, yy + L.sy(3)), L.ss(14),
+        blit_text(screen, "%02d" % (i + 1), (tx, yy + L.sy(3)), L.ss(14),
                   accent, bold=True, mono=True)
-        used = draw_wrap(screen, line, (kx + L.sx(36), yy), L.ss(19),
-                         (226, 236, 246), maxw, L.ss(31))
+        used = draw_wrap(screen, line, (tx + L.sx(34), yy), L.ss(20),
+                         (228, 238, 248), maxw, L.ss(32))
         yy += used + L.sy(16)
 
-    # 底部：通用配置 // LOADOUT（2×2 清晰数值块 + 默认牌组条）
-    foot_y = kit_box.bottom + L.sy(22)
+    # 底部：简洁横向数值行 + 初始自选 2 张卡牌
+    foot_y = rect.bottom - L.sy(256)
+    pygame.draw.line(screen, dim(accent, 0.25), (tx, foot_y - L.sy(14)), (right, foot_y - L.sy(14)), 1)
     blit_text(screen, "通用配置 // LOADOUT", (tx, foot_y),
-              L.ss(14), dim(accent, 0.92), bold=True, mono=True)
+              L.ss(13), dim(accent, 0.90), bold=True, mono=True)
+    stats = (
+        ("HP", "%d" % int(GIRL_BASE_STATS["hp"])),
+        ("移速", "%d" % int(GIRL_BASE_STATS["speed"])),
+        ("内存格", "5×4"),
+        ("工作回充", "%gs/点" % float(GIRL_BASE_STATS["regen"])),
+    )
+    sw = col_w // len(stats)
+    sy = foot_y + L.sy(28)
+    for idx_s, (lab, val) in enumerate(stats):
+        sx = tx + idx_s * sw
+        if idx_s > 0:
+            pygame.draw.line(screen, (38, 56, 74), (sx - L.sx(12), sy + 4), (sx - L.sx(12), sy + L.sy(48)), 1)
+        blit_text(screen, lab, (sx, sy), L.ss(13), (146, 172, 194))
+        blit_text(screen, val, (sx, sy + L.sy(22)), L.ss(24), WHITE, bold=True, mono=True)
 
-    gap = L.sx(12)
-    pw = (col_w - gap) // 2
-    ph = L.sy(64)
-    row1_y = foot_y + L.sy(28)
-    row2_y = row1_y + ph + L.sy(10)
-    _stat_pill(screen, pygame.Rect(tx, row1_y, pw, ph),
-               "MAX HP", "%d" % int(GIRL_BASE_STATS["hp"]), accent)
-    _stat_pill(screen, pygame.Rect(tx + pw + gap, row1_y, pw, ph),
-               "MOVE SPEED", "%d" % int(GIRL_BASE_STATS["speed"]), accent)
-    _stat_pill(screen, pygame.Rect(tx, row2_y, pw, ph),
-               "MEMORY GRID", "5 × 4 格（可扩容）", accent)
-    _stat_pill(screen, pygame.Rect(tx + pw + gap, row2_y, pw, ph),
-               "WORK REGEN", "%g 秒 / 点" % float(GIRL_BASE_STATS["regen"]), accent)
+    # 初始牌组自选 2 张（CUT 必带 + 从 6 张基础战术牌中任选 2 张）
+    picks = list(starter_picks) if starter_picks is not None else list(DEFAULT_STARTER_PICKS)
+    pick_y = foot_y + L.sy(106)
+    blit_text(screen, "初始牌组 · 必带 CUT + 自选 2 张", (tx, pick_y),
+              L.ss(15), WHITE, bold=True)
+    blit_text(screen, "已选 %d / 2  ·  点击切换" % len(picks), (right, pick_y + L.sy(2)),
+              L.ss(13), accent, mono=True, anchor="topright")
 
-    deck_r = pygame.Rect(tx, row2_y + ph + L.sy(12), col_w, L.sy(44))
-    panel(screen, deck_r, (10, 15, 24), dim(accent, 0.24), L.ss(7))
-    blit_text(screen, "默认牌组  CUT / STRIKE / SHIELD（初始 3 张，可扩容与合成 ++）",
-              (deck_r.x + L.sx(14), deck_r.centery), L.ss(15),
-              (196, 214, 228), anchor="midleft")
+    chip_gap = L.sx(10)
+    chip_w = (col_w - chip_gap * (len(STARTER_CHOICES) - 1)) // len(STARTER_CHOICES)
+    chip_h = L.sy(76)
+    cy0 = pick_y + L.sy(32)
+    hov_desc = None
+    for idx_c, ckey in enumerate(STARTER_CHOICES):
+        cd = CARD_DEFS.get(ckey) or {}
+        ccol = tuple(cd.get("color", CYAN)[:3])
+        selected = ckey in picks
+        cr = pygame.Rect(tx + idx_c * (chip_w + chip_gap), cy0, chip_w, chip_h)
+        hov = mouse is not None and cr.collidepoint(mouse)
+        starter_rects["starter_" + ckey] = cr
+        cs = pygame.Surface((cr.w, cr.h), pygame.SRCALPHA)
+        bg_c = mix((10, 18, 28), ccol, 0.34 if selected else (0.18 if hov else 0.06))
+        pygame.draw.rect(cs, bg_c + (225 if selected else (188 if hov else 128),),
+                         cs.get_rect(), border_radius=12)
+        pygame.draw.rect(cs, (ccol if (selected or hov) else dim(ccol, 0.45)) + (240 if selected else 145,),
+                         cs.get_rect(), 2 if selected else 1, border_radius=12)
+        if selected:
+            pygame.draw.rect(cs, ccol, (8, 2, cr.w - 16, 4), border_radius=2)
+        screen.blit(cs, cr.topleft)
+        cn = cd.get("cn") or ckey
+        blit_text(screen, cn, (cr.centerx, cr.y + L.sy(28)), L.ss(17),
+                  WHITE if (selected or hov) else (186, 206, 222), bold=True, anchor="center")
+        work_v = int(cd.get("work", 0) or 0)
+        blit_text(screen, "W%d" % work_v + (" · 已选" if selected else ""),
+                  (cr.centerx, cr.y + L.sy(54)), L.ss(12),
+                  ccol if selected else (138, 162, 182), mono=False, anchor="center")
+        if hov:
+            hov_desc = "%s（W%d）：%s" % (cn, work_v, cd.get("desc") or "")
+
+    foot_note = hov_desc or "初始插件槽 3 格 · 仓库上限 4 张 · 悬停上方卡牌查看效果"
+    blit_text(screen, foot_note, (tx, rect.bottom - L.sy(26)), L.ss(14),
+              (210, 232, 246) if hov_desc else (156, 182, 204))
+    return starter_rects
 
 
-# ---------------------------------------------------------------- 主线剧情
+# ---------------------------------------------------------------- 主线剧情（无框渐变）
 def _draw_story(screen, rect):
-    panel(screen, rect, (13, 12, 11), dim(AMBER, 0.44), L.ss(10))
-    bracket(screen, (rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2),
-            AMBER, L.sx(16), 2, 180)
+    s = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+    for lx in range(rect.w):
+        f = 1.0 - (lx / float(max(1, rect.w - 1))) ** 1.8
+        a = int(138 * (0.35 + 0.65 * f))
+        pygame.draw.line(s, (10, 15, 24, a), (lx, 0), (lx, rect.h - 1))
+    screen.blit(s, rect.topleft)
+    pygame.draw.rect(screen, AMBER, (rect.x, rect.y + L.sy(8), L.sx(4), rect.h - L.sy(16)), border_radius=2)
     blit_text(screen, "主线剧情 // 本局简报",
-              (rect.x + L.sx(24), rect.y + L.sy(16)), L.ss(15), AMBER,
+              (rect.x + L.sx(22), rect.y + L.sy(14)), L.ss(14), AMBER,
               bold=True, mono=True)
-    blit_text(screen, "MAIN STORY", (rect.right - L.sx(24), rect.y + L.sy(18)),
-              L.ss(12), DIM2, mono=True, anchor="topright")
-    pygame.draw.line(screen, dim(AMBER, 0.24),
-                     (rect.x + L.sx(22), rect.y + L.sy(46)),
-                     (rect.right - L.sx(22), rect.y + L.sy(46)), 1)
-    y = rect.y + L.sy(58)
-    maxw = rect.w - L.sx(48)
+    y = rect.y + L.sy(48)
+    maxw = rect.w - L.sx(38)
     for i, para in enumerate(MAIN_STORY):
-        color = mix(AMBER, WHITE, 0.25) if i == len(MAIN_STORY) - 1 else (234, 240, 246)
-        used = draw_wrap(screen, para, (rect.x + L.sx(24), y),
-                         L.ss(18), color, maxw, L.ss(28))
-        y += used + L.sy(14)
+        color = mix(AMBER, WHITE, 0.30) if i == len(MAIN_STORY) - 1 else (232, 240, 248)
+        used = draw_wrap(screen, para, (rect.x + L.sx(22), y),
+                         L.ss(20), color, maxw, L.ss(31))
+        y += used + L.sy(16)
 
 
-# ---------------------------------------------------------------- 情报条
+# ---------------------------------------------------------------- 情报条（无框透明渐变）
 def _draw_intel(screen, rect, t, seed):
     tip, slot, idx = intel_for_time(t, seed)
-    panel(screen, rect, (8, 13, 21), dim(CYAN, 0.34), L.ss(8))
-    # 左侧强调光条
+    s = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+    for lx in range(rect.w):
+        f = min(1.0, lx / 120.0, (rect.w - 1 - lx) / 120.0)
+        pygame.draw.line(s, (8, 14, 24, int(156 * (f ** 0.8))), (lx, 0), (lx, rect.h - 1))
+    screen.blit(s, rect.topleft)
     pygame.draw.rect(screen, AMBER,
-                     (rect.x + 2, rect.y + L.sy(14), L.sx(4), rect.h - L.sy(28)),
+                     (rect.x + L.sx(6), rect.y + L.sy(18), L.sx(4), rect.h - L.sy(36)),
                      border_radius=2)
     cy = rect.centery
-    pr = blit_text(screen, INTEL_PREFIX, (rect.x + L.sx(26), cy),
+    pr = blit_text(screen, INTEL_PREFIX, (rect.x + L.sx(28), cy),
                    L.ss(18), AMBER, bold=True, anchor="midleft")
     blit_text(screen, tip, (pr.right + L.sx(16), cy), L.ss(18), WHITE,
               anchor="midleft")
@@ -350,54 +381,48 @@ def _draw_intel(screen, rect, t, seed):
 # ---------------------------------------------------------------- 入口界面
 def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
                has_save=False, progress=None, placeholder=False,
-               save_girl=None):
-    """林海远征入口：饱满双栏布局（左：标题/法则/主线简报/满宽行动钮；右：大幅自机档案；底：扩充情报条）。"""
+               save_girl=None, starter_picks=None, mouse=None):
+    """林海远征入口：去框化通透双栏布局（左：标题/简明主线/操作钮；右：开放自机档案；底：无框情报带）。"""
     girl = GIRL_BY_ID.get(girl_id, GIRLS[0])
 
     draw_title_bg(screen, t)
     shade = pygame.Surface((W, H), pygame.SRCALPHA)
-    shade.fill((4, 7, 13, 136))
+    shade.fill((4, 8, 15, 148))
     screen.blit(shade, (0, 0))
 
     # ---- 左栏：x0=84, col_w=706
     x0 = L.sx(84)
     col_w = L.sx(706)
-    blit_text(screen, MODE_EYEBROW, (x0, L.sy(48)), L.ss(14), CYAN,
+    blit_text(screen, MODE_EYEBROW, (x0, L.sy(54)), L.ss(14), CYAN,
               bold=True, mono=True)
-    blit_text(screen, MODE_TITLE, (x0 - L.sx(4), L.sy(74)), L.ss(86), WHITE,
+    blit_text(screen, MODE_TITLE, (x0 - L.sx(4), L.sy(80)), L.ss(86), WHITE,
               bold=True, shadow=4)
-    blit_text(screen, "第一层 · 运行时层", (x0, L.sy(192)), L.ss(34), CYAN,
+    blit_text(screen, "第一层 · 运行时层", (x0, L.sy(196)), L.ss(32), CYAN,
               bold=True)
-    # 右侧区域风物副标签
-    zone_pill = pygame.Rect(x0 + col_w - L.sx(236), L.sy(196), L.sx(236), L.sy(38))
-    panel(screen, zone_pill, (10, 18, 28), dim(CYAN, 0.36), L.ss(8))
-    blit_text(screen, "内存群岛 · 分支浅层", zone_pill.center, L.ss(15),
-              (186, 224, 238), anchor="center")
+    blit_text(screen, "内存群岛 · 分支浅层", (x0 + col_w, L.sy(206)), L.ss(16),
+              (170, 210, 228), anchor="topright")
 
-    _divider(screen, x0, x0 + col_w, L.sy(250))
+    _divider(screen, x0, x0 + col_w, L.sy(248))
 
-    # 层法则高亮条
-    law_r = pygame.Rect(x0, L.sy(266), col_w, L.sy(46))
-    panel(screen, law_r, (10, 17, 26), dim(CYAN, 0.30), L.ss(8))
-    blit_text(screen, LAW, (law_r.x + L.sx(20), law_r.centery),
-              L.ss(21), WHITE, bold=True, anchor="midleft")
-    blit_text(screen, "LAYER RULE", (law_r.right - L.sx(18), law_r.centery),
-              L.ss(11), DIM2, mono=True, anchor="midright")
+    # 法则一行轻提示（无盒）
+    pygame.draw.circle(screen, CYAN, (x0 + L.sx(8), L.sy(282)), max(3, L.ss(4)))
+    blit_text(screen, LAW, (x0 + L.sx(24), L.sy(282)), L.ss(21), WHITE,
+              bold=True, anchor="midleft")
 
-    # 主线剧情 // 本局简报（加大字号与留白节奏）
-    story_r = pygame.Rect(x0, L.sy(328), col_w, L.sy(316))
+    # 精简无框主线简报
+    story_r = pygame.Rect(x0, L.sy(320), col_w, L.sy(254))
     _draw_story(screen, story_r)
 
-    # 行动按钮区（与简报同宽，彻底告别右侧黑色空洞）
+    # 行动按钮区
     buttons = {}
-    y = story_r.bottom + L.sy(20)
+    y = story_r.bottom + L.sy(34)
     if placeholder:
-        blit_text(screen, "当前使用占位地图", (x0, y - L.sy(16)),
+        blit_text(screen, "当前使用占位地图", (x0, y - L.sy(18)),
                   L.ss(12), AMBER, mono=True)
     buttons["enter"] = button(
-        screen, (x0, y, col_w, L.sy(94)),
-        "进入第一层", CYAN, "默认牌组 · 每次出发自动随机分支林海", size=L.ss(32))
-    y = buttons["enter"].bottom + L.sy(16)
+        screen, (x0, y, col_w, L.sy(96)),
+        "进入第一层", CYAN, "每次出发自动随机生成全新 Git 分支林海", size=L.ss(32))
+    y = buttons["enter"].bottom + L.sy(18)
 
     if has_save:
         bits = []
@@ -410,27 +435,30 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
         cont_w = L.sx(464)
         gap_b = L.sx(16)
         buttons["continue"] = button(
-            screen, (x0, y, cont_w, L.sy(74)), "继续上次远征", GREEN,
+            screen, (x0, y, cont_w, L.sy(76)), "继续上次远征", GREEN,
             sub, size=L.ss(22))
         buttons["back"] = button(
-            screen, (x0 + cont_w + gap_b, y, col_w - cont_w - gap_b, L.sy(74)),
+            screen, (x0 + cont_w + gap_b, y, col_w - cont_w - gap_b, L.sy(76)),
             "返回标题", DIM, size=L.ss(19))
         hint = "Enter 开始   ·   C 继续   ·   Esc 返回"
     else:
         buttons["back"] = button(
-            screen, (x0, y, col_w, L.sy(64)),
+            screen, (x0, y, col_w, L.sy(66)),
             "返回标题", DIM, size=L.ss(20))
         hint = "Enter 开始   ·   Esc 返回"
 
-    hint_y = buttons["back"].bottom + L.sy(18)
+    hint_y = buttons["back"].bottom + L.sy(22)
     blit_text(screen, hint, (x0, hint_y), L.ss(14), DIM2, mono=True)
 
-    # ---- 右栏：自机档案（与左栏上下齐平）
-    _draw_pilot(screen, pygame.Rect(L.sx(826), L.sy(54), L.sx(1010),
-                                    L.sy(866)), girl, t)
+    # ---- 右栏：开放自机档案（含初始自选 2 张卡牌）
+    starter_rects = _draw_pilot(
+        screen, pygame.Rect(L.sx(826), L.sy(54), L.sx(1010), L.sy(866)),
+        girl, t, starter_picks=starter_picks, mouse=mouse,
+    )
+    buttons.update(starter_rects)
 
-    # ---- 底部：扩充版「现在可以公布的情报」轮播栏
-    _draw_intel(screen, pygame.Rect(x0, L.sy(948), L.sx(1752), L.sy(86)),
+    # ---- 底部：无框情报轮播带
+    _draw_intel(screen, pygame.Rect(x0, L.sy(948), L.sx(1752), L.sy(82)),
                 t, seed)
 
     return buttons

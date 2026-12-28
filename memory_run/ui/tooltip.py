@@ -39,8 +39,20 @@ def card_tooltip_data(card_or_key):
 
 
 def plugin_tooltip_data(item):
-    """item 可为 resolved_plugins 条目或含 def 的商店插件近似结构。"""
+    """item 可为插件 id 字符串、resolved_plugins 条目或含 def 的商店插件结构。"""
     if not item:
+        return None
+    if isinstance(item, str):
+        try:
+            from memory_run.content import plugin_pool
+            resolved = plugin_pool.get_plugin(item)
+        except Exception:
+            resolved = None
+        if isinstance(resolved, dict):
+            item = dict(resolved)
+        else:
+            item = {"id": item, "name": item}
+    if not isinstance(item, dict):
         return None
     pdef = item.get("def") if isinstance(item.get("def"), dict) else item
     pdef = pdef or {}
@@ -65,6 +77,42 @@ def plugin_tooltip_data(item):
         "footer": "装在 AI 娘的插件槽里自动生效；满槽替换会销毁旧插件，不退碎片。",
         "accent": accent,
     }
+
+
+def resource_tooltip_data(kind, count=0, cap=0):
+    """REF / MERGE / REVERT / 调优等仓库实体道具的悬浮说明。"""
+    k = str(kind or "").lower()
+    if k == "ref":
+        return {
+            "tag": "ITEM  //  核心锚点",
+            "title": "REF 免死锚点",
+            "subtitle": "STRONG REF",
+            "meta": "当前持有 %d / %d  ·  极稀缺保命资源" % (int(count), max(1, int(cap or 2))),
+            "body": "在战斗中生命归零时自动触发一次免死重连：回血 50%、清空周围弹幕并赋予短暂无敌。整局极难获取，请珍惜每一次锚点。",
+            "footer": "开局赠送 1 枚，持有上限 2 枚；仅少数奇遇与限购黑市有售。",
+            "accent": (255, 204, 102),
+        }
+    if k == "merge":
+        return {
+            "tag": "ITEM  //  分支工具",
+            "title": "MERGE 分支合并",
+            "subtitle": "GIT MERGE",
+            "meta": "当前持有 %d / %d  ·  地图节点使用" % (int(count), max(1, int(cap or 3))),
+            "body": "在地图中点击【合并相邻分支】可跨线接通同段邻近节点，并从效果池随机抽取 1 条强化增益带入下一战；但有 35% 概率伴随合并冲突（下一战额外增益与风险并存）。",
+            "footer": "开局赠送 1 次；可在商店或奇遇中补充。",
+            "accent": (93, 224, 255),
+        }
+    if k == "revert":
+        return {
+            "tag": "ITEM  //  时间工具",
+            "title": "REVERT 节点回退",
+            "subtitle": "GIT REVERT",
+            "meta": "当前持有 %d / %d  ·  地图节点使用" % (int(count), max(1, int(cap or 4))),
+            "body": "在地图中点击上一节点即可回退一步，重新选择其他分支路线；回退不会恢复已消耗的战斗血量，但能让你绕开险境或补进商店。",
+            "footer": "持有上限 4 次；可在商店或奇遇中补充。",
+            "accent": (176, 134, 255),
+        }
+    return None
 
 
 def draw_tooltip(screen, mouse, data, max_width=620):

@@ -60,95 +60,93 @@ def _card_cn(key):
 
 
 def effect_text(eff):
-    """把一条效果写成玩家能看懂的代价 / 收益文案（实际数值）。"""
+    """把一条效果写成简洁直观的代价 / 收益标签（降低阅读成本）。"""
     kind = eff.get("type")
     delta = int(eff.get("delta", 0) or 0)
     count = int(eff.get("count", 1) or 1)
     if kind == "memory_cells":
         return "内存格 +%d" % delta
     if kind == "work_cap":
-        return "工作内存上限 +%d" % delta
+        return "工作上限 +%d" % delta
     if kind == "write_power":
-        return "写入基础伤害 +%d" % delta
+        return "WRITE 伤害 +%d" % delta
     if kind == "backpack_capacity":
-        return "存储扩容 +%d 格（每 2 格 +1 手牌上限）" % delta
+        return "存储 +%d 格（每 2 格 +1 手牌）" % delta
     if kind == "work_regen_pct":
-        return "工作内存恢复速度 +%d%%" % int(eff.get("pct", 0) or 0)
+        return "工作回充 +%d%%" % int(eff.get("pct", 0) or 0)
     if kind == "write_damage_pct":
-        return "写入伤害 +%d%%" % int(eff.get("pct", 0) or 0)
+        return "WRITE +%d%%" % int(eff.get("pct", 0) or 0)
     if kind == "rewind":
-        return "REVERT 回退 +%d" % delta
+        return "REVERT +%d" % delta
     if kind == "jump":
-        return "MERGE 合并 +%d" % delta
+        return "MERGE +%d" % delta
     if kind == "ref":
-        return "REF 免死锚点 +%d" % delta
+        return "REF 锚点 +%d" % delta
     if kind == "shop_slots":
-        return "商店货架上限 +%d 格" % delta
+        return "商店货架 +%d 格" % delta
     if kind == "card_draft":
         tier = eff.get("rarity")
         tag = ("稀有牌" if tier == 2
-               else ("稀有度 ≥%s 的牌" % tier if tier is not None else "卡牌"))
+               else ("高阶牌" if tier is not None else "卡牌"))
         show = max(1, int(eff.get("show", 4) or 4))
-        return "%s %d 选 %d%s" % (
+        return "%s %d选%d%s" % (
             tag, show, min(show, max(1, count)),
-            "（已升级）" if eff.get("upgraded") else "")
+            "（++）" if eff.get("upgraded") else "")
     if kind == "card_work_discount":
-        show = eff.get("show")
-        where = "从 %d 张候选牌中" % int(show) if show else "自选"
-        return "%s选择 %d 张，工作内存消耗 −1" % (where, count)
+        return "自选 %d 张牌减费 −1" % count
     if kind == "grant_set_piece":
-        return "自选 %d 枚套装组件（集齐后改选可用插件）" % count
+        return "套装组件 ×%d" % count
     if kind == "uninstall_random_plugin":
-        return "自选卸下 %d 枚已装插件（保留插件槽）" % count
+        return "卸下 %d 枚插件" % count
     if kind == "hp":
-        return "恢复 %d 点生命值" % delta if delta > 0 else "失去 %d 点生命值（最低剩 1 点）" % (-delta)
+        return "生命 +%d" % delta if delta > 0 else "生命 -%d" % (-delta)
     if kind == "max_hp":
         if delta > 0 and eff.get("heal_same"):
-            return "生命上限 +%d，并回复等量生命值" % delta
+            return "生命上限 +%d（同步回血）" % delta
         return "生命上限 +%d" % delta if delta > 0 else "生命上限 -%d" % (-delta)
     if kind == "speed":
         return "移速 +%d" % delta if delta > 0 else "移速 -%d" % (-delta)
     if kind == "shards":
-        return "获得碎片 ×%d" % delta if delta > 0 else "支付碎片 ×%d" % (-delta)
+        return "碎片 +%d" % delta if delta > 0 else "碎片 -%d" % (-delta)
     if kind == "card":
-        return "获得「%s」×%d" % (_card_cn(eff.get("key")), count)
+        return "卡牌「%s」" % _card_cn(eff.get("key")) if count == 1 else "卡牌「%s」×%d" % (_card_cn(eff.get("key")), count)
     if kind == "card_random":
-        return "随机获得 %d 张牌" % count
+        return "随机卡牌 ×%d" % count
     if kind == "card_random_upgraded":
-        return "随机获得 %d 张 ++ 牌" % count
+        return "随机 ++ 卡牌 ×%d" % count
     if kind == "repair_dead":
-        return "修复 %d 个坏死格" % count
+        return "修复坏死格 ×%d" % count
     if kind == "lose_card":
-        return "随机失去 %d 张牌" % count if count > 1 else "随机失去 1 张牌"
+        return "失去 %d 张随机牌" % count
     if kind == "remove_card":
-        return "交出「%s」×%d" % (_card_cn(eff.get("key")), count)
+        return "交出「%s」" % _card_cn(eff.get("key")) if count == 1 else "交出「%s」×%d" % (_card_cn(eff.get("key")), count)
     if kind == "remove_rarity_card":
         return "交出 %d 张稀有牌" % count
     if kind == "remove_upgraded_card":
         return "交出 %d 张 ++ 牌" % count
     if kind == "uninstall_plugin":
-        return "自选交出 %d 枚已装插件" % count
+        return "交出 %d 枚插件" % count
     if kind == "plugin_draft":
         show = max(1, int(eff.get("show", 3) or 3))
-        return "从 %d 枚未拥有插件中自选 %d 枚" % (show, min(show, max(1, count)))
+        return "插件 %d选%d" % (show, min(show, max(1, count)))
     if kind == "hand_limit":
-        return "手牌上限 +%d（永久，最多 5）" % delta
+        return "手牌上限 +%d" % delta
     if kind == "copy_card":
-        return "复制牌组中任意 %d 张牌（保留 ++）" % count
+        return "复制 %d 张已有牌" % count
     if kind == "upgrade_card":
         key = eff.get("key")
-        return ("升级「%s」到 ++" % _card_cn(key) if key
-                else "自选 %d 张已有牌升级为 ++" % count)
+        return ("「%s」升级 ++" % _card_cn(key) if key
+                else "自选 %d 张牌升级 ++" % count)
     if kind == "grant_plugin":
         if eff.get("id"):
-            return "获得插件「%s」" % plugin_pool.plugin_name(eff.get("id"))
-        return "随机获得一个插件"
+            return "插件「%s」" % plugin_pool.plugin_name(eff.get("id"))
+        return "随机插件 ×1"
     if kind == "lose_plugin":
-        return "随机失去 %d 枚已装插件" % count
+        return "失去 %d 枚插件" % count
     if kind == "plugin_capacity":
-        return "插件容量 +%d" % delta if delta > 0 else "插件容量 -%d" % (-delta)
+        return "插件槽 +%d" % delta if delta > 0 else "插件槽 -%d" % (-delta)
     if kind == "necro":
-        return "增加 %d 个坏死格" % count
+        return "坏死格 +%d" % count
     return str(kind)
 
 
@@ -356,7 +354,7 @@ def _header(screen, session, run, accent):
     g = getattr(getattr(run, "deck", None), "grid", None)
     mem_str = ("%d×%d(坏%d)" % (int(g.w), int(g.h), len(g.dead))) if g is not None else "--"
     plg_str = "%d/%d" % (len(getattr(run, "plugins", []) or []),
-                         int(getattr(run, "plugin_capacity", 4) or 4))
+                         int(getattr(run, "plugin_capacity", 3) or 3))
     text = "HP %.0f/%.0f   ·   碎片 %d   ·   内存 %s   ·   插件 %s   ·   移速 %.0f" % (
         float(run.hp), float(run.max_hp), int(getattr(run, "shards", 0)),
         mem_str, plg_str, float(getattr(run, "speed", 0)))
@@ -379,10 +377,10 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
         right_size = 310
     else:
         left_cx = 560
-        foot_y = 1130
-        max_h = 810
+        foot_y = 1096
+        max_h = 790
         right_cx = 1960
-        right_cy = 580
+        right_cy = 565
         right_size = 300
 
     dialogue_ui.draw_pilot_stage(
@@ -406,46 +404,56 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
             )
             plate_y = right_cy + 196
         if npc_name:
+            # 去框化透明排版名牌（告别偷懒矩形框：柔和暗雾 + 大字主名 + 细光丝 + 概念副注）
             concept = _npc_concept(session.content)
+            pw = max(280, int(text_w(npc_name, 25, bold=True)) + 64,
+                     int(text_w(concept, 14)) + 56 if concept else 0)
+            ph = 76 if concept else 48
+            mist = pygame.Surface((pw, ph), pygame.SRCALPHA)
+            for mx in range(pw):
+                f = 1.0 - abs((mx / float(max(1, pw - 1))) * 2.0 - 1.0)
+                a = int(150 * (f ** 1.25))
+                pygame.draw.line(mist, (5, 11, 20, a), (mx, 0), (mx, ph - 1))
+            screen.blit(mist, (right_cx - pw // 2, plate_y))
+            blit_text(screen, npc_name, (right_cx, plate_y + (22 if concept else 24)), 25,
+                      WHITE, bold=True, anchor="center", shadow=2)
+            # 短渐隐装饰光丝
+            lw = min(140, pw - 60)
+            ls = pygame.Surface((lw, 2), pygame.SRCALPHA)
+            for lx in range(lw):
+                f = 1.0 - abs((lx / float(max(1, lw - 1))) * 2.0 - 1.0)
+                ls.set_at((lx, 0), accent + (int(210 * f),))
+            screen.blit(ls, (right_cx - lw // 2, plate_y + 42))
             if concept:
-                pw = max(296, int(text_w(npc_name, 20, bold=True)) + 48,
-                         int(text_w(concept, 13)) + 44)
-                nr = pygame.Rect(right_cx - pw // 2, plate_y, pw, 62)
-                panel(screen, nr, fill=(10, 18, 28), line=dim(accent, 0.78),
-                      radius=12, width=1, alpha=232)
-                blit_text(screen, npc_name, (nr.centerx, nr.y + 21), 20,
-                          WHITE, bold=True, anchor="center")
-                blit_text(screen, concept, (nr.centerx, nr.y + 46), 13,
-                          mix(accent, WHITE, 0.35), anchor="center")
-            else:
-                nr = pygame.Rect(right_cx - 146, plate_y, 292, 42)
-                panel(screen, nr, fill=(10, 18, 28), line=dim(accent, 0.72),
-                      radius=12, width=1, alpha=224)
-                blit_text(screen, npc_name, nr.center, 19, WHITE,
-                          bold=True, anchor="center")
+                blit_text(screen, concept, (right_cx, plate_y + 58), 14,
+                          mix(accent, WHITE, 0.36), anchor="center", shadow=1)
 
 
 def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
                      reason="", hover=False, mouse=None):
     """AVG 经典居中横向决策条：字大清晰、严格居中、支持卡牌/插件子块悬停预览。"""
-    r = pygame.Rect(rect)
+    from memory_run.ui import ui_feel
+    _k = ui_feel.FX.spring(("choice", index), hover and not unavailable, speed=18.0)
+    r = pygame.Rect(rect).inflate(int(round(18 * _k)), int(round(6 * _k)))
     if unavailable:
         fill = (10, 14, 20)
         border = (54, 64, 78)
+        bg_alpha = 148
     elif hover:
-        fill = mix((13, 24, 38), accent, 0.22)
+        fill = mix((13, 24, 38), accent, 0.24)
         border = accent
+        bg_alpha = 216
     else:
-        fill = (10, 19, 31)
-        border = dim(accent, 0.72)
+        fill = (9, 17, 28)
+        border = dim(accent, 0.42)
+        bg_alpha = 172
     if hover and not unavailable:
         glow(screen, r.centerx, r.centery, int(r.w * 0.42), accent, 0.14)
     panel(screen, r, fill=fill, line=border, radius=18,
-          width=3 if (hover and not unavailable) else 2, alpha=236)
+          width=2 if (hover and not unavailable) else 1, alpha=bg_alpha)
     # 左右柔和强调边线
-    side_col = border if not unavailable else (54, 64, 78)
-    pygame.draw.rect(screen, side_col, (r.x + 2, r.y + 18, 4, r.h - 36), border_radius=2)
-    pygame.draw.rect(screen, side_col, (r.right - 6, r.y + 18, 4, r.h - 36), border_radius=2)
+    side_col = accent if not unavailable else (54, 64, 78)
+    pygame.draw.rect(screen, side_col, (r.x + 2, r.y + 20, 4, r.h - 40), border_radius=2)
 
     # 左侧居中菱形/圆角数字序号
     badge = pygame.Rect(r.x + 26, r.centery - 24, 48, 48)
@@ -528,6 +536,8 @@ def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
                       bold=True, anchor="center")
             chip_hits.append((cr, pv["tooltip"]))
             cx0 += pw + gap
+    ui_feel.FX.draw_sheen(screen, r, ("choice", index), hover and not unavailable,
+                          color=accent, radius=18)
     return chip_hits
 
 
@@ -756,13 +766,19 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
         feedback = (opt_sel.get("anomaly_feedback") or opt_sel.get("feedback", "")) if anom_hit else opt_sel.get("feedback", "")
     log_lines = _localize_log((session.result or {}).get("log") or [])
     if log_lines:
-        log_bar = pygame.Rect(160, 892, W - 320, 74)
+        # 透明渐隐结算横幅（置于对话框上方且留足安全间距，不遮挡说话人名牌）
+        log_bar = pygame.Rect(220, 1026, W - 440, 56)
         bar_col = GOLD if anom_hit else (GAIN_COLOR if session.kind == "event" else COST_COLOR)
-        panel(screen, log_bar, fill=(24, 20, 10) if anom_hit else (9, 20, 30),
-              line=dim(bar_col, 0.85), radius=14, width=2 if anom_hit else 1, alpha=242)
+        ls = pygame.Surface((log_bar.w, log_bar.h), pygame.SRCALPHA)
+        for lx in range(log_bar.w):
+            f = min(1.0, lx / 120.0, (log_bar.w - 1 - lx) / 120.0)
+            a = int(172 * (f ** 0.8))
+            pygame.draw.line(ls, ((26, 20, 8) if anom_hit else (8, 18, 28)) + (a,),
+                             (lx, 0), (lx, log_bar.h - 1))
+        screen.blit(ls, log_bar.topleft)
         prefix = "异变逆转暴击  ·  " if anom_hit else "结算结果  ·  "
         blit_text(screen, prefix + "  /  ".join(log_lines[:3]),
-                  log_bar.center, 20, bar_col, bold=True, anchor="center")
+                  log_bar.center, 21, bar_col, bold=True, anchor="center", shadow=1)
     box_ui = dialogue_ui.draw_avg_box(
         screen,
         speaker=(pilot if (session.kind == "event" or anom_hit) else "系统回执"),

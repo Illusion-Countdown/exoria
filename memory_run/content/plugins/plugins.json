@@ -8,7 +8,7 @@
       "PLG_PARITY_BIT", "PLG_COPY", "PLG_COMPOUND_INTEREST", "PLG_CLEAR_REBATE",
       "PLG_EVENT_DIVIDEND", "PLG_SHOP_MEMBER", "PLG_FULL_POWER", "PLG_MEMORY_COMPRESS",
       "PLG_CACHE_WARMUP", "PLG_BRANCH_PREDICT", "PLG_WATCHDOG", "PLG_GC_RECLAIM",
-      "PLG_L1_PREFETCH"
+      "PLG_L1_PREFETCH", "PLG_ZERO_COPY", "PLG_RING_BUFFER", "PLG_SPECULATIVE"
     ]
   },
   "shop": {
@@ -252,6 +252,37 @@
       "triggers": [{"type": "passive", "effects": [
         {"type": "stat", "stat": "card_uses", "op": "add", "value": 1},
         {"type": "stat", "stat": "card_damage", "op": "mul", "value": 0.9}
+      ]}]
+    },
+    {
+      "id": "PLG_ZERO_COPY", "name": "零拷贝直通", "en": "ZERO-COPY", "rarity": 1, "price": 7,
+      "origin": "容器温室 · 桑德",
+      "desc": "每打出一张牌时，向最近敌方发送 6 点零拷贝脉冲；每场最多 6 次。",
+      "triggers": [{"type": "battle", "on": "BATTLE_CARD_CAST", "uses": {"max": 6, "per": "battle"}, "effects": [
+        {"type": "damage", "target": "nearest", "amount": 6}
+      ]}]
+    },
+    {
+      "id": "PLG_RING_BUFFER", "name": "环形缓冲", "en": "RING BUFFER", "rarity": 2, "price": 9,
+      "origin": "根目录时钟塔",
+      "desc": "移速 +12%；战斗中每 10 秒积蓄 1 层「下张牌伤害 +15」，最多 2 层。",
+      "triggers": [
+        {"type": "passive", "effects": [
+          {"type": "stat", "stat": "speed", "op": "mul", "value": 1.12}
+        ]},
+        {"type": "time", "every_s": 10, "effects": [
+          {"type": "buff", "stat": "card_damage", "op": "add", "value": 15, "stack_max": 2, "consume_on": "BATTLE_CARD_CAST"}
+        ]}
+      ]
+    },
+    {
+      "id": "PLG_SPECULATIVE", "name": "投机执行", "en": "SPECULATIVE EXEC", "rarity": 2, "price": 9,
+      "origin": "并行晶核工坊 · 黄仁勋",
+      "desc": "受击闪避 +15%，移速 +15%；代价：生命上限 −10%。",
+      "triggers": [{"type": "passive", "effects": [
+        {"type": "stat", "stat": "dodge_chance", "op": "add", "value": 0.15},
+        {"type": "stat", "stat": "speed", "op": "mul", "value": 1.15},
+        {"type": "stat", "stat": "max_hp", "op": "mul", "value": 0.9}
       ]}]
     }
   ],

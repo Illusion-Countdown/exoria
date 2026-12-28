@@ -23,7 +23,9 @@ from memory_run.ui import layout as L
 from memory_run.ui import theme as T
 from memory_run.ui.render import draw_wrap
 from memory_run.ui.screens import _tbutton, draw_title_bg
-from memory_run.ui.tooltip import card_tooltip_data, draw_tooltip, plugin_tooltip_data
+from memory_run.ui.tooltip import (
+    card_tooltip_data, draw_tooltip, plugin_tooltip_data, resource_tooltip_data,
+)
 
 
 LAYER_CN = {"runtime": "运行时层", "application": "应用层", "kernel": "内核层"}
@@ -96,16 +98,16 @@ def _draw_npc_counter(screen, run, session, rect, mouse=None):
         "name": "哈希", "concept": "哈希表 · 键值典藏师",
         "greet": "欢迎光临黑市，慢慢挑选。",
     }
-    blit_text(screen, "SHOPKEEPER  //  黑市柜台", (r.x + 28, r.y + 28), 12,
+    blit_text(screen, "SHOPKEEPER  //  黑市柜台", (r.x + 28, r.y + 26), 15,
               dim(GOLD, 0.90), bold=True, mono=True)
-    # 角色双行铭牌（主名 + 下方小字计算机概念注释）
-    blit_text(screen, npc.get("name", "店主"), (r.x + 28, r.y + 56), 34,
+    # 角色双行铭牌（主名 + 下方清晰计算机概念注释）
+    blit_text(screen, npc.get("name", "店主"), (r.x + 28, r.y + 54), 38,
               WHITE, bold=True)
-    blit_text(screen, npc.get("concept", "商店主理"), (r.x + 30, r.y + 100), 15,
+    blit_text(screen, npc.get("concept", "商店主理"), (r.x + 30, r.y + 102), 18,
               GOLD)
 
     # 预留 NPC 立绘大舞台（未来放入商店老板立绘 PNG 即直接居中显示于此框内）
-    stage = pygame.Rect(r.x + 28, r.y + 136, r.w - 56, 620)
+    stage = pygame.Rect(r.x + 28, r.y + 140, r.w - 56, 590)
     panel(screen, stage, fill=(8, 13, 21), line=dim(GOLD, 0.36), radius=20, width=1, alpha=235)
     # 舞台氛围光环 + 细网格装饰
     glow(screen, stage.centerx, stage.centery - 20, 220, GOLD, 0.14)
@@ -113,58 +115,58 @@ def _draw_npc_counter(screen, run, session, rect, mouse=None):
     for gy in range(stage.y + 44, stage.bottom - 20, 48):
         pygame.draw.line(screen, (22, 30, 42), (stage.x + 18, gy), (stage.right - 18, gy), 1)
     # 优雅几何店主柜台剪影占位（无外部贴图时的干净占位）
-    cx, cy = stage.centerx, stage.centery - 18
-    pygame.draw.circle(screen, dim(GOLD, 0.24), (cx, cy - 88), 58)
-    pygame.draw.circle(screen, dim(GOLD, 0.72), (cx, cy - 88), 58, 2)
-    shoulders = pygame.Rect(cx - 110, cy - 12, 220, 196)
-    pygame.draw.rect(screen, dim(GOLD, 0.18), shoulders, border_top_left_radius=92, border_top_right_radius=92,
+    cx, cy = stage.centerx, stage.centery - 24
+    pygame.draw.circle(screen, dim(GOLD, 0.24), (cx, cy - 84), 56)
+    pygame.draw.circle(screen, dim(GOLD, 0.72), (cx, cy - 84), 56, 2)
+    shoulders = pygame.Rect(cx - 108, cy - 12, 216, 188)
+    pygame.draw.rect(screen, dim(GOLD, 0.18), shoulders, border_top_left_radius=90, border_top_right_radius=90,
                      border_bottom_left_radius=24, border_bottom_right_radius=24)
-    pygame.draw.rect(screen, dim(GOLD, 0.65), shoulders, 2, border_top_left_radius=92, border_top_right_radius=92,
+    pygame.draw.rect(screen, dim(GOLD, 0.65), shoulders, 2, border_top_left_radius=90, border_top_right_radius=90,
                      border_bottom_left_radius=24, border_bottom_right_radius=24)
     # 柜台横条与留白提示标
-    pygame.draw.line(screen, dim(GOLD, 0.75), (stage.x + 26, stage.bottom - 124),
-                     (stage.right - 26, stage.bottom - 124), 2)
+    pygame.draw.line(screen, dim(GOLD, 0.75), (stage.x + 26, stage.bottom - 118),
+                     (stage.right - 26, stage.bottom - 118), 2)
     blit_text(screen, "COUNTER STAGE · 店主立绘预留区",
-              (stage.centerx, stage.bottom - 66), 14, dim(GOLD, 0.80),
+              (stage.centerx, stage.bottom - 72), 17, dim(GOLD, 0.88),
               mono=True, anchor="center")
     blit_text(screen, "交易累积或事件偶遇可永久扩充货架",
-              (stage.centerx, stage.bottom - 38), 13, DIM, anchor="center")
+              (stage.centerx, stage.bottom - 38), 16, (176, 194, 210), anchor="center")
 
     # 店主实时对话气泡
-    bubble = pygame.Rect(r.x + 28, stage.bottom + 20, r.w - 56, 176)
+    bubble = pygame.Rect(r.x + 28, stage.bottom + 18, r.w - 56, 192)
     panel(screen, bubble, fill=(14, 19, 28), line=dim(CYAN, 0.50), radius=16, width=1, alpha=242)
-    blit_text(screen, "「%s」" % npc.get("name", "店主"), (bubble.x + 18, bubble.y + 18),
-              15, GOLD, bold=True)
+    blit_text(screen, "「%s」" % npc.get("name", "店主"), (bubble.x + 20, bubble.y + 18),
+              19, GOLD, bold=True)
     line_txt = getattr(session, "npc_line", None) or npc.get("greet", "")
-    draw_wrap(screen, line_txt, (bubble.x + 18, bubble.y + 48), 17,
-              (224, 236, 246), bubble.w - 36, 26)
+    draw_wrap(screen, line_txt, (bubble.x + 20, bubble.y + 54), 20,
+              (232, 242, 250), bubble.w - 40, 30)
 
     # 底部：货架容量 + 熟客自动扩槽进度 + 付费扩柜按钮
-    card = pygame.Rect(r.x + 28, bubble.bottom + 20, r.w - 56, r.bottom - bubble.bottom - 44)
+    card = pygame.Rect(r.x + 28, bubble.bottom + 18, r.w - 56, r.bottom - bubble.bottom - 42)
     panel(screen, card, fill=(13, 16, 23), line=dim(GOLD, 0.42), radius=16, width=1, alpha=242)
     cur_slots = session.slot_count
     max_slots = session.MAX_SLOT_COUNT
-    blit_text(screen, "货架容量", (card.x + 20, card.y + 24), 15, DIM, anchor="midleft")
+    blit_text(screen, "货架容量", (card.x + 22, card.y + 28), 19, (186, 204, 220), anchor="midleft")
     blit_text(screen, "%d / %d 格" % (cur_slots, max_slots),
-              (card.right - 20, card.y + 24), 20, GOLD, bold=True, mono=True, anchor="midright")
+              (card.right - 22, card.y + 28), 24, GOLD, bold=True, mono=True, anchor="midright")
 
     prog, step, can_more = session.loyalty_status()
     if can_more:
         remain = step - prog
         blit_text(screen, "熟客进度：再成交 %d 单自动 +1 货架" % remain,
-                  (card.x + 20, card.y + 60), 14, (192, 210, 224), anchor="midleft")
-        bar = pygame.Rect(card.x + 20, card.y + 82, card.w - 40, 12)
+                  (card.x + 22, card.y + 68), 17, (206, 222, 236), anchor="midleft")
+        bar = pygame.Rect(card.x + 22, card.y + 92, card.w - 44, 12)
         pygame.draw.rect(screen, (22, 28, 38), bar, border_radius=6)
         if prog > 0:
             fw = int(bar.w * (prog / float(step)))
             pygame.draw.rect(screen, GOLD, (bar.x, bar.y, fw, bar.h), border_radius=6)
     else:
         blit_text(screen, "货架已扩至最大容量（全店生效）",
-                  (card.x + 20, card.y + 66), 15, GREEN, bold=True, anchor="midleft")
+                  (card.x + 22, card.y + 72), 18, GREEN, bold=True, anchor="midleft")
 
     exp_can, _reason = session.can_expand_shelf()
     exp_price = session.expand_shelf_price()
-    exp_rect = pygame.Rect(card.x + 20, card.bottom - 66, card.w - 40, 50)
+    exp_rect = pygame.Rect(card.x + 20, card.bottom - 70, card.w - 40, 54)
     ehov = mouse is not None and exp_rect.collidepoint(mouse)
     pygame.draw.rect(
         screen,
@@ -178,7 +180,7 @@ def _draw_npc_counter(screen, run, session, rect, mouse=None):
     )
     exp_txt = ("货架已满（%d/%d）" % (cur_slots, max_slots) if cur_slots >= max_slots
                else "打点店主 · 扩充货架 +1 格（◆%d）" % exp_price)
-    blit_text(screen, exp_txt, exp_rect.center, 15,
+    blit_text(screen, exp_txt, exp_rect.center, 18,
               WHITE if exp_can else DIM2, bold=True, anchor="center")
     return exp_rect
 
@@ -269,12 +271,12 @@ def draw_shop_v2(screen, run, session, replace_item=None,
     layer = str(getattr(session, "layer", "runtime"))
     layer_cn = LAYER_CN.get(layer, layer)
     blit_text(screen, "NODE EVENT  //  林海事件 · 商店  ·  %s" % layer.upper(),
-              (right_frame.x + 36, right_frame.y + 28), 13, dim(GOLD, 0.90), bold=True, mono=True)
-    blit_text(screen, session.name, (right_frame.x + 36, right_frame.y + 56), 44, GOLD, bold=True)
+              (right_frame.x + 36, right_frame.y + 26), 15, dim(GOLD, 0.90), bold=True, mono=True)
+    blit_text(screen, session.name, (right_frame.x + 36, right_frame.y + 54), 44, GOLD, bold=True)
     rare_pct = int(round(session.rare_chance() * 100))
     subtitle = "%s · 第%d段 · 货架 %d/%d 格 · 含卡牌（稀有%d%%）/ 插件 / 调优强化 / MERGE / REVERT" % (
         layer_cn, session.segment, session.slot_count, session.MAX_SLOT_COUNT, rare_pct)
-    blit_text(screen, subtitle, (right_frame.x + 38, right_frame.y + 114), 15, DIM)
+    blit_text(screen, subtitle, (right_frame.x + 38, right_frame.y + 114), 17, (176, 194, 210))
 
     # 右上角碎片余额与返回按钮
     blit_text(screen, "SHARDS", (right_frame.right - 290, right_frame.y + 34), 12,
@@ -296,17 +298,32 @@ def draw_shop_v2(screen, run, session, replace_item=None,
     rects = _shelf_rects(shelf_area, len(session.items))
     item_rects = []
     hovered_tip = None
+    from memory_run.ui import ui_feel
     for i, item in enumerate(session.items):
         sr = rects[i]
         hov = (bg_mouse is not None and sr.collidepoint(bg_mouse) and item is not None)
-        draw_r = sr.move(0, -6) if hov else sr
+        lift = ui_feel.FX.spring(("shop_item", i), hov, speed=18.0)
+        draw_r = sr.move(0, -int(round(12 * lift))) if lift > 0.01 else sr
+        if lift > 0.02:
+            glow(screen, draw_r.centerx, draw_r.bottom + 6, int(draw_r.w * 0.55), GOLD, 0.10 * lift)
         hit = _draw_shelf_item(screen, run, session, draw_r, item, hover=hov)
+        if item is not None:
+            ui_feel.FX.draw_sheen(screen, draw_r, ("shop_item", i), hov, radius=18)
         item_rects.append(sr if hit is not None else None)
         if hov and item is not None:
-            if item.get("kind") == "card":
+            kind = item.get("kind")
+            if kind == "card":
                 hovered_tip = card_tooltip_data(item["key"])
-            elif item.get("kind") == "plugin":
-                hovered_tip = plugin_tooltip_data(item.get("id"))
+            elif kind == "plugin":
+                hovered_tip = plugin_tooltip_data(item)
+            elif kind == "rewind":
+                held = int(session.map_state.revert_left) if session.map_state else 0
+                hovered_tip = resource_tooltip_data("revert", held, REVERT_LIMIT)
+            elif kind == "jump":
+                held = int(session.map_state.merge_left) if session.map_state else 0
+                hovered_tip = resource_tooltip_data("merge", held, MERGE_LIMIT)
+            elif kind == "tuning" and item.get("key") == "ref_anchor":
+                hovered_tip = resource_tooltip_data("ref", getattr(run, "refs", 0), 2)
 
     # 底部精简双按钮栏：刷新货架 + 打开整备界面
     bar_y = right_frame.bottom - 94

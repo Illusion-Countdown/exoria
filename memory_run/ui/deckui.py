@@ -890,7 +890,7 @@ class DeckEditor:
         """右侧留白列：显示插件容量、已装插件（名称/描述）与空插件位。"""
         p = self._p(2)
         entries = self.plugin_entries()
-        capacity = max(1, int(getattr(self.run, "plugin_capacity", 4) or 4))
+        capacity = max(1, int(getattr(self.run, "plugin_capacity", 3) or 3))
         used = len(self.run.plugins)
         x, w = PLUGIN_X, PLUGIN_W
         top = POOL_TOP

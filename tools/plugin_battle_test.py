@@ -196,6 +196,7 @@ def test_capacity_clamps_and_boss_recalc():
 def test_effect_host_damage_heal_buff_and_time():
     data = _data_with_extra()
     run = _run(data)
+    run.plugin_capacity = 4
     _install(run, "PLG_HOST", "PLG_HEAL", "PLG_BUFF", "PLG_TIME")
     b = _playing(run)
     n = _enemy(b, hp=1000.0)

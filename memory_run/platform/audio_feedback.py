@@ -37,6 +37,7 @@ class BattleAudio:
             (events.BATTLE_BOSS_EXPOSED, self._boss_exposed),
             (events.BATTLE_PLAYER_HURT, self._hurt),
             (events.BATTLE_PLAYER_DIED, self._death),
+            (events.BATTLE_REDUNDANCY, self._ref_revive),
             (events.BATTLE_DASH, self._dash),
             (events.BATTLE_WRITE_HIT, self._write),
             (events.BATTLE_NECRO_BOMB, self._boom),
@@ -128,6 +129,9 @@ class BattleAudio:
 
     def _death(self, p):
         audio.play("death")
+
+    def _ref_revive(self, p):
+        audio.play("ref_revive", 0.95)
 
     def _gc(self, p):
         audio.play("gc")

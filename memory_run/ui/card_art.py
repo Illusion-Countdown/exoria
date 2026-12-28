@@ -295,7 +295,11 @@ def emblem_surface(key, size, color):
                              (center, center + int(r * 0.8)),
                              (center - int(r * 0.7), center)], w)
     else:
-        fn(surf, color, w, r, hi)
+        # 所有 _draw_* 函数以 (r, r) 为局部中心绘制；先绘到临时层再平移到 (center, center)，确保与底光和卡框绝对居中对齐
+        icon_s = pygame.Surface((size, size), pygame.SRCALPHA)
+        fn(icon_s, color, w, r, hi)
+        off = int(round(center - r))
+        surf.blit(icon_s, (off, off))
     _CACHE[cache_key] = surf
     return surf
 

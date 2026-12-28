@@ -170,13 +170,39 @@ def memory_grid_size(base_w, base_h, target_area):
 
 
 class Deck:
-    """网格 + 仓库（放不进网格的卡）。"""
+    """网格 + 仓库（放不进网格的卡，默认上限 4 张）。"""
+
+    VAULT_LIMIT = 4
 
     def __init__(self):
         self.grid = Grid(5, 4)
         self.cards = []
         self.vault = []
         self.rd_cap = 100
+
+    def vault_limit(self):
+        return int(self.VAULT_LIMIT)
+
+    def vault_free_slots(self):
+        return max(0, self.vault_limit() - len(self.vault))
+
+    def vault_full(self):
+        return len(self.vault) >= self.vault_limit()
+
+    def can_fit_on_grid(self, key):
+        if key not in CARD_DEFS:
+            return False
+        probe = Card(key)
+        for rot in (0, 1):
+            for r in range(self.grid.h):
+                for c in range(self.grid.w):
+                    if self.grid.can_place(probe, r, c, rot):
+                        return True
+        return False
+
+    def can_accept_card(self, key):
+        """网格能放下或仓库未满 4 张即可接纳新牌。"""
+        return self.can_fit_on_grid(key) or (not self.vault_full())
 
     # ------------------------------------------------------------ 起始
     def start(self, keys=()):

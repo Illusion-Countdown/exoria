@@ -22,7 +22,7 @@ import math
 from collections import deque
 from pathlib import Path
 
-PLUGIN_CAPACITY_START = 4
+PLUGIN_CAPACITY_START = 3
 
 TRIGGER_TYPES = (
     "passive", "active", "battle", "out_of_battle", "event", "time", "condition",

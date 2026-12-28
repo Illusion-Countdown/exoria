@@ -96,7 +96,7 @@ def main():
     app.draw()
     wh = app.editor
     assert {"start", "back", "repair", "merge"} <= set(wh.buttons)
-    assert wh.buttons["start"].x >= wh._char_rect.x and wh.buttons["repair"].bottom < wh.buttons["start"].top
+    assert wh.buttons["start"].x < wh._char_rect.x and wh.buttons["repair"].bottom < wh.buttons["start"].top
     assert not wh.buttons["repair"].colliderect(wh.buttons["merge"])
     # 按住卡牌时按 R：实际旋转 90°（占格宽高互换），右键可取消持牌
     app.draw()

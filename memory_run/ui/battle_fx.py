@@ -202,12 +202,13 @@ class BattleFx:
         # 左上角“上一次使用”的牌面：纯表现，不改战斗状态
         self.fx.last_cast_card = card
         self.fx.last_cast_ms = pygame.time.get_ticks()
-        self.fx.add_flash(0.025, card.color, 11)
-        self.fx.add_shake(1.2, 9)
+        self.fx.add_flash(0.04, card.color, 10)
+        self.fx.add_shake(2.2, 10)
         if work:
             self.fx.add_text(n.x + 26, n.y - 18, f"-{work} WORK",
                              AMBER, 11, 0.7)
-        self.fx.add_ring(n.x, n.y, 6, 42, card.color, 0.3, 2)
+        self.fx.add_ring(n.x, n.y, 6, 58, card.color, 0.28, 3)
+        self.fx.add_parts(n.x, n.y, card.color, 6, 180, 0.26, 2.0)
         self._card_specific(card, n)
 
     def _card_specific(self, card, n):
@@ -446,14 +447,15 @@ class BattleFx:
         manager = self._enemy_fx()
         if manager is not None and manager.handles_kill(n, p.get("source")):
             # D 的 enemy_break / short_blast / splitter_break 接管主体特效；
-            # 保留轻震屏，避免再叠一层通用碎片和闪屏。
-            self.fx.add_shake(2.0, 8)
+            # 保留利落震屏，避免再叠一层通用碎片和闪屏。
+            self.fx.add_shake(2.8, 9)
             return
         color = NODE_COLOR.get(n.kind, WHITE)
-        self.fx.add_parts(n.x, n.y, color, 12, 160, 0.5, 2.0)
-        self.fx.add_ring(n.x, n.y, 6, 46, color, 0.35, 2)
+        self.fx.add_parts(n.x, n.y, color, 14, 210, 0.45, 2.2)
+        self.fx.add_ring(n.x, n.y, max(6, n.r * 0.6), max(54, n.r + 68), WHITE, 0.24, 3)
+        self.fx.add_ring(n.x, n.y, 6, 48, color, 0.35, 2)
         self.fx.add_flash(0.03, color, 12)
-        self.fx.add_shake(2.0, 8)
+        self.fx.add_shake(3.0, 9)
         if n.data.get("boss"):
             self.fx.add_flash(0.28, WHITE, 3)
             self.fx.add_shake(16, 2.5)
@@ -491,10 +493,11 @@ class BattleFx:
 
     def _gc_erased(self, p):
         n = p["node"]
-        self.fx.add_parts(n.x, n.y, CYAN, 10, 130, 0.5, 1.8)
-        self.fx.add_text(n.x, n.y - n.r - 14, "GC", CYAN, 14, 0.8)
-        self.fx.add_flash(0.025, CYAN, 14)
-        self.fx.add_shake(3, 6)
+        self.fx.add_parts(n.x, n.y, CYAN, 14, 200, 0.5, 2.2)
+        self.fx.add_ring(n.x, n.y, n.r * 0.5, n.r + 64, CYAN, 0.26, 3)
+        self.fx.add_text(n.x, n.y - n.r - 14, "GC", CYAN, 16, 0.8)
+        self.fx.add_flash(0.035, CYAN, 12)
+        self.fx.add_shake(4, 7)
 
     def _cascade(self, p):
         tier, n = p["tier"], p["player"]
@@ -663,10 +666,13 @@ class BattleFx:
 
     def _write_hit(self, p):
         if p["hit"]:
-            self.fx.add_flash(0.018,
-                              (255, 179, 65) if self.girl_id == "claude" else CYAN,
-                              16)
-            self.fx.add_shake(1.8, 10)
+            col = (255, 179, 65) if self.girl_id == "claude" else CYAN
+            self.fx.add_flash(0.022, col, 16)
+            self.fx.add_shake(2.4, 11)
+            tgt = p.get("target") or p.get("node")
+            if tgt is not None and hasattr(tgt, "x"):
+                self.fx.add_ring(tgt.x, tgt.y, 4, getattr(tgt, "r", 20) + 26, col, 0.16, 2)
+                self.fx.add_parts(tgt.x, tgt.y, col, 5, 200, 0.22, 2.0)
 
     def _card_discard(self, p):
         self._last_discard = p

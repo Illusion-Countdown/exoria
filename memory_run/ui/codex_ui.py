@@ -71,26 +71,62 @@ def _draw_wrap(dst, s, pos, size, color, maxw, lh=None, bold=False):
 
 
 def title_entry_rect():
-    """标题栏固定的图鉴入口热区（2K 逻辑坐标）。"""
-    return pygame.Rect(1410, 24, 258, 70)
+    """融入标题居室的「敌人图鉴」交互画框热区（沙发上方三联挂画，2K 逻辑坐标）。"""
+    return pygame.Rect(746, 316, 368, 174)
 
 
 def draw_title_entry(screen, t, mouse=None):
-    """在标题栏画「敌人图鉴」入口；兼容场景标题、旧标题和终端标题。"""
+    """在标题居室三联挂画处绘制融入环境的「敌人图鉴」交互图形（告别突兀顶栏方框）。"""
     rect = title_entry_rect()
     hover = bool(mouse is not None and rect.collidepoint(mouse))
-    accent = _CYAN if hover else _AMBER_DIM
+    accent = _CYAN if hover else _AMBER
+    cx = rect.centerx
     if hover:
-        glow(screen, rect.centerx, rect.centery, 190, _CYAN, 0.12)
-    pygame.draw.rect(screen, (8, 15, 24), rect, border_radius=14)
-    pygame.draw.rect(screen, accent, rect, 2, border_radius=14)
-    # 小书脊：三条竖线，不引入新素材。
-    bx, by = rect.x + 34, rect.centery - 16
-    pygame.draw.rect(screen, accent, (bx, by, 26, 32), 2, border_radius=3)
-    pygame.draw.line(screen, accent, (bx + 8, by), (bx + 8, by + 31), 2)
-    blit_text(screen, "敌人图鉴", (rect.centerx + 15, rect.centery), 25,
-              _WHITE if hover else (226, 220, 204), bold=True, anchor="center")
+        glow(screen, cx, rect.centery, 230, _CYAN, 0.14)
+        # 悬停时柔和光丝勾勒挂画区域
+        s = pygame.Surface((rect.w, rect.h - 24), pygame.SRCALPHA)
+        pygame.draw.rect(s, accent + (135,), s.get_rect(), 2, border_radius=12)
+        screen.blit(s, (rect.x, rect.y))
+    # 挂画正下方居中浮现与居室完全统一的简洁文字标识（零矩形框，与 DeepSeek 头饰留足呼吸感）
+    lbl_y = rect.bottom - 26
+    blit_text(screen, "敌人图鉴", (cx, lbl_y), 22,
+              _WHITE if hover else (228, 224, 212), bold=True, anchor="center", shadow=2)
+    if hover:
+        blit_text(screen, "查看已收录的林海敌人与首领档案", (cx, lbl_y + 24), 13,
+                  dim(accent, 0.92), anchor="center", shadow=1)
     return rect
+
+
+def draw_archive_tabs(screen, active_tab, mouse=None, cy=146):
+    """档案与指南统一 3 标签顶部切换条（教学手册 / 敌人图鉴 / 操作速查）。"""
+    tabs = (
+        ("tab_manual", "教学手册", _GREEN),
+        ("tab_codex", "敌人图鉴", _AMBER),
+        ("tab_help", "操作速查", _CYAN),
+    )
+    tw, th, gap = 192, 48, 16
+    total_w = tw * len(tabs) + gap * (len(tabs) - 1)
+    x0 = W // 2 - total_w // 2
+    out = {}
+    for i, (key, label, col) in enumerate(tabs):
+        r = pygame.Rect(x0 + i * (tw + gap), cy - th // 2, tw, th)
+        is_act = (key == "tab_" + str(active_tab))
+        hov = (mouse is not None and r.collidepoint(mouse))
+        s = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
+        if is_act:
+            pygame.draw.rect(s, (16, 30, 44, 232), s.get_rect(), border_radius=14)
+            pygame.draw.rect(s, col + (220,), s.get_rect(), 2, border_radius=14)
+            pygame.draw.rect(s, col + (235,), (24, r.h - 3, r.w - 48, 3), border_radius=2)
+        elif hov:
+            pygame.draw.rect(s, (16, 24, 36, 185), s.get_rect(), border_radius=14)
+            pygame.draw.rect(s, col + (135,), s.get_rect(), 1, border_radius=14)
+        else:
+            pygame.draw.rect(s, (9, 14, 22, 130), s.get_rect(), border_radius=14)
+        screen.blit(s, r.topleft)
+        blit_text(screen, label, r.center, 18,
+                  _WHITE if (is_act or hov) else _DIM, bold=is_act, anchor="center")
+        out[key] = r
+    return out
 
 
 # ---------------------------------------------------------------- 预览
@@ -431,6 +467,7 @@ def draw_codex_panel(screen, store, t=0.0, selected=0, scroll=0, mouse=None):
               (frame.right - 56, frame.bottom - 58), 25, _AMBER_DIM,
               anchor="topright")
     result.update({"rows": rows, "list": left, "selected": selected})
+    result.update(draw_archive_tabs(screen, "codex", mouse=mouse, cy=154))
     return result
 
 

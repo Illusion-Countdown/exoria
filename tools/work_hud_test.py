@@ -85,14 +85,12 @@ def main():
             got = full.get_at((px, py))[:3]
             want = used_fill if i < used_cells else free_fill
             assert got == want, ("left", used, i, (rr, cc), got, want)
-        # WORK 下方仍是 STATUS 同款分段横条（不是被删掉，也不是按点变色）。
+        # WORK 下方仍是 STATUS 同款分段横条（右上重复 WORK 条已去重删除）。
         frac = 1 - used / float(free)
         assert_seg_bar(full, 60, 480, 312, 10, 3, frac,
                        T.UI_CYAN, T.UI_AMBER_X)
         full.fill((0, 0, 0))
         r.draw_top(full, b)
-        assert_seg_bar(full, 2170, 48, 224, 10, 3, frac,
-                       T.UI_CYAN, T.UI_AMBER_X)
     print("WORK HUD OK")
 
 

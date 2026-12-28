@@ -192,15 +192,17 @@ def draw_hud(screen, battle):
     accent = _accent(state)
     critical = bool(info.get("critical"))
     pulse = _pulse(state)
-    border = CORE_RED if critical or state.get("status") == "failed" else dim(accent, 0.58)
-    panel(screen, rect, (8, 17, 24), border, 6, alpha=238)
-    bracket(screen, (rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2),
-            border, 14, 2, 210 if critical else 150)
+    border = CORE_RED if critical or state.get("status") == "failed" else dim(accent, 0.42)
+    # 轻量半透明玻璃目标栏（去重框化，仅保留左缘强光条与柔暗渐层）
+    bg = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+    pygame.draw.rect(bg, (8, 15, 24, 176), bg.get_rect(), border_radius=12)
+    pygame.draw.rect(bg, border + (120,), bg.get_rect(), 1, border_radius=12)
+    screen.blit(bg, rect.topleft)
     # 左缘强调条；警示态更亮并随 elapsed_s 呼吸。
     edge = (CORE_RED if critical else accent)
-    edge_alpha = int((200 + 55 * pulse) if critical else 190)
+    edge_alpha = int((200 + 55 * pulse) if critical else 210)
     pygame.draw.rect(screen, with_alpha(edge, edge_alpha),
-                     (rect.x + 1, rect.y + 9, 3, rect.h - 18))
+                     (rect.x + 1, rect.y + 10, 4, rect.h - 20), border_radius=2)
 
     T.txt(screen, info["title"], (rect.x + 18, rect.y + 7), 11, accent,
           bold=True, mono=True, bloom=0.25)
