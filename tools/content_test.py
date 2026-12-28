@@ -28,15 +28,15 @@ NEW_KINDS = ("RUNNER", "BRUTE", "MARKSMAN", "SHORT",
 
 # v0.8 应用层 9 个新 kind：kind -> (中文名, 分组, 默认 HP, 默认半径/1920 设计值)
 APP_EXPECTED = {
-    "AD_SERVER": ("广告服务", "elite", 160, 32),
-    "AD_LOADER": ("广告加载器", "normal", 40, 22),
-    "POPUP": ("弹窗", "normal", 20, 18),
-    "AUTH_GATE": ("账号网关", "elite", 160, 32),
+    "AD_SERVER": ("黑产广告源", "elite", 160, 32),
+    "AD_LOADER": ("弹窗加载器", "normal", 40, 22),
+    "POPUP": ("流氓弹窗", "normal", 20, 18),
+    "AUTH_GATE": ("门禁网关", "elite", 160, 32),
     "LOGIN": ("登录窗口", "normal", 50, 22),
     "CAPTCHA": ("人机验证", "normal", 60, 24),
-    "REQUEST": ("请求", "normal", 20, 20),
-    "ENDPOINT": ("端点", "normal", 80, 24),
-    "WORKER": ("工作线程", "normal", 24, 20),
+    "REQUEST": ("纸鹤封包", "normal", 20, 20),
+    "ENDPOINT": ("云桥端点", "normal", 80, 24),
+    "WORKER": ("协程工蜂", "normal", 24, 20),
 }
 APP_KINDS = tuple(APP_EXPECTED)
 

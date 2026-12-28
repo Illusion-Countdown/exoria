@@ -1,0 +1,42 @@
+{
+  "code": "l2_boss_captcha",
+  "title": "L2-B1",
+  "cn": "九宫门禁 · 验证码主宰",
+  "zone": 2,
+  "layer": "application",
+  "danger": 6,
+  "boss": true,
+  "type": "battle",
+  "intro": "应用星城高空门禁亮起刺目蓝光——「请证明你不是失控进程！」",
+  "hint": "站进绿色签收圈 1.5s，或剪断 2 条猩红伪造链即可击碎门禁护盾！",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "captcha_boss",
+      "kind": "CAPTCHA_BOSS",
+      "p": [
+        0.5,
+        0.34
+      ],
+      "name": "九宫门禁 · 验证码主宰",
+      "hp": 620,
+      "boss": "captcha_vault"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "captcha_boss",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

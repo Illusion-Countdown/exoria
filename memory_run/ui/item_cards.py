@@ -16,6 +16,7 @@ from memory_run.const import (
     blit_text, dim, mix, glow, get_font,
 )
 from memory_run.core.cards import CARD_DEFS, RARITY_CN
+from memory_run.content.card_defs import CARD_UPGRADES, card_archetype_info
 from memory_run.ui import card_art
 
 PLUGIN_RARITY_COL = (GREEN, CYAN, GOLD)
@@ -90,15 +91,18 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
     """全局统一竖版实体卡牌外观（标准约 5:7 竖向卡片，预留中央贴图画框）。"""
     r = pygame.Rect(rect)
     d = CARD_DEFS.get(card_key) or {}
+    up_d = CARD_UPGRADES.get(card_key, {}) if upgraded else {}
+    arch = card_archetype_info(card_key)
     col = tuple(d.get("color", CYAN)[:3])
     c = dim(col, 0.48) if dimmed else col
     rarity = int(d.get("rarity", 0) or 0)
-    work = max(0, int(d.get("work", 0) or 0) - int(work_discount or 0))
-    uses = int(d.get("uses", 2) or 2)
+    base_work = int(up_d.get("work", d.get("work", 0)) or 0)
+    work = max(0, base_work - int(work_discount or 0))
+    uses = int(up_d.get("uses", d.get("uses", 2)) or 2)
     shape = d.get("shape", (1, 1))
     name = (d.get("cn") or str(card_key)) + ("++" if upgraded else "")
     en = str(d.get("en") or card_key)
-    desc = str(d.get("up_desc") if upgraded and d.get("up_desc") else (d.get("desc") or ""))
+    desc = str(up_d.get("desc") if up_d.get("desc") else (d.get("desc") or ""))
 
     scale = max(0.62, min(1.35, r.w / 220.0))
     radius = max(10, int(round(16 * scale)))
@@ -158,9 +162,10 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
 
     sub_y = name_y + max(14, int(round(20 * scale)))
     rarity_txt = RARITY_CN[max(0, min(len(RARITY_CN) - 1, rarity))]
-    sub_txt = "%s · %s · ×%d" % (en, rarity_txt, uses)
+    arch_cn = str(arch.get("cn") or "")
+    sub_txt = "%s · %s · ×%d" % (arch_cn or en, rarity_txt, uses)
     blit_text(dst, sub_txt, (r.centerx, sub_y), max(9, int(round(11 * scale))),
-              dim(c, 0.92), mono=True, anchor="center")
+              dim(c, 0.92), anchor="center")
 
     # 描述文案
     if show_desc:
@@ -190,13 +195,16 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
 
 # ==================================================================== 2. 芯片统一插件
 def draw_unified_plugin(dst, rect, plugin_id, name, desc="", *, rarity=0,
+                        archetype=None,
                         selected=False, hover=False, dimmed=False,
                         price=None, can_buy=True, replace_hint=False,
                         badge_text=None):
-    """全局统一插件外观：八角切角集成电路芯片模块（带金属引脚 + 芯片铭牌）。"""
+    """全局统一插件外观：八角切角集成电路芯片模块（带金属引脚 + 芯片铭牌 + 流派联动标）。"""
+    from memory_run.content.card_defs import CARD_ARCHETYPES
     r = pygame.Rect(rect)
     rar = max(0, min(2, int(rarity or 0)))
-    col = PLUGIN_RARITY_COL[rar]
+    arch = CARD_ARCHETYPES.get(archetype) if archetype else None
+    col = tuple(arch["color"][:3]) if arch else PLUGIN_RARITY_COL[rar]
     c = dim(col, 0.48) if dimmed else col
     scale = max(0.62, min(1.35, r.w / 220.0))
 
@@ -259,7 +267,8 @@ def draw_unified_plugin(dst, rect, plugin_id, name, desc="", *, rarity=0,
               WHITE if not dimmed else DIM, bold=True, anchor="center")
     sub_y = name_y + max(14, int(round(19 * scale)))
     rarity_txt = RARITY_CN[max(0, min(len(RARITY_CN) - 1, rar))]
-    blit_text(dst, "%s插件" % rarity_txt, (r.centerx, sub_y),
+    sub_lbl = ("联动·%s · %s" % (arch["cn"], rarity_txt)) if arch else ("%s芯片" % rarity_txt)
+    blit_text(dst, sub_lbl, (r.centerx, sub_y),
               max(10, int(round(12 * scale))), dim(c, 0.90), anchor="center")
 
     desc_sz = max(10, int(round(13 * scale)))

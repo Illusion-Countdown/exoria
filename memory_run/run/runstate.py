@@ -336,15 +336,31 @@ class RunState:
         return removed
 
     # ------------------------------------------------------------ 奖励
+    def _installed_plugin_archetypes(self):
+        out = set()
+        if not getattr(self, "plugins", None):
+            return out
+        try:
+            from memory_run.run import plugin_runtime as pr
+            for entry in pr.resolved_plugins(self):
+                arch = entry.get("archetype")
+                if arch:
+                    out.add(arch)
+        except Exception:
+            pass
+        return out
+
     def card_pool(self):
         pool = list(CARD_POOL_ZONE.get(max(1, self.zone), CARD_POOL_ZONE[3]))
-        # 智能掉落：已拥有的卡权重更高；寄存器不再限制抽牌
+        # 智能掉落：已拥有卡牌 + 与已装插件同流派的卡牌权重更高，自然促成构筑联动
+        plugin_archs = self._installed_plugin_archetypes()
         weights = []
         for key in pool:
-            if self.deck.cards_of(key):
-                weights.append(55)
-            else:
-                weights.append(20)
+            w = 55 if self.deck.cards_of(key) else 20
+            arch = (CARD_DEFS.get(key) or {}).get("archetype")
+            if arch and arch in plugin_archs:
+                w += 18
+            weights.append(w)
         return pool, weights
 
     def make_card_rewards(self, count=3, rare=False):
@@ -439,6 +455,7 @@ class RunState:
                 "name": pdef.get("name") or pid,
                 "desc": pdef.get("desc") or "",
                 "origin": pdef.get("origin") or "",
+                "archetype": pdef.get("archetype"),
                 "layer": str(layer),
             })
         return items

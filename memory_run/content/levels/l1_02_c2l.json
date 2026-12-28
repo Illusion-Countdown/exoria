@@ -1,11 +1,11 @@
 {
   "code": "l1_02_c2l",
   "title": "L1-2 · STATIC TURRETS",
-  "cn": "L1-2 · 拆除静态炮台",
+  "cn": "光苔哨塔 · 屏障演练",
   "slot": "c2l",
   "layer": "runtime",
   "zone": 0,
-  "danger": 2,
+  "danger": 1,
   "boss": false,
   "type": "battle",
   "shards": 0,
@@ -60,23 +60,23 @@
     },
     {
       "id": "mk1",
-      "kind": "MARKSMAN",
+      "kind": "MINION",
       "p": [
         0.34,
         0.56
       ],
-      "name": "MARKSMAN.01",
-      "hp": 66
+      "name": "游离小兵",
+      "hp": 32
     },
     {
       "id": "mk2",
-      "kind": "MARKSMAN",
+      "kind": "MINION",
       "p": [
         0.66,
         0.56
       ],
-      "name": "MARKSMAN.02",
-      "hp": 66
+      "name": "游离小兵",
+      "hp": 32
     }
   ],
   "edges": [

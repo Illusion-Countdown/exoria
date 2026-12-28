@@ -14,9 +14,11 @@ pygame.display.set_mode((64, 64))
 
 from memory_run import events
 from memory_run.battle.constants import PLAY, ws
-from memory_run.content.card_defs import CARD_DEFS, SHAPE_NAMES, world_px
-from memory_run.content.card_defs import SWEEP_RADIUS, LOSSY_RADIUS
-from memory_run.content.card_defs import CORRODE_RADIUS
+from memory_run.content.card_defs import (
+    CARD_DEFS, SHAPE_NAMES, world_px,
+    SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS,
+    OVERDRIVE_RADIUS, BITCRUSH_RADIUS, AEGIS_BASH_RADIUS, STASIS_RADIUS,
+)
 from memory_run.core.cards import Card
 from memory_run.core.model import Node
 from memory_run.run.runstate import RunState
@@ -50,7 +52,7 @@ def make_battle():
 
 def test_card_faces_and_shapes():
     assert set(SHAPE_NAMES) == {(1, 1), (1, 2), (2, 1), (2, 2), (2, 3)}
-    assert len(CARD_DEFS) == 16
+    assert len(CARD_DEFS) == 24
     surf = pygame.Surface((900, 700))
     surf.fill((10, 9, 8))
     for i, key in enumerate(CARD_DEFS):
@@ -70,6 +72,10 @@ def test_area_aim_radii():
         "SWEEP": world_px(SWEEP_RADIUS),
         "LOSSY": world_px(LOSSY_RADIUS),
         "CORRODE": world_px(CORRODE_RADIUS),
+        "OVERDRIVE": world_px(OVERDRIVE_RADIUS),
+        "BITCRUSH": world_px(BITCRUSH_RADIUS),
+        "AEGIS_BASH": world_px(AEGIS_BASH_RADIUS),
+        "STASIS_TRAP": world_px(STASIS_RADIUS),
     }
     assert _AREA_RADII == expected, (_AREA_RADII, expected)
     print("[ok] 目标范围半径与 A 的 2K 结算同源", expected)

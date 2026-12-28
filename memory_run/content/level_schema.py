@@ -65,7 +65,9 @@ import json
 from pathlib import Path
 
 from memory_run.content import plugin_pool
-from memory_run.content.level_catalog import TWIN_CAT_GUARDIAN_CODE
+from memory_run.content.level_catalog import (
+    TWIN_CAT_GUARDIAN_CODE, CAPTCHA_BOSS_CODE, GROK_BOSS_CODE,
+)
 
 # ---------------------------------------------------------------- 常量
 LEVEL_DIR = Path(__file__).resolve().parent / "levels"
@@ -114,6 +116,10 @@ RUNTIME_INTERNAL_LEVEL_CODES = ("rt_08_refstorm",)
 TWIN_INTERNAL_KINDS = ("TWIN_A", "TWIN_B")
 TWIN_INTERNAL_LEVEL_CODES = ("twin_cat_demo", TWIN_CAT_GUARDIAN_CODE)
 
+# 第二层新增区段 Boss（九宫门禁 · 验证码主宰 & 毒舌刺头 · Grok）内部节点
+APP_BOSS_INTERNAL_KINDS = ("CAPTCHA_BOSS", "GROK_BOSS")
+APP_BOSS_INTERNAL_LEVEL_CODES = (CAPTCHA_BOSS_CODE, GROK_BOSS_CODE)
+
 # 敌人分组、中文名与编辑器默认半径。数值均为暂定值，后续按体验调整。
 # 半径沿用 battle/core.py 的 1920 设计基准（ws(...) 的入参），编辑器按
 # 当前逻辑宽度等比换算；HP 则优先读取 battle.constants。
@@ -133,15 +139,15 @@ ENEMY_GROUPS = {
 }
 
 ENEMY_NAMES = {
-    "MINION": "小兵", "PYLON": "塔架", "WARD": "护盾守卫",
-    "CYCLER": "循环引用", "ALLOCATOR": "分配者", "QUANTIZER": "量化者",
-    "GC_CORE": "回收核心", "RUNNER": "疾行体", "BRUTE": "重装体",
-    "MARKSMAN": "狙击体", "SHORT": "短路者", "SPLITTER": "分裂体",
-    "GATE": "双锁门", "LOH": "大对象",
-    # v0.8 应用层中文名以 docs/v0.8应用层敌人清单.docx 为准。
-    "AD_SERVER": "广告服务", "AD_LOADER": "广告加载器", "POPUP": "弹窗",
-    "AUTH_GATE": "账号网关", "LOGIN": "登录窗口", "CAPTCHA": "人机验证",
-    "REQUEST": "请求", "ENDPOINT": "端点", "WORKER": "工作线程",
+    "MINION": "游离小兵", "PYLON": "强链塔架", "WARD": "契约盾卫",
+    "CYCLER": "双环精", "ALLOCATOR": "页框分配者", "QUANTIZER": "压码干扰灵",
+    "GC_CORE": "回收核心", "RUNNER": "死循环信使", "BRUTE": "溢出重装体",
+    "MARKSMAN": "野指针狙击灵", "SHORT": "短路火花", "SPLITTER": "递归分裂体",
+    "GATE": "双锁门兄弟", "LOH": "LOH 大对象",
+    # 应用层敌人（按 WORLDBUILDING.md v2.3 统一命名）
+    "AD_SERVER": "黑产广告源", "AD_LOADER": "弹窗加载器", "POPUP": "流氓弹窗",
+    "AUTH_GATE": "门禁网关", "LOGIN": "登录窗口", "CAPTCHA": "人机验证",
+    "REQUEST": "纸鹤封包", "ENDPOINT": "云桥端点", "WORKER": "协程工蜂",
 }
 
 ENEMY_RADIUS = {
@@ -206,7 +212,8 @@ _FALLBACK_HP = {
     "WORKER": 24,
     # 运行时内部区 Boss（仅 rt_08_refstorm）；与 battle.constants.DEFAULT_HP 一致。
     "REFSTORM": 420,
-    "TWIN_A": 280, "TWIN_B": 280,
+    "TWIN_A": 520, "TWIN_B": 520,
+    "CAPTCHA_BOSS": 620, "GROK_BOSS": 740,
 }
 
 _HP_TABLE_NAMES = ("ENEMY_HP", "DEFAULT_HP", "NODE_HP")
@@ -442,6 +449,8 @@ def _allowed_kinds_for(code):
             extra += RUNTIME_INTERNAL_KINDS
         if c in TWIN_INTERNAL_LEVEL_CODES:
             extra += TWIN_INTERNAL_KINDS
+        if c in APP_BOSS_INTERNAL_LEVEL_CODES:
+            extra += APP_BOSS_INTERNAL_KINDS
     if extra:
         return VALID_KINDS + extra
     return VALID_KINDS
@@ -921,7 +930,8 @@ def normalize_level(data):
             node["hp"] = int(hp) if float(hp).is_integer() else float(hp)
         elif kind in KEEP_ENEMIES or (kind in RUNTIME_INTERNAL_KINDS
                                       and kind in allowed_kinds) \
-                or (kind in TWIN_INTERNAL_KINDS and kind in allowed_kinds):
+                or (kind in TWIN_INTERNAL_KINDS and kind in allowed_kinds) \
+                or (kind in APP_BOSS_INTERNAL_KINDS and kind in allowed_kinds):
             node["hp"] = node_hp(kind)
         else:
             node.pop("hp", None)
@@ -1002,6 +1012,8 @@ def normalize_level(data):
             elif kind in KEEP_ENEMIES or (kind in RUNTIME_INTERNAL_KINDS
                                           and kind in allowed_kinds) \
                     or (kind in TWIN_INTERNAL_KINDS
+                        and kind in allowed_kinds) \
+                    or (kind in APP_BOSS_INTERNAL_KINDS
                         and kind in allowed_kinds):
                 node["hp"] = node_hp(kind)
             wnodes.append(node)

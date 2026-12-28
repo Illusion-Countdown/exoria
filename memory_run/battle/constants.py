@@ -45,6 +45,9 @@ DEFAULT_HP = {
     "SPLITTER": 115, "GATE": 130, "LOH": 340, "REFSTORM": 420,
     # #283 第一层双子守卫内部节点（仅 twin_cat_demo / 正式关卡使用）。
     "TWIN_A": 520, "TWIN_B": 520,
+    # 第二层新增区段 Boss（九宫门禁·验证码主宰 & 毒舌刺头·Grok）
+    "CAPTCHA_BOSS": 620, "GROK_BOSS": 740,
+    "CAPTCHA_FAKE": 1, "GROK_CACHE": 1,
     # v0.8 应用层普通/精英（仅广告弹窗组进入正式关卡；其余保留代码兼容）
     "AD_SERVER": 185, "AD_LOADER": 55, "POPUP": 24,
     "AUTH_GATE": 160, "LOGIN": 50, "CAPTCHA": 60,
@@ -59,6 +62,8 @@ NODE_COLOR = {
     "SHORT": GOLD, "SPLITTER": PURPLE, "GATE": CYAN,
     "LOH": TEAL, "REFSTORM": AMBER,
     "TWIN_A": CYAN, "TWIN_B": PURPLE, "TWIN_SYNC": GOLD,
+    "CAPTCHA_BOSS": CYAN, "CAPTCHA_FAKE": RED,
+    "GROK_BOSS": RED, "GROK_CACHE": AMBER,
     # v0.8 应用层；外观由 B/D 再统一
     "AD_SERVER": AMBER, "AD_LOADER": GOLD, "POPUP": CYAN,
     "AUTH_GATE": BLUE, "LOGIN": GREEN, "CAPTCHA": PURPLE,

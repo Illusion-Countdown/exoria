@@ -41,7 +41,8 @@ class PlayerMixin:
         if l > 1e-6:
             mvx /= l
             mvy /= l
-        sp = self.speed
+        sp = self.speed * (float(getattr(self, "regen_speed_mult", 1.0) or 1.0)
+                           if self.regen_t > 0 else 1.0)
         self.player_node.vx = approach(getattr(self.player_node, "vx", 0.0),
                                        mvx * sp, wf(2600) * dt)
         self.player_node.vy = approach(getattr(self.player_node, "vy", 0.0),
@@ -102,10 +103,12 @@ class PlayerMixin:
             self.timestop_t = max(0.0, self.timestop_t - dt)
             if self.timestop_t <= 0.0:
                 self.timestop_boss_cutoff = 1.5
+                self.timestop_crit_bonus = 0.0
         if self.player_shield_t > 0:
             self.player_shield_t = max(0.0, self.player_shield_t - dt)
             if self.player_shield_t <= 0:
                 self.player_shield = 0.0
+                self.shield_thorns = 0.0
         if self.regen_t > 0:
             self.regen_tick += dt
             while self.regen_tick >= 1.0 and self.regen_t > 0:
@@ -113,6 +116,20 @@ class PlayerMixin:
                 self.hp = min(self.max_hp, self.hp + self.regen_rate)
                 self.run.hp = max(0.0, self.hp)
             self.regen_t = max(0.0, self.regen_t - dt)
+            if self.regen_t <= 0.0:
+                self.regen_speed_mult = 1.0
+        if getattr(self, "overclock_t", 0.0) > 0:
+            self.overclock_t = max(0.0, self.overclock_t - dt)
+            if self.overclock_t <= 0.0:
+                self.overclock_stacks = 0
+        if getattr(self, "multicast_t", 0.0) > 0:
+            self.multicast_t = max(0.0, self.multicast_t - dt)
+        if getattr(self, "cascade_echo_t", 0.0) > 0:
+            self.cascade_echo_t = max(0.0, self.cascade_echo_t - dt)
+        if getattr(self, "bitcrush_t", 0.0) > 0:
+            self.bitcrush_t = max(0.0, self.bitcrush_t - dt)
+            if self.bitcrush_t <= 0.0:
+                self.bitcrush_q_pen = 0.0
         self.quality_drain = 0.0
         for n in self.graph.nodes:
             if n.alive and n.kind == "QUANTIZER":
@@ -145,20 +162,54 @@ class PlayerMixin:
                 n.data["corrode_slow_t"] = max(0.0, n.data["corrode_slow_t"] - dt)
                 if n.data["corrode_slow_t"] <= 0.0:
                     n.data["corrode_slow_mult"] = 1.0
+            if n.data.get("corrode_vuln_t", 0) > 0:
+                n.data["corrode_vuln_t"] = max(0.0, n.data["corrode_vuln_t"] - dt)
+                if n.data["corrode_vuln_t"] <= 0.0:
+                    n.data["corrode_vuln_bonus"] = 0.0
+            if n.data.get("dangling_t", 0) > 0:
+                n.data["dangling_t"] = max(0.0, n.data["dangling_t"] - dt)
+                if n.data["dangling_t"] <= 0.0:
+                    n.data["dangling_bonus"] = 0.0
+                    n.data["dangling_burst"] = 0.0
 
     def update_zones(self, dt):
         for z in list(self.area_zones):
             z["t"] -= dt
             z["tick"] -= dt
-            # 腐蚀区附带持续减速（普通 35% / 升级 45%），形成真实控场价值。
+            # 腐蚀区附带持续减速与区域易伤；断点陷阱对已减速目标触发冻结爆裂
             if z.get("kind") == "corrode":
                 slow_mult = float(z.get("slow_mult", 0.65))
+                vuln_bonus = float(z.get("vuln_bonus", 0.20))
                 for n in self.graph.hostiles():
                     if n.alive and vdist(n.x, n.y, z["x"], z["y"]) <= z["radius"] + n.r * 0.5:
                         n.data["corrode_slow_t"] = max(
-                            float(n.data.get("corrode_slow_t", 0.0)), 0.25)
+                            float(n.data.get("corrode_slow_t", 0.0)), 0.35)
                         prev = float(n.data.get("corrode_slow_mult", 1.0))
                         n.data["corrode_slow_mult"] = min(prev, slow_mult)
+                        n.data["corrode_vuln_t"] = max(
+                            float(n.data.get("corrode_vuln_t", 0.0)), 0.35)
+                        n.data["corrode_vuln_bonus"] = max(
+                            float(n.data.get("corrode_vuln_bonus", 0.0)), vuln_bonus)
+            elif z.get("kind") == "stasis":
+                slow_mult = float(z.get("slow_mult", 0.55))
+                snapped = z.setdefault("snapped", set())
+                for n in list(self.graph.hostiles()):
+                    if not n.alive or vdist(n.x, n.y, z["x"], z["y"]) > z["radius"] + n.r * 0.5:
+                        continue
+                    already_slowed = float(n.data.get("corrode_slow_t", 0.0) or 0.0) > 0.26
+                    if already_slowed and n.uid not in snapped:
+                        snapped.add(n.uid)
+                        frz = 1.0 if n.data.get("boss") else float(z.get("freeze_s", 1.8))
+                        n.stun = max(float(n.stun), frz)
+                        self.apply_damage(n, float(z.get("dmg", 45.0)), PURPLE, source="stasis")
+                    n.data["corrode_slow_t"] = max(
+                        float(n.data.get("corrode_slow_t", 0.0)), 0.25)
+                    n.data["corrode_slow_mult"] = min(
+                        float(n.data.get("corrode_slow_mult", 1.0)), slow_mult)
+                    self.apply_dangling(n, dur=4.0, bonus=0.25)
+                if z["t"] <= 0:
+                    self.area_zones.remove(z)
+                continue
             hits = []
             while z["tick"] < -1e-9 and z["t"] > -0.02:
                 z["tick"] += 0.5
@@ -187,6 +238,7 @@ class PlayerMixin:
             b["t"] -= dt
             if b["t"] <= 0 or early_boom:
                 hits = []
+                low_q = bool(b.get("low_q")) or self.quality() < 75.0
                 for n in list(self.graph.hostiles()):
                     if not n.alive:
                         continue
@@ -196,8 +248,12 @@ class PlayerMixin:
                         self.apply_damage(
                             n, b["damage"] * (1 - 0.35 * d / b["radius"]),
                             GOLD, source="overdue")
+                        if low_q and n.alive:
+                            self.apply_dangling(n, dur=5.0, bonus=0.25)
                         if n.hp < before:
                             hits.append((n, before, n.hp))
+                if low_q:
+                    self.work_used = max(0.0, self.work_used - (2.0 if b.get("up") else 1.0))
                 self.deepseek_try_deferred(b, hits)
                 self.bus.emit(events.BATTLE_EXPLODE,
                               x=b["x"], y=b["y"], radius=b["radius"],
@@ -507,9 +563,13 @@ class PlayerMixin:
             absorbed = min(self.player_shield, taken)
             self.player_shield -= absorbed
             taken -= absorbed
+            thorns = float(getattr(self, "shield_thorns", 0.0) or 0.0)
+            if thorns > 0.0 and absorbed > 0.0:
+                self._fire_gc_arc(thorns, BLUE, source="thorns")
             if self.player_shield <= 0.001:
                 self.player_shield = 0.0
                 self.player_shield_t = 0.0
+                self.shield_thorns = 0.0
             if taken <= 0:
                 self.iframe = max(self.iframe, 0.2)
                 self.bus.emit(events.BATTLE_SHIELD_ABSORB, node=self.player_node)
@@ -634,12 +694,26 @@ class PlayerMixin:
             return False
         best = self.write_target()
         if best is None:
+            # 若瞄准中继炸弹桩（CACHE_RELAY 特殊玩法），允许右键普攻直接击破引爆
+            if hasattr(self, "mutator_on_write"):
+                mx, my = self.mouse
+                px, py = self.player_node.x, self.player_node.y
+                reach = getattr(self, "write_range", WRITE_RANGE)
+                if vdist(px, py, mx, my) <= reach + ws(60):
+                    base_dmg = getattr(self, "power", self.WRITE_POWER) * self.damage_mult()
+                    if self.mutator_on_write(mx, my, base_dmg):
+                        self.write_cd = getattr(self, "interval", self.WRITE_INTERVAL) * 0.75
+                        self.bus.emit(events.BATTLE_REFLECT, start=(px, py), end=(mx, my))
+                        return True
             # 射程/瞄准锥内没有目标：不显示攻击，不播音效，也不进入冷却。
             return False
         base_cd = getattr(self, "interval", self.WRITE_INTERVAL)
         cd = base_cd
         if self.compress_t > 0:
             cd *= 0.75 if self.compress_up else 0.80
+        oc = int(getattr(self, "overclock_stacks", 0) or 0)
+        if oc > 0:
+            cd *= max(0.55, 1.0 - 0.10 * oc)
         self.write_cd = cd
         px, py = self.player_node.x, self.player_node.y
         tx, ty = best.x, best.y
@@ -653,6 +727,8 @@ class PlayerMixin:
         )
         scaled_bonus = power_bonus * (base_cd / 0.50)
         dmg = (getattr(self, "power", self.WRITE_POWER) + scaled_bonus) * self.damage_mult()
+        if oc > 0:
+            dmg *= 1.0 + 0.15 * oc
         dmg *= 1.0 + float(getattr(self.run, "write_damage_pct", 0.0) or 0.0) / 100.0
         if self.run.has("inline"):
             dmg *= 1.5
@@ -666,6 +742,18 @@ class PlayerMixin:
         self.deepseek_begin_action()
         self.apply_damage(best, dmg, CYAN,
                           source="inline" if self.run.has("inline") else "write")
+        # 并行分叉（MULTICAST）：额外发射 2 道追踪散射光束
+        if float(getattr(self, "multicast_t", 0.0) or 0.0) > 0.0:
+            ratio = float(getattr(self, "multicast_ratio", 0.55) or 0.55)
+            others = [n for n in self.graph.hostiles() if n.alive and n is not best]
+            others.sort(key=lambda n: vdist(n.x, n.y, px, py))
+            fork_targets = others[:2]
+            if not fork_targets and best.alive:
+                fork_targets = [best]
+            for ft in fork_targets:
+                if ft.alive:
+                    self.apply_damage(ft, dmg * ratio, AMBER, source="write")
+                    self.bus.emit(events.BATTLE_REFLECT, start=(px, py), end=(ft.x, ft.y))
         self.deepseek_end_action()
         self.clock.add_hitstop(0.012)
         self.fracture_hit(best)

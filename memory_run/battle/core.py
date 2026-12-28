@@ -11,6 +11,9 @@ from .enemies import EnemiesMixin
 from .final_boss import FinalBossMixin
 from .refstorm import RefstormMixin
 from .twin_cat_boss import TwinCatBossMixin, TwinBossState
+from .captcha_boss import CaptchaBossMixin, CaptchaBossState
+from .grok_boss import GrokBossMixin, GrokBossState
+from .room_mutators import RoomMutatorMixin
 from .contracts import ContractsMixin
 from .plugins import PluginBattleMixin
 from .objective import (
@@ -24,6 +27,7 @@ from memory_run.core.final_contract import FinalBossState, marked_enemy_debt_id
 
 class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
              FinalBossMixin, RefstormMixin, TwinCatBossMixin,
+             CaptchaBossMixin, GrokBossMixin, RoomMutatorMixin,
              ContractsMixin, PluginBattleMixin):
     def __init__(self, run, fx, bus):
         if bus is None:
@@ -58,6 +62,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.projectiles = []
         self.final_state = FinalBossState()
         self.twin_state = TwinBossState()
+        self.captcha_state = CaptchaBossState()
+        self.grok_state = GrokBossState()
         self.twin_praise_t = 0.0
         self.twin_praise_penalty = 0.0
         self.final_cut_grants = set()   # 已发放过的阶段标签
@@ -94,6 +100,21 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.redundancy_t = 0.0
         self.compress_t = 0.0
         self.compress_up = False
+        # 四大卡牌构筑流派运行时状态（断链回收 / 超频写入 / 画质压榨 / 契约控场）
+        self.overclock_stacks = 0
+        self.overclock_t = 0.0
+        self.multicast_t = 0.0
+        self.multicast_ratio = 0.55
+        self.cascade_echo_t = 0.0
+        self.cascade_echo_dmg = 26.0
+        self.cascade_echo_work = 0.8
+        self.gc_next_discount = 0
+        self.bitcrush_t = 0.0
+        self.bitcrush_bonus = 0.25
+        self.bitcrush_q_pen = 0.0
+        self.shield_thorns = 0.0
+        self.timestop_crit_bonus = 0.0
+        self.regen_speed_mult = 1.0
         self.deepseek_t = 5.0
         self.deepseek_ready = False
         self.deepseek_killed = set()
@@ -259,7 +280,10 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         n.data.setdefault("echo_candidate", True)
 
     def _vary_formal_specs(self, specs, wave_index=0):
-        """正式普通关卡（l1_/l2_）在不破坏引用骨架与机制怪的前提下，按种子随机微调部分杂兵/远程敌种。"""
+        """正式普通关卡（l1_/l2_）：在不破坏引用骨架与机制怪的前提下，增大每场随机度：
+        - 50% 概率水平镜像阵型 + 安全坐标微扰；
+        - 按危险度分池高概率随机替换普通/中阶敌种（绝不污染入门前两关）。
+        """
         room = self.room or {}
         code = str(room.get("code") or "")
         if (not code.startswith(("l1_", "l2_"))
@@ -270,13 +294,31 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         core_targets = obj.get("core_targets") or []
         rng = random.Random("%s:%s:w%d" % (
             getattr(self.run, "seed", 0), code, int(wave_index)))
-        light_pool = ("MINION", "RUNNER")
-        mid_pool = (("PYLON", "MARKSMAN", "WARD", "ALLOCATOR", "QUANTIZER")
-                    if danger >= 5 else ("PYLON", "MARKSMAN", "WARD", "ALLOCATOR"))
+        mirror_x = (rng.random() < 0.50)
+        if danger <= 2:
+            # 前段入门关：绝不偷偷刷出没见过的功能/高难怪（ALLOCATOR/QUANTIZER/MARKSMAN/SHORT）
+            light_pool = ("MINION", "RUNNER")
+            mid_pool = ("PYLON", "WARD")
+        elif danger <= 4:
+            light_pool = ("MINION", "RUNNER", "SHORT")
+            mid_pool = ("PYLON", "MARKSMAN", "WARD", "ALLOCATOR")
+        else:
+            light_pool = ("MINION", "RUNNER", "SHORT", "BRUTE")
+            mid_pool = ("PYLON", "MARKSMAN", "WARD", "ALLOCATOR", "QUANTIZER")
         out = []
         for idx, raw in enumerate(specs):
             spec = dict(raw)
             kind = spec.get("kind")
+            # 阵型随机化：非 ROOT 节点按种子镜像 + 安全坐标微扰（保持可读距离与边界安全）
+            pos = spec.get("p")
+            if kind != "ROOT" and isinstance(pos, (list, tuple)) and len(pos) >= 2:
+                px = float(pos[0])
+                py = float(pos[1])
+                if mirror_x:
+                    px = 1.0 - px
+                px = clamp(px + rng.uniform(-0.055, 0.055), 0.14, 0.86)
+                py = clamp(py + rng.uniform(-0.045, 0.045), 0.18, 0.72)
+                spec["p"] = [round(px, 4), round(py, 4)]
             # 保留 ROOT、核心、梁文峰标记怪及所有结构/机制怪（GATE/CYCLER/AD/LOH/SPLITTER/BRUTE/SHORT）
             if (kind in ("ROOT", "GATE", "CYCLER", "AD_SERVER", "AD_LOADER",
                          "POPUP", "LOH", "SPLITTER", "BRUTE", "SHORT")
@@ -287,7 +329,7 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
                 continue
             pool = (light_pool if kind in light_pool
                     else (mid_pool if kind in mid_pool else None))
-            if pool is not None and rng.random() < 0.55:
+            if pool is not None and rng.random() < 0.72:
                 choices = [k for k in pool if k != kind]
                 if choices:
                     new_kind = rng.choice(choices)
@@ -301,6 +343,51 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
                     spec["name"] = "%s.%02d" % (new_kind, idx + 1)
             out.append(spec)
         return out
+
+    def _augment_formal_room_variety(self, g, by_id):
+        """中后段普通关追加确定性拓扑随机：随机游走援军 + 偶发交叉引用边，让每局站位与断链路线不同。"""
+        room = self.room or {}
+        code = str(room.get("code") or "")
+        if (not code.startswith(("l1_", "l2_"))
+                or room.get("boss") or room.get("tutorial")):
+            return
+        danger = max(1, int(room.get("danger", 1)))
+        if danger < 3:
+            return
+        rng = random.Random("aug:%s:%s" % (getattr(self.run, "seed", 0), code))
+        mode = str((self.objective or {}).get("mode") or "ANNIHILATE").upper()
+        root = by_id.get("scope") or next((n for n in g.nodes if n.kind == "ROOT"), None)
+        # 1. 非核心歼灭/限时关：45% 概率追加 1 名随机侧翼游击兵（连到 ROOT 形成新断链目标）
+        if mode in ("ANNIHILATE", "TIMED_CLEAR") and root is not None and rng.random() < 0.45:
+            extra_kind = rng.choice(("MINION", "RUNNER") if danger <= 3 else ("MINION", "RUNNER", "SHORT"))
+            ex_hp = float(round(float(DEFAULT_HP.get(extra_kind, 38)) * self.enemy_hp_scale()))
+            en = Node(extra_kind, 0, 0, "%s.VAR" % extra_kind, hp=ex_hp)
+            en.r = ws(18 if extra_kind == "SHORT" else (20 if extra_kind == "RUNNER" else 24))
+            if extra_kind == "SHORT":
+                en.immortal = True
+                en.collectible = False
+            en.x = PLAY.x + rng.uniform(0.16, 0.84) * PLAY.w
+            en.y = PLAY.y + rng.uniform(0.24, 0.62) * PLAY.h
+            en.timers["atk"] = self.run.rng.uniform(2.0, 3.4)
+            en.timers["special"] = self.run.rng.uniform(2.4, 5.2)
+            en.timers["phase"] = 0.0
+            en.data["barrier_used"] = False
+            en.born_anim = 0.45
+            self._init_enemy_data(en)
+            g.add_node(en)
+            if extra_kind != "SHORT":
+                g.add_edge(root, en, STRONG, unique=False)
+        # 2. 45% 概率在两名普通非机制敌怪间追加 1 条随机支持边（增强剪链级联变化，不碰 GATE/LOH/AD）
+        candidates = [
+            n for n in g.hostiles()
+            if n.alive and n.kind in ("MINION", "RUNNER", "PYLON", "WARD", "MARKSMAN", "ALLOCATOR")
+            and not n.data.get("marked")
+        ]
+        if len(candidates) >= 2 and rng.random() < 0.45:
+            a, b_node = rng.sample(candidates, 2)
+            if not g.between(a, b_node):
+                edge_kind = STRONG if rng.random() < 0.55 else WEAK
+                g.add_edge(a, b_node, edge_kind, unique=True)
 
     def build_room(self):
         if (self.room or {}).get("id") == "final_boss_p1_mark":
@@ -317,7 +404,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             base_hp = float(hp if hp is not None else
                             DEFAULT_HP.get(kind, 40))
             if (kind not in ("ROOT", "POPUP", "GC_CORE", "REFSTORM",
-                             "AUDITOR", "KERNEL", "TWIN_A", "TWIN_B", "TWIN_SYNC")
+                             "AUDITOR", "KERNEL", "TWIN_A", "TWIN_B", "TWIN_SYNC",
+                             "CAPTCHA_BOSS", "GROK_BOSS")
                     and not spec.get("boss")):
                 base_hp = float(round(base_hp * self.enemy_hp_scale()))
             n.hp = n.max_hp = base_hp
@@ -340,6 +428,20 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             elif kind == "REFSTORM":
                 n.r = ws(40)
                 n.data["boss"] = "refstorm"
+                n.collectible = False
+                n.immortal = True
+                n.hostile = True
+                n.targetable = True
+            elif kind == "CAPTCHA_BOSS":
+                n.r = ws(44)
+                n.data["boss"] = "captcha_vault"
+                n.collectible = False
+                n.immortal = True
+                n.hostile = True
+                n.targetable = True
+            elif kind == "GROK_BOSS":
+                n.r = ws(36)
+                n.data["boss"] = "grok_rival"
                 n.collectible = False
                 n.immortal = True
                 n.hostile = True
@@ -409,10 +511,14 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.root = by_id.get("scope") or next(
             (n for n in g.nodes if n.kind == "ROOT"), None)
         self._mark_gate_locks()
+        self._augment_formal_room_variety(g, by_id)
         self.init_deepseek_whale()
         self.init_contract()
         self.init_refstorm_bosses()
         self.twin_cat_init()
+        self.init_captcha_bosses()
+        self.init_grok_bosses()
+        self.init_room_mutator()
 
     def shuffle_room(self):
         self.pile = self.run.deck.room_pile(self.run.rng)
@@ -509,7 +615,10 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         return self.graph.edge_at(x, y, ws(13) if tol is None else tol)
 
     def quality(self):
-        q = self.run.quality(self.work_used) - self.quality_drain - self.quality_penalty
+        q = (self.run.quality(self.work_used) - self.quality_drain
+             - self.quality_penalty
+             - float(getattr(self, "bitcrush_q_pen", 0.0) or 0.0)
+             - float(getattr(self, "_mutator_q_pen", 0.0) or 0.0))
         if getattr(self, "twin_praise_t", 0.0) > 0.0:
             pen = float(getattr(self, "twin_praise_penalty", 0.0) or 0.0)
             q -= pen if pen > 0.0 else 20.0
@@ -639,6 +748,10 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             if self.state == "playing":
                 self.twin_update(wdt)
             if self.state == "playing":
+                self.captcha_update(wdt)
+            if self.state == "playing":
+                self.grok_update(wdt)
+            if self.state == "playing":
                 self.update_contract(wdt)
             self.cleanup_split_debris()
             if self.state == "playing" and self.timestop_t <= 0:
@@ -655,6 +768,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
                 self.update_delayed(wdt)
             if self.state == "playing":
                 self.update_allies(wdt)
+            if self.state == "playing":
+                self.update_room_mutator(wdt)
             self.update_cascade(dt)
             if self.state == "playing":
                 self.update_quality(wdt)

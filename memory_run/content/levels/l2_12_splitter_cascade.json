@@ -1,0 +1,92 @@
+{
+  "code": "l2_12_splitter_cascade",
+  "title": "L2-12",
+  "cn": "递归回廊 · 精准破核",
+  "zone": 2,
+  "layer": "application",
+  "danger": 8,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "TIMED_BREAK_CORE",
+    "time_limit_s": 50,
+    "core_targets": [
+      "ep_core_1",
+      "ep_core_2"
+    ]
+  },
+  "intro": "递归分裂体挡在两座核心云桥端点前面——乱剪只会让场上越分越多！",
+  "hint": "限时破核：绕开或控住分裂体，精准点杀两座核心云桥端点即可速胜。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "sp1",
+      "kind": "SPLITTER",
+      "p": [
+        0.5,
+        0.36
+      ],
+      "name": "递归分裂体.01"
+    },
+    {
+      "id": "br1",
+      "kind": "BRUTE",
+      "p": [
+        0.5,
+        0.56
+      ],
+      "name": "溢出重装体.01"
+    },
+    {
+      "id": "ep_core_1",
+      "kind": "ENDPOINT",
+      "p": [
+        0.24,
+        0.38
+      ],
+      "name": "云桥端点·核心左",
+      "core": true
+    },
+    {
+      "id": "ep_core_2",
+      "kind": "ENDPOINT",
+      "p": [
+        0.76,
+        0.38
+      ],
+      "name": "云桥端点·核心右",
+      "core": true
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "sp1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ep_core_1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "ep_core_2",
+      "STRONG"
+    ],
+    [
+      "sp1",
+      "br1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

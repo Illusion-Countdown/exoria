@@ -34,9 +34,9 @@ def main():
     assert layer["start"].endswith("_c00_0") and layer["guardian"].endswith("_c14_0")
     assert layer.get("columns") == 15 and layer.get("expanded") is True
     counts = composition(layer)
-    assert counts.get("battle") == 9 and counts.get("event") == 7
+    assert counts.get("battle") == 11 and counts.get("event") == 6
     assert counts.get("punishment") == 1
-    assert counts.get("shop") == 4 and counts.get("reward") == 5
+    assert counts.get("shop") == 4 and counts.get("reward") == 4
     assert counts.get("boss") == 2 and counts.get("guardian") == 1
 
     # 同 seed 同图

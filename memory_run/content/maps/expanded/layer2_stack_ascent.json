@@ -135,7 +135,7 @@
       "lane": "C1",
       "y": 0.8,
       "role": "boss",
-      "boss": "refstorm",
+      "boss": "captcha_vault",
       "buff_pool": "runtime"
     },
     {
@@ -224,7 +224,7 @@
       "lane": "C1",
       "y": -0.7,
       "role": "boss",
-      "boss": "gc_core",
+      "boss": "grok_rival",
       "buff_pool": "runtime"
     },
     {

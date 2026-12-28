@@ -370,9 +370,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
         except Exception:
             pass
         self.unlock_manual("APP_LAYER")
-        self.notice = "进入第二层：%s（HP 上限已提升）" % expanded_maps.map_name(
-            "application", data["map_key"])
-        self.notice_t = 2.6
+        from memory_run.content import narration as _nar
+        self.notice = "进入第二层 · %s｜%s" % (
+            expanded_maps.map_name("application", data["map_key"]),
+            _nar.ENTER_LAYER2_LINE,
+        )
+        self.notice_t = 4.5
         audio.play("gcstart")
         return True
 
@@ -922,8 +925,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice = "无法进入地图"
             self.notice_t = 2.0
             return False
-        self.notice = "林海远征已启动：从起点 c00 出发"
-        self.notice_t = 2.6
+        from memory_run.content import narration as _nar
+        self.notice = _nar.pick_start_narration(self.entry_seed)
+        self.notice_t = 4.5
         audio.play("gcstart")
         return True
 

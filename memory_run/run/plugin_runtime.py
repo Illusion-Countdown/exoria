@@ -31,6 +31,7 @@ EFFECT_TYPES = (
     "stat", "movement", "buff", "damage", "heal", "repair_dead", "add_dead",
     "grant_card", "upgrade_card", "remove_card", "currency",
     "currency_percent", "ui_flag", "grant_plugin",
+    "grant_overclock", "grant_shield", "refund_work", "apply_dangling",
 )
 PASSIVE_EFFECT_TYPES = ("stat", "movement", "ui_flag")
 STAT_KEYS = (
@@ -40,8 +41,10 @@ STAT_KEYS = (
 )
 CONDITION_KEYS = (
     "hp_pct", "hp", "quality", "dead_cells", "shards", "gop", "hand_size",
-    "card_key", "enemy_kind", "hit", "cost_hp", "event_id", "installed_count",
+    "card_key", "card_archetype", "enemy_kind", "hit", "cost_hp", "event_id",
+    "installed_count",
 )
+PLUGIN_ARCHETYPES = ("gc", "write", "quality", "control")
 CONDITION_OPS = ("lt", "lte", "gt", "gte", "eq", "ne", "in")
 CURRENCIES = ("shards", "gop")
 DAMAGE_TARGETS = ("nearest", "random_hostile", "all_hostiles",
@@ -120,6 +123,7 @@ def _validate_effect(effect, where, errors, passive_ok):
             errors.append("%s.op 必须是 add / mul" % where)
         if not _is_num(effect.get("value")):
             errors.append("%s.value 必须是数值" % where)
+        _validate_when(effect.get("when"), where, errors)
     elif etype == "movement":
         if effect.get("mode", "auto_patrol") != "auto_patrol":
             errors.append("%s.mode 只支持 auto_patrol" % where)
@@ -174,6 +178,25 @@ def _validate_effect(effect, where, errors, passive_ok):
     elif etype == "grant_plugin":
         if not _is_text(effect.get("id")) and not _is_text(effect.get("pool")):
             errors.append("%s 需要 id 或 pool" % where)
+    elif etype == "grant_overclock":
+        if not _is_num(effect.get("stacks", 1)) or effect.get("stacks", 1) <= 0:
+            errors.append("%s.stacks 必须是正数值" % where)
+        if "dur" in effect and (not _is_num(effect.get("dur")) or effect.get("dur") <= 0):
+            errors.append("%s.dur 必须是正数值" % where)
+    elif etype == "grant_shield":
+        if not _is_num(effect.get("amount")) or effect.get("amount", 0) <= 0:
+            errors.append("%s.amount 必须是正数值" % where)
+        if "dur" in effect and (not _is_num(effect.get("dur")) or effect.get("dur") <= 0):
+            errors.append("%s.dur 必须是正数值" % where)
+    elif etype == "refund_work":
+        if not _is_num(effect.get("amount")) or effect.get("amount", 0) <= 0:
+            errors.append("%s.amount 必须是正数值" % where)
+    elif etype == "apply_dangling":
+        if effect.get("target") not in DAMAGE_TARGETS:
+            errors.append("%s.target 不合法: %r" % (where, effect.get("target")))
+        for key in ("dur", "bonus", "burst"):
+            if key in effect and not _is_num(effect.get(key)):
+                errors.append("%s.%s 必须是数值" % (where, key))
 
 
 def _validate_trigger(trigger, where, errors):
@@ -303,6 +326,8 @@ def validate_catalog(data):
             errors.append("%s.desc 必须是非空字符串" % where)
         if p.get("rarity") not in (0, 1, 2):
             errors.append("%s.rarity 必须是 0/1/2" % where)
+        if p.get("archetype") is not None and p.get("archetype") not in PLUGIN_ARCHETYPES:
+            errors.append("%s.archetype 不合法: %r" % (where, p.get("archetype")))
         if _has_slots(p):
             errors.append("%s 不允许 slots 字段" % where)
 
@@ -462,6 +487,7 @@ def resolved_plugins(run, catalog=None):
             out.append({
                 "id": pid, "def": pdef, "name": pdef.get("name", pid),
                 "desc": pdef.get("desc", ""), "triggers": triggers,
+                "archetype": prev_def.get("archetype") if active else None,
                 "copy": True, "copy_active": active,
                 "copy_source": previous if active else None,
                 "source_id": previous if active else None,
@@ -471,6 +497,7 @@ def resolved_plugins(run, catalog=None):
             out.append({
                 "id": pid, "def": pdef, "name": pdef.get("name", pid),
                 "desc": pdef.get("desc", ""),
+                "archetype": pdef.get("archetype"),
                 "triggers": copy.deepcopy(pdef.get("triggers", [])),
                 "copy": False, "copy_active": False, "copy_source": None,
                 "source_id": pid, "missing": False,
@@ -710,6 +737,7 @@ def _context_values(run, payload=None):
         "gop": getattr(run, "gop", 0),
         "hand_size": payload.get("hand_size", 0),
         "card_key": payload.get("card_key"),
+        "card_archetype": payload.get("card_archetype"),
         "enemy_kind": payload.get("enemy_kind"),
         "hit": payload.get("hit"),
         "cost_hp": payload.get("cost_hp", 0),
@@ -768,9 +796,13 @@ def aggregate_modifiers(run, catalog=None, session=None, context=None):
                 etype = effect.get("type")
                 if etype == "stat":
                     flt = effect.get("filter")
-                    if flt and context is not None:
-                        if any(context.get(k) != v for k, v in flt.items()):
+                    if flt:
+                        ctx = context if isinstance(context, dict) else {}
+                        if any(ctx.get(k) != v for k, v in flt.items()):
                             continue
+                    if effect.get("when") and not check_when(
+                            run, effect.get("when"), context, session):
+                        continue
                     _add_stat(effect.get("stat"), effect.get("op"), effect.get("value", 0))
                 elif etype == "movement":
                     movement.append(copy.deepcopy(effect))
@@ -912,7 +944,9 @@ class PluginSession:
                 self.host.apply_effect(copy.deepcopy(effect), context)
         elif etype == "buff":
             self._add_buff(effect, context.get("plugin"))
-        elif etype in ("damage", "upgrade_card", "remove_card"):
+        elif etype in ("damage", "upgrade_card", "remove_card",
+                       "grant_overclock", "grant_shield", "refund_work",
+                       "apply_dangling"):
             if self.host is not None and hasattr(self.host, "apply_effect"):
                 self.host.apply_effect(copy.deepcopy(effect), context)
             else:

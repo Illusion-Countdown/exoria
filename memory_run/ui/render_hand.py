@@ -71,13 +71,7 @@ class HandMixin:
             T.card_face(surf, rect, card, selected=selected, hover=hover,
                         text_scale=1.25)
             if selected and need_work <= 0:
-                pulse = 0.65 + 0.35 * math.sin(now * 4.5)
-                glow_col = (
-                    min(255, int(T.UI_CYAN[0] * pulse + 40)),
-                    min(255, int(T.UI_CYAN[1] * pulse + 20)),
-                    min(255, int(T.UI_CYAN[2] * pulse + 20)),
-                )
-                pygame.draw.line(surf, glow_col, (rect.x + 8, rect.y + 1),
+                pygame.draw.line(surf, T.UI_CYAN, (rect.x + 8, rect.y + 1),
                                  (rect.right - 8, rect.y + 1), 2)
                 T.txt_px(surf, "READY",
                          (rect.right - 6, rect.y - 14), 9, T.UI_AMBER,
@@ -209,13 +203,35 @@ class HandMixin:
                 except Exception:
                     need_work = 0
 
-            surf = self._render_card_surface(
-                idx, card, selected, hover, is_blocked, lock_flash, restore_k, now,
-                need_work=need_work)
-            if abs(angle) > 0.15 or abs(scale - 1.0) > 0.005:
-                rot_surf = pygame.transform.rotozoom(surf, angle, scale)
-            else:
-                rot_surf = surf
+            cache = getattr(self, "_hand_card_cache", None)
+            if cache is None:
+                cache = self._hand_card_cache = {}
+            rot_surf = None
+            can_cache = (not is_blocked and restore_k is None)
+            ang_q = round(angle, 1) if abs(angle) > 0.15 else 0.0
+            sc_q = round(scale, 2) if abs(scale - 1.0) > 0.005 else 1.0
+            ckey = (
+                idx,
+                getattr(card, "key", None) if card is not None else None,
+                bool(getattr(card, "up", False)) if card is not None else False,
+                int(getattr(card, "work_discount", 0) or 0) if card is not None else 0,
+                need_work, bool(selected), bool(hover), ang_q, sc_q,
+                id(getattr(card, "special_def", None)) if card is not None else 0,
+            )
+            if can_cache:
+                rot_surf = cache.get(ckey)
+            if rot_surf is None:
+                surf = self._render_card_surface(
+                    idx, card, selected, hover, is_blocked, lock_flash, restore_k, now,
+                    need_work=need_work)
+                if ang_q != 0.0 or sc_q != 1.0:
+                    rot_surf = pygame.transform.rotozoom(surf, ang_q, sc_q)
+                else:
+                    rot_surf = surf
+                if can_cache:
+                    if len(cache) > 64:
+                        cache.clear()
+                    cache[ckey] = rot_surf
             bob = math.sin(now * 3.0) * 2.5 if (selected and need_work <= 0) else 0.0
             cy = top_y + CARD_H / 2.0 + bob
             dst_rect = rot_surf.get_rect(center=(int(round(cx)), int(round(cy))))

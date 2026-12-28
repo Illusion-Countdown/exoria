@@ -57,7 +57,8 @@ def test_catalog():
         ("write_damage", "mul", 1.5), ("card_damage", "mul", 0.5)]
     parity = defs["PLG_PARITY_BIT"]
     assert parity["set"] == "SET_DAEMON" and parity["set_part"] == "C"
-    assert parity["triggers"][0]["effects"][0]["filter"] == {"card_key": "CUT"}
+    assert parity["archetype"] == "gc"
+    assert parity["triggers"][0]["effects"][0]["filter"] == {"card_archetype": "gc"}
     unattended = defs["PLG_UNATTENDED"]
     assert unattended["rarity"] == 2 and unattended["price"] == 10
     movement = [e for e in unattended["triggers"][0]["effects"] if e["type"] == "movement"][0]
@@ -202,7 +203,7 @@ def test_buy_and_shop_member():
         assert pr.install_plugin(full, pid)["ok"]
     assert len(full.plugins) == full.plugin_capacity == 3
     new_item = {"kind": "plugin", "id": "PLG_STATIC_INLINE", "price": 9,
-                "rarity": 2, "name": "静态内联", "desc": "x", "layer": "runtime"}
+                "rarity": 2, "name": "普攻狂化芯", "desc": "x", "layer": "runtime"}
     def snap():
         return (full.shards, list(full.plugins), copy.deepcopy(full.plugin_state), full.rng.getstate())
     before = snap()

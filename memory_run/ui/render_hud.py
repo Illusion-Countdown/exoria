@@ -15,6 +15,7 @@ from memory_run.ui import refstorm_ui
 from memory_run.ui import final_boss_ui
 from memory_run.ui import twin_cat_art
 from memory_run.ui import objective_ui
+from memory_run.ui import mutator_ui
 from memory_run.content.card_defs import (
     card_effective_work, card_effective_uses, card_effective_desc,
 )
@@ -70,6 +71,7 @@ class HudMixin:
             getattr(self, "cam_offset", (0, 0)))
         self.draw_top(screen, b, mouse)
         objective_ui.draw_hud(screen, b)
+        mutator_ui.draw_hud(screen, b)
         final_boss_ui.draw_hud(screen, b)
         self.draw_memory(screen, b)
         self.draw_status(screen, b)
@@ -78,18 +80,26 @@ class HudMixin:
         self.draw_hint(screen, b, mouse)
         self.draw_last_cast(screen, b)
         self.draw_banner(screen, b)
-        # 低血量危险心跳边晕（<= 30% HP 时柔和红边脉冲提示，不遮挡战场中央）
+        # 低血量危险心跳边晕（<= 30% HP 时柔和红边脉冲提示，复用表面零分配）
         if b.state == "playing" and b.max_hp > 0 and (b.hp / float(b.max_hp)) <= 0.30:
             danger = 1.0 - max(0.0, b.hp / float(b.max_hp)) / 0.30
             pulse = 0.45 + 0.55 * abs(math.sin(float(getattr(self, "t", 0.0) or 0.0) * 4.2))
             alpha = int(clamp(28 + 56 * danger * pulse, 18, 88))
             band = 24
-            top_s = pygame.Surface((W, band), pygame.SRCALPHA)
-            top_s.fill((220, 42, 56, alpha))
+            top_s = getattr(self, "_hud_danger_top", None)
+            if top_s is None:
+                top_s = pygame.Surface((W, band))
+                top_s.fill((220, 42, 56))
+                self._hud_danger_top = top_s
+            side_s = getattr(self, "_hud_danger_side", None)
+            if side_s is None:
+                side_s = pygame.Surface((band, H - band * 2))
+                side_s.fill((220, 42, 56))
+                self._hud_danger_side = side_s
+            top_s.set_alpha(alpha)
+            side_s.set_alpha(alpha)
             screen.blit(top_s, (0, 0))
             screen.blit(top_s, (0, H - band))
-            side_s = pygame.Surface((band, H - band * 2), pygame.SRCALPHA)
-            side_s.fill((220, 42, 56, alpha))
             screen.blit(side_s, (0, band))
             screen.blit(side_s, (W - band, band))
         if getattr(self, "tutorial_tip", ""):
@@ -286,21 +296,36 @@ class HudMixin:
         """返回 (图标 key, 文本, 剩余秒, 总秒, 颜色)。只读战斗状态。"""
         rows = []
         if b.player_shield > 0:
-            rows.append(("SHIELD", "SHIELD %d" % int(round(b.player_shield)),
-                         b.player_shield_t, 5.0, BLUE))
+            rows.append(("SHIELD", "契约壁垒 %d" % int(round(b.player_shield)),
+                         b.player_shield_t, 6.0, BLUE))
+        if int(getattr(b, "overclock_stacks", 0) or 0) > 0:
+            oc = int(b.overclock_stacks)
+            rows.append(("STRIKE", "超频 %d/5 (+%d%%)" % (oc, oc * 15),
+                         float(getattr(b, "overclock_t", 0.0)), 7.0, AMBER))
+        if float(getattr(b, "multicast_t", 0.0) or 0.0) > 0:
+            rows.append(("MULTICAST", "并行分叉 x3",
+                         float(b.multicast_t), 6.0, AMBER))
+        if float(getattr(b, "cascade_echo_t", 0.0) or 0.0) > 0:
+            rows.append(("CASCADE_ECHO", "级联共振",
+                         float(b.cascade_echo_t), 8.0, TEAL))
+        if float(getattr(b, "bitcrush_t", 0.0) or 0.0) > 0:
+            rows.append(("BITCRUSH", "低码率 +%d%%" % int(round(getattr(b, "bitcrush_bonus", 0.25) * 100)),
+                         float(b.bitcrush_t), 6.0, GOLD))
+        if int(getattr(b, "gc_next_discount", 0) or 0) > 0:
+            rows.append(("CUT", "下张断链 -1 费", 1.0, 1.0, CYAN))
         if b.regen_t > 0:
-            rows.append(("REGEN", "REGEN %d/s" % int(round(b.regen_rate)),
+            rows.append(("REGEN", "缓冲回流 %d/s" % int(round(b.regen_rate)),
                          b.regen_t, 5.0, TEAL))
         if b.compress_t > 0:
-            rows.append(("COMPRESS", "COMPRESS +%d%%" %
-                         (40 if b.compress_up else 30),
+            rows.append(("COMPRESS", "管线超频 +%d%%" %
+                         (45 if b.compress_up else 35),
                          b.compress_t, 8.0, RED))
         if b.recharge_t > 0:
-            rows.append(("RECHARGE", "RECHARGE x4",
+            rows.append(("RECHARGE", "并行回充 x%.0f" % getattr(b, "recharge_mult", 4.0),
                          b.recharge_t, 6.0, CYAN))
         if b.timestop_t > 0:
-            rows.append(("TIMESTOP", "TIMESTOP",
-                         b.timestop_t, 3.0, MAGENTA))
+            rows.append(("TIMESTOP", "时钟冻结",
+                         b.timestop_t, 3.5, MAGENTA))
         return rows
 
     def draw_status(self, screen, b):

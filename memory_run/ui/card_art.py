@@ -260,11 +260,100 @@ def _draw_timestop(s, c, w, r, hi):
                          max(2, w - 2))
 
 
+def _draw_mark_null(s, c, w, r, hi):
+    # 空指针 Ø 靶环 + 断裂箭头
+    pygame.draw.circle(s, _c(c, 225), (r, r), int(r * 0.56), w)
+    pygame.draw.line(s, _c(hi, 250), (r - r * 0.62, r + r * 0.62),
+                     (r + r * 0.62, r - r * 0.62), w + 1)
+    pygame.draw.circle(s, _c(hi, 235), (int(r), int(r)), max(2, int(r * 0.14)))
+
+
+def _draw_cascade_echo(s, c, w, r, hi):
+    # 同心共振波纹 + 闪电节点
+    for rad, alpha in ((0.34, 240), (0.60, 195), (0.86, 145)):
+        pygame.draw.circle(s, _c(c, alpha), (int(r), int(r)), int(r * rad), max(2, w - 1))
+    pygame.draw.lines(s, _c(hi, 245), False,
+                      [(r - r * 0.12, r - r * 0.44), (r + r * 0.16, r - r * 0.04),
+                       (r - r * 0.10, r + r * 0.04), (r + r * 0.14, r + r * 0.46)], w)
+
+
+def _draw_multicast(s, c, w, r, hi):
+    # 一分三并行分叉光束
+    origin = (r - r * 0.68, r)
+    for dy in (-0.56, 0.0, 0.56):
+        end = (r + r * 0.66, r + r * dy)
+        pygame.draw.line(s, _c(hi if dy == 0 else c, 235), origin, end, w)
+        pygame.draw.circle(s, _c(hi, 240), (int(end[0]), int(end[1])), max(2, int(r * 0.11)))
+    pygame.draw.circle(s, _c(hi, 245), (int(origin[0]), int(origin[1])), max(3, int(r * 0.14)))
+
+
+def _draw_overdrive(s, c, w, r, hi):
+    # 过载倾泻：星芒爆发 + 能量核心
+    pts = []
+    for i in range(12):
+        ang = -math.pi / 2 + i * math.pi / 6
+        rad = r * (0.90 if i % 2 == 0 else 0.44)
+        pts.append((r + math.cos(ang) * rad, r + math.sin(ang) * rad))
+    pygame.draw.polygon(s, _c(c, 235), pts, w)
+    pygame.draw.circle(s, _c(hi, 240), (int(r), int(r)), int(r * 0.24))
+
+
+def _draw_bitcrush(s, c, w, r, hi):
+    # 降采样像素块矩阵
+    cell = int(r * 0.36)
+    for gx, gy, filled in ((-1, -1, True), (0, -1, False), (1, -1, True),
+                           (-1, 0, False), (0, 0, True), (1, 0, False),
+                           (-1, 1, True), (0, 1, True), (1, 1, False)):
+        bx = int(r + gx * cell - cell // 2)
+        by = int(r + gy * cell - cell // 2)
+        rect = pygame.Rect(bx + 2, by + 2, cell - 4, cell - 4)
+        if filled:
+            pygame.draw.rect(s, _c(hi if (gx == 0 and gy == 0) else c, 215), rect, border_radius=2)
+        else:
+            pygame.draw.rect(s, _c(c, 165), rect, max(1, w - 1), border_radius=2)
+
+
+def _draw_defrag(s, c, w, r, hi):
+    # 整齐归位方阵 + 向上脉冲
+    q = int(r * 0.28)
+    for ix in range(-1, 2):
+        for iy in range(-1, 2):
+            rx = int(r + ix * (q + 4) - q // 2)
+            ry = int(r + iy * (q + 4) - q // 2)
+            pygame.draw.rect(s, _c(hi if iy == -1 else c, 220), (rx, ry, q, q),
+                             0 if iy == -1 else max(1, w - 1), border_radius=2)
+
+
+def _draw_aegis_bash(s, c, w, r, hi):
+    # 盾牌 + 向外震荡环
+    _draw_shield(s, c, w, r, hi)
+    for rad in (0.78, 0.96):
+        rr = int(r * rad)
+        pygame.draw.arc(s, _c(hi, 210), (r - rr, r - rr, rr * 2, rr * 2),
+                        math.radians(-40), math.radians(40), max(2, w - 1))
+        pygame.draw.arc(s, _c(hi, 210), (r - rr, r - rr, rr * 2, rr * 2),
+                        math.radians(140), math.radians(220), max(2, w - 1))
+
+
+def _draw_stasis_trap(s, c, w, r, hi):
+    # 断点八角陷阱 + 中心红点
+    pts = []
+    for i in range(6):
+        ang = math.radians(30 + i * 60)
+        pts.append((r + math.cos(ang) * r * 0.72, r + math.sin(ang) * r * 0.72))
+    pygame.draw.polygon(s, _c(c, 225), pts, w)
+    pygame.draw.circle(s, _c(hi, 245), (int(r), int(r)), int(r * 0.22))
+
+
 _DRAW = {
     "CUT": _draw_scissors, "SWEEP": _draw_sweep, "SLICE": _draw_slice,
+    "MARK_NULL": _draw_mark_null, "CASCADE_ECHO": _draw_cascade_echo,
     "COMPRESS": _draw_compress, "ECC": _draw_ecc, "LOSSY": _draw_lossy,
+    "MULTICAST": _draw_multicast, "OVERDRIVE": _draw_overdrive,
+    "BITCRUSH": _draw_bitcrush, "DEFRAG": _draw_defrag,
     "HEAL": _draw_heal, "SHIELD": _draw_shield, "REGEN": _draw_regen,
     "STRIKE": _draw_strike, "CORRODE": _draw_corrode,
+    "AEGIS_BASH": _draw_aegis_bash, "STASIS_TRAP": _draw_stasis_trap,
     "RECHARGE": _draw_recharge, "BIND": _draw_bind,
     "OVERDUE": _draw_overdue, "FULL_GC": _draw_full_gc,
     "TIMESTOP": _draw_timestop,

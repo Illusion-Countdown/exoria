@@ -34,14 +34,47 @@ BOSS_PROFILES = {
         ),
     },
     "refstorm": {
-        "tag": "SECTOR BOSS  //  区段首领",
+        "tag": "LAYER 01 SECTOR BOSS  //  一区首领",
         "title": "引用风暴 · 溢出者",
-        "subtitle": "REFSTORM OVERFLOW",
+        "subtitle": "REFSTORM OVERFLOW  ·  光纤溢出巨兽",
         "accent": (255, 122, 198),
         "accent2": (110, 224, 255),
         "lines": (
-            "引用狂潮：持续外放强链并召唤寄生节点，拖延越久引用网越密集。",
-            "破局要点：连续剪线引发连锁 GC 震荡波，趁硬直窗口倾泻高伤手牌。",
+            "引用狂潮：持续外放强链并召唤寄生锚点，拖延越久减伤与弹幕越强。",
+            "破局要点：剪断所有强引用锚点触发 4 秒溢出中断与 1.5× 易伤窗口。",
+        ),
+    },
+    "gc_core": {
+        "tag": "LAYER 01 SECTOR BOSS  //  二区首领",
+        "title": "回收核心 · 清扫母体",
+        "subtitle": "GC CORE  ·  内存群岛巨兽",
+        "accent": (110, 232, 178),
+        "accent2": (96, 204, 255),
+        "lines": (
+            "塔架护卫：场上只要还有强链塔架存活，母体即免疫一切直接伤害。",
+            "破局要点：先用剪线或范围牌清空三座塔架，半血再召塔时重复破盾击杀。",
+        ),
+    },
+    "captcha_vault": {
+        "tag": "LAYER 02 SECTOR BOSS  //  应用层一区首领",
+        "title": "九宫门禁 · 验证码主宰",
+        "subtitle": "CAPTCHA VAULT  ·  人机核验哨兵",
+        "accent": (93, 224, 255),
+        "accent2": (112, 240, 168),
+        "lines": (
+            "特殊玩法：默认附带 75% 协议屏障，周期性展开绿框签收圈与猩红伪造链。",
+            "破局要点：站入绿圈签收 1.5s 或剪断 2 条伪造红链立刻破盾进入 1.65× 易伤！",
+        ),
+    },
+    "grok_rival": {
+        "tag": "LAYER 02 SECTOR BOSS  //  应用层二区首领",
+        "title": "毒舌刺头 · Grok",
+        "subtitle": "X-OVERCLOCK  ·  敌意竞争原生 AI",
+        "accent": (255, 92, 112),
+        "accent2": (255, 196, 86),
+        "lines": (
+            "镜像对决：环绕浮游缓存卫星供能超频，并周期性向你发起 4.8s「算力赌约」。",
+            "破局要点：赌约期间剪断 2 条浮游链触发过热宕机（1.6× 易伤 + 回满 WORK）！",
         ),
     },
 }
@@ -73,8 +106,10 @@ def detect_boss_id(battle):
     for n in getattr(battle.graph, "nodes", ()):
         data = getattr(n, "data", None) or {}
         bk = str(data.get("boss") or "")
-        if bk in ("twin_cat", "final", "refstorm"):
+        if bk in ("twin_cat", "final", "refstorm", "captcha_vault", "grok_rival"):
             return bk
+        if bk == "gc" or getattr(n, "kind", "") == "GC_CORE":
+            return "gc_core"
         if bk == "final_boss" or data.get("final_boss") or getattr(n, "kind", "") == "RUNTIME_FINAL":
             return "final"
     return None
@@ -153,10 +188,49 @@ class BossIntroOverlay:
                     target_h = 740
                     tw = int(raw.get_width() * target_h / max(1, raw.get_height()))
                     out.append(pygame.transform.smoothscale(raw, (tw, target_h)))
+            elif boss_id in ("captcha_vault", "grok_rival", "gc_core"):
+                out.append(self._procedural_portrait(boss_id))
         except Exception:
             out = []
         self._art_cache[boss_id] = out
         return out
+
+    def _procedural_portrait(self, boss_id):
+        """为无独立 PNG 立绘的区段 Boss 生成高质感矢量徽记立绘。"""
+        sz = 640
+        s = pygame.Surface((sz, sz), pygame.SRCALPHA)
+        cx, cy = sz // 2, sz // 2
+        prof = BOSS_PROFILES[boss_id]
+        c1, c2 = prof["accent"], prof["accent2"]
+        pygame.draw.circle(s, c1 + (28,), (cx, cy), 260)
+        pygame.draw.circle(s, c1 + (180,), (cx, cy), 230, 5)
+        pygame.draw.circle(s, c2 + (130,), (cx, cy), 196, 2)
+        if boss_id == "captcha_vault":
+            cell, gap = 74, 14
+            tot = cell * 3 + gap * 2
+            x0, y0 = cx - tot // 2, cy - tot // 2
+            for gy in range(3):
+                for gx in range(3):
+                    lit = (gx, gy) in ((0, 0), (1, 1), (2, 2), (2, 0))
+                    r = pygame.Rect(x0 + gx * (cell + gap), y0 + gy * (cell + gap), cell, cell)
+                    pygame.draw.rect(s, (c2 if lit else c1) + (190 if lit else 45,), r, border_radius=8)
+                    pygame.draw.rect(s, WHITE if lit else c1, r, 3, border_radius=8)
+        elif boss_id == "grok_rival":
+            # 锋利 X 徽记 + 环绕卫星
+            pygame.draw.line(s, WHITE, (cx - 135, cy - 135), (cx + 135, cy + 135), 22)
+            pygame.draw.line(s, c1, (cx + 135, cy - 135), (cx - 135, cy + 135), 22)
+            for k in range(3):
+                a = math.radians(-90 + k * 120)
+                px, py = int(cx + math.cos(a) * 195), int(cy + math.sin(a) * 195)
+                pygame.draw.circle(s, c2, (px, py), 24)
+                pygame.draw.circle(s, WHITE, (px, py), 24, 3)
+        else:
+            # GC_CORE 六角核心 + 三塔
+            pts = [(cx + math.cos(math.radians(i * 60)) * 120,
+                    cy + math.sin(math.radians(i * 60)) * 120) for i in range(6)]
+            pygame.draw.polygon(s, c1 + (90,), pts)
+            pygame.draw.polygon(s, WHITE, pts, 4)
+        return s
 
     def draw(self, screen):
         if not self.active or self.boss_id not in BOSS_PROFILES:

@@ -220,42 +220,88 @@ def text_w(s, size, bold=False, mono=False):
 
 
 # ---------------------------------------------------------------- 光晕
-_GLOW_CACHE = {}
+_GLOW_BASE_CACHE = {}
+_GLOW_SCALED_CACHE = {}
+_GLOW_WHITE = None
 _GLOW_BASE = 56
 
 
-def _make_glow(color, power):
+def _glow_white_template():
+    global _GLOW_WHITE
+    if _GLOW_WHITE is not None:
+        return _GLOW_WHITE
     n = _GLOW_BASE
     s = pygame.Surface((n, n))
     s.fill((0, 0, 0))
-    cx = cy = (n - 1) / 2
-    rr = n / 2
+    cx = cy = (n - 1) / 2.0
+    rr = n / 2.0
     for y in range(n):
+        dy = y - cy
         for x in range(n):
-            d = math.hypot(x - cx, y - cy) / rr
-            if d >= 1:
+            d = math.hypot(x - cx, dy) / rr
+            if d >= 1.0:
                 continue
-            a = (1 - d) ** 2.4
-            s.set_at((x, y), (int(color[0] * a * power),
-                              int(color[1] * a * power),
-                              int(color[2] * a * power)))
+            v = int(255.0 * ((1.0 - d) ** 2.4))
+            s.set_at((x, y), (v, v, v))
+    if pygame.display.get_surface() is not None:
+        try:
+            s = s.convert()
+        except Exception:
+            pass
+    _GLOW_WHITE = s
     return s
 
 
+def _make_glow(color, power):
+    base = _glow_white_template().copy()
+    r = max(0, min(255, int(color[0] * power)))
+    g = max(0, min(255, int(color[1] * power)))
+    b = max(0, min(255, int(color[2] * power)))
+    base.fill((r, g, b), special_flags=pygame.BLEND_RGB_MULT)
+    return base
+
+
+def _glow_bucket(d):
+    if d <= 24:
+        return max(4, (d + 2) & ~3)
+    if d <= 96:
+        return (d + 4) & ~7
+    if d <= 256:
+        return (d + 8) & ~15
+    return (d + 16) & ~31
+
+
 def glow(dst, x, y, radius, color, power=1.0):
-    """加色光晕。radius 为目标屏幕半径。"""
-    if radius <= 1:
+    """加色光晕（多级缓存，零每帧 smoothscale 开销）。radius 为目标屏幕半径。"""
+    if radius <= 1 or power <= 0.015:
         return
-    key = (color, round(power, 2))
-    spr = _GLOW_CACHE.get(key)
-    if spr is None:
-        spr = _make_glow(color, power)
-        _GLOW_CACHE[key] = spr
     d = int(radius * 2)
     if d < 3:
         return
-    img = pygame.transform.smoothscale(spr, (d, d))
-    dst.blit(img, (int(x - radius), int(y - radius)), special_flags=pygame.BLEND_RGB_ADD)
+    pq = round(clamp(float(power), 0.04, 1.5), 1)
+    db = _glow_bucket(d)
+    c3 = (int(color[0]) & ~3, int(color[1]) & ~3, int(color[2]) & ~3)
+    skey = (c3, pq, db)
+    img = _GLOW_SCALED_CACHE.get(skey)
+    if img is None:
+        bkey = (c3, pq)
+        spr = _GLOW_BASE_CACHE.get(bkey)
+        if spr is None:
+            if len(_GLOW_BASE_CACHE) > 512:
+                _GLOW_BASE_CACHE.clear()
+            spr = _make_glow(c3, pq)
+            _GLOW_BASE_CACHE[bkey] = spr
+        if len(_GLOW_SCALED_CACHE) > 1400:
+            _GLOW_SCALED_CACHE.clear()
+        img = pygame.transform.smoothscale(spr, (db, db))
+        if pygame.display.get_surface() is not None:
+            try:
+                img = img.convert()
+            except Exception:
+                pass
+        _GLOW_SCALED_CACHE[skey] = img
+    hr = db * 0.5
+    dst.blit(img, (int(x - hr), int(y - hr)), special_flags=pygame.BLEND_RGB_ADD)
 
 
 def additive_line(dst, color, a, b, width=2):

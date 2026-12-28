@@ -21,6 +21,10 @@ class GcMixin:
             dmg = twin_dmg
         if n.data.get("boss") == "refstorm" and hasattr(self, "refstorm_damage_mult"):
             dmg *= self.refstorm_damage_mult(n)
+        if hasattr(self, "captcha_damage_pre"):
+            dmg = self.captcha_damage_pre(n, dmg, source=source)
+        if hasattr(self, "grok_damage_pre"):
+            dmg = self.grok_damage_pre(n, dmg, source=source)
         record = (getattr(self, "deepseek_action", None) is not None
                   and n is not self.player_node and n.kind != "ROOT")
         before = n.hp if record else 0.0
@@ -37,6 +41,13 @@ class GcMixin:
             dmg *= 1.0 + 0.08 * int(n.data["fracture"])
         if n.data.get("vuln_t", 0) > 0:
             dmg *= 1.25
+        if float(n.data.get("dangling_t", 0.0) or 0.0) > 0.0:
+            dmg *= 1.0 + float(n.data.get("dangling_bonus", 0.25) or 0.25)
+        if float(n.data.get("corrode_vuln_t", 0.0) or 0.0) > 0.0:
+            dmg *= 1.0 + float(n.data.get("corrode_vuln_bonus", 0.20) or 0.20)
+        if float(getattr(self, "timestop_t", 0.0) or 0.0) > 0.0 \
+                and float(getattr(self, "timestop_crit_bonus", 0.0) or 0.0) > 0.0:
+            dmg *= 1.0 + float(self.timestop_crit_bonus)
         if n.data.get("shield_t", 0) > 0:
             dmg *= 0.55
             self.bus.emit(events.BATTLE_SHIELD_ABSORB, node=n)
@@ -50,14 +61,25 @@ class GcMixin:
             q = self.quality()
             dmg *= max(0.2, 1.0 - (75.0 - q) * 0.04)
             shielded = True
+        _SOURCE_ARCH = {
+            "mark_null": "gc", "cascade_arc": "gc", "full_gc": "gc",
+            "strike": "write", "overdrive": "write",
+            "lossy": "quality", "bitcrush": "quality", "defrag": "quality",
+            "overdue": "quality", "boom": "quality",
+            "corrode": "control", "aegis_bash": "control", "stasis": "control",
+            "thorns": "control", "reflect": "control",
+        }
+        is_card_src = bool(self.plugin_card_context()) or source in _SOURCE_ARCH
+        if is_card_src and float(getattr(self, "bitcrush_t", 0.0) or 0.0) > 0.0:
+            dmg *= 1.0 + float(getattr(self, "bitcrush_bonus", 0.25) or 0.25)
         if hasattr(self, "plugin_stat"):
             context = self.plugin_card_context()
+            if "card_archetype" not in context and source in _SOURCE_ARCH:
+                context["card_archetype"] = _SOURCE_ARCH[source]
             context["enemy_kind"] = n.kind
             # 即时卡牌伤害有结算上下文；腐蚀/倒计时/析构等延迟卡牌伤害
             # 结算时上下文已结束，用来源标记继续吃 card_damage。
-            if self.plugin_card_context() or source in (
-                    "strike", "reflect", "corrode", "overdue", "lossy",
-                    "boom"):
+            if is_card_src:
                 dmg = self.plugin_stat("card_damage", dmg, context)
             dmg = self.plugin_stat("all_damage", dmg, context)
         # 应用层：数值护盾先吸收伤害；旧敌人没有 shield_hp，不受影响。
@@ -161,6 +183,10 @@ class GcMixin:
             self.final_on_node_killed(n, source=source)
         if hasattr(self, "refstorm_on_node_killed"):
             self.refstorm_on_node_killed(n)
+        if hasattr(self, "captcha_on_node_killed"):
+            self.captcha_on_node_killed(n)
+        if hasattr(self, "grok_on_node_killed"):
+            self.grok_on_node_killed(n)
         if hasattr(self, "deepseek_note_kill"):
             self.deepseek_note_kill(n)
         x, y, kind = n.x, n.y, n.kind
@@ -328,6 +354,8 @@ class GcMixin:
         self.apply_shockwave(n, count, max_depth)
         self.clock.add_hitstop(0.012)
         self.bus.emit(events.BATTLE_GC_ERASED, node=n)
+        if hasattr(self, "trigger_cascade_echo"):
+            self.trigger_cascade_echo(origin=(x, y))
         self.note_erase(n, source="gc")
         self.plugin_hook("BATTLE_NODE_KILLED", {
             "target_uid": n.uid, "enemy_kind": kind, "source": "gc",

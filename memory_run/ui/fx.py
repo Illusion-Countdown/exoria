@@ -114,6 +114,8 @@ class FX(BattleClock):
 
     def add_parts(self, x, y, color, n=12, speed=220, life=0.5, size=2.4,
                   spread=None, drag=2.4, grav=0.0, add=True):
+        if len(self.parts) >= 160:
+            n = max(1, min(n, 4))
         for _ in range(n):
             a = random.uniform(0, math.tau) if spread is None else \
                 random.uniform(spread[0], spread[1])
@@ -122,9 +124,13 @@ class FX(BattleClock):
                 x, y, math.cos(a) * sp, math.sin(a) * sp,
                 life * random.uniform(0.55, 1.2), color,
                 size * random.uniform(0.6, 1.5), drag, grav, add))
+        if len(self.parts) > 180:
+            del self.parts[:len(self.parts) - 180]
 
     def add_dir_parts(self, x, y, angle, color, n=10, speed=260, life=0.4,
                       size=2.2, cone=0.6):
+        if len(self.parts) >= 160:
+            n = max(1, min(n, 4))
         for _ in range(n):
             a = angle + random.uniform(-cone, cone)
             sp = speed * random.uniform(0.3, 1.2)
@@ -132,6 +138,8 @@ class FX(BattleClock):
                 x, y, math.cos(a) * sp, math.sin(a) * sp,
                 life * random.uniform(0.5, 1.2), color,
                 size * random.uniform(0.5, 1.4), 2.8, 0, True))
+        if len(self.parts) > 180:
+            del self.parts[:len(self.parts) - 180]
 
     def add_ring(self, x, y, r0, r1, color, life=0.45, width=3, fill=False):
         self.rings.append(Ring(x, y, r0, r1, life, color, width, fill))
@@ -207,16 +215,19 @@ class FX(BattleClock):
 
 
 class ScreenPost:
-    """全屏后期：闪白、故障切片、暗角、扫描线。"""
+    """全屏后期：合批扫描线+暗角、复用闪白/红晕缓冲与轻量故障切片。"""
 
     def __init__(self):
         self.scanlines = None
         self.vignette = None
+        self.combined = None
+        self._tint_buf = None
+        self._converted = False
 
     def build(self, w, h):
         s = pygame.Surface((w, h), pygame.SRCALPHA)
         for y in range(0, h, 4):
-            pygame.draw.line(s, (0, 0, 0, 15), (0, y), (w, y))
+            pygame.draw.line(s, (0, 0, 0, 14), (0, y), (w, y))
         self.scanlines = s
 
         v = pygame.Surface((80, 45), pygame.SRCALPHA)
@@ -228,21 +239,57 @@ class ScreenPost:
                 a = int(112 * (d ** 2.6))
                 v.set_at((x, y), (0, 0, 0, a))
         self.vignette = pygame.transform.smoothscale(v, (w, h))
+        # 把暗角拆成四条边缘条带（中间透明区零像素混合，省去 70% 全屏 2K alpha 混合开销）
+        bh = min(h // 3, 240)
+        bw = min(w // 3, 300)
+        self._vig_strips = [
+            (self.vignette.subsurface((0, 0, w, bh)).copy(), (0, 0)),
+            (self.vignette.subsurface((0, h - bh, w, bh)).copy(), (0, h - bh)),
+            (self.vignette.subsurface((0, bh, bw, h - bh * 2)).copy(), (0, bh)),
+            (self.vignette.subsurface((w - bw, bh, bw, h - bh * 2)).copy(), (w - bw, bh)),
+        ]
+        self.combined = None
+        self._tint_buf = pygame.Surface((w, h))
+        self._converted = False
+
+    def _ensure_converted(self):
+        if self._converted or pygame.display.get_surface() is None:
+            return
+        try:
+            if getattr(self, "_vig_strips", None):
+                self._vig_strips = [
+                    (s.convert_alpha(), pos) for s, pos in self._vig_strips
+                ]
+            if self._tint_buf is not None:
+                self._tint_buf = self._tint_buf.convert()
+            self._converted = True
+        except Exception:
+            pass
 
     def draw(self, surf, fx):
-        if self.scanlines:
-            surf.blit(self.scanlines, (0, 0))
+        self._ensure_converted()
+        if getattr(self, "_vig_strips", None):
+            for strip, pos in self._vig_strips:
+                surf.blit(strip, pos)
+        elif self.vignette:
+            surf.blit(self.vignette, (0, 0))
         if fx.vignette_red > 0.01:
-            g = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
-            g.fill((255, 30, 40, int(70 * min(1.0, fx.vignette_red))))
-            surf.blit(g, (0, 0))
+            buf = self._tint_buf
+            if buf is None or buf.get_size() != surf.get_size():
+                buf = pygame.Surface(surf.get_size())
+                self._tint_buf = buf
+            buf.fill((255, 30, 40))
+            buf.set_alpha(int(70 * min(1.0, fx.vignette_red)))
+            surf.blit(buf, (0, 0))
         if fx.flash > 0.01:
             a = int(min(1.0, fx.flash) * 210)
-            f = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
-            f.fill((fx.flash_color[0], fx.flash_color[1], fx.flash_color[2], a))
-            surf.blit(f, (0, 0))
-        if self.vignette:
-            surf.blit(self.vignette, (0, 0))
+            buf = self._tint_buf
+            if buf is None or buf.get_size() != surf.get_size():
+                buf = pygame.Surface(surf.get_size())
+                self._tint_buf = buf
+            buf.fill((fx.flash_color[0], fx.flash_color[1], fx.flash_color[2]))
+            buf.set_alpha(a)
+            surf.blit(buf, (0, 0))
         if fx.glitch > 0.01:
             self._glitch(surf, fx.glitch)
 

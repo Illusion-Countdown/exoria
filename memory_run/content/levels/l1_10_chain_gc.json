@@ -1,0 +1,99 @@
+{
+  "code": "l1_10_chain_gc",
+  "title": "L1-10",
+  "cn": "多米诺枝廊 · 串联回收",
+  "zone": 1,
+  "layer": "runtime",
+  "danger": 1,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "光纤枝冠间串着一列首尾相连的引用链——找准最上游那条强边！",
+  "hint": "剪断 SCOPE → 契约盾卫 的上游强引用，一刀触发整条多米诺 GC 级联！",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.28
+      ],
+      "name": "契约盾卫.01"
+    },
+    {
+      "id": "m1",
+      "kind": "MINION",
+      "p": [
+        0.34,
+        0.44
+      ],
+      "name": "游离小兵.01"
+    },
+    {
+      "id": "m2",
+      "kind": "MINION",
+      "p": [
+        0.5,
+        0.48
+      ],
+      "name": "游离小兵.02"
+    },
+    {
+      "id": "m3",
+      "kind": "MINION",
+      "p": [
+        0.66,
+        0.44
+      ],
+      "name": "游离小兵.03"
+    },
+    {
+      "id": "r1",
+      "kind": "RUNNER",
+      "p": [
+        0.22,
+        0.34
+      ],
+      "name": "死循环信使.01"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "w1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "m1",
+      "STRONG"
+    ],
+    [
+      "w1",
+      "m2",
+      "STRONG"
+    ],
+    [
+      "m2",
+      "m3",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "r1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

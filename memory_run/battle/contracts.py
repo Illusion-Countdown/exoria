@@ -98,6 +98,8 @@ class ContractsMixin:
 
     # ------------------------------------------------------------ popup group
     def slot_blocked(self, idx):
+        if hasattr(self, "captcha_slot_blocked") and self.captcha_slot_blocked(idx):
+            return True
         return any(
             n.alive and n.kind == "POPUP" and n.data.get("block_slot") == idx
             for n in self.graph.nodes

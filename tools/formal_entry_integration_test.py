@@ -240,8 +240,8 @@ def test_formal_entry_twin_cat_then_liang_guardian():
 def test_formal_entry_reaches_popup_levels():
     shown = _levels()
     # 正式 17 战与历史试玩关分类明确，关卡引用不悬空。
-    assert len(em.FORMAL_BATTLE_LEVEL_CODES) == 17
-    assert len(set(em.FORMAL_BATTLE_LEVEL_CODES)) == 17
+    assert len(em.FORMAL_BATTLE_LEVEL_CODES) == 26
+    assert len(set(em.FORMAL_BATTLE_LEVEL_CODES)) == 26
     assert set(em.FORMAL_BATTLE_LEVEL_CODES) <= set(shown)
     assert set(LEGACY_APP_PLAYTEST_LEVEL_CODES) == {
         "rt_08_app_popup_ad", "rt_09_app_login_verify",
@@ -263,7 +263,8 @@ def test_formal_entry_reaches_popup_levels():
                 data = em.generate(seed, layer, key)
                 battles = [c["level"] for c in data["commits"]
                            if c["type"] == "battle"]
-                assert sorted(battles) == sorted(info["levels"]), (layer, key, seed)
+                assert len(battles) == info["quota"]["battle"], (layer, key, seed)
+                assert set(battles) <= set(info["levels"]), (layer, key, seed)
                 assert not (set(battles) & set(LEGACY_APP_PLAYTEST_LEVEL_CODES))
     for layer, info in em.LAYERS.items():
         for code in info["levels"]:

@@ -207,8 +207,8 @@ class BattleFx:
         if work:
             self.fx.add_text(n.x + 26, n.y - 18, f"-{work} WORK",
                              AMBER, 11, 0.7)
-        self.fx.add_ring(n.x, n.y, 6, 58, card.color, 0.28, 3)
-        self.fx.add_parts(n.x, n.y, card.color, 6, 180, 0.26, 2.0)
+        self.fx.add_ring(n.x, n.y, 8, 68, card.color, 0.30, 3)
+        self.fx.add_parts(n.x, n.y, mix(card.color, WHITE, 0.35), 9, 210, 0.30, 2.2)
         self._card_specific(card, n)
 
     def _card_specific(self, card, n):
@@ -218,16 +218,16 @@ class BattleFx:
             self.fx.add_flash(0.07, GREEN, 8)
             self.fx.add_ring(n.x, n.y, 8, 86, GREEN, 0.62, 3)
             self.fx.add_parts(n.x, n.y, GREEN, 14, 150, 0.55, 2.0)
-            self.fx.add_text(n.x, n.y - 78, "+20 HP", GREEN, 18, 1.0)
+            self.fx.add_text(n.x, n.y - 78, "+42 HP" if getattr(card, "up", False) else "+28 HP", GREEN, 18, 1.0)
         elif key == "SHIELD":
             self.fx.add_flash(0.07, BLUE, 8)
             self.fx.add_ring(n.x, n.y, 12, 96, BLUE, 0.70, 3)
             self.fx.add_parts(n.x, n.y, BLUE, 12, 120, 0.55, 2.0)
-            self.fx.add_text(n.x, n.y - 78, "SHIELD 40", BLUE, 18, 1.0)
+            self.fx.add_text(n.x, n.y - 78, "AEGIS +48" if getattr(card, "up", False) else "AEGIS +32", BLUE, 18, 1.0)
         elif key == "REGEN":
             self.fx.add_ring(n.x, n.y, 8, 92, TEAL, 0.65, 3)
             self.fx.add_parts(n.x, n.y, TEAL, 12, 120, 0.65, 1.8)
-            self.fx.add_text(n.x, n.y - 78, "REGEN 8/s", TEAL, 18, 1.0)
+            self.fx.add_text(n.x, n.y - 78, "REGEN 11/s" if getattr(card, "up", False) else "REGEN 9/s", TEAL, 18, 1.0)
         elif key == "STRIKE":
             tgt = None
             last = self._last_damage
@@ -290,6 +290,38 @@ class BattleFx:
             self.fx.add_parts(n.x, n.y, (190, 240, 255), 18, 190, 0.65, 1.8)
             self.fx.add_text(n.x, n.y - 78, "TIMESTOP", (190, 240, 255),
                              20, 1.1)
+        elif key == "MARK_NULL":
+            self.fx.add_ring(n.x, n.y, 6, 76, CYAN, 0.40, 2)
+            self.fx.add_text(n.x, n.y - 68, "NULL MARK Ø", CYAN, 16, 0.9)
+        elif key == "CASCADE_ECHO":
+            self.fx.add_flash(0.06, TEAL, 7)
+            self.fx.add_ring(n.x, n.y, 10, 120, TEAL, 0.58, 3)
+            self.fx.add_text(n.x, n.y - 74, "GC RESONANCE", TEAL, 17, 1.0)
+        elif key == "MULTICAST":
+            self.fx.add_flash(0.06, AMBER, 7)
+            self.fx.add_ring(n.x, n.y, 8, 105, AMBER, 0.50, 3)
+            self.fx.add_text(n.x, n.y - 74, "FORK WRITE ×3", AMBER, 17, 1.0)
+        elif key == "OVERDRIVE":
+            self.fx.add_flash(0.12, RED, 5.5)
+            self.fx.add_shake(8.0, 5.0)
+            self.fx.add_ring(n.x, n.y, 12, 180, RED, 0.50, 4)
+            self.fx.add_text(n.x, n.y - 84, "OVERDRIVE!", RED, 20, 1.05)
+        elif key == "BITCRUSH":
+            self.fx.add_glitch(0.24)
+            self.fx.add_ring(n.x, n.y, 8, 110, GOLD, 0.45, 3)
+            self.fx.add_text(n.x, n.y - 72, "BITCRUSH", GOLD, 17, 0.95)
+        elif key == "DEFRAG":
+            self.fx.add_flash(0.09, GREEN, 6)
+            self.fx.add_ring(n.x, n.y, 12, 160, GREEN, 0.55, 3)
+            self.fx.add_text(n.x, n.y - 76, "DEFRAG PULSE", GREEN, 18, 1.0)
+        elif key == "AEGIS_BASH":
+            self.fx.add_flash(0.08, BLUE, 6)
+            self.fx.add_shake(6.0, 6.0)
+            self.fx.add_ring(n.x, n.y, 10, 150, BLUE, 0.50, 3)
+            self.fx.add_text(n.x, n.y - 76, "AEGIS BASH", BLUE, 18, 1.0)
+        elif key == "STASIS_TRAP":
+            self.fx.add_ring(n.x, n.y, 8, 96, PURPLE, 0.50, 2)
+            self.fx.add_text(n.x, n.y - 70, "BREAKPOINT", PURPLE, 16, 0.95)
 
     def _card_released(self, p):
         n, card = p["player"], p["card"]

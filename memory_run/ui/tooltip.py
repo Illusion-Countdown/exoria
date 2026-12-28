@@ -4,36 +4,52 @@ import pygame
 
 from memory_run.const import W, H, blit_text, get_font, dim, mix
 from memory_run.core.cards import CARD_DEFS, RARITY_CN
+from memory_run.content.card_defs import (
+    CARD_ARCHETYPES, CARD_UPGRADES, card_archetype_info, card_effective_work,
+    card_effective_uses, card_effective_desc,
+)
 from memory_run.ui import redesign as R
 
 
 def card_tooltip_data(card_or_key):
     """接受 Card 或 key；返回悬浮说明所需的展示数据。"""
     if isinstance(card_or_key, str):
-        d = CARD_DEFS.get(card_or_key)
+        key = card_or_key
+        d = CARD_DEFS.get(key)
         if not d:
             return None
         up = False
+        work = int(d.get("work", 0) or 0)
+        uses = int(d.get("uses", 2) or 2)
+        body = str(d.get("desc") or "")
     else:
+        key = getattr(card_or_key, "key", "")
         try:
             d = card_or_key.d
         except Exception:
-            d = CARD_DEFS.get(getattr(card_or_key, "key", ""))
+            d = CARD_DEFS.get(key)
         up = bool(getattr(card_or_key, "up", False))
+        discount = int(getattr(card_or_key, "work_discount", 0) or 0)
+        work = max(0, card_effective_work(card_or_key) - discount)
+        uses = card_effective_uses(card_or_key)
+        body = card_effective_desc(card_or_key)
     if not d:
         return None
+    arch = card_archetype_info(card_or_key)
     rarity = int(d.get("rarity", 0) or 0)
     shape = d.get("shape", (1, 1))
-    meta = "%s  ·  %d×%d  ·  Work %s  ·  每场 %s 次" % (
-        RARITY_CN[min(3, max(0, rarity))], shape[0], shape[1],
-        d.get("work", 0), d.get("uses", 2))
+    meta = "【%s】 · %s · %d×%d · Work %s · 每场 %s 次" % (
+        arch.get("cn", "指令"),
+        RARITY_CN[min(len(RARITY_CN) - 1, max(0, rarity))],
+        shape[0], shape[1], work, uses,
+    )
     return {
-        "tag": "CARD  //  指令卡牌",
-        "title": str(d.get("cn") or getattr(card_or_key, "key", "卡牌")) + ("++" if up else ""),
+        "tag": "CARD  //  %s" % arch.get("en", "指令卡牌"),
+        "title": str(d.get("cn") or key or "卡牌") + ("++" if up else ""),
         "subtitle": str(d.get("en") or ""),
         "meta": meta,
-        "body": str(d.get("desc") or ""),
-        "footer": "放进内存网格（且格子未坏死）才会进战斗牌堆；两张同名牌可免费合成 ++。",
+        "body": body,
+        "footer": "%s  两张同名牌可免费合成 ++。" % arch.get("summary", ""),
         "accent": tuple(d.get("color", (160, 200, 220))[:3]),
     }
 
@@ -62,20 +78,30 @@ def plugin_tooltip_data(item):
     name = item.get("name") or pdef.get("name") or pdef.get("id") or "插件"
     en = pdef.get("en") or ""
     origin = str(item.get("origin") or pdef.get("origin") or "").strip()
+    arch_key = item.get("archetype") or pdef.get("archetype")
+    arch = CARD_ARCHETYPES.get(arch_key) if arch_key else None
     body = item.get("desc") or pdef.get("desc") or ""
-    meta_parts = [RARITY_CN[min(3, max(0, rarity))]]
+    meta_parts = [RARITY_CN[min(len(RARITY_CN) - 1, max(0, rarity))]]
+    if arch:
+        meta_parts.append("联动：【%s】牌组" % arch["cn"])
     if origin:
         meta_parts.append("出处：%s" % origin)
-    else:
+    elif not arch:
         meta_parts.append("装入即生效")
+    tag = ("PLUGIN  //  %s" % arch["en"]) if arch else "PLUGIN  //  扩展芯片"
+    footer = (
+        "搭配【%s】流派卡牌可触发协同联动，并提升商店/掉落的同流派出现率。" % arch["cn"]
+        if arch else
+        "装在 AI 娘的芯片槽里自动生效；满槽替换会销毁旧芯片，不退碎片。"
+    )
     return {
-        "tag": "PLUGIN  //  扩展插件",
+        "tag": tag,
         "title": str(name),
         "subtitle": str(en),
         "meta": "  ·  ".join(meta_parts),
         "body": str(body),
-        "footer": "装在 AI 娘的插件槽里自动生效；满槽替换会销毁旧插件，不退碎片。",
-        "accent": accent,
+        "footer": footer,
+        "accent": tuple(arch["color"][:3]) if arch else accent,
     }
 
 

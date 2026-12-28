@@ -1,0 +1,143 @@
+{
+  "code": "l2_13_pre_final_trial",
+  "title": "L2-13",
+  "cn": "深潜清算厅前哨 · 债务试炼",
+  "zone": 2,
+  "layer": "application",
+  "danger": 9,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "深潜清算厅门前最后一道防线——注意带标记的精英，尽量用 GC 干净回收！",
+  "hint": "两波高压压测：清理第一波大对象与狙击阵后，第二波标记双锁门与广告组将切入。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "loh1",
+      "kind": "LOH",
+      "p": [
+        0.5,
+        0.32
+      ],
+      "name": "LOH大对象.01"
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.26,
+        0.44
+      ],
+      "name": "野指针狙击灵.01"
+    },
+    {
+      "id": "mk2",
+      "kind": "MARKSMAN",
+      "p": [
+        0.74,
+        0.44
+      ],
+      "name": "野指针狙击灵.02"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "loh1",
+      "STRONG"
+    ],
+    [
+      "loh1",
+      "mk1",
+      "STRONG"
+    ],
+    [
+      "loh1",
+      "mk2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": [
+    {
+      "name": "清算前哨增援",
+      "wait": 1.6,
+      "spawn": "batch",
+      "nodes": [
+        {
+          "id": "scope2",
+          "kind": "ROOT",
+          "p": [
+            0.5,
+            0.08
+          ],
+          "name": "SCOPE.W2"
+        },
+        {
+          "id": "w2_gate",
+          "kind": "GATE",
+          "p": [
+            0.34,
+            0.38
+          ],
+          "name": "双锁门兄弟·标记",
+          "marked": true,
+          "gate_id": "w2_gate",
+          "gate_locks": [
+            "scope2",
+            "w2_ad_s"
+          ]
+        },
+        {
+          "id": "w2_ad_s",
+          "kind": "AD_SERVER",
+          "p": [
+            0.66,
+            0.3
+          ],
+          "name": "黑产广告源.02"
+        },
+        {
+          "id": "w2_ad_l",
+          "kind": "AD_LOADER",
+          "p": [
+            0.7,
+            0.48
+          ],
+          "name": "弹窗加载器.02"
+        }
+      ],
+      "edges": [
+        [
+          "scope2",
+          "w2_gate",
+          "STRONG"
+        ],
+        [
+          "w2_ad_s",
+          "w2_gate",
+          "STRONG"
+        ],
+        [
+          "scope2",
+          "w2_ad_s",
+          "STRONG"
+        ],
+        [
+          "w2_ad_s",
+          "w2_ad_l",
+          "STRONG"
+        ]
+      ]
+    }
+  ]
+}
