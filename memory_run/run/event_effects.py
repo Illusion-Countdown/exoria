@@ -94,9 +94,14 @@ def _card(run, key, count=1):
     return "获得「%s」×%d" % (key, count)
 
 
-def _card_random(run, count):
+def _card_random(run, count, rarity_tier=None):
+    from memory_run.core.cards import CARD_DEFS
+    from memory_run.run import node_scaling
     count = max(1, min(MAX_CARD_DRAW, int(count or 1)))
-    picked = run.make_card_rewards(count)
+    if rarity_tier is not None:
+        picked = node_scaling.weighted_card_pick(run, list(CARD_DEFS.keys()), count, rarity_tier=rarity_tier)
+    else:
+        picked = run.make_card_rewards(count)
     for key in picked:
         run.deck.add(key, auto=False)
     return "随机获得 %s" % "、".join(picked)
@@ -215,7 +220,12 @@ def _grant_plugin(run, spec, pending_replacements=None):
             candidates = pr.available_plugin_ids(run, cat, pool=pool)
             if not candidates:
                 raise EffectError("没有可获得的插件")
-            plugin_id = run.rng.choice(candidates)
+            if spec.get("rarity_tier") is not None:
+                from memory_run.run import node_scaling
+                plugin_id = node_scaling.weighted_plugin_pick(
+                    run, candidates, cat, 1, rarity_tier=spec.get("rarity_tier"))[0]
+            else:
+                plugin_id = run.rng.choice(candidates)
         full = len(run.plugins) >= int(getattr(run, "plugin_capacity", PLUGIN_CAPACITY_START))
         replace_id = None
         if full:
@@ -336,7 +346,12 @@ def _card_draft(run, eff):
             if rarity is None or int(d.get("rarity", 0)) >= int(rarity)]
     if not keys:
         raise EffectError("没有可展示的卡牌")
-    shown = run.rng.sample(keys, min(show, len(keys)))
+    tier = eff.get("rarity_tier")
+    if tier is not None:
+        from memory_run.run import node_scaling
+        shown = node_scaling.weighted_card_pick(run, keys, min(show, len(keys)), rarity_tier=tier)
+    else:
+        shown = run.rng.sample(keys, min(show, len(keys)))
     chosen = run.rng.sample(shown, min(pick, len(shown)))
     for key in chosen:
         run.deck.add(key, up=upgraded, auto=False)
@@ -478,13 +493,17 @@ def _uninstall_plugin(run, count=1):
     return "交出插件 " + "、".join("「%s」" % plugin_pool.plugin_name(pid) for pid in picked)
 
 
-def _card_random_upgraded(run, count=1):
+def _card_random_upgraded(run, count=1, rarity_tier=None):
     from memory_run.core.cards import CARD_DEFS
+    from memory_run.run import node_scaling
     count = max(1, min(MAX_CARD_DRAW, int(count or 1)))
     keys = list(CARD_DEFS.keys())
     if not keys:
         raise EffectError("没有可抽取的卡牌")
-    picked = [run.rng.choice(keys) for _ in range(count)]
+    if rarity_tier is not None:
+        picked = node_scaling.weighted_card_pick(run, keys, count, rarity_tier=rarity_tier)
+    else:
+        picked = [run.rng.choice(keys) for _ in range(count)]
     for key in picked:
         run.deck.add(key, up=True, auto=False)
     return "随机获得 ++ 牌：" + "、".join("%s++" % k for k in picked)
@@ -501,7 +520,12 @@ def _plugin_draft(run, eff, pending_replacements=None):
     candidates = pr.available_plugin_ids(run, cat, pool=pool)
     if len(candidates) < count:
         raise EffectError("没有足够的未拥有插件可供选择（需要 %d，可用 %d）" % (count, len(candidates)))
-    shown = run.rng.sample(candidates, min(show, len(candidates)))
+    tier = eff.get("rarity_tier")
+    if tier is not None:
+        from memory_run.run import node_scaling
+        shown = node_scaling.weighted_plugin_pick(run, candidates, cat, min(show, len(candidates)), rarity_tier=tier)
+    else:
+        shown = run.rng.sample(candidates, min(show, len(candidates)))
     chosen = run.rng.sample(shown, min(count, len(shown)))
     granted = []
     for pid in chosen:
@@ -551,7 +575,7 @@ _APPLY = {
     "speed": lambda run, eff: _speed(run, int(eff.get("delta", 0))),
     "shards": lambda run, eff: _shards(run, int(eff.get("delta", 0))),
     "card": lambda run, eff: _card(run, eff.get("key"), eff.get("count", 1)),
-    "card_random": lambda run, eff: _card_random(run, eff.get("count", 1)),
+    "card_random": lambda run, eff: _card_random(run, eff.get("count", 1), eff.get("rarity_tier")),
     "repair_dead": lambda run, eff: _repair_dead(run, eff.get("count", 1)),
     "lose_card": lambda run, eff: _lose_card(run, eff.get("count", 1)),
     "remove_card": lambda run, eff: _remove_card(run, eff.get("key"), eff.get("count", 1)),
@@ -575,7 +599,7 @@ _APPLY = {
     "remove_rarity_card": lambda run, eff: _remove_rarity_card(run, eff.get("rarity", 2), eff.get("count", 1)),
     "remove_upgraded_card": lambda run, eff: _remove_upgraded_card(run, eff.get("count", 1)),
     "uninstall_plugin": lambda run, eff: _uninstall_plugin(run, eff.get("count", 1)),
-    "card_random_upgraded": lambda run, eff: _card_random_upgraded(run, eff.get("count", 1)),
+    "card_random_upgraded": lambda run, eff: _card_random_upgraded(run, eff.get("count", 1), eff.get("rarity_tier")),
     "plugin_draft": lambda run, eff: _plugin_draft(run, eff),
     "hand_limit": lambda run, eff: _hand_limit(run, eff.get("delta", 1)),
     "copy_card": lambda run, eff: _copy_card(run, eff.get("count", 1)),

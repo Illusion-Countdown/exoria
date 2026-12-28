@@ -188,7 +188,7 @@ def draw_shop_v2(screen, run, session, replace_item=None,
     frame = pygame.Rect(L.sx(58), L.sy(58), W - L.sx(115), H - L.sy(115))
     T.panel_block(screen, frame, (8, 7, 6, 232), T.UI_AMBER_L)
     layer = str(getattr(session, "layer", "runtime"))
-    T.txt_px(screen, "> BLACK MARKET // %s · 2×2 STOCK" % layer.upper(),
+    T.txt_px(screen, "> NODE EVENT // 林海事件 · 商店 · %s 2×2 STOCK" % layer.upper(),
              (L.sx(94), L.sy(70)), L.ss(11), T.UI_AMBER_M)
     blit_text(screen, session.name, (L.sx(89), L.sy(98)), L.ss(48), GOLD,
               bold=True)

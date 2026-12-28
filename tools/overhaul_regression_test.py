@@ -403,7 +403,30 @@ def test_round7_event_choice_bars_and_hover_previews():
     assert app.start_formal_run()
     s2 = app.run.seed
     assert s1 != s2, (s1, s2)
-    print("[ok] Round 7：事件居中紧凑决策条、顶部无框渐变、卡牌/插件子块悬停预览与每局自动随机种子")
+    # 4. 节点事件按地图位置深度动态缩放收益与稀有度档位（早段 vs 后段/二层）
+    from memory_run.run.node_scaling import scale_node_content, weighted_card_pick
+    from memory_run.core.cards import CARD_DEFS
+    base_ev = cp.get_event("EV_RETRY_THIRTEEN")
+    early = scale_node_content(base_ev, "event",
+                               commit={"id": "c01", "rank": 2, "segment": 1},
+                               layer="runtime", seed=101)
+    late_l2 = scale_node_content(base_ev, "event",
+                                 commit={"id": "c13", "rank": 13, "segment": 3},
+                                 layer="application", seed=101)
+    sh_early = early["options"][1]["gain"][0]["delta"]
+    sh_late = late_l2["options"][1]["gain"][0]["delta"]
+    assert sh_late > sh_early, (sh_early, sh_late)
+    assert late_l2["_rarity_tier"] > early["_rarity_tier"]
+    assert late_l2["options"][1]["gain"][1].get("rarity_tier") == 4
+    # 验证高稀有度档位抽卡确实明显偏向高稀有度（200 次独立单抽统计）
+    app.run.rng.seed(99)
+    all_keys = list(CARD_DEFS.keys())
+    low_draws = [int(CARD_DEFS[weighted_card_pick(app.run, all_keys, 1, rarity_tier=1)[0]].get("rarity", 0))
+                 for _ in range(200)]
+    high_draws = [int(CARD_DEFS[weighted_card_pick(app.run, all_keys, 1, rarity_tier=4)[0]].get("rarity", 0))
+                  for _ in range(200)]
+    assert sum(high_draws) > sum(low_draws), (sum(low_draws), sum(high_draws))
+    print("[ok] Round 7：事件居中紧凑决策条、悬停预览、自动随机种子与节点事件随位置动态缩放/稀有度权重")
 
 
 def main():

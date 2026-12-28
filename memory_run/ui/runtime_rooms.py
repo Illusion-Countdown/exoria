@@ -339,9 +339,12 @@ def _stage_bg(screen, run, accent, t):
 
 
 def _header(screen, session, run, accent):
-    kind_label = ("PUNISHMENT  //  系统惩罚" if session.kind == "punishment"
-                  else ("EVENT  //  偶遇事件" if session.kind == "event"
-                        else "REWARD  //  补给节点"))
+    kind_label = ("NODE EVENT  //  林海事件 · 惩罚" if session.kind == "punishment"
+                  else ("NODE EVENT  //  林海事件 · 奇遇" if session.kind == "event"
+                        else "NODE EVENT  //  林海事件 · 补给"))
+    depth_tag = str((session.content or {}).get("_node_depth_label") or "").strip()
+    if depth_tag:
+        kind_label = "%s  ·  %s" % (kind_label, depth_tag)
     blit_text(screen, kind_label, (112, 30), 17, accent, bold=True, mono=True)
     blit_text(screen, session.title, (112, 62), 40, WHITE, bold=True)
     if run is None:

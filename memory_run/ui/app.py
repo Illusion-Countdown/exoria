@@ -25,6 +25,7 @@ from memory_run.run.runstate import DEFAULT_DECK, RunState
 from memory_run.run.mapstate import GOP_START, JUMP_LIMIT, MapState
 from memory_run.run.shop import ShopSession, infer_shop_segment
 from memory_run.run.runtime_flow import RuntimeSession
+from memory_run.run.node_scaling import scale_node_content
 from memory_run.run import battle_rewards as BR
 from memory_run.content.shop_names import shop_name
 from memory_run.run.mapsave import (
@@ -460,6 +461,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.notice_t = 2.0
             self.state = "map"
             return True
+        map_data = getattr(self.map_state, "data", None) or {}
+        is_expanded = bool(map_data.get("expanded"))
+        layer_name = str(map_data.get("layer") or "runtime")
+        run_seed = int(getattr(self.run, "seed", 0) or 0)
         if ctype == "event":
             content = get_event(commit.get("event"))
             if content is None:
@@ -467,6 +472,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.notice_t = 2.0
                 self.state = "map"
                 return False
+            if is_expanded:
+                content = scale_node_content(content, "event", commit=commit,
+                                             layer=layer_name, seed=run_seed)
             self.runtime_session = RuntimeSession(
                 commit["id"], "event", content,
                 complete_node=True, skip_dialogue=bool(self.headless))
@@ -487,6 +495,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.notice_t = 2.0
                 self.state = "map"
                 return False
+            if is_expanded:
+                content = scale_node_content(content, "reward", commit=commit,
+                                             layer=layer_name, seed=run_seed)
             self.runtime_session = RuntimeSession(commit["id"], "reward", content,
                                                    complete_node=True)
             self.state = "runtime_room"
