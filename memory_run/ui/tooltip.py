@@ -28,12 +28,12 @@ def card_tooltip_data(card_or_key):
         RARITY_CN[min(3, max(0, rarity))], shape[0], shape[1],
         d.get("work", 0), d.get("uses", 2))
     return {
-        "tag": "CARD  //  指令封片",
+        "tag": "CARD  //  指令卡牌",
         "title": str(d.get("cn") or getattr(card_or_key, "key", "卡牌")) + ("++" if up else ""),
         "subtitle": str(d.get("en") or ""),
         "meta": meta,
         "body": str(d.get("desc") or ""),
-        "footer": "编入随身页框阵列（且所在格未坏死）才会进入战斗牌堆；同名二合一可内联编译为 ++。",
+        "footer": "放进内存网格（且格子未坏死）才会进战斗牌堆；两张同名牌可免费合成 ++。",
         "accent": tuple(d.get("color", (160, 200, 220))[:3]),
     }
 
@@ -53,16 +53,16 @@ def plugin_tooltip_data(item):
     body = item.get("desc") or pdef.get("desc") or ""
     meta_parts = [RARITY_CN[min(3, max(0, rarity))]]
     if origin:
-        meta_parts.append("制造：%s" % origin)
+        meta_parts.append("出处：%s" % origin)
     else:
-        meta_parts.append("开放总线自动生效")
+        meta_parts.append("装入即生效")
     return {
-        "tag": "PLUGIN  //  扩展晶核",
+        "tag": "PLUGIN  //  扩展插件",
         "title": str(name),
         "subtitle": str(en),
         "meta": "  ·  ".join(meta_parts),
         "body": str(body),
-        "footer": "挂载于高阶 AI 娘插件总线；满额覆写将熔毁旧晶核释出槽位（不退款）。",
+        "footer": "装在 AI 娘的插件槽里自动生效；满槽替换会销毁旧插件，不退碎片。",
         "accent": accent,
     }
 
