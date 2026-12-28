@@ -256,11 +256,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             if not self.headless:
                 bid = boss_intro.detect_boss_id(self.battle)
                 if bid:
-                    if self.codex_intro is not None:
-                        # 先等首次遭遇敌人图鉴介绍确认完，再完整播放层守卫 Boss 登场特写
-                        self._pending_boss_intro = bid
-                    else:
-                        self.boss_intro.start(bid)
+                    # 守卫/大 Boss 出场时优先播放登场特写，结束后再展示首次遭遇图鉴介绍
+                    self.boss_intro.start(bid)
         self.unlock_manual("REFCOUNT_CUT")
         self.unlock_manual("MEMORY_WORK", toast=False)
         self.unlock_manual("DASH_FOCUS", toast=False)
@@ -1006,13 +1003,13 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if self.state == "boot":
             self.ev_boot(ev)
             return
-        if self.codex_intro is not None:
-            self.ev_codex_intro(ev)
-            return
         if self.state == "battle" and getattr(self, "boss_intro", None) and self.boss_intro.active:
             if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1) or (
                     ev.type == pygame.KEYDOWN and ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE)):
                 self.boss_intro.skip()
+            return
+        if self.codex_intro is not None:
+            self.ev_codex_intro(ev)
             return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_F11:
@@ -2079,17 +2076,15 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.state = "title"
                 self.maybe_open_first_run_welcome()
             return
+        # 守卫/大 Boss 登场特写优先于首次遭遇图鉴介绍，避免两层弹窗互相遮挡或吞掉输入。
+        if (self.state == "battle" and self.battle
+                and getattr(self, "boss_intro", None) and self.boss_intro.active):
+            self.boss_intro.update(dt)
+            return
         # 首次遭遇介绍是阻塞式阅读窗：确认并收录完当前队列前不推进战斗。
         if self.codex_intro is not None:
             return
         if self.state == "battle" and self.battle:
-            pending = getattr(self, "_pending_boss_intro", None)
-            if pending and hasattr(self, "boss_intro") and not self.boss_intro.active:
-                self._pending_boss_intro = None
-                self.boss_intro.start(pending)
-            if getattr(self, "boss_intro", None) and self.boss_intro.active:
-                self.boss_intro.update(dt)
-                return
             b = self.battle
             if not (b.state == "playing" and b.clock.hitstop > 0):
                 b.fx.update(dt)
@@ -2264,7 +2259,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ui = draw_guardian_notice(
                 self.screen, self.run, layer,
                 guardian_title=self.guardian_prompt.get("title") or "")
-        if self.codex_intro is not None:
+        if (self.codex_intro is not None
+                and not (self.state == "battle"
+                         and getattr(self, "boss_intro", None)
+                         and self.boss_intro.active)):
             self.ui = codex_ui.draw_codex_intro(
                 self.screen, self.codex_intro, self.t,
                 self.codex_intro_pos, max(1, self.codex_intro_total))
