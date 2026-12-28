@@ -174,6 +174,16 @@ class WarehouseScene:
         self._msg = str(s or "")
 
     def key(self, keycode):
+        if self.held_plugin is not None:
+            if keycode == pygame.K_ESCAPE:
+                self._return_held_plugin()
+                self.say("已取消拖拽插件")
+            return
+        if self.held_item is not None:
+            if keycode == pygame.K_ESCAPE:
+                self.held_item = None
+                self.say("已取消拖拽道具")
+            return
         if self.held is not None:
             if keycode == pygame.K_ESCAPE:
                 self._return_held()

@@ -52,21 +52,31 @@ def detect_boss_id(battle):
     if battle is None:
         return None
     room = getattr(battle, "room", None) or {}
+    rid = str(room.get("id") or "").lower()
     code = str(room.get("code") or "").lower()
+    if getattr(battle, "final_boss", None) is not None:
+        return "final"
+    if rid == "final_boss" or room.get("final_boss") or room.get("boss") in ("final", "final_boss"):
+        return "final"
+    if "liang" in code or "final_boss" in code:
+        return "final"
     if "twin_cat" in code or "guardian" in code:
         # 优先按真实节点类型确认
         for n in getattr(battle.graph, "nodes", ()):
             bk = str((getattr(n, "data", None) or {}).get("boss") or "")
             if bk in BOSS_PROFILES:
                 return bk
+            if bk == "final_boss":
+                return "final"
         if "twin_cat" in code:
             return "twin_cat"
     for n in getattr(battle.graph, "nodes", ()):
-        bk = str((getattr(n, "data", None) or {}).get("boss") or "")
+        data = getattr(n, "data", None) or {}
+        bk = str(data.get("boss") or "")
         if bk in ("twin_cat", "final", "refstorm"):
             return bk
-    if room.get("final_boss") or room.get("boss") == "final":
-        return "final"
+        if bk == "final_boss" or data.get("final_boss") or getattr(n, "kind", "") == "RUNTIME_FINAL":
+            return "final"
     return None
 
 

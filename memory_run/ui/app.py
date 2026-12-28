@@ -171,6 +171,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.card_press = None
         self.window_fx = WindowZoomer(instant=bool(headless))
         self.boss_intro = boss_intro.BossIntroOverlay()
+        self._pending_boss_intro = None
         from memory_run.ui import ui_feel
         self.feel = ui_feel.FX
         self.feel.set_instant(bool(headless))
@@ -248,13 +249,15 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.safehouse = False
         self.card_press = None
         audio.play("gcstart", 0.7)
+        self._codex_observe_battle()
         if hasattr(self, "boss_intro"):
             self.boss_intro.skip()
+            self._pending_boss_intro = None
             if not self.headless:
                 bid = boss_intro.detect_boss_id(self.battle)
                 if bid:
+                    # 守卫/大 Boss 出场时优先播放登场特写，结束后再展示首次遭遇图鉴介绍
                     self.boss_intro.start(bid)
-        self._codex_observe_battle()
         self.unlock_manual("REFCOUNT_CUT")
         self.unlock_manual("MEMORY_WORK", toast=False)
         self.unlock_manual("DASH_FOCUS", toast=False)
@@ -1005,6 +1008,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     ev.type == pygame.KEYDOWN and ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_ESCAPE)):
                 self.boss_intro.skip()
             return
+        if self.codex_intro is not None:
+            self.ev_codex_intro(ev)
+            return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_F11:
                 self.toggle_fullscreen()
@@ -1027,9 +1033,6 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 if name:
                     audio.play("select", 0.7, gap=0)
                 return
-        if self.codex_intro is not None:
-            self.ev_codex_intro(ev)
-            return
         if self.guardian_prompt is not None:
             self.ev_guardian_prompt(ev)
             return
@@ -1437,10 +1440,16 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 if key in self.card_counts and self.card_counts[key] > 0:
                     self.card_counts[key] -= 1
 
+    def _deck_holding(self):
+        ed = self.editor
+        return (ed.held is not None
+                or getattr(ed, "held_plugin", None) is not None
+                or getattr(ed, "held_item", None) is not None)
+
     def ev_deck(self, ev):
         if ev.type == pygame.MOUSEWHEEL:
             if (isinstance(self.editor, WarehouseScene)
-                    and self.editor.held is None
+                    and not self._deck_holding()
                     and self.editor._warehouse_rect.collidepoint(self._mouse_pos())):
                 if self.editor.scroll_vault(-1 if ev.y > 0 else 1):
                     audio.play("ui")
@@ -1452,7 +1461,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
                 audio.play("ui")
-                if self.editor.held:
+                if self._deck_holding():
                     self.editor.key(ev.key)
                 else:
                     self._leave_deck()
@@ -1465,7 +1474,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.editor.key(ev.key)
             return
         if ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
-            if self.editor.held is not None:
+            if self._deck_holding():
+                had_plugin = getattr(self.editor, "held_plugin", None) is not None
                 self.editor.release(ev.pos)
                 if getattr(self.editor, "last_merge_ok", False):
                     audio.play("merge_up")
@@ -1475,14 +1485,16 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     audio.play("sell")
                     if self.map_state is not None:
                         self.save_map_session()
+                elif had_plugin and self.map_state is not None:
+                    self.save_map_session()
             return
         if ev.type == pygame.MOUSEBUTTONDOWN:
-            # 右键只用于把拿起的卡放回；不要在持卡时触发按钮或开战。
-            if ev.button == 3 and self.editor.held is not None:
+            # 右键只用于把拿起的卡/插件/道具放回；不要在持有时触发按钮或开战。
+            if ev.button == 3 and self._deck_holding():
                 audio.play("ui")
                 self.editor.click(ev.pos, 3)
                 return
-            if ev.button != 1 or self.editor.held is not None:
+            if ev.button != 1 or self._deck_holding():
                 return
             k = self._hit(ev.pos)
             if k == "start":
@@ -2064,13 +2076,15 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.state = "title"
                 self.maybe_open_first_run_welcome()
             return
+        # 守卫/大 Boss 登场特写优先于首次遭遇图鉴介绍，避免两层弹窗互相遮挡或吞掉输入。
+        if (self.state == "battle" and self.battle
+                and getattr(self, "boss_intro", None) and self.boss_intro.active):
+            self.boss_intro.update(dt)
+            return
         # 首次遭遇介绍是阻塞式阅读窗：确认并收录完当前队列前不推进战斗。
         if self.codex_intro is not None:
             return
         if self.state == "battle" and self.battle:
-            if getattr(self, "boss_intro", None) and self.boss_intro.active:
-                self.boss_intro.update(dt)
-                return
             b = self.battle
             if not (b.state == "playing" and b.clock.hitstop > 0):
                 b.fx.update(dt)
@@ -2245,7 +2259,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ui = draw_guardian_notice(
                 self.screen, self.run, layer,
                 guardian_title=self.guardian_prompt.get("title") or "")
-        if self.codex_intro is not None:
+        if (self.codex_intro is not None
+                and not (self.state == "battle"
+                         and getattr(self, "boss_intro", None)
+                         and self.boss_intro.active)):
             self.ui = codex_ui.draw_codex_intro(
                 self.screen, self.codex_intro, self.t,
                 self.codex_intro_pos, max(1, self.codex_intro_total))
