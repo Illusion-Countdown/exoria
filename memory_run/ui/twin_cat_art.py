@@ -760,10 +760,19 @@ def _draw_pull_lines(screen, b, st, ox, oy, t):
         return
     ux, uy = dx / dist, dy / dist
     nx, ny = -uy, ux
-    layer = pygame.Surface((W, H), pygame.SRCALPHA)
+    # 用紧凑局部包围盒代替 2560×1440 全屏 SRCALPHA 分配
+    pad = 42
+    bx0 = max(0, int(min(x1, x2) - pad))
+    by0 = max(0, int(min(y1, y2) - pad))
+    bx1 = min(W, int(max(x1, x2) + pad))
+    by1 = min(H, int(max(y1, y2) + pad))
+    bw, bh = bx1 - bx0, by1 - by0
+    if bw <= 4 or bh <= 4:
+        return
+    layer = pygame.Surface((bw, bh), pygame.SRCALPHA)
     for i, off in enumerate((-30.0, 0.0, 30.0)):
-        sx, sy = x1 + nx * off, y1 + ny * off
-        ex, ey = x2 + nx * off * 0.32, y2 + ny * off * 0.32
+        sx, sy = x1 + nx * off - bx0, y1 + ny * off - by0
+        ex, ey = x2 + nx * off * 0.32 - bx0, y2 + ny * off * 0.32 - by0
         lx, ly = ex - sx, ey - sy
         ld = math.hypot(lx, ly)
         if ld < 4:
@@ -778,55 +787,62 @@ def _draw_pull_lines(screen, b, st, ox, oy, t):
             pygame.draw.line(layer, col, (sx + lx * pos, sy + ly * pos),
                              (sx + lx * end, sy + ly * end), 2)
             pos += 27.0
-    screen.blit(layer, (0, 0))
+    screen.blit(layer, (bx0, by0))
+
+
+_COLLAPSE_SHADE_BUF = None
+_QUALITY_VIGNETTE_CACHE = {}
 
 
 def _draw_collapse_overlay(screen, b, st, ox, oy, t):
-    """胖猫领域技：安全区外极淡粉紫暗幕，圈内清晰并呼吸描边。"""
+    """胖猫领域技：安全区外极淡粉紫暗幕，圈内清晰并呼吸描边（复用全屏暗幕+局部圈层）。"""
+    global _COLLAPSE_SHADE_BUF
     cx, cy = st.collapse_x + ox, st.collapse_y + oy
     rad = max(18.0, float(st.collapse_r or 0.0))
     if rad <= 18.0:
         return
     outside = not bool(st.collapse_in_safe)
     pulse = 0.5 + 0.5 * math.sin(t * 7.0)
-    # 只压暗安全区外；用 alpha=0 在独立层上挖出干净的安全区。
-    shade = pygame.Surface((W, H), pygame.SRCALPHA)
+    # 复用单张全屏暗幕（不每帧新建 3 张 2K SRCALPHA）
+    if _COLLAPSE_SHADE_BUF is None:
+        _COLLAPSE_SHADE_BUF = pygame.Surface((W, H), pygame.SRCALPHA)
+    shade = _COLLAPSE_SHADE_BUF
     shade.fill((28, 10, 38, 44 if st.collapse_phase == "active" else 30))
-    for x in range(-H, W, 46):
+    for x in range(-H, W, 64):
         pygame.draw.line(shade, (255, 160, 207, 20), (x, H), (x + H, 0), 1)
     pygame.draw.circle(shade, (0, 0, 0, 0), (int(round(cx)), int(round(cy))),
                        int(round(rad)))
     screen.blit(shade, (0, 0))
-    # 圈内薄荷微光；轻微呼吸，不盖过弹道/血条。
-    safe = pygame.Surface((W, H), pygame.SRCALPHA)
-    pygame.draw.circle(safe, with_alpha(SAFE_GREEN, 15 + int(10 * pulse)),
-                       (int(round(cx)), int(round(cy))), int(round(rad)))
-    screen.blit(safe, (0, 0))
-    rim = pygame.Surface((W, H), pygame.SRCALPHA)
+    # 圈内微光与呼吸描边只画在安全区局部小画布内
+    pad = 36
+    lrad = int(round(rad)) + pad
+    size = lrad * 2 + 2
+    local = pygame.Surface((size, size), pygame.SRCALPHA)
+    lc = lrad + 1
+    pygame.draw.circle(local, with_alpha(SAFE_GREEN, 15 + int(10 * pulse)),
+                       (lc, lc), int(round(rad)))
     edge_col = mix(SAFE_GREEN, PRAISE_GOLD, 0.25 + 0.35 * pulse)
     if outside:
         edge_col = PRAISE_GOLD
-        # 圈外才加外扩脉冲；圈内只保留平静的薄荷/金色呼吸边。
         pr = rad + 7 + 14 * pulse
-        pygame.draw.circle(rim, with_alpha(PRAISE_GOLD,
-                                           int(170 * (1.0 - pulse * 0.55))),
-                           (int(round(cx)), int(round(cy))), int(round(pr)), 3)
-    pygame.draw.circle(rim, with_alpha(edge_col, 230),
-                       (int(round(cx)), int(round(cy))), int(round(rad)), 4)
-    dashed_circle(rim, with_alpha(mix(SAFE_GREEN, WHITE, 0.2), 150),
-                  cx, cy, rad - 12, 12, 8, 2, 150)
+        pygame.draw.circle(local, with_alpha(PRAISE_GOLD,
+                                             int(170 * (1.0 - pulse * 0.55))),
+                           (lc, lc), int(round(pr)), 3)
+    pygame.draw.circle(local, with_alpha(edge_col, 230),
+                       (lc, lc), int(round(rad)), 4)
+    dashed_circle(local, with_alpha(mix(SAFE_GREEN, WHITE, 0.2), 150),
+                  lc, lc, rad - 12, 12, 8, 2, 150)
     if outside:
-        # 四向向内三角作为明显引导，不是可点击按钮/目标。
         for a in (0.0, math.pi / 2.0, math.pi, math.pi * 1.5):
             ux, uy = math.cos(a), math.sin(a)
-            tip = (cx + ux * (rad - 26), cy + uy * (rad - 26))
+            tip = (lc + ux * (rad - 26), lc + uy * (rad - 26))
             base = rad - 54
             px, py = -uy * 11, ux * 11
             pts = [(tip[0], tip[1]),
-                   (cx + ux * base - px, cy + uy * base - py),
-                   (cx + ux * base + px, cy + uy * base + py)]
-            pygame.draw.polygon(rim, with_alpha(PRAISE_GOLD, 220), pts)
-    screen.blit(rim, (0, 0))
+                   (lc + ux * base - px, lc + uy * base - py),
+                   (lc + ux * base + px, lc + uy * base + py)]
+            pygame.draw.polygon(local, with_alpha(PRAISE_GOLD, 220), pts)
+    screen.blit(local, (int(round(cx - lc)), int(round(cy - lc))))
     if outside:
         label = "进入安全区 / 剪 pro 链打断"
         size = 21
@@ -841,26 +857,35 @@ def _draw_collapse_overlay(screen, b, st, ox, oy, t):
 
 
 def _draw_quality_vignette(screen, b, q, t):
-    """低画质/归零掉血：只在屏幕最外缘叠粉紫或红紫扫描线暗角。"""
+    """低画质/归零掉血：预烘焙两档边缘暗角缓存，零每帧全屏重绘。"""
     crash = float(getattr(b, "crash_t", 0.0) or 0.0) >= 0.8
     if q >= 50.0 and not crash:
         return
     tier = 2 if (q < 25.0 or crash) else 1
-    color = (mix(WARNING_RED, PURPLE, 0.3) if crash
-             else mix(PRAISE_PINK, PRO_COLOR, 0.3))
-    edge = 132 if tier >= 2 else 104
-    max_a = 82 if tier >= 2 else 48
-    layer = pygame.Surface((W, H), pygame.SRCALPHA)
-    for i in range(0, edge, 2):
-        fall = (1.0 - i / float(edge)) ** 1.8
-        a = max(0, int(max_a * fall))
-        if a <= 0:
-            continue
-        col = with_alpha(color, a)
-        pygame.draw.line(layer, col, (0, i), (W, i), 1)
-        pygame.draw.line(layer, col, (0, H - 1 - i), (W, H - 1 - i), 1)
-        pygame.draw.line(layer, col, (i, 0), (i, H), 1)
-        pygame.draw.line(layer, col, (W - 1 - i, 0), (W - 1 - i, H), 1)
+    ckey = (tier, bool(crash))
+    layer = _QUALITY_VIGNETTE_CACHE.get(ckey)
+    if layer is None:
+        color = (mix(WARNING_RED, PURPLE, 0.3) if crash
+                 else mix(PRAISE_PINK, PRO_COLOR, 0.3))
+        edge = 132 if tier >= 2 else 104
+        max_a = 82 if tier >= 2 else 48
+        layer = pygame.Surface((W, H), pygame.SRCALPHA)
+        for i in range(0, edge, 2):
+            fall = (1.0 - i / float(edge)) ** 1.8
+            a = max(0, int(max_a * fall))
+            if a <= 0:
+                continue
+            col = with_alpha(color, a)
+            pygame.draw.line(layer, col, (0, i), (W, i), 1)
+            pygame.draw.line(layer, col, (0, H - 1 - i), (W, H - 1 - i), 1)
+            pygame.draw.line(layer, col, (i, 0), (i, H), 1)
+            pygame.draw.line(layer, col, (W - 1 - i, 0), (W - 1 - i, H), 1)
+        if pygame.display.get_surface() is not None:
+            try:
+                layer = layer.convert_alpha()
+            except Exception:
+                pass
+        _QUALITY_VIGNETTE_CACHE[ckey] = layer
     screen.blit(layer, (0, 0))
 
 

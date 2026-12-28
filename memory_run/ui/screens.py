@@ -395,12 +395,13 @@ def draw_card_select(screen, counts, level, t=0.0):
               (L.sx(84), L.sy(182)), L.ss(14), DIM2)
     buttons = {}
     keys = list(CARD_DEFS.keys())
-    cols, rows = 2, max(1, (len(keys) + 1) // 2)
-    x0 = L.sx(84)
-    gap = L.sx(48)
-    colw = (W - 2 * x0 - gap) // cols
-    y0 = L.sy(228)
-    # 16 张牌（11 基础 + 5 特殊）需要 8 行；压缩行高，给底部操作区留出空间。
+    cols = 3 if len(keys) > 16 else 2
+    rows = max(1, (len(keys) + cols - 1) // cols)
+    x0 = L.sx(64)
+    gap = L.sx(24)
+    colw = (W - 2 * x0 - gap * (cols - 1)) // cols
+    y0 = L.sy(224)
+    # 24 张牌（四大构筑体系）按 3 列 8 行排布，保证底部操作区不重叠。
     row_h = 92
     step = 98
     for i, key in enumerate(keys):
@@ -410,29 +411,29 @@ def draw_card_select(screen, counts, level, t=0.0):
         pygame.draw.rect(screen, (11, 15, 22), r, border_radius=L.ss(7))
         pygame.draw.rect(screen, dim(d["color"], 0.45), r, 1,
                          border_radius=L.ss(7))
-        card_art.draw_emblem(screen, key, r.x + L.sx(56), r.centery,
-                             L.sx(54), d["color"])
-        blit_text(screen, d["cn"], (r.x + L.sx(100), r.y + L.sy(12)), L.ss(25),
+        card_art.draw_emblem(screen, key, r.x + L.sx(38), r.centery,
+                             L.sx(44), d["color"])
+        blit_text(screen, d["cn"], (r.x + L.sx(74), r.y + L.sy(10)), L.ss(21),
                   d["color"], bold=True)
-        blit_text(screen, "%s / %s / W%d ×%d" % (
-                      d["en"], RARITY_CN[d["rarity"]], d["work"],
+        blit_text(screen, "%s / W%d ×%d" % (
+                      RARITY_CN[d["rarity"]], d["work"],
                       d.get("uses", 2)),
-                  (r.x + L.sx(101), r.y + L.sy(48)), L.ss(12),
+                  (r.x + L.sx(74), r.y + L.sy(44)), L.ss(11),
                   DIM2, mono=True)
         draw_wrap(screen, d.get("desc", ""),
-                  (r.x + L.sx(276), r.y + L.sy(16)), L.ss(12), DIM,
-                  colw - L.sx(560), L.ss(17))
+                  (r.x + L.sx(208), r.y + L.sy(12)), L.ss(11), DIM,
+                  max(L.sx(140), colw - L.sx(390)), L.ss(15))
         blit_text(screen, str(counts.get(key, 0)),
-                  (r.right - L.sx(142), r.centery), L.ss(31), WHITE,
+                  (r.right - L.sx(96), r.centery), L.ss(26), WHITE,
                   bold=True, anchor="center", mono=True)
-        bsize = L.sx(38)
+        bsize = L.sx(34)
         by = r.centery - bsize // 2
         buttons[f"minus_{key}"] = button(
-            screen, (r.right - L.sx(230), by, bsize, bsize),
-            "-", DIM, size=L.ss(21))
+            screen, (r.right - L.sx(156), by, bsize, bsize),
+            "-", DIM, size=L.ss(19))
         buttons[f"plus_{key}"] = button(
-            screen, (r.right - L.sx(105), by, bsize, bsize),
-            "+", CYAN, size=L.ss(21))
+            screen, (r.right - L.sx(66), by, bsize, bsize),
+            "+", CYAN, size=L.ss(19))
     total = sum(counts.values())
     # 卡少时把底栏上移，避免中间大片空白；卡多时固定在最下方
     bottom = min(L.sy(880), y0 + rows * step + L.sy(40))

@@ -11,9 +11,13 @@ from . import refstorm_ui
 from . import twin_cat_art
 from . import objective_ui
 from . import hardlink_ui
+from . import new_bosses_ui
+from . import mutator_ui
 from memory_run.ui import theme as T
 from memory_run.content.card_defs import (
-    SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS, world_px,
+    SWEEP_RADIUS, LOSSY_RADIUS, CORRODE_RADIUS,
+    OVERDRIVE_RADIUS, BITCRUSH_RADIUS, AEGIS_BASH_RADIUS, STASIS_RADIUS,
+    world_px,
 )
 from memory_run.battle import constants as BC
 
@@ -24,24 +28,36 @@ _AREA_RADII = {
     "SWEEP": world_px(SWEEP_RADIUS),
     "LOSSY": world_px(LOSSY_RADIUS),
     "CORRODE": world_px(CORRODE_RADIUS),
+    "OVERDRIVE": world_px(OVERDRIVE_RADIUS),
+    "BITCRUSH": world_px(BITCRUSH_RADIUS),
+    "AEGIS_BASH": world_px(AEGIS_BASH_RADIUS),
+    "STASIS_TRAP": world_px(STASIS_RADIUS),
 }
 
 class WorldMixin:
     def draw_world(self, surf, b, cam, mouse):
         ox, oy = cam
-        # 内存尘埃：随战斗缓慢漂移，给空场地一点生命
-        for i in range(26):
-            px = PLAY.x + ((i * 191 + b.time * (9 + i % 4)) % PLAY.w)
-            py = PLAY.bottom - ((b.time * (16 + i % 6) + i * 83) % PLAY.h)
-            c = CYAN if i % 3 else PURPLE
-            a = 24 + (i % 5) * 8
-            pygame.draw.line(surf, with_alpha(c, a),
-                             (px + ox, py + oy), (px + ox, py + oy + 4), 1)
+        # 内存数据微粒：上升数据光丝 + 偶发亮点，提升战场空间质感
+        for i in range(32):
+            speed_y = 18 + (i % 6) * 7
+            px = PLAY.x + ((i * 191 + b.time * (8 + i % 4)) % PLAY.w)
+            py = PLAY.bottom - ((b.time * speed_y + i * 83) % PLAY.h)
+            c = CYAN if (i % 3 == 0) else (PURPLE if (i % 3 == 1) else TEAL)
+            seg_len = 6 + (i % 4) * 3
+            col_dim = dim(c, 0.24 + (i % 5) * 0.06)
+            pygame.draw.line(surf, col_dim,
+                             (int(px + ox), int(py + oy)),
+                             (int(px + ox), int(py + oy + seg_len)), 1)
+            if i % 4 == 0:
+                pygame.draw.circle(surf, dim(mix(c, WHITE, 0.4), 0.45),
+                                   (int(px + ox), int(py + oy)), 1)
         # 卡牌地面效果（腐蚀）在引用边和节点之下
         self.draw_zones(surf, b, ox, oy, self.t)
         # 梁文峰技能预警 / 技能特效也压在引用边和节点之下
         final_boss_fx.draw_world(surf, b, ox, oy, self.t)
         twin_cat_art.draw_world(surf, b, ox, oy, self.t)
+        new_bosses_ui.draw_world(surf, b, ox, oy, self.t)
+        mutator_ui.draw_world(surf, b, ox, oy, self.t)
         # 引用边：弱引用先画，强引用压在上面
         edges = sorted([e for e in b.graph.edges if e.alive],
                        key=lambda e: 0 if e.kind != STRONG else 1)
@@ -72,8 +88,9 @@ class WorldMixin:
         self.draw_bind_boss_feedback(surf, b, ox, oy)
         # OVERDUE 挂在目标身上：倒计时环和目标狂暴都在节点之上。
         self.draw_overdue_targets(surf, b, ox, oy, self.t)
-        # REFSTORM 的引用锚/外溢预警/暴露窗口也压在节点之上。
+        # REFSTORM 与第二层新 Boss（验证码主宰 / Grok）的节点上层表现
         refstorm_ui.draw_world(surf, b, ox, oy, self.t)
+        new_bosses_ui.draw_overlay(surf, b, ox, oy, self.t)
         # 限时/核心破坏目标：核心目标的四角框、血条、护盾与锁态。
         objective_ui.draw_world(surf, b, ox, oy, self.t)
         # SPLITTER 分裂残骸：灰色展示树，不进入 graph
@@ -93,12 +110,18 @@ class WorldMixin:
         for p in b.projectiles:
             x, y = p.x + ox, p.y + oy
             if not frozen:
-                for k in (1, 2, 3):
-                    tx = p.x + ox - p.vx * 0.012 * k
-                    ty = p.y + oy - p.vy * 0.012 * k
-                    pygame.draw.circle(surf, with_alpha(p.color, 80 - k * 18),
-                                       (int(tx), int(ty)), max(1, p.r - k // 2))
-            glow(surf, x, y, p.r * 5, p.color, 0.55)
+                # 锥形高能弹道尾迹：比零散小点更具速度感与可读性
+                tx1 = x - p.vx * 0.022
+                ty1 = y - p.vy * 0.022
+                tx2 = x - p.vx * 0.044
+                ty2 = y - p.vy * 0.044
+                pygame.draw.line(surf, dim(p.color, 0.42),
+                                 (int(tx2), int(ty2)), (int(tx1), int(ty1)),
+                                 max(2, int(p.r * 0.7)))
+                pygame.draw.line(surf, mix(p.color, WHITE, 0.28),
+                                 (int(tx1), int(ty1)), (int(x), int(y)),
+                                 max(2, int(p.r * 1.15)))
+            glow(surf, x, y, p.r * 4.8, p.color, 0.55)
             pygame.draw.circle(surf, mix(p.color, WHITE, 0.35), (int(x), int(y)),
                                p.r)
             pygame.draw.circle(surf, WHITE, (int(x), int(y)), max(1, p.r // 2))
@@ -124,10 +147,24 @@ class WorldMixin:
         self.draw_player(surf, b, ox, oy)
 
     def draw_zones(self, surf, b, ox, oy, t):
-        """持久区域：CORRODE 地面效果；OVERDUE 改为目标身上的倒计时。"""
+        """持久区域：CORRODE 腐化力场 / STASIS 断点陷阱，以及目标身上的【悬垂】标记。"""
         for z in getattr(b, "area_zones", []):
-            self._draw_zone(surf, z, ox, oy, t, "CORRODE", 4.0,
-                            z.get("color", PURPLE))
+            if z.get("kind") == "stasis":
+                self._draw_zone(surf, z, ox, oy, t, "BREAKPOINT", 6.0,
+                                z.get("color", PURPLE))
+            else:
+                self._draw_zone(surf, z, ox, oy, t, "CORRODE", 4.0,
+                                z.get("color", PURPLE))
+        for n in getattr(b.graph, "nodes", ()):
+            if not n.alive or not n.hostile:
+                continue
+            dt_mark = float(n.data.get("dangling_t", 0.0) or 0.0)
+            if dt_mark > 0.0:
+                sx, sy = n.x + ox, n.y + oy
+                r = max(12.0, float(n.r)) + 9.0
+                dashed_circle(surf, CYAN, sx, sy, r, 7, 5, 2, 185)
+                blit_text(surf, "悬垂 Ø", (sx, sy - r - 6), 11, CYAN,
+                          bold=True, anchor="midbottom", shadow=1)
 
     def draw_overdue_targets(self, surf, b, ox, oy, t):
         """OVERDUE：目标身上的 5 秒环/数字，以及仅目标的狂暴视觉。"""
@@ -173,38 +210,51 @@ class WorldMixin:
     def _draw_zone(self, surf, z, ox, oy, t, label, max_t, col):
         radius = max(4, int(round(float(z.get("radius", 0)))))
         pad = 4
-        size = radius * 2 + pad * 2
-        layer = pygame.Surface((size, size), pygame.SRCALPHA)
         c = radius + pad
-        # 地面薄雾、刻度圈与时间弧
-        pygame.draw.circle(layer, with_alpha(col, 18), (c, c), radius)
-        pygame.draw.circle(layer, with_alpha(col, 30), (c, c), int(radius * 0.72))
-        dashed_circle(layer, col, c, c, radius - 2, 11, 7, 2, 175)
+        size = radius * 2 + pad * 2
+        # 缓存静态底雾与虚线框，减少战斗中区域每帧分配
+        zcache = getattr(self, "_zone_base_cache", None)
+        if zcache is None:
+            zcache = self._zone_base_cache = {}
+        zkey = (radius, tuple(col[:3]))
+        base = zcache.get(zkey)
+        if base is None:
+            base = pygame.Surface((size, size), pygame.SRCALPHA)
+            pygame.draw.circle(base, with_alpha(col, 22), (c, c), radius)
+            pygame.draw.circle(base, with_alpha(col, 34), (c, c), int(radius * 0.72))
+            dashed_circle(base, col, c, c, radius - 2, 11, 7, 2, 185)
+            if pygame.display.get_surface() is not None:
+                try:
+                    base = base.convert_alpha()
+                except Exception:
+                    pass
+            if len(zcache) > 32:
+                zcache.clear()
+            zcache[zkey] = base
+        cx = int(round(z["x"] + ox))
+        cy = int(round(z["y"] + oy))
+        lx = cx - c
+        ly = cy - c
+        surf.blit(base, (lx, ly))
         remain = max(0.0, float(z.get("t", 0.0)))
         frac = clamp(remain / max_t, 0.0, 1.0)
         arc_r = max(4, radius - 9)
-        rect = pygame.Rect(c - arc_r, c - arc_r, arc_r * 2, arc_r * 2)
-        pygame.draw.arc(layer, with_alpha(col, 235), rect,
+        rect = pygame.Rect(cx - arc_r, cy - arc_r, arc_r * 2, arc_r * 2)
+        pygame.draw.arc(surf, col, rect,
                         -math.pi / 2, -math.pi / 2 + frac * math.tau, 3)
-        # 旋转的断续弧和冒泡，避免静态圆看起来像普通目标圈
         for k in range(2):
-            a0 = (t * 0.55 + k * math.pi) % math.tau
-            pygame.draw.arc(layer, with_alpha(col, 95), rect, a0, a0 + 0.65, 2)
+            a0 = (t * 0.65 + k * math.pi) % math.tau
+            pygame.draw.arc(surf, mix(col, WHITE, 0.35), rect, a0, a0 + 0.65, 2)
         for i in range(9):
-            ang = i * 2.399 + (t * 0.35 if i % 2 else -t * 0.28)
+            ang = i * 2.399 + (t * 0.38 if i % 2 else -t * 0.30)
             dist = radius * (0.16 + 0.68 * ((i * 37) % 9) / 8.0)
-            bx = c + math.cos(ang) * dist
-            by = c + math.sin(ang) * dist
+            bx = cx + math.cos(ang) * dist
+            by = cy + math.sin(ang) * dist
             br = max(2, (i % 3) + 1)
-            pygame.draw.circle(layer, with_alpha(col, 80 + (i % 4) * 22),
+            pygame.draw.circle(surf, mix(col, WHITE, 0.20),
                                (int(bx), int(by)), br, 1)
-        wobble = 1.0 + 0.035 * math.sin(t * 3.2 + radius * 0.1)
-        lx = int(round(z["x"] + ox - c))
-        ly = int(round(z["y"] + oy - c))
-        surf.blit(layer, (lx, ly))
-        # 小标签放在圆圈上方，和卡牌颜色一致
-        T.txt(surf, label, (int(round(z["x"] + ox)), ly - 6), 9,
-              col, anchor="midbottom", mono=True, alpha=190)
+        T.txt(surf, label, (cx, ly - 6), 9,
+              col, anchor="midbottom", mono=True, alpha=205)
 
     def _pixel_dash(self, surf, color, pts, dash, gap, width):
         """沿折线画像素风虚线（平头，无发光）。"""
@@ -420,15 +470,34 @@ class WorldMixin:
         col = girl["color"]
         x, y = n.x + ox, n.y + oy
         R = 21
-        # 轨迹
+        # 脚下流派状态光环（超频金焰 / 断链青环 / 降质脉冲），不遮挡角色本体
+        aura_col = None
+        if int(getattr(b, "overclock_stacks", 0) or 0) > 0:
+            aura_col = AMBER
+        elif float(getattr(b, "cascade_echo_t", 0.0) or 0.0) > 0.0:
+            aura_col = TEAL
+        elif float(getattr(b, "bitcrush_t", 0.0) or 0.0) > 0.0:
+            aura_col = GOLD
+        if aura_col is not None:
+            ar = 32 + int(3 * math.sin(self.t * 6.0))
+            glow(surf, x, y + 6, ar * 1.9, aura_col, 0.22)
+            for k in range(3):
+                a0 = self.t * 2.6 + k * (math.tau / 3.0)
+                arect = pygame.Rect(int(x - ar), int(y + 6 - ar * 0.45),
+                                    ar * 2, max(6, int(ar * 0.90)))
+                pygame.draw.arc(surf, mix(aura_col, WHITE, 0.35), arect, a0, a0 + 0.85, 2)
+        # 轨迹（柔和流光尾迹）
         self.trail.append((n.x, n.y))
-        if len(self.trail) > 26:
+        if len(self.trail) > 22:
             self.trail.pop(0)
-        for i, (tx, ty) in enumerate(self.trail[:-1]):
-            a = i / max(1, len(self.trail))
-            pygame.draw.circle(surf, mix((6, 8, 12), col, a * 0.6),
-                               (int(tx + ox), int(ty + oy)),
-                               max(1, int(a * 3)))
+        for i in range(1, len(self.trail)):
+            a = i / float(len(self.trail))
+            p0 = self.trail[i - 1]
+            p1 = self.trail[i]
+            pygame.draw.line(surf, mix((6, 10, 16), col, a * 0.72),
+                             (int(p0[0] + ox), int(p0[1] + oy)),
+                             (int(p1[0] + ox), int(p1[1] + oy)),
+                             max(1, int(a * 4)))
         # 目标指示
         mx, my = b.mouse
         dx, dy = mx - x, my - y

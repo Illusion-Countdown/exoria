@@ -63,7 +63,8 @@ class PluginBattleMixin:
         self.run.hp = max(0.0, min(self.max_hp, float(self.hp)))
         out = session.tick_time(dt)
         if not session.processing:
-            out.extend(session.check_conditions({}))
+            cond_ctx = {"quality": self.quality()} if hasattr(self, "quality") else {}
+            out.extend(session.check_conditions(cond_ctx))
         self.hp = max(0.0, min(self.max_hp, float(self.run.hp)))
         return out
 
@@ -72,9 +73,12 @@ class PluginBattleMixin:
         session = getattr(self.run, "plugin_session", None)
         if session is None:
             return base
+        ctx = dict(context) if isinstance(context, dict) else {}
+        if "quality" not in ctx and hasattr(self, "quality"):
+            ctx["quality"] = self.quality()
         value = plugin_runtime.stat_total(
             self.run, stat, base, catalog=session.catalog, session=session,
-            context=context if context is not None else {})
+            context=ctx)
         return value
 
     def plugin_dodge_chance(self):
@@ -82,9 +86,11 @@ class PluginBattleMixin:
         return max(0.0, min(self.PLUGIN_DODGE_CAP, value))
 
     def plugin_card_max_uses(self, card):
+        d = getattr(card, "d", None) or {}
         value = self.plugin_stat(
             "card_uses", float(self.plugin_card_base_uses(card)),
-            {"card_key": getattr(card, "key", None)})
+            {"card_key": getattr(card, "key", None),
+             "card_archetype": d.get("archetype")})
         return max(1, int(round(value)))
 
     @staticmethod
@@ -131,6 +137,8 @@ class PluginBattleMixin:
             return []
         payload = dict(payload or {})
         payload.setdefault("hand_size", self.hand.total())
+        if "quality" not in payload and hasattr(self, "quality"):
+            payload["quality"] = self.quality()
         if getattr(session, "host", None) is not self:
             session.host = self
         self.run.hp = max(0.0, min(self.max_hp, float(self.hp)))
@@ -142,7 +150,8 @@ class PluginBattleMixin:
         stack = getattr(self, "_plugin_card_stack", None)
         if stack is None:
             stack = self._plugin_card_stack = []
-        stack.append(getattr(card, "key", None))
+        d = getattr(card, "d", None) or {}
+        stack.append((getattr(card, "key", None), d.get("archetype")))
 
     def plugin_end_card_effect(self):
         stack = getattr(self, "_plugin_card_stack", None)
@@ -152,7 +161,13 @@ class PluginBattleMixin:
     def plugin_card_context(self):
         stack = getattr(self, "_plugin_card_stack", None)
         if stack:
-            return {"card_key": stack[-1]}
+            top = stack[-1]
+            if isinstance(top, tuple):
+                ctx = {"card_key": top[0]}
+                if top[1]:
+                    ctx["card_archetype"] = top[1]
+                return ctx
+            return {"card_key": top}
         return {}
 
     # ------------------------------------------------------------ 即时效果宿主
@@ -161,6 +176,30 @@ class PluginBattleMixin:
         etype = effect.get("type")
         if etype == "damage":
             self._plugin_apply_damage_effect(effect, context)
+        elif etype == "grant_overclock":
+            stacks = max(1, int(round(float(effect.get("stacks", 1) or 1))))
+            dur = float(effect.get("dur", 7.0) or 7.0)
+            if hasattr(self, "add_overclock"):
+                self.add_overclock(stacks, dur=dur)
+        elif etype == "grant_shield":
+            amount = float(effect.get("amount", 0.0) or 0.0)
+            dur = float(effect.get("dur", 5.0) or 5.0)
+            if amount > 0.0:
+                self.player_shield = float(getattr(self, "player_shield", 0.0) or 0.0) + amount
+                self.player_shield_t = max(
+                    float(getattr(self, "player_shield_t", 0.0) or 0.0), dur)
+        elif etype == "refund_work":
+            amount = float(effect.get("amount", 0.0) or 0.0)
+            if amount > 0.0:
+                self.work_used = max(0.0, float(getattr(self, "work_used", 0.0) or 0.0) - amount)
+        elif etype == "apply_dangling":
+            dur = float(effect.get("dur", 6.0) or 6.0)
+            bonus = float(effect.get("bonus", 0.25) or 0.25)
+            burst = float(effect.get("burst", 0.0) or 0.0)
+            if hasattr(self, "apply_dangling"):
+                for node in self._plugin_target_nodes(effect, context):
+                    if node is not None and node.alive:
+                        self.apply_dangling(node, dur=dur, bonus=bonus, burst=burst)
         elif etype == "upgrade_card":
             from memory_run.run import event_effects
             event_effects._upgrade_card(self.run, effect.get("key"))

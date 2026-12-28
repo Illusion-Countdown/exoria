@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-"""卡牌静态数据。
+"""卡牌静态数据（24 张牌 · 四大构筑流派体系）。
 
-像素类数值统一按 2K 契约（`docs/2K_MIGRATION.md`）展示：设计基准仍是
-1920 宽，逻辑像素 = 设计值 × W/1920，与 `battle/constants.py` 的
-`WORLD_SCALE` 同源。
+像素类数值统一按 2K 契约展示：设计基准仍是 1920 宽，
+逻辑像素 = 设计值 × W/1920，与 `battle/constants.py` 的 `WORLD_SCALE` 同源。
 """
 from memory_run.const import (
     W, CYAN, GREEN, RED, GOLD, AMBER, TEAL, PURPLE, MAGENTA, BLUE,
@@ -26,216 +25,352 @@ LOSSY_UP_RADIUS = 215
 CORRODE_RADIUS = 140
 OVERDUE_RADIUS = 220
 OVERDUE_UP_RADIUS = 255
+OVERDRIVE_RADIUS = 175
+OVERDRIVE_UP_RADIUS = 210
+BITCRUSH_RADIUS = 165
+AEGIS_BASH_RADIUS = 165
+STASIS_RADIUS = 145
+
+# 四大世界观构筑流派元数据
+CARD_ARCHETYPES = {
+    "gc": {
+        "cn": "断链回收",
+        "en": "GC CASCADE",
+        "color": CYAN,
+        "summary": "剪断敌方连线触发回收秒杀、破甲易伤与追踪电弧。",
+    },
+    "write": {
+        "cn": "超频直写",
+        "en": "OVERCLOCK",
+        "color": AMBER,
+        "summary": "叠加【超频】层数强化右键普攻，配合三向分叉与过载重炮。",
+    },
+    "quality": {
+        "cn": "降质爆发",
+        "en": "LOW-BIT BURST",
+        "color": GOLD,
+        "summary": "主动压低画质或烧格换取毁灭爆发，再用修格整理安全回拉。",
+    },
+    "control": {
+        "cn": "护盾控场",
+        "en": "AEGIS CONTROL",
+        "color": BLUE,
+        "summary": "反伤护盾、溢出转盾、减速冰冻与协议招安构筑防线。",
+    },
+}
 
 
 CARD_DEFS = {
-    # ------------------------------------------------------------ 基础牌
+    # ============================================================ 【断链回收流 · GC】
     "CUT": {
-        "cn": "单剪", "en": "CUT", "category": "basic",
+        "cn": "单剪", "en": "CUT", "category": "basic", "archetype": "gc",
         "shape": (1, 2), "color": CYAN, "target": "edge", "rarity": 0,
         "work": 2,
-        "desc": "剪断划到的第一条引用边；引用归零触发 GC 级联。",
+        "desc": "剪断划到的第 1 条连线；触发 GC 回收返还 1 算力并令下张【断链回收】牌 -1 费。",
     },
     "SWEEP": {
-        "cn": "横扫", "en": "SWEEP", "category": "basic",
+        "cn": "横扫剪", "en": "SWEEP", "category": "basic", "archetype": "gc",
         "shape": (2, 1), "color": GREEN, "target": "area", "rarity": 1,
         "work": 4,
-        "desc": "在鼠标处横扫，剪断半径 %d 内最多 3 条边。"
+        "desc": "剪断半径 %d 内最多 3 条连线；每剪断 1 条获得 6 点临时护盾。"
                 % world_px(SWEEP_RADIUS),
     },
     "SLICE": {
-        "cn": "连剪", "en": "SLICE", "category": "basic",
+        "cn": "连环剪", "en": "SLICE", "category": "basic", "archetype": "gc",
         "shape": (1, 2), "color": CYAN, "target": "edge", "rarity": 1,
         "work": 3,
-        "desc": "沿划线路径剪断前 2 条引用边；剪满 2 条时返还 1 点工作内存。",
+        "desc": "沿路径连剪前 2 条连线；剪满 2 条返还 1 算力并发射 1 道 30 伤追踪碎光。",
+    },
+    "MARK_NULL": {
+        "cn": "易伤标记", "en": "NULL MARK", "category": "basic", "archetype": "gc",
+        "shape": (1, 1), "color": CYAN, "target": "node", "rarity": 1,
+        "work": 1,
+        "desc": "给目标挂 6 秒【悬垂】易伤（受伤害 +25%）；期间剪断其连线爆 55 伤并弹射。",
+    },
+    "CASCADE_ECHO": {
+        "cn": "断链电弧", "en": "GC ECHO", "category": "basic", "archetype": "gc",
+        "shape": (1, 2), "color": TEAL, "target": "self", "rarity": 2,
+        "work": 2,
+        "desc": "8 秒内每次剪线或触发 GC，自动发射 26 伤追踪电弧并返还 0.8 算力。",
+    },
+    # ============================================================ 【超频直写流 · WRITE】
+    "STRIKE": {
+        "cn": "直击光束", "en": "STRIKE", "category": "basic", "archetype": "write",
+        "shape": (1, 1), "color": AMBER, "target": "node", "rarity": 0,
+        "work": 2,
+        "desc": "单体 60 伤并获 1 层【超频】；目标带【悬垂】或减速时额外 +30 伤。",
     },
     "COMPRESS": {
-        "cn": "压缩", "en": "COMPRESS", "category": "basic",
+        "cn": "算力超频", "en": "OVERCLOCK", "category": "basic", "archetype": "write",
         "shape": (1, 2), "color": RED, "target": "self", "rarity": 2,
         "work": 3,
-        "desc": "8 秒内伤害 +35% 且右键攻速加快；结束后恢复 2 点工作内存。",
+        "desc": "立刻获得 2 层【超频】，8 秒内伤害 +35% 且攻速加快；结束恢复 2 算力。",
     },
+    "MULTICAST": {
+        "cn": "三向分叉", "en": "FORK WRITE", "category": "basic", "archetype": "write",
+        "shape": (1, 2), "color": AMBER, "target": "self", "rarity": 1,
+        "work": 2,
+        "desc": "6 秒内右键普攻额外发射 2 道 55% 伤害的追踪分叉光束。",
+    },
+    "OVERDRIVE": {
+        "cn": "过载重炮", "en": "OVERDRIVE", "category": "basic", "archetype": "write",
+        "shape": (2, 1), "color": RED, "target": "area", "rarity": 2,
+        "work": 3,
+        "desc": "消耗全部【超频】层数，对半径 %d 轰击 70+每层45 伤害，并保留 1 层余热。"
+                % world_px(OVERDRIVE_RADIUS),
+    },
+    # ============================================================ 【降质爆发流 · QUALITY】
     "ECC": {
-        "cn": "纠错码", "en": "ECC", "category": "basic",
-        "shape": (1, 1), "color": GREEN, "target": "dead", "rarity": 2,
+        "cn": "修格净化", "en": "ECC REPAIR", "category": "basic", "archetype": "quality",
+        "shape": (1, 1), "color": GREEN, "target": "dead", "rarity": 1,
         "work": 1,
-        "desc": "修复 1 个坏死格并净化 24 点画质污染（附短暂防侵蚀），画质随之回升。",
+        "desc": "修 1 坏死格并净化 24 画质污染（附防侵蚀）；每实修 1 格获 14 护盾并返 1 算力。",
     },
     "LOSSY": {
-        "cn": "有损爆发", "en": "LOSSY BURST", "category": "basic",
+        "cn": "烧格重爆", "en": "LOSSY BURST", "category": "basic", "archetype": "quality",
         "shape": (1, 2), "color": GOLD, "target": "area", "rarity": 2,
         "work": 2,
-        "desc": "半径 %d 内造成 130 伤害（不伤自己）；永久毁掉 1 个空闲格。"
+        "desc": "半径 %d 造 130 基础伤（画质越低伤害越高，至多 ×2.0）；永久烧毁 1 空闲格。"
                 % world_px(LOSSY_RADIUS),
     },
+    "BITCRUSH": {
+        "cn": "降质冲击", "en": "BITCRUSH", "category": "basic", "archetype": "quality",
+        "shape": (1, 1), "color": GOLD, "target": "area", "rarity": 1,
+        "work": 1,
+        "desc": "主动压低 18 点临时画质（6 秒），对半径 %d 造 65 伤并令卡牌伤害 +25%%。"
+                % world_px(BITCRUSH_RADIUS),
+    },
+    "DEFRAG": {
+        "cn": "整理脉冲", "en": "DEFRAG PULSE", "category": "basic", "archetype": "quality",
+        "shape": (1, 2), "color": GREEN, "target": "self", "rarity": 2,
+        "work": 2,
+        "desc": "清全部临时画质污染，按占格与坏格获护盾，并向全体敌方发射 28+坏格×18 脉冲。",
+    },
+    # ============================================================ 【护盾控场流 · CONTROL】
     "HEAL": {
-        "cn": "回血", "en": "HEAL", "category": "basic",
+        "cn": "快照回血", "en": "SNAPSHOT HEAL", "category": "basic", "archetype": "control",
         "shape": (1, 2), "color": GREEN, "target": "self", "rarity": 1,
         "work": 2,
-        "desc": "恢复 28 HP；不超过最大生命。",
+        "desc": "恢复 28 HP；溢出的治疗量 100% 转化为 6 秒临时护盾。",
     },
     "SHIELD": {
-        "cn": "护盾", "en": "SHIELD", "category": "basic",
-        "shape": (1, 1), "color": BLUE, "target": "self", "rarity": 1,
+        "cn": "反伤护盾", "en": "THORNS SHIELD", "category": "basic", "archetype": "control",
+        "shape": (1, 1), "color": BLUE, "target": "self", "rarity": 0,
         "work": 2,
-        "desc": "获得 32 点临时护盾，持续 5 秒；优先吸收伤害。",
+        "desc": "获得 32 点护盾持续 5 秒；护盾挡伤时自动反弹 18 伤电弧给最近敌人。",
     },
     "REGEN": {
-        "cn": "持续回血", "en": "REGEN", "category": "basic",
+        "cn": "持续回血", "en": "BUFFER REGEN", "category": "basic", "archetype": "control",
         "shape": (1, 2), "color": TEAL, "target": "self", "rarity": 1,
         "work": 2,
-        "desc": "5 秒内每秒恢复 9 HP，总 45 HP；重复使用刷新，不叠加。",
-    },
-    "STRIKE": {
-        "cn": "直击", "en": "STRIKE", "category": "basic",
-        "shape": (1, 1), "color": AMBER, "target": "node", "rarity": 1,
-        "work": 2,
-        "desc": "对单个目标造成 60 伤害。",
+        "desc": "5 秒内每秒恢复 9 HP（总 45 HP），持续期间移速 +12%。",
     },
     "CORRODE": {
-        "cn": "腐蚀", "en": "CORRODE", "category": "basic",
+        "cn": "腐蚀毒区", "en": "CORRODE ZONE", "category": "basic", "archetype": "control",
         "shape": (1, 2), "color": PURPLE, "target": "area", "rarity": 2,
         "work": 3,
-        "desc": "生成 4 秒腐蚀区，每 0.5 秒造成 14 伤害并减速 35%%；半径 %d。"
+        "desc": "4 秒毒区力场（半径 %d）每 0.5 秒造 14 伤、减速 35%%，区内敌人易伤 +20%%。"
                 % world_px(CORRODE_RADIUS),
     },
-    # ------------------------------------------------------------ 特殊牌
+    "AEGIS_BASH": {
+        "cn": "盾牌重击", "en": "SHIELD BASH", "category": "basic", "archetype": "control",
+        "shape": (1, 2), "color": BLUE, "target": "area", "rarity": 1,
+        "work": 2,
+        "desc": "先获得 16 点护盾，再以当前护盾值 ×1.8 对半径 %d 造成重击并减速 2.5 秒。"
+                % world_px(AEGIS_BASH_RADIUS),
+    },
+    "STASIS_TRAP": {
+        "cn": "冰冻陷阱", "en": "FREEZE TRAP", "category": "basic", "archetype": "control",
+        "shape": (1, 1), "color": PURPLE, "target": "area", "rarity": 1,
+        "work": 1,
+        "desc": "6 秒冰冻陷阱（半径 %d）减速 45%% 并挂【悬垂】；已减速目标立刻冻结 1.8 秒并受 45 伤。"
+                % world_px(STASIS_RADIUS),
+    },
+    # ============================================================ 【高阶特殊大招 · SPECIAL】
     "RECHARGE": {
-        "cn": "回充", "en": "RECHARGE", "category": "special",
+        "cn": "算力回充", "en": "RECHARGE", "category": "special", "archetype": "write",
         "shape": (1, 2), "color": TEAL, "target": "self", "rarity": 2,
         "work": 0,
-        "desc": "6 秒内工作内存恢复速度 ×4；不消耗工作内存。",
+        "desc": "0 费：6 秒内工作内存恢复速度 ×4，并立刻获得 2 层【超频】。",
     },
     "BIND": {
-        "cn": "化敌为友", "en": "BIND", "category": "special",
+        "cn": "协议招安", "en": "BIND ALLY", "category": "special", "archetype": "control",
         "shape": (1, 2), "color": PURPLE, "target": "node", "rarity": 2,
         "work": 5,
-        "desc": "切断目标所有引用边并役使为高伤友方单位；时限后强制 GC。",
+        "desc": "切断目标全部连线并招安为高伤友军；对 Boss 眩晕 3 秒并挂 6 秒【悬垂】。",
     },
     "OVERDUE": {
-        "cn": "定时爆破", "en": "OVERDUE", "category": "special",
+        "cn": "定时炸弹", "en": "TIME BOMB", "category": "special", "archetype": "quality",
         "shape": (1, 2), "color": GOLD, "target": "node", "rarity": 2,
         "work": 4,
         "desc": (
-            "选择一名敌对单位，3.5 秒倒计时；期间仅该目标狂暴（伤害 +20%%、"
-            "移速 +40%%；Boss 不狂暴）；倒计时结束或目标提前死亡时立刻以目标"
-            "位置为中心造成范围爆炸（半径约 %dpx、150 伤害）。"
+            "3.5 秒倒计时炸弹（期间仅目标狂暴，Boss 不狂暴），到期或提前击杀爆 %dpx / 150 伤；"
+            "画质 <75%% 时附带【悬垂】并返还 1 算力。"
         ) % world_px(OVERDUE_RADIUS),
     },
     "FULL_GC": {
-        "cn": "全量回收", "en": "FULL GC", "category": "special",
+        "cn": "全屏清算", "en": "FULL GC", "category": "special", "archetype": "gc",
         "shape": (1, 2), "color": RED, "target": "self", "rarity": 2,
         "work": 6,
-        "desc": "所有非 Boss 且 STRONG 入边 ≤1 的敌人立即强制 GC。",
+        "desc": "强制 GC 秒杀全部非 Boss 且强入边 ≤1 的敌人，每回收 1 名对全场追加 35 伤（保底 65 伤）。",
     },
     "TIMESTOP": {
-        "cn": "全场时停", "en": "TIMESTOP", "category": "special",
+        "cn": "全场时停", "en": "TIMESTOP", "category": "special", "archetype": "control",
         "shape": (1, 2), "color": MAGENTA, "target": "self", "rarity": 2,
         "work": 5,
-        "desc": "3.5 秒内冻结全场敌方行动；Boss 只停止行动 1.8 秒。",
+        "desc": "时停冻结敌方 3.5 秒（Boss 1.8 秒），立即返还 2 算力且对冻结目标伤害 +30%。",
     },
 }
 
 SHAPE_NAMES = {(1, 1): "1×1", (1, 2): "1×2", (2, 1): "2×1",
                (2, 2): "2×2", (2, 3): "2×3"}
 
-# 单场战斗可使用次数；当前每张牌只有基础形态。
+# 单场战斗基础可使用次数
 CARD_USES = {
-    "CUT": 2, "SWEEP": 2, "SLICE": 2, "COMPRESS": 2, "ECC": 2, "LOSSY": 1,
-    "HEAL": 2, "SHIELD": 2, "REGEN": 1, "STRIKE": 2, "CORRODE": 2,
+    "CUT": 2, "SWEEP": 2, "SLICE": 2, "MARK_NULL": 3, "CASCADE_ECHO": 2,
+    "STRIKE": 2, "COMPRESS": 2, "MULTICAST": 2, "OVERDRIVE": 2,
+    "ECC": 2, "LOSSY": 1, "BITCRUSH": 2, "DEFRAG": 2,
+    "HEAL": 2, "SHIELD": 2, "REGEN": 1, "CORRODE": 2, "AEGIS_BASH": 2, "STASIS_TRAP": 2,
     "RECHARGE": 1, "BIND": 1, "OVERDUE": 1, "FULL_GC": 1, "TIMESTOP": 1,
 }
 for _key, _uses in CARD_USES.items():
     CARD_DEFS[_key]["uses"] = _uses
 
-# 最终 Boss 试炼发放的临时牌。它不是常规牌池的一员，因此不放进 CARD_DEFS；
-# 只通过 Card(..., special_def=...) 挂在手牌里，0 工作内存、仅可使用一次。
+# 最终 Boss 试炼发放的临时牌（不进入 CARD_DEFS）
 FINAL_CUT_TOKEN_DEF = {
-    "cn": "应急单剪", "en": "EMERGENCY CUT", "category": "token",
+    "cn": "应急单剪", "en": "EMERGENCY CUT", "category": "token", "archetype": "gc",
     "shape": (1, 2), "color": GOLD, "target": "edge", "rarity": 0,
     "work": 0, "uses": 1,
-    "desc": "梁文峰战临时单剪：剪断一条引用边；不占网格、不消耗工作内存，仅可使用一次。",
+    "desc": "深潜清算厅临时单剪：剪断一条引用边；不占网格、不消耗工作内存，仅可用一次。",
 }
 
-# 双子守卫「！？极其猫？！」的剪牌兜底。只挂在手牌里，0 工作内存、
-# 不占网格、一次使用；可被普通 CUT 的目标与操作复用。
+# 双子守卫「Gemini · ！？极其猫？！」的剪牌兜底
 TWIN_RESET_CUT_DEF = {
-    "cn": "断开对话", "en": "RESET CUT", "category": "token",
+    "cn": "断开对话", "en": "RESET CUT", "category": "token", "archetype": "gc",
     "shape": (1, 2), "color": CYAN, "target": "edge", "rarity": 0,
     "work": 0, "uses": 1,
-    "desc": "双子守卫战临时剪牌：剪断一条引用边；不占网格、不消耗工作内存，仅可使用一次。",
+    "desc": "双子守卫战临时剪牌：剪断一条引用边；不占网格、不消耗工作内存，仅可用一次。",
+}
+
+# 应用层新 Boss（验证码主宰 / Grok）应急剪线兜底
+VERIFY_CUT_TOKEN_DEF = {
+    "cn": "人工校验剪", "en": "VERIFY CUT", "category": "token", "archetype": "gc",
+    "shape": (1, 2), "color": GREEN, "target": "edge", "rarity": 0,
+    "work": 0, "uses": 1,
+    "desc": "协议战临时剪牌：0 费不占格，用来剪断伪造验证链或超频浮游链，仅可用一次。",
 }
 
 RARITY_CN = ["基础", "进阶", "稀有"]
 
-# 统一 ++ 升级形态定义（独立存放以保持 CARD_DEFS 静态结构干净）。
-# 每张牌仅保留 1 套统一升级方案，与安全屋同名 2 合 1 / 事件 / 插件升级直接对齐。
+# 统一 ++ 升级形态定义（独立存放以保持 CARD_DEFS 静态结构干净）
 CARD_UPGRADES = {
     "CUT": {
         "work": 1, "uses": 3,
-        "desc": "剪断划到的第一条引用边；工作内存降至 1、每场可用 3 次。",
+        "desc": "1 费 3 次：剪断第 1 条边，触发 GC 返 1 WORK 并令下张【断链】-1 费；未死目标挂 5 秒【悬垂】。",
     },
     "SWEEP": {
         "work": 3,
-        "desc": "工作内存降至 3；大范围横扫，剪断半径 %d 内最多 4 条边。"
+        "desc": "3 费：剪断半径 %d 内最多 4 条边；每剪断 1 条边获得 8 点临时护盾。"
                 % world_px(SWEEP_UP_RADIUS),
     },
     "SLICE": {
-        "desc": "沿划线路径剪断前 3 条引用边；剪满 2 条返 1 费，剪满 3 条返 2 费。",
+        "desc": "剪断前 3 条边；剪满 2 条返 1 WORK，剪满 3 条返 2 WORK 并发射 2 道 36 伤回收碎光。",
     },
-    "COMPRESS": {
-        "desc": "10 秒内伤害 +45% 且右键攻速大幅加快；结束后恢复 3 点工作内存。",
+    "MARK_NULL": {
+        "work": 0, "uses": 3,
+        "desc": "0 费：施加 8 秒【悬垂】（受伤害 +35%）；期间断链触发 80 伤空指针爆裂并弹射。",
     },
-    "ECC": {
-        "work": 0,
-        "desc": "0 工作内存消耗，修复 2 个坏死格并净化 45 点画质污染（附防侵蚀）。",
-    },
-    "LOSSY": {
-        "desc": "半径 %d 内造成 185 伤害（不伤自己）；永久毁掉 1 个空闲格。"
-                % world_px(LOSSY_UP_RADIUS),
-    },
-    "HEAL": {
-        "desc": "恢复 42 HP；不超过最大生命。",
-    },
-    "SHIELD": {
-        "desc": "获得 48 点临时护盾，持续 7 秒；优先吸收伤害。",
-    },
-    "REGEN": {
-        "work": 1,
-        "desc": "工作内存降至 1；6 秒内每秒恢复 11 HP，总 66 HP。",
+    "CASCADE_ECHO": {
+        "desc": "10 秒内每次剪线或触发 GC，自动发射 38 伤回收电弧并返还 1.2 WORK。",
     },
     "STRIKE": {
         "uses": 3,
-        "desc": "对单个目标造成 95 伤害；每场可用 3 次。",
+        "desc": "3 次：单体 95 伤并获 2 层【超频】；目标带【悬垂】或减速时额外 +45 伤。",
+    },
+    "COMPRESS": {
+        "desc": "立刻获得 3 层【超频】，10 秒内伤害 +45% 且攻速大幅加快；结束恢复 3 WORK。",
+    },
+    "MULTICAST": {
+        "uses": 3,
+        "desc": "3 次：8 秒内右键 WRITE 额外发射 2 道 70% 伤害的并行追踪光束。",
+    },
+    "OVERDRIVE": {
+        "desc": "消耗全部【超频】，对半径 %d 轰击 95+每层60 伤害，并保留 2 层余热。"
+                % world_px(OVERDRIVE_UP_RADIUS),
+    },
+    "ECC": {
+        "work": 0,
+        "desc": "0 费：修 2 坏死格并净化 45 画质污染（附防侵蚀）；每实修 1 格获 18 护盾并返 1 WORK。",
+    },
+    "LOSSY": {
+        "desc": "半径 %d 造 185 基础伤（低画质至多 ×2.2）；永久毁 1 空闲格。"
+                % world_px(LOSSY_UP_RADIUS),
+    },
+    "BITCRUSH": {
+        "work": 0,
+        "desc": "0 费：压低 18 点临时画质（6 秒），对半径 %d 造 90 伤并令卡牌伤害 +35%%。"
+                % world_px(BITCRUSH_RADIUS),
+    },
+    "DEFRAG": {
+        "desc": "清全部临时画质污染并修 1 坏死格，按占格与坏格获高额护盾，全体 40+坏格×24 脉冲。",
+    },
+    "HEAL": {
+        "desc": "恢复 42 HP；溢出治疗量 100% 转化为 7 秒临时护盾。",
+    },
+    "SHIELD": {
+        "desc": "获得 48 点护盾持续 7 秒；挡伤时自动反弹 28 伤契约电弧。",
+    },
+    "REGEN": {
+        "work": 1,
+        "desc": "1 费：6 秒内每秒恢复 11 HP（总 66 HP），期间移速 +18%。",
     },
     "CORRODE": {
-        "desc": "生成 5 秒腐蚀区，每 0.5 秒造成 18 伤害并减速 45%%；半径 %d。"
+        "desc": "5 秒力场（半径 %d）每 0.5 秒造 18 伤、减速 45%%，区内敌人受伤害 +30%%。"
                 % world_px(CORRODE_RADIUS),
+    },
+    "AEGIS_BASH": {
+        "desc": "先获得 24 点护盾，再以当前护盾值 ×2.3 对半径 %d 造成震荡重击并减速 3 秒。"
+                % world_px(AEGIS_BASH_RADIUS),
+    },
+    "STASIS_TRAP": {
+        "work": 0,
+        "desc": "0 费：8 秒断点阵（半径 %d）减速 55%% 并挂【悬垂】；已减速目标冻结 2.4 秒并受 65 伤。"
+                % world_px(STASIS_RADIUS),
     },
     "RECHARGE": {
         "uses": 2,
-        "desc": "8 秒内工作内存恢复速度 ×5；不消耗工作内存，每场可用 2 次。",
+        "desc": "0 费 2 次：8 秒内 WORK 恢复 ×5，并立刻获得 3 层【超频】。",
     },
     "BIND": {
         "work": 4,
-        "desc": "工作内存降至 4；断链并役使为高伤友方（时限 +3 秒；对 Boss 眩晕 4 秒）。",
+        "desc": "4 费：断链并役使高伤友军（时限 +3 秒）；对 Boss 眩晕 4 秒并挂 8 秒【悬垂】。",
     },
     "OVERDUE": {
         "work": 3,
         "desc": (
-            "工作内存降至 3；2.5 秒倒计时，期间仅目标狂暴（Boss 不狂暴）；"
-            "到期或提前击杀立刻引爆（半径约 %dpx、220 伤害）。"
+            "3 费：2.5 秒倒计时，到期或提前击杀爆 %dpx / 220 伤；"
+            "画质 <75%% 时附带【悬垂】并返还 2 WORK。"
         ) % world_px(OVERDUE_UP_RADIUS),
     },
     "FULL_GC": {
         "work": 4,
-        "desc": "工作内存降至 4；所有非 Boss 且 STRONG 入边 ≤2 的敌人立即强制 GC。",
+        "desc": "4 费：强入边 ≤2 非 Boss 立即强制 GC，每回收 1 名对全场追加 50 伤（保底 95 伤）。",
     },
     "TIMESTOP": {
         "work": 4,
-        "desc": "工作内存降至 4；5 秒内冻结全场敌方行动（Boss 停止 2.5 秒）。",
+        "desc": "4 费：冻结敌方 5 秒（Boss 2.5 秒），返还 3 WORK 且对冻结目标伤害 +40%。",
     },
 }
+
+
+def card_archetype_info(key_or_card):
+    """返回卡牌所属构筑流派元数据 dict。"""
+    if isinstance(key_or_card, str):
+        d = CARD_DEFS.get(key_or_card) or {}
+    else:
+        d = getattr(key_or_card, "d", None) or CARD_DEFS.get(getattr(key_or_card, "key", ""), {})
+    arch = d.get("archetype", "gc")
+    return CARD_ARCHETYPES.get(arch, CARD_ARCHETYPES["gc"])
 
 
 def card_upgrade_def(key):

@@ -1,0 +1,100 @@
+{
+  "code": "l1_12_gate_fortress",
+  "title": "L1-12",
+  "cn": "互锁光门 · 双锁破核",
+  "zone": 1,
+  "layer": "runtime",
+  "danger": 4,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "BREAK_CORE",
+    "core_targets": [
+      "core_gate"
+    ]
+  },
+  "intro": "双锁门兄弟被两座强链塔架锁死在门廊正中——先解锁或强拆核心！",
+  "hint": "核心破坏：剪断指向双锁门兄弟的两条锁边即可解除高额减伤并速杀核心。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "p1",
+      "kind": "PYLON",
+      "p": [
+        0.3,
+        0.3
+      ],
+      "name": "强链塔架.01"
+    },
+    {
+      "id": "p2",
+      "kind": "PYLON",
+      "p": [
+        0.7,
+        0.3
+      ],
+      "name": "强链塔架.02"
+    },
+    {
+      "id": "w1",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.24
+      ],
+      "name": "契约盾卫.01"
+    },
+    {
+      "id": "core_gate",
+      "kind": "GATE",
+      "p": [
+        0.5,
+        0.46
+      ],
+      "name": "双锁门兄弟·核心",
+      "core": true,
+      "marked": true,
+      "gate_id": "core_gate",
+      "gate_locks": [
+        "p1",
+        "p2"
+      ]
+    }
+  ],
+  "edges": [
+    [
+      "p1",
+      "core_gate",
+      "STRONG"
+    ],
+    [
+      "p2",
+      "core_gate",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "p1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "p2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "w1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

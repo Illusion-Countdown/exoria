@@ -1,0 +1,87 @@
+{
+  "code": "l1_13_loh_siege",
+  "title": "L1-13",
+  "cn": "晶核深滩 · 大对象围城",
+  "zone": 1,
+  "layer": "runtime",
+  "danger": 5,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "TIMED_CLEAR",
+    "time_limit_s": 55
+  },
+  "intro": "一尊 LOH 大对象坐镇深滩，外围挂着不断重连的双环精与野指针狙击灵。",
+  "hint": "LOH 入边不可剪，但它连向双环精的出边可以剪断！先清炮台再集火 LOH。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "loh1",
+      "kind": "LOH",
+      "p": [
+        0.5,
+        0.34
+      ],
+      "name": "LOH大对象.01",
+      "marked": true
+    },
+    {
+      "id": "c1",
+      "kind": "CYCLER",
+      "p": [
+        0.28,
+        0.44
+      ],
+      "name": "双环精.01"
+    },
+    {
+      "id": "c2",
+      "kind": "CYCLER",
+      "p": [
+        0.72,
+        0.44
+      ],
+      "name": "双环精.02"
+    },
+    {
+      "id": "mk1",
+      "kind": "MARKSMAN",
+      "p": [
+        0.5,
+        0.56
+      ],
+      "name": "野指针狙击灵.01"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "loh1",
+      "STRONG"
+    ],
+    [
+      "loh1",
+      "c1",
+      "STRONG"
+    ],
+    [
+      "loh1",
+      "c2",
+      "STRONG"
+    ],
+    [
+      "c1",
+      "mk1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

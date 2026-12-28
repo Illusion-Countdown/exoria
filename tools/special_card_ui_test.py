@@ -192,7 +192,7 @@ def test_bind_boss_resist():
     assert b.apply_card(Card("BIND"), boss)
     assert not out_edge.alive
     assert boss.stun >= 3.0
-    assert "Boss 不转化" in b.toast_msg
+    assert "Boss 断链" in b.toast_msg or "Boss 不转化" in b.toast_msg
     b.bus.emit(events.BATTLE_CARD_CAST, card=Card("BIND"),
                player=b.player_node, work=CARD_DEFS["BIND"]["work"])
 

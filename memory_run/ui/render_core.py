@@ -12,14 +12,41 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
         self.post = ScreenPost()
         self.post.build(W, H)
         self.pixel_overlay = pygame.Surface((W, H), pygame.SRCALPHA)
-        for yy in range(0, H, 3):
-            pygame.draw.line(self.pixel_overlay, (0, 0, 0, 55),
+        for yy in range(0, H, 4):
+            pygame.draw.line(self.pixel_overlay, (0, 0, 0, 56),
                              (0, yy), (W, yy), 1)
-        for xx in range(0, W, 4):
-            pygame.draw.line(self.pixel_overlay, (0, 0, 0, 28),
+        for xx in range(0, W, 6):
+            pygame.draw.line(self.pixel_overlay, (0, 0, 0, 26),
                              (xx, 0), (xx, H), 1)
         self.bg = self._make_bg()
-        self.world = pygame.Surface((W, H), pygame.SRCALPHA)
+        # 不透明离屏世界画布：仅低画质（band>=1）需要缩放时使用；满画质直绘 screen 零中转
+        self.world = pygame.Surface((W, H))
+        # 预分配三档低画质复用缓冲（零每帧 2K 内存分配 / 零 2K smoothscale）
+        self._q_bufs = {}
+        self._q_tints = {}
+        for band, factor in ((1, 0.68), (2, 0.46), (3, 0.30)):
+            sw, sh = max(1, int(W * factor)), max(1, int(H * factor))
+            self._q_bufs[band] = pygame.Surface((sw, sh))
+            if band == 3:
+                # 极低画质直接把像素网格焙入小缓冲叠层，省去 2K 全屏 pixel_overlay 混合
+                tint = pygame.Surface((sw, sh), pygame.SRCALPHA)
+                tint.fill((10, 28, 24, 78))
+                for yy in range(0, sh, 2):
+                    pygame.draw.line(tint, (0, 0, 0, 52), (0, yy), (sw, yy), 1)
+                for xx in range(0, sw, 3):
+                    pygame.draw.line(tint, (0, 0, 0, 26), (xx, 0), (xx, sh), 1)
+            else:
+                tint = pygame.Surface((sw, sh))
+                tint.fill((10, 28, 24))
+                tint.set_alpha(18 if band == 1 else 46)
+            self._q_tints[band] = tint
+        # 预烘焙时停蓝幕，避免每帧分配 2K SRCALPHA 并画 240 条线
+        self._timestop_layer = pygame.Surface((W, H), pygame.SRCALPHA)
+        self._timestop_layer.fill((80, 180, 255, 18))
+        for yy in range(0, H, 6):
+            pygame.draw.line(self._timestop_layer, (170, 236, 255, 30),
+                             (0, yy), (W, yy), 1)
+        self._surfaces_converted = False
         self.hand_rects = []
         self.card_at = None
         self.t = 0.0
@@ -34,26 +61,64 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
         self._intro_t0 = None
         self._code_lines = []
 
+    def _ensure_converted(self):
+        if self._surfaces_converted or pygame.display.get_surface() is None:
+            return
+        try:
+            self.bg = self.bg.convert()
+            self.world = self.world.convert()
+            self.pixel_overlay = self.pixel_overlay.convert_alpha()
+            self._timestop_layer = self._timestop_layer.convert_alpha()
+            for k in list(self._q_bufs):
+                self._q_bufs[k] = self._q_bufs[k].convert()
+                if k == 3:
+                    self._q_tints[k] = self._q_tints[k].convert_alpha()
+                else:
+                    t = self._q_tints[k].convert()
+                    t.set_alpha(self._q_tints[k].get_alpha())
+                    self._q_tints[k] = t
+            self._surfaces_converted = True
+        except Exception:
+            pass
+
     def _make_bg(self):
-        """整张屏幕都是战场：没有左右栏，也没有顶栏底板。"""
-        s = pygame.Surface((W, H), pygame.SRCALPHA)
+        """整张屏幕都是战场：预烘焙高质感赛博内存底板（零每帧额外开销）。"""
+        s = pygame.Surface((W, H))
         for y in range(0, H, 4):
             k = y / max(1, H - 1)
-            s.fill((int(5 + 4 * k), int(8 + 5 * k), int(12 + 7 * k)),
+            s.fill((int(5 + 5 * k), int(9 + 6 * k), int(14 + 9 * k)),
                    (0, y, W, 4))
-        # 远处的冷色光，把视线压回中央
-        glow(s, W // 2, int(H * 0.46), 520, (24, 64, 78), 0.055)
-        glow(s, W // 2, int(H * 0.46), 260, (20, 48, 60), 0.05)
-        # 全屏网格
+        # 中央战术聚光与边缘深海氛围
+        glow(s, W // 2, int(H * 0.48), 640, (24, 72, 92), 0.14)
+        glow(s, W // 2, int(H * 0.48), 300, (22, 58, 76), 0.12)
+        glow(s, int(W * 0.18), int(H * 0.22), 340, (44, 24, 72), 0.08)
+        glow(s, int(W * 0.82), int(H * 0.78), 340, (20, 62, 68), 0.08)
+        # 双尺度内存网格：细格 + 主扇区线 + 十字锚点
         step = 48
         for x in range(0, W + 1, step):
-            pygame.draw.line(s, (14, 22, 30), (x, 0), (x, H), 1)
+            major = (x % (step * 4) == 0)
+            pygame.draw.line(s, (19, 32, 44) if major else (12, 20, 28),
+                             (x, 0), (x, H), 1)
         for y in range(0, H + 1, step):
-            pygame.draw.line(s, (14, 22, 30), (0, y), (W, y), 1)
-        # 斜向数据流，只保留很淡的一层
+            major = (y % (step * 4) == 0)
+            pygame.draw.line(s, (19, 32, 44) if major else (12, 20, 28),
+                             (0, y), (W, y), 1)
+        for x in range(0, W + 1, step * 4):
+            for y in range(0, H + 1, step * 4):
+                pygame.draw.line(s, (34, 62, 78), (x - 4, y), (x + 4, y), 1)
+                pygame.draw.line(s, (34, 62, 78), (x, y - 4), (x, y + 4), 1)
+        # 斜向数据流基底纹
         for i in range(-8, 28):
-            x = i * 84
-            pygame.draw.line(s, (9, 17, 23), (x, 0), (x + 260, H), 1)
+            x = i * 96
+            pygame.draw.line(s, (10, 19, 27), (x, 0), (x + 260, H), 1)
+        # 战场有效区四隅柔和角标框，提升空间层次感
+        ax, ay, ar, ab = PLAY.x, PLAY.y, PLAY.right, PLAY.bottom
+        pygame.draw.rect(s, (22, 44, 58), PLAY, 1)
+        arm = 28
+        for cx, cy, dx, dy in ((ax, ay, 1, 1), (ar, ay, -1, 1),
+                               (ax, ab, 1, -1), (ar, ab, -1, -1)):
+            pygame.draw.line(s, (56, 138, 168), (cx, cy), (cx + dx * arm, cy), 2)
+            pygame.draw.line(s, (56, 138, 168), (cx, cy), (cx, cy + dy * arm), 2)
         return s
 
     # ------------------------------------------------------------ 相机
@@ -69,48 +134,46 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
     # ------------------------------------------------------------ 主绘制
 
     def draw(self, screen, b, mouse, dt=0.0):
+        self._ensure_converted()
         self.t += dt
         self.hand_rects = []
         self.card_at = None
         q = b.quality()
         self.last_quality = q
 
-        self.world.fill((0, 0, 0, 0))
-        self.world.blit(self.bg, (0, 0))
         ox, oy = b.fx.offset()
         self.cam_offset = (ox, oy)
-        self.world.set_clip(ARENA)
-        self.draw_world(self.world, b, (ox, oy), b.mouse)
-        self.world.set_clip(None)
-
-        # 固定全战场视野，只做画质降级；UI 永远最后画，保持清晰
-        surf = self.world
+        # 满画质（band==0）直接绘制到 screen，省去一整次 2K 全屏 world→screen 拷贝；
+        # 低画质（band>=1）绘制到 self.world 后在小缓冲上做降质/撕裂并一步放大到 screen。
         band = b.quality_band()
-        if band >= 1:
-            # 四档画质：越差越糊、越脏、撕裂越明显（UI 不受影响）
-            factor = {1: 0.88, 2: 0.62, 3: 0.40}[band]
-            size = (max(1, int(W * factor)), max(1, int(H * factor)))
+        if band == 0:
+            screen.blit(self.bg, (0, 0))
+            screen.set_clip(ARENA)
+            self.draw_world(screen, b, (ox, oy), b.mouse)
+            screen.set_clip(None)
+        else:
+            self.world.blit(self.bg, (0, 0))
+            self.world.set_clip(ARENA)
+            self.draw_world(self.world, b, (ox, oy), b.mouse)
+            self.world.set_clip(None)
+            small = self._q_bufs[band]
+            sw, sh = small.get_size()
+            pygame.transform.scale(self.world, (sw, sh), small)
+            small.blit(self._q_tints[band], (0, 0))
             if band >= 2:
-                # 低画质用最近邻，像素块肉眼可见
-                small = pygame.transform.scale(surf, size)
-            else:
-                small = pygame.transform.smoothscale(surf, size)
-            surf = pygame.transform.scale(small, (W, H))
-            ov = pygame.Surface((W, H), pygame.SRCALPHA)
-            ov.fill((10, 28, 24, 16 if band == 1 else (46 if band == 2 else 88)))
-            surf.blit(ov, (0, 0))
-            if band >= 2:
-                self._tear(surf, band)
-                self._slice_shift(surf, band)
+                self._tear(small, band)
+                self._slice_shift(small, band)
             if band >= 3:
-                surf.blit(self.pixel_overlay, (0, 0))
-                for _ in range(30):
-                    rr = pygame.Rect(random.randint(0, W - 80),
-                                     random.randint(0, H - 80),
-                                     random.randint(18, 110), random.randint(2, 10))
-                    pygame.draw.rect(surf, random.choice(
-                        [(20, 40, 38), (8, 16, 20), (40, 30, 20)]), rr)
-        screen.blit(surf, (0, 0))
+                for _ in range(16):
+                    rr = pygame.Rect(random.randint(0, max(1, sw - 36)),
+                                     random.randint(0, max(1, sh - 20)),
+                                     random.randint(8, 40), random.randint(2, 6))
+                    pygame.draw.rect(small, random.choice(
+                        ((20, 44, 42), (8, 16, 20), (48, 32, 22))), rr)
+            if screen.get_size() == (W, H) and screen.get_bitsize() == small.get_bitsize():
+                pygame.transform.scale(small, (W, H), screen)
+            else:
+                screen.blit(pygame.transform.scale(small, (W, H)), (0, 0))
         screen.set_clip(None)
 
         # 世界屏幕特效（扫描线 / 暗角 / 受击闪）
@@ -141,12 +204,7 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
                 T.txt(screen, detail, (W // 2, gy + 70), 18, CYAN,
                       anchor="center", mono=True, alpha=alpha)
         if ts > 0.0:
-            layer = pygame.Surface((W, H), pygame.SRCALPHA)
-            layer.fill((80, 180, 255, 18))
-            for yy in range(0, H, 6):
-                pygame.draw.line(layer, (170, 236, 255, 30),
-                                 (0, yy), (W, yy), 1)
-            screen.blit(layer, (0, 0))
+            screen.blit(self._timestop_layer, (0, 0))
             T.txt(screen, "TIMESTOP %.1fs" % ts, (W // 2, 265), 50,
                   (185, 240, 255), anchor="center", bloom=0.4)
             boss_alive = any(
@@ -201,26 +259,34 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
               anchor="midtop", mono=True)
 
     def _slice_shift(self, surf, band):
-        """横向条带错位：低画质时的压缩伪影。"""
-        for _ in range(3 if band == 2 else 7):
-            y = random.randint(0, H - 24)
-            h = random.randint(4, 20)
-            dx = random.randint(-26, 26)
+        """横向条带错位：在小分辨率缓冲上直接切片，兼顾质感与性能。"""
+        sw, sh = surf.get_size()
+        scale_x = sw / float(W)
+        max_dx = max(4, int(round(26 * scale_x)))
+        max_h = max(3, int(round(18 * scale_x)))
+        for _ in range(3 if band == 2 else 6):
+            h = random.randint(2, max_h)
+            y = random.randint(0, max(0, sh - h - 1))
+            dx = random.randint(-max_dx, max_dx)
             try:
-                strip = surf.subsurface((0, y, W, h)).copy()
-                surf.fill((6, 8, 8), (0, y, W, h))
+                strip = surf.subsurface((0, y, sw, h)).copy()
+                surf.fill((6, 8, 8), (0, y, sw, h))
                 surf.blit(strip, (dx, y))
             except Exception:
                 pass
 
     def _tear(self, surf, band):
-        n = 7 if band == 2 else 16
+        sw, sh = surf.get_size()
+        scale_x = sw / float(W)
+        max_dx = max(4, int(round(30 * scale_x)))
+        max_h = max(2, int(round(10 * scale_x)))
+        n = 5 if band == 2 else 11
         for _ in range(n):
-            y = random.randint(0, H - 20)
-            h = random.randint(2, 12)
-            dx = random.randint(-30, 30)
+            h = random.randint(2, max_h)
+            y = random.randint(0, max(0, sh - h - 1))
+            dx = random.randint(-max_dx, max_dx)
             try:
-                strip = surf.subsurface((0, y, W, h)).copy()
+                strip = surf.subsurface((0, y, sw, h)).copy()
                 surf.blit(strip, (dx, y))
             except Exception:
                 pass

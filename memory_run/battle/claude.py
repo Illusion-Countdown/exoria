@@ -72,6 +72,7 @@ class ClaudeBattle(Battle):
             has_pollution = (
                 float(getattr(self, "quality_penalty", 0.0) or 0.0) > 0.01
                 or float(getattr(self, "twin_praise_penalty", 0.0) or 0.0) > 0.01
+                or float(getattr(self, "bitcrush_q_pen", 0.0) or 0.0) > 0.01
             )
             return bool(self.deck.grid.dead) or has_pollution
         if card.anchor and self.deck.grid.card_corroded(card):

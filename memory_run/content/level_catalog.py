@@ -20,10 +20,18 @@ LEGACY_APP_PLAYTEST_LEVEL_CODES = (
 # 正式入口实际接入弹窗广告组的两场第二层关卡。
 FORMAL_POPUP_LEVEL_CODES = ("l2_04_c8u", "l2_06_c10u")
 
+# 第二层两个全新专属区段 Boss（九宫门禁 · 验证码主宰 & 毒舌刺头 · Grok）
+CAPTCHA_BOSS_ID = "captcha_vault"
+CAPTCHA_BOSS_CODE = "l2_boss_captcha"
+GROK_BOSS_ID = "grok_rival"
+GROK_BOSS_CODE = "l2_boss_grok"
+
 # 地图 commit.boss → 本地关卡 code；未知 boss id 回退 GC_CORE 的 custom_01。
 BOSS_LEVEL_CODES = {
     "gc_core": "custom_01",
     "refstorm": "rt_08_refstorm",
+    CAPTCHA_BOSS_ID: CAPTCHA_BOSS_CODE,
+    GROK_BOSS_ID: GROK_BOSS_CODE,
     TWIN_CAT_BOSS_ID: TWIN_CAT_GUARDIAN_CODE,
     FINAL_BOSS_ID: FINAL_BOSS_CODE,
 }

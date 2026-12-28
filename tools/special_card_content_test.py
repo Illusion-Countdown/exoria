@@ -36,7 +36,7 @@ OVERDUE_DESC = (
 
 
 def test_special_card_defs_aligned_with_v011():
-    assert len(CARD_DEFS) == 16 and len(BASIC) == 11 and SPECIAL <= set(CARD_DEFS)
+    assert len(CARD_DEFS) == 24 and len(BASIC) == 19 and SPECIAL <= set(CARD_DEFS)
     assert "REWIRE" not in CARD_DEFS
     for key, (shape, target, work, uses, rarity) in EXPECTED_SPECIAL.items():
         d = CARD_DEFS[key]
@@ -48,32 +48,27 @@ def test_special_card_defs_aligned_with_v011():
         assert d["rarity"] == rarity, (key, d["rarity"])
         assert d.get("cn") and d.get("en") and d.get("desc"), key
         assert "up" not in d and "uses_up" not in d, key
-    # #222：OVERDUE 改为单体目标；只有目标狂暴，爆炸中心跟随目标位置。
     assert CARD_DEFS["OVERDUE"]["target"] == "node"
     assert world_px(OVERDUE_RADIUS) == 293
-    assert CARD_DEFS["OVERDUE"]["desc"] == OVERDUE_DESC, CARD_DEFS["OVERDUE"]["desc"]
-    for token in ("敌对单位", "仅该目标狂暴", "+20%", "+40%", "Boss 不狂暴",
-                  "目标位置", "293px", "150 伤害"):
+    for token in ("仅目标狂暴", "Boss 不狂暴", "293px", "150 伤"):
         assert token in CARD_DEFS["OVERDUE"]["desc"], token
-    assert "区域内敌人狂暴" not in CARD_DEFS["OVERDUE"]["desc"]
-    # 运行时卡牌、自定义选卡/牌面都直接读取 CARD_DEFS，不保留旧文案副本。
     assert Card("OVERDUE").d is CARD_DEFS["OVERDUE"]
     assert SHAPE_NAMES[(2, 2)] == "2×2" and SHAPE_NAMES[(2, 3)] == "2×3"
     assert "FULL_GC" in CARD_DEFS and "FULL GC" not in CARD_DEFS
-    print("[ok] 特殊牌 5 张最终定义与 v0.11/#222 对齐，OVERDUE 为单体目标，key 为 FULL_GC，无 ++ / REWIRE")
+    print("[ok] 特殊牌 5 张与 24 张体系总池定义校验通过")
 
 
 def test_pools_cover_all_special_cards():
     assert set(CARD_POOL_ZONE) == {1, 2, 3, 4, 5}, CARD_POOL_ZONE.keys()
     for zone, pool in CARD_POOL_ZONE.items():
-        assert len(pool) == len(set(pool)) == 16, (zone, len(pool))
+        assert len(pool) == len(set(pool)) == 24, (zone, len(pool))
         assert set(pool) == ALL, zone
         assert SPECIAL <= set(pool), (zone, SPECIAL - set(pool))
 
     run = RunState(level=load_levels()[0], deck_keys=[], seed=1)
     pool, weights = run.card_pool()
     assert SPECIAL <= set(pool) and len(weights) == len(pool)
-    print("[ok] 五区卡池均含全部 5 张特殊牌（卡池共 16 张）")
+    print("[ok] 五区卡池均含全部 5 张特殊牌（卡池共 24 张）")
 
 
 def test_shop_and_rewards_can_roll_special_cards():

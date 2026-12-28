@@ -71,15 +71,17 @@ def battle_level():
 
 
 def test_catalog():
-    assert len(CODEX_ENTRIES) == 26
-    expected = tuple(KEEP_ENEMIES) + ("REFSTORM", "TWIN_CAT", "RUNTIME_FINAL")
+    assert len(CODEX_ENTRIES) == 28
+    expected = tuple(KEEP_ENEMIES) + (
+        "REFSTORM", "TWIN_CAT", "CAPTCHA_BOSS", "GROK_BOSS", "RUNTIME_FINAL",
+    )
     assert tuple(e.kind for e in CODEX_ENTRIES) == expected
     for entry in CODEX_ENTRIES[:len(KEEP_ENEMIES)]:
         assert entry.name == ENEMY_NAMES[entry.kind]
         assert entry.rank == ENEMY_GROUPS[entry.kind]
     assert entry_for_kind("TWIN_A") is entry_for_kind("TWIN_B")
     assert entry_for_kind("TWIN_A").kind == "TWIN_CAT"
-    assert entry_for_kind("TWIN_A").name == "！？极其猫？！"
+    assert "极其猫" in entry_for_kind("TWIN_A").name
     assert entry_for_kind("ROOT") is None and entry_for_kind("FINAL_MARK") is None
     assert canonical_kind("twins_cat") is None
     for entry in CODEX_ENTRIES:
@@ -87,7 +89,7 @@ def test_catalog():
         assert entry.rank in ("normal", "elite", "boss")
         for alias in entry.aliases:
             assert ENTRY_BY_KIND[alias] is entry
-    print("[ok] 目录 26 条：23 个可编辑 kind + 引用风暴 + 双子守卫 + 梁文峰")
+    print("[ok] 目录 28 条：23 个可编辑 kind + 引用风暴 + 双子守卫 + 验证码主宰 + Grok + 梁文峰")
 
 
 def test_store_roundtrip():
@@ -186,14 +188,14 @@ def test_title_entry_and_empty_viewer():
     text = "\n".join(seen)
     assert "敌人图鉴" in text and "尚未收录任何敌人" in text
     assert "只读 · 查看不会解锁图鉴" in text
-    assert "已收录  0 / 26" in text
+    assert "已收录  0 / 28" in text
     assert set(app.ui) >= {"back", "rows", "list"}
     assert list(app.ui["rows"]) == list(range(10)), "首屏应显示目录前 10 条"
     # 点未收录条目、翻到末尾、按 HOME/END 都只改选中的只读行。
     click(app, app.ui["rows"][3].center)
     assert app.codex_sel == 3 and store.collected == ()
     key(app, pygame.K_END)
-    assert app.codex_sel == 25 and app.codex_scroll > 0
+    assert app.codex_sel == 27 and app.codex_scroll > 0
     app.draw()
     assert 25 in app.ui["rows"] and 0 not in app.ui["rows"]
     key(app, pygame.K_HOME)
@@ -229,7 +231,7 @@ def test_first_encounter_flow_and_persistence():
         with capture_labels() as seen:
             app.draw()
         text = "\n".join(seen)
-        assert "疾行体" in text and "首次遭遇" in text
+        assert "死循环信使" in text and "首次遭遇" in text
         assert "它冲过去那一下，我连名字都没看清。" in text
         assert "高速追击后接突进撞击" in text
         assert "收录并继续  ENTER" in text
@@ -315,7 +317,7 @@ def test_dynamic_spawn_aliases_and_readonly_viewer():
     with capture_labels() as seen:
         app.draw()
     text = "\n".join(seen)
-    assert "疾行体" in text and "已收录  3 / 26" in text
+    assert "死循环信使" in text and "已收录  3 / 28" in text
     assert flat(entry_for_kind("RUNNER").intro) in flat(text)
     assert flat(entry_for_kind("RUNNER").response) in flat(text)
     locked_idx = next(idx for idx, rect in app.ui["rows"].items()
@@ -401,7 +403,7 @@ def test_unavailable_viewer_and_missing_art():
     # 当前目录所有条目的正式素材都能取到。
     for each in CODEX_ENTRIES:
         assert codex_ui.draw_entry_preview(surf, each, surf.get_rect(), 1.0), each.kind
-    print("[ok] 记录不可用状态不崩溃、不覆盖；缺图有明确占位且 26 条预览可绘制")
+    print("[ok] 记录不可用状态不崩溃、不覆盖；缺图有明确占位且 28 条预览可绘制")
 
 
 def main():

@@ -202,9 +202,10 @@ def _draw_shelf_item(screen, run, session, rect, item, hover=False):
         return item_cards.draw_unified_plugin(
             screen, rect,
             item.get("id") or "?",
-            item.get("name") or item.get("id") or "插件",
+            item.get("name") or item.get("id") or "芯片",
             item.get("desc") or "",
             rarity=item.get("rarity", 0),
+            archetype=item.get("archetype"),
             hover=hover, price=price, can_buy=can_afford,
             replace_hint=replace,
         )

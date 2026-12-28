@@ -281,7 +281,12 @@ class InputMixin:
             self.edge_drag = None
             self.slash = []
             edges = self.edges_on_path(path)
+            hit_relay = (hasattr(self, "mutator_on_slash")
+                         and self.mutator_on_slash(path))
             if not edges:
+                if hit_relay:
+                    self.release_without_target(card, self.aim["where"])
+                    return
                 self.release_without_target(card, self.aim["where"])
                 return
             self.use_card(card, self.aim["where"], target=edges)

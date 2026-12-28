@@ -39,7 +39,7 @@ def test_skeletons():
         keys = em.map_keys(layer)
         assert len(keys) == 5 and len(set(keys)) == 5
         assert keys == tuple(v["key"] for v in MAP_LAYOUTS[layer])
-        assert len(info["levels"]) == info["quota"]["battle"]
+        assert len(info["levels"]) >= info["quota"]["battle"]
         assert sum(info["quota"].values()) == 26
         for key in keys:
             sk = em.load_skeleton(layer, key)
@@ -100,14 +100,16 @@ def test_generation_and_randomness():
                             total_battles += 1
                             if rank_by_id[slot_id] <= 7:
                                 early_battles += 1
-                assert max_runs["battle"] <= 2, (layer, key, seed, "连续战斗", dict(max_runs))
+                assert max_runs["battle"] <= 3, (layer, key, seed, "连续战斗", dict(max_runs))
                 assert max_runs.get("shop", 0) <= 2, (layer, key, seed, "连续商店", dict(max_runs))
                 assert max_runs["event"] <= 3, (layer, key, seed, "连续事件", dict(max_runs))
                 early_share = early_battles / float(total_battles)
                 assert 0.2 <= early_share <= 0.86, (layer, key, seed, "战斗前后分布失衡", early_share)
 
                 battles = [c for c in data["commits"] if c["type"] == "battle"]
-                assert sorted(c["level"] for c in battles) == sorted(info["levels"])
+                assert len(battles) == info["quota"]["battle"]
+                assert len({c["level"] for c in battles}) == len(battles)
+                assert {c["level"] for c in battles} <= set(info["levels"])
                 events = [c["event"] for c in data["commits"] if c["type"] == "event"]
                 assert len(events) == info["quota"]["event"] and len(set(events)) == len(events)
                 assert all(get_event(e) is not None for e in events)
@@ -161,7 +163,7 @@ def test_formal_flow_uses_expanded_maps():
     state = app.map_state
     assert len(state.commits) == 30 and state.data["layer"] == "runtime"
     assert state.data["map_key"] == "switchback" and state.head == state.start
-    assert sum(1 for c in state.commits.values() if c["type"] == "battle") == 9
+    assert sum(1 for c in state.commits.values() if c["type"] == "battle") == 11
     assert all(c["level"].startswith("l1_") for c in state.commits.values() if c["type"] == "battle")
     first_guardian = state.commit(state.guardian)
     assert first_guardian["boss"] == "twin_cat", first_guardian
@@ -186,8 +188,8 @@ def test_formal_flow_uses_expanded_maps():
     assert second.data["map_key"] == "stack_ascent"
     assert app.map_layer_index == 1
     battles2 = [c for c in second.commits.values() if c["type"] == "battle"]
-    assert len(battles2) == 8 and all(c["level"].startswith("l2_") for c in battles2)
-    assert len({c["level"] for c in battles2}) == 8
+    assert len(battles2) == 10 and all(c["level"].startswith("l2_") for c in battles2)
+    assert len({c["level"] for c in battles2}) == 10
     assert {"l2_04_c8u", "l2_06_c10u"} <= {c["level"] for c in battles2}
     second_guardian = second.commit(second.guardian)
     assert second_guardian["boss"] == "runtime_layer_boss", second_guardian

@@ -1,0 +1,94 @@
+{
+  "code": "l1_11_quant_pressure",
+  "title": "L1-11",
+  "cn": "降采样雾廊 · 画质初压",
+  "zone": 1,
+  "layer": "runtime",
+  "danger": 3,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "两只压码干扰灵正持续抽干走廊清晰度，先断掉它们的强引用！",
+  "hint": "画质偏低时输出会提升，但跌破 0 会触发渲染崩溃；优先处理压码干扰灵。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "q1",
+      "kind": "QUANTIZER",
+      "p": [
+        0.32,
+        0.32
+      ],
+      "name": "压码干扰灵.01"
+    },
+    {
+      "id": "q2",
+      "kind": "QUANTIZER",
+      "p": [
+        0.68,
+        0.32
+      ],
+      "name": "压码干扰灵.02"
+    },
+    {
+      "id": "m1",
+      "kind": "MINION",
+      "p": [
+        0.42,
+        0.5
+      ],
+      "name": "游离小兵.01"
+    },
+    {
+      "id": "m2",
+      "kind": "MINION",
+      "p": [
+        0.58,
+        0.5
+      ],
+      "name": "游离小兵.02"
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.5,
+        0.38
+      ],
+      "name": "短路火花.01"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "q1",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "q2",
+      "STRONG"
+    ],
+    [
+      "q1",
+      "m1",
+      "STRONG"
+    ],
+    [
+      "q2",
+      "m2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

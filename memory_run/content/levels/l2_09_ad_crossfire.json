@@ -1,0 +1,85 @@
+{
+  "code": "l2_09_ad_crossfire",
+  "title": "L2-09",
+  "cn": "云桥广告巷 · 弹窗初探",
+  "zone": 2,
+  "layer": "application",
+  "danger": 5,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "踏进应用星城，流氓黑产立刻拉起一条广告供能金线！",
+  "hint": "剪断广告源→加载器的金线即可停刷弹窗；弹窗出现后剪青色关闭线可秒关。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "ad_s",
+      "kind": "AD_SERVER",
+      "p": [
+        0.5,
+        0.28
+      ],
+      "name": "黑产广告源.01"
+    },
+    {
+      "id": "ad_l",
+      "kind": "AD_LOADER",
+      "p": [
+        0.34,
+        0.44
+      ],
+      "name": "弹窗加载器.01"
+    },
+    {
+      "id": "wk1",
+      "kind": "WORKER",
+      "p": [
+        0.64,
+        0.42
+      ],
+      "name": "协程工蜂.01"
+    },
+    {
+      "id": "wk2",
+      "kind": "WORKER",
+      "p": [
+        0.74,
+        0.52
+      ],
+      "name": "协程工蜂.02"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "ad_s",
+      "STRONG"
+    ],
+    [
+      "ad_s",
+      "ad_l",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "wk1",
+      "STRONG"
+    ],
+    [
+      "wk1",
+      "wk2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

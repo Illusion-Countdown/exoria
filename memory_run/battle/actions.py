@@ -8,9 +8,45 @@ from memory_run.content.card_defs import (
     LOSSY_RADIUS, LOSSY_UP_RADIUS,
     CORRODE_RADIUS,
     OVERDUE_RADIUS, OVERDUE_UP_RADIUS,
+    OVERDRIVE_RADIUS, OVERDRIVE_UP_RADIUS,
+    BITCRUSH_RADIUS, AEGIS_BASH_RADIUS, STASIS_RADIUS,
 )
 
 class ActionsMixin:
+    def add_overclock(self, stacks=1, dur=7.0):
+        cur = int(getattr(self, "overclock_stacks", 0) or 0)
+        nxt = min(5, cur + max(1, int(stacks)))
+        self.overclock_stacks = nxt
+        self.overclock_t = max(float(getattr(self, "overclock_t", 0.0) or 0.0), float(dur))
+        return nxt
+
+    def apply_dangling(self, n, dur=6.0, bonus=0.25, burst=0.0):
+        if n is None or not n.alive or n.kind == "ROOT":
+            return
+        n.data["dangling_t"] = max(float(n.data.get("dangling_t", 0.0) or 0.0), float(dur))
+        n.data["dangling_bonus"] = max(float(n.data.get("dangling_bonus", 0.0) or 0.0), float(bonus))
+        if burst > 0.0:
+            n.data["dangling_burst"] = max(float(n.data.get("dangling_burst", 0.0) or 0.0), float(burst))
+
+    def _fire_gc_arc(self, dmg, color=CYAN, source="cascade_arc", origin=None, exclude=None):
+        ox, oy = origin if origin is not None else (self.player_node.x, self.player_node.y)
+        targets = [n for n in self.graph.hostiles() if n.alive and n is not exclude]
+        if not targets:
+            return None
+        targets.sort(key=lambda n: vdist(n.x, n.y, ox, oy))
+        hit = targets[0]
+        self.apply_damage(hit, float(dmg), color, source=source)
+        self.bus.emit(events.BATTLE_REFLECT, start=(ox, oy), end=(hit.x, hit.y))
+        return hit
+
+    def trigger_cascade_echo(self, origin=None):
+        if float(getattr(self, "cascade_echo_t", 0.0) or 0.0) <= 0.0:
+            return
+        dmg = float(getattr(self, "cascade_echo_dmg", 26.0) or 26.0)
+        rec = float(getattr(self, "cascade_echo_work", 0.8) or 0.8)
+        self.work_used = max(0.0, self.work_used - rec)
+        self._fire_gc_arc(dmg, TEAL, source="cascade_arc", origin=origin)
+
     def card_work(self, card):
         w = max(0, int(card_effective_work(card))
                 - int(getattr(card, "work_discount", 0) or 0))
@@ -18,9 +54,15 @@ class ActionsMixin:
             w = 0
         if card.up and card.key == "STEAL":
             w = max(0, w - 1)
+        if int(getattr(self, "gc_next_discount", 0) or 0) > 0 \
+                and card.d.get("archetype") == "gc":
+            w = max(0, w - int(self.gc_next_discount))
         if hasattr(self, "plugin_stat"):
             w = self.plugin_stat(
-                "card_work_cost", float(w), {"card_key": card.key})
+                "card_work_cost", float(w), {
+                    "card_key": card.key,
+                    "card_archetype": card.d.get("archetype"),
+                })
         return max(0, int(round(w)))
 
     def work_cap(self):
@@ -53,8 +95,12 @@ class ActionsMixin:
                 self.deck.grid.card_corroded(card) and card.key != "ECC":
             self.nope("这张卡被坏死格腐蚀了，先用 ECC 修格")
             return False
+        used_gc_discount = (int(getattr(self, "gc_next_discount", 0) or 0) > 0
+                            and card.d.get("archetype") == "gc")
         if not self.spend_work(card):
             return False
+        if used_gc_discount:
+            self.gc_next_discount = 0
         deepseek_action = (self.run.girl_id == "deepseek"
                            and card.key in self.DEEPSEEK_DAMAGE_KEYS)
         if deepseek_action:
@@ -94,6 +140,7 @@ class ActionsMixin:
                       work=self.card_work(card), player=self.player_node)
         self.plugin_hook("BATTLE_CARD_CAST", {
             "card_key": card.key,
+            "card_archetype": card.d.get("archetype"),
             "target_uid": getattr(target, "uid", None),
         })
         return True
@@ -105,8 +152,12 @@ class ActionsMixin:
         if self.player_is_stunned():
             self.nope("眩晕中：无法出牌")
             return False
+        used_gc_discount = (int(getattr(self, "gc_next_discount", 0) or 0) > 0
+                            and card.d.get("archetype") == "gc")
         if not self.spend_work(card):
             return False
+        if used_gc_discount:
+            self.gc_next_discount = 0
         _kind, idx = where
         self.hand.take_slot(idx)
         self.draw_one()
@@ -128,16 +179,160 @@ class ActionsMixin:
             edges = [e for e in edges if e is not None]
             if not edges:
                 return False
-            # CUT++ 改为使用次数升级，不再双剪。
+            gc_before = int(self.stats.get("gc", 0))
             n = 1
             cut = 0
+            last_dst = None
             for e in edges[:n]:
+                last_dst = e.dst
                 if self.cut_edge(e):
                     cut += 1
             if cut:
+                if int(self.stats.get("gc", 0)) > gc_before:
+                    self.work_used = max(0.0, self.work_used - 1.0)
+                    self.gc_next_discount = max(int(getattr(self, "gc_next_discount", 0)), 1)
+                    self.toast("断链回收：返 1 WORK，下张【断链】-1 费", 1.4)
+                elif up and last_dst is not None and last_dst.alive and last_dst.hostile:
+                    self.apply_dangling(last_dst, dur=5.0, bonus=0.25)
                 self.bus.emit(events.BATTLE_CUT_RESULT,
                               player=self.player_node, count=cut)
             return cut > 0
+        if key == "MARK_NULL":
+            n = target[0] if isinstance(target, (list, tuple)) and target else target
+            if n is None or n is self.player_node or n.kind == "ROOT" \
+                    or not n.alive or not n.hostile:
+                return False
+            dur = 8.0 if up else 6.0
+            bonus = 0.35 if up else 0.25
+            burst = 80.0 if up else 55.0
+            self.apply_dangling(n, dur=dur, bonus=bonus, burst=burst)
+            self.toast("空指针标记%s：%s 陷入【悬垂】%.0f 秒" % (
+                "++" if up else "", n.name or n.kind, dur), 1.5)
+            return True
+        if key == "CASCADE_ECHO":
+            self.cascade_echo_t = 10.0 if up else 8.0
+            self.cascade_echo_dmg = 38.0 if up else 26.0
+            self.cascade_echo_work = 1.2 if up else 0.8
+            self.toast("级联共振%s：%.0f 秒内剪线/GC 自动释放回收电弧" % (
+                "++" if up else "", self.cascade_echo_t), 1.6)
+            return True
+        if key == "MULTICAST":
+            self.multicast_t = 8.0 if up else 6.0
+            self.multicast_ratio = 0.70 if up else 0.55
+            self.toast("并行分叉%s：%.0f 秒内右键 WRITE 发射三向光束" % (
+                "++" if up else "", self.multicast_t), 1.6)
+            return True
+        if key == "OVERDRIVE":
+            if not isinstance(target, (tuple, list)) or len(target) < 2:
+                return False
+            stacks = int(getattr(self, "overclock_stacks", 0) or 0)
+            rad = ws(OVERDRIVE_UP_RADIUS if up else OVERDRIVE_RADIUS)
+            base_dmg = 95.0 if up else 70.0
+            per_stack = 60.0 if up else 45.0
+            dmg = base_dmg + stacks * per_stack
+            keep = min(stacks, 2 if up else 1)
+            self.overclock_stacks = keep
+            if keep > 0:
+                self.overclock_t = max(float(getattr(self, "overclock_t", 0.0)), 6.0)
+            else:
+                self.overclock_t = 0.0
+            for n in list(self.graph.hostiles()):
+                if not n.alive:
+                    continue
+                d = vdist(n.x, n.y, target[0], target[1])
+                if d <= rad + n.r * 0.5:
+                    self.apply_damage(n, dmg * (1.0 - 0.25 * d / max(1.0, rad)),
+                                      RED, source="overdrive")
+            self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
+                          radius=rad, color=RED, dud=False)
+            self.toast("过载倾泻%s：消耗 %d 层超频，轰击 %.0f 伤！" % (
+                "++" if up else "", stacks, dmg), 1.6)
+            return True
+        if key == "BITCRUSH":
+            if not isinstance(target, (tuple, list)) or len(target) < 2:
+                return False
+            self.bitcrush_t = 6.0
+            self.bitcrush_bonus = 0.35 if up else 0.25
+            self.bitcrush_q_pen = 18.0
+            rad = ws(BITCRUSH_RADIUS)
+            dmg = 90.0 if up else 65.0
+            for n in list(self.graph.hostiles()):
+                if not n.alive:
+                    continue
+                d = vdist(n.x, n.y, target[0], target[1])
+                if d <= rad + n.r * 0.5:
+                    self.apply_damage(n, dmg * (1.0 - 0.25 * d / max(1.0, rad)),
+                                      GOLD, source="bitcrush")
+            self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
+                          radius=rad, color=GOLD, dud=False)
+            self.toast("降采样冲击%s：画质 -18，6 秒内卡牌伤害 +%d%%" % (
+                "++" if up else "", int(round(self.bitcrush_bonus * 100))), 1.6)
+            return True
+        if key == "DEFRAG":
+            self.quality_penalty = 0.0
+            self.bitcrush_q_pen = 0.0
+            self.twin_praise_penalty = 0.0
+            self.twin_praise_t = 0.0
+            st = getattr(self, "twin_state", None)
+            if st is not None and st.active:
+                st.praise_penalty = 0.0
+                st.praise_t = 0.0
+                st.quality_immune_t = max(float(getattr(st, "quality_immune_t", 0.0)), 2.5)
+            dead_n = len(self.deck.grid.dead)
+            cells_load = len(self.deck.grid.owner) + dead_n
+            if up and self.deck.grid.dead:
+                self.deck.grid.dead.pop()
+            sh_gain = max(36.0 if up else 24.0, cells_load * (5.0 if up else 4.0))
+            self.player_shield = min(float(self.max_hp), float(self.player_shield) + sh_gain)
+            self.player_shield_t = max(float(self.player_shield_t), 6.0)
+            pulse = (40.0 if up else 28.0) + dead_n * (24.0 if up else 18.0)
+            for n in list(self.graph.hostiles()):
+                if n.alive:
+                    self.apply_damage(n, pulse, GREEN, source="defrag")
+            self.bus.emit(events.BATTLE_ECC, player=self.player_node, count=1 if up else 0)
+            self.toast("碎片重组%s：净化画质，+%.0f 护盾，全体 %.0f 脉冲！" % (
+                "++" if up else "", sh_gain, pulse), 1.7)
+            return True
+        if key == "AEGIS_BASH":
+            if not isinstance(target, (tuple, list)) or len(target) < 2:
+                return False
+            gain = 24.0 if up else 16.0
+            self.player_shield = min(float(self.max_hp), float(self.player_shield) + gain)
+            self.player_shield_t = max(float(self.player_shield_t), 5.0)
+            dmg = max(35.0, float(self.player_shield) * (2.3 if up else 1.8))
+            rad = ws(AEGIS_BASH_RADIUS)
+            slow_dur = 3.0 if up else 2.5
+            for n in list(self.graph.hostiles()):
+                if not n.alive:
+                    continue
+                d = vdist(n.x, n.y, target[0], target[1])
+                if d <= rad + n.r * 0.5:
+                    self.apply_damage(n, dmg * (1.0 - 0.25 * d / max(1.0, rad)),
+                                      BLUE, source="aegis_bash")
+                    n.data["corrode_slow_t"] = max(float(n.data.get("corrode_slow_t", 0.0)), slow_dur)
+                    n.data["corrode_slow_mult"] = min(float(n.data.get("corrode_slow_mult", 1.0)), 0.60)
+            self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
+                          radius=rad, color=BLUE, dud=False)
+            self.toast("壁垒震击%s：护盾 %.0f → 造成 %.0f 震荡重击！" % (
+                "++" if up else "", self.player_shield, dmg), 1.6)
+            return True
+        if key == "STASIS_TRAP":
+            if not isinstance(target, (tuple, list)) or len(target) < 2:
+                return False
+            x, y = float(target[0]), float(target[1])
+            dur = 8.0 if up else 6.0
+            self.area_zones.append({
+                "kind": "stasis", "x": x, "y": y, "radius": ws(STASIS_RADIUS),
+                "t": dur, "tick": 0.0,
+                "dmg": 65.0 if up else 45.0,
+                "slow_mult": 0.45 if up else 0.55,
+                "freeze_s": 2.4 if up else 1.8,
+                "snapped": set(),
+                "color": PURPLE,
+            })
+            self.toast("断点陷阱%s：布设 %.0f 秒断点阵（已减速目标触发冻结爆裂）" % (
+                "++" if up else "", dur), 1.6)
+            return True
         if key == "LINK":
             if not isinstance(target, (list, tuple)) or len(target) < 2:
                 return False
@@ -151,10 +346,14 @@ class ActionsMixin:
         if key == "CLIP":
             return self.do_clip(target, up)
         if key == "SWEEP":
+            rad = ws(SWEEP_UP_RADIUS if up else SWEEP_RADIUS)
+            if hasattr(self, "mutator_on_area") and isinstance(target, (tuple, list)) and len(target) >= 2:
+                self.mutator_on_area(target[0], target[1], rad)
             return self.do_sweep(
                 target,
                 limit=4 if up else 3,
-                radius=ws(SWEEP_UP_RADIUS if up else SWEEP_RADIUS),
+                radius=rad,
+                shield_per_cut=8.0 if up else 6.0,
             )
         if key == "SLICE":
             edges = target if isinstance(target, list) else [target]
@@ -166,10 +365,13 @@ class ActionsMixin:
                     cut += 1
             if up and cut >= 3:
                 self.work_used = max(0.0, self.work_used - 2.0)
-                self.toast("连剪++三断：返还 2 点工作内存", 1.2)
+                self._fire_gc_arc(36.0, CYAN, source="cascade_arc")
+                self._fire_gc_arc(36.0, CYAN, source="cascade_arc")
+                self.toast("游标连剪++三断：返 2 WORK + 双重回收碎光", 1.3)
             elif cut >= 2:
                 self.work_used = max(0.0, self.work_used - 1.0)
-                self.toast("连剪双断：返还 1 点工作内存", 1.2)
+                self._fire_gc_arc(30.0, CYAN, source="cascade_arc")
+                self.toast("游标连剪双断：返 1 WORK + 30 伤回收碎光", 1.3)
             if cut:
                 self.bus.emit(events.BATTLE_CUT_RESULT,
                               player=self.player_node, count=cut)
@@ -219,30 +421,41 @@ class ActionsMixin:
             return self.do_ecc(2 if up else 1, up=up)
         if key == "LOSSY":
             rad = ws(LOSSY_UP_RADIUS if up else LOSSY_RADIUS)
-            dmg = 185 if up else 130
+            base_dmg = 185.0 if up else 130.0
+            q_cap = 2.2 if up else 2.0
+            q_mult = min(q_cap, 1.0 + max(0.0, 100.0 - float(self.quality())) / 100.0)
+            dmg = base_dmg * q_mult
             self.explode(target[0], target[1], rad,
                          dmg, GOLD, hit_player=False)
             added = self.run.add_dead_cells(1)
             if added:
-                self.toast(f"有损爆发：永久毁掉 {added} 个空闲格")
+                self.toast(f"有损坍爆（×{q_mult:.2f}）：永久毁掉 {added} 个空闲格")
             self.bus.emit(events.BATTLE_LOSSY,
                           player=self.player_node, added=added)
             return True
         if key == "HEAL":
-            if self.hp >= self.max_hp - 0.001:
-                self.nope("生命已满")
-                return False
             amt = 42.0 if up else 28.0
+            before = float(self.hp)
             self.hp = min(self.max_hp, self.hp + amt)
+            healed = max(0.0, float(self.hp) - before)
+            overflow = max(0.0, amt - healed)
             self.run.hp = max(0.0, self.hp)
-            self.toast("回血%s：恢复 %.0f HP" % ("++" if up else "", amt))
+            if overflow > 0.5:
+                self.player_shield = min(float(self.max_hp), float(self.player_shield) + overflow)
+                self.player_shield_t = max(float(self.player_shield_t), 7.0 if up else 6.0)
+                self.toast("快照回血%s：恢复 %.0f HP + %.0f 溢出护盾" % (
+                    "++" if up else "", healed, overflow))
+            else:
+                self.toast("快照回血%s：恢复 %.0f HP" % ("++" if up else "", healed))
             return True
         if key == "SHIELD":
             sh = 48.0 if up else 32.0
             dur = 7.0 if up else 5.0
-            self.player_shield = sh
-            self.player_shield_t = dur
-            self.toast("护盾%s：%.0f 护盾，持续 %.0f 秒" % ("++" if up else "", sh, dur))
+            self.player_shield = min(float(self.max_hp), float(self.player_shield) + sh)
+            self.player_shield_t = max(float(self.player_shield_t), dur)
+            self.shield_thorns = max(float(getattr(self, "shield_thorns", 0.0)), 28.0 if up else 18.0)
+            self.toast("契约壁垒%s：+%.0f 护盾（挡伤反 %.0f 电弧）" % (
+                "++" if up else "", sh, self.shield_thorns))
             return True
         if key == "REGEN":
             dur = 6.0 if up else 5.0
@@ -250,8 +463,9 @@ class ActionsMixin:
             self.regen_t = dur
             self.regen_rate = rate
             self.regen_tick = 0.0
-            self.toast("持续回血%s：%.0f 秒内共恢复 %.0f HP" % (
-                "++" if up else "", dur, dur * rate))
+            self.regen_speed_mult = 1.18 if up else 1.12
+            self.toast("缓冲回流%s：%.0f 秒共回 %.0f HP，移速 +%d%%" % (
+                "++" if up else "", dur, dur * rate, 18 if up else 12))
             return True
         if key == "STRIKE":
             if isinstance(target, (list, tuple)):
@@ -260,7 +474,14 @@ class ActionsMixin:
             if n is None or n is self.player_node or n.kind == "ROOT" \
                     or not n.alive or not n.hostile:
                 return False
-            self.apply_damage(n, 95.0 if up else 60.0, AMBER, source="strike")
+            dmg = 95.0 if up else 60.0
+            if float(n.data.get("dangling_t", 0.0) or 0.0) > 0.0 \
+                    or float(n.data.get("corrode_slow_t", 0.0) or 0.0) > 0.0:
+                dmg += 45.0 if up else 30.0
+            self.apply_damage(n, dmg, AMBER, source="strike")
+            stacks = self.add_overclock(2 if up else 1)
+            self.toast("晶核直击%s：%.0f 伤（超频 %d/5 层）" % (
+                "++" if up else "", dmg, stacks), 1.3)
             return True
         if key == "CORRODE":
             if not isinstance(target, (tuple, list)) or len(target) < 2:
@@ -269,25 +490,28 @@ class ActionsMixin:
             dur = 5.0 if up else 4.0
             dmg = 18.0 if up else 14.0
             slow_mult = 0.55 if up else 0.65
+            vuln_bonus = 0.30 if up else 0.20
             self.area_zones.append({
                 "kind": "corrode", "x": x, "y": y, "radius": ws(CORRODE_RADIUS),
                 "t": dur, "tick": 0.0, "dmg": dmg, "slow_mult": slow_mult,
+                "vuln_bonus": vuln_bonus,
                 "color": PURPLE,
                 "deepseek_pending": (self.run.girl_id == "deepseek"
                                      and self.deepseek_ready),
                 "deepseek_seq": self.deepseek_charge_seq,
                 "deepseek_used": False,
             })
-            self.toast("腐蚀%s：%.0f 秒区域持续伤害并减速 %d%%" % (
-                "++" if up else "", dur, 45 if up else 35))
+            self.toast("腐化力场%s：%.0f 秒减速 %d%% 并易伤 +%d%%" % (
+                "++" if up else "", dur, 45 if up else 35, int(round(vuln_bonus * 100))))
             return True
         if key == "RECHARGE":
             dur = 8.0 if up else 6.0
             mult = 5.0 if up else 4.0
             self.recharge_t = dur
             self.recharge_mult = mult
-            self.toast("回充%s：%.0f 秒内工作内存恢复 ×%.0f" % (
-                "++" if up else "", dur, mult))
+            stacks = self.add_overclock(3 if up else 2)
+            self.toast("并行回充%s：WORK 恢复 ×%.0f + 超频 %d/5 层" % (
+                "++" if up else "", mult, stacks))
             return True
         if key == "BIND":
             return self.do_bind(target, up=up)
@@ -306,6 +530,8 @@ class ActionsMixin:
                 "kind": "overdue", "x": x, "y": y, "radius": radius,
                 "t": delay, "damage": dmg,
                 "target": n, "target_uid": n.uid,
+                "up": bool(up),
+                "low_q": self.quality() < 75.0,
                 "deepseek_pending": (self.run.girl_id == "deepseek"
                                      and self.deepseek_ready),
                 "deepseek_seq": self.deepseek_charge_seq,
@@ -313,7 +539,7 @@ class ActionsMixin:
             # 只有被选中的目标狂暴；Boss 不进入狂暴，但仍会正常受到爆炸伤害。
             if not n.data.get("boss"):
                 n.data["enrage_t"] = max(n.data.get("enrage_t", 0.0), delay)
-            self.toast("定时爆破%s：%s %.1f 秒引爆（提前击杀立刻爆破）" % (
+            self.toast("定时溢出%s：%s %.1f 秒引爆（提前击杀立刻爆破）" % (
                 "++" if up else "", n.name, delay))
             return True
         if key == "FULL_GC":
@@ -325,17 +551,27 @@ class ActionsMixin:
                 if self.graph.refcount(n) <= ref_limit:
                     self.kill_node(n, source="full_gc")
                     killed += 1
-            if killed:
-                self.toast("全量回收%s：%d 个低引用敌人被 GC" % (
-                    "++" if up else "", killed))
-            return killed > 0
+            shock = max(95.0 if up else 65.0, killed * (50.0 if up else 35.0))
+            hit_any = False
+            for n in list(self.graph.hostiles()):
+                if n.alive:
+                    self.apply_damage(n, shock, RED, source="full_gc")
+                    hit_any = True
+            if killed or hit_any:
+                self.toast("全量清算%s：回收 %d 名，全场追加 %.0f 级联震荡伤！" % (
+                    "++" if up else "", killed, shock))
+            return killed > 0 or hit_any
         if key == "TIMESTOP":
             dur = 5.0 if up else 3.5
             boss_dur = 2.5 if up else 1.8
+            refund = 3.0 if up else 2.0
             self.timestop_t = dur
             self.timestop_boss_cutoff = dur - boss_dur
-            self.toast("全场时停%s：%.1f 秒；Boss 停止 %.1f 秒" % (
-                "++" if up else "", dur, boss_dur))
+            self.timestop_crit_bonus = 0.40 if up else 0.30
+            self.work_used = max(0.0, self.work_used - refund)
+            self.toast("时钟冻结%s：%.1f 秒（Boss %.1f 秒），返 %.0f WORK 且冻结增伤 +%d%%" % (
+                "++" if up else "", dur, boss_dur, refund,
+                int(round(self.timestop_crit_bonus * 100))))
             return True
         if key == "DOWN":
             self.slow_t = max(self.slow_t, 7.0 if up else 5.0)
@@ -394,6 +630,19 @@ class ActionsMixin:
             self.twin_on_edge_cut(e)
         if hasattr(self, "refstorm_on_edge_cut"):
             self.refstorm_on_edge_cut(e)
+        if hasattr(self, "captcha_on_edge_cut"):
+            self.captcha_on_edge_cut(e)
+        if hasattr(self, "grok_on_edge_cut"):
+            self.grok_on_edge_cut(e)
+        # 空指针标记联动：剪断【悬垂】目标的入边触发爆裂并弹射
+        if dst is not None and float(dst.data.get("dangling_burst", 0.0) or 0.0) > 0.0 \
+                and float(dst.data.get("dangling_t", 0.0) or 0.0) > 0.0:
+            burst = float(dst.data.pop("dangling_burst", 0.0))
+            if dst.alive:
+                self.apply_damage(dst, burst, CYAN, source="mark_null")
+            self._fire_gc_arc(burst * 0.70, CYAN, source="mark_null",
+                              origin=(dst.x, dst.y), exclude=dst)
+        self.trigger_cascade_echo(origin=(dst.x, dst.y) if dst is not None else None)
         self.gc_dirty = True
         if e.src is self.player_node:
             dst.data["held"] = False
@@ -472,7 +721,7 @@ class ActionsMixin:
             self.work_used = max(0.0, self.work_used - 1)
         return cut > 0
 
-    def do_sweep(self, point, limit=3, radius=None):
+    def do_sweep(self, point, limit=3, radius=None, shield_per_cut=0.0):
         rad = ws(SWEEP_RADIUS) if radius is None else float(radius)
         def edist(e):
             pts = e.points(12)
@@ -486,6 +735,10 @@ class ActionsMixin:
             if self.cut_edge(e):
                 cut += 1
         if cut:
+            if shield_per_cut > 0.0:
+                gain = cut * float(shield_per_cut)
+                self.player_shield = min(float(self.max_hp), float(self.player_shield) + gain)
+                self.player_shield_t = max(float(self.player_shield_t), 5.0)
             self.bus.emit(events.BATTLE_SWEEP, point=point, count=cut)
         return cut > 0
 
@@ -581,10 +834,11 @@ class ActionsMixin:
     def do_compress(self, up=False):
         self.compress_t = 10.0 if up else 8.0
         self.compress_up = bool(up)
+        stacks = self.add_overclock(3 if up else 2)
         if up:
-            self.toast("压缩++：10 秒内伤害 +45% 且攻速加快；结束后恢复 3 点工作内存")
+            self.toast("管线超频++：超频 %d/5 层，10 秒全伤 +45%% 且结束返 3 WORK" % stacks)
         else:
-            self.toast("压缩：8 秒内伤害 +35% 且攻速加快；结束后恢复 2 点工作内存")
+            self.toast("管线超频：超频 %d/5 层，8 秒全伤 +35%% 且结束返 2 WORK" % stacks)
         self.bus.emit(events.BATTLE_COMPRESS, player=self.player_node)
         return True
 
@@ -604,7 +858,8 @@ class ActionsMixin:
             for e in edges:
                 self.cut_edge(e)
             n.stun = max(n.stun, boss_stun)
-            self.toast("化敌为友%s：Boss 不转化；断链 + 暴露 %.0f 秒" % (
+            self.apply_dangling(n, dur=8.0 if up else 6.0, bonus=0.25)
+            self.toast("协议征用%s：Boss 不转化；断链 + 眩晕 %.0f 秒 + 【悬垂】易伤" % (
                 "++" if up else "", boss_stun))
             return True
         if not n.hostile or n.immortal or n.data.get("bind_active"):
@@ -637,7 +892,8 @@ class ActionsMixin:
         st = getattr(self, "twin_state", None)
         praise_pen = float(getattr(self, "twin_praise_penalty", 0.0) or 0.0)
         q_pen = float(getattr(self, "quality_penalty", 0.0) or 0.0)
-        has_pollution = (praise_pen > 0.01 or q_pen > 0.01)
+        bc_pen = float(getattr(self, "bitcrush_q_pen", 0.0) or 0.0)
+        has_pollution = (praise_pen > 0.01 or q_pen > 0.01 or bc_pen > 0.01)
         if not dead and not has_pollution:
             self.nope("没有坏死格或画质污染需要修复")
             return False
@@ -680,12 +936,21 @@ class ActionsMixin:
             drop2 = min(q_pen, cleanse - cleaned)
             self.quality_penalty = max(0.0, q_pen - drop2)
             cleaned += drop2
+        if bc_pen > 0.01 and cleaned < cleanse:
+            drop3 = min(bc_pen, cleanse - cleaned)
+            self.bitcrush_q_pen = max(0.0, bc_pen - drop3)
+            cleaned += drop3
+        if fixed > 0:
+            sh_gain = fixed * (18.0 if up else 14.0)
+            self.player_shield = min(float(self.max_hp), float(self.player_shield) + sh_gain)
+            self.player_shield_t = max(float(self.player_shield_t), 5.0)
+            self.work_used = max(0.0, self.work_used - float(fixed))
         parts = []
         if fixed > 0:
-            parts.append(f"修复 {fixed} 个坏死格")
+            parts.append(f"修复 {fixed} 个坏死格（+{int(fixed * (18 if up else 14))} 盾 / +{fixed} WORK）")
         if cleaned > 0.5:
             parts.append(f"净化 {int(round(cleaned))} 点画质污染")
-        self.toast("纠错码%s：%s" % ("++" if up else "", "并".join(parts) or "画质稳定"))
+        self.toast("校验纠错%s：%s" % ("++" if up else "", "并".join(parts) or "画质稳定"))
         self.bus.emit(events.BATTLE_ECC, player=self.player_node, count=fixed)
         return True
 

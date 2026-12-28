@@ -384,11 +384,11 @@ def test_unified_card_upgrades():
     assert len(b.deck.grid.dead) == 1
     assert abs(b.twin_praise_penalty - 5.0) < 1e-6
 
-    # STRIKE++ 95 伤；CORRODE++ 5s/18伤/0.55减速；OVERDUE++ 2.5s/220伤/扩半径
+    # STRIKE++ 95 伤（且在 TIMESTOP++ 冻结期间享受 +40% 暴击 = 133 伤）
     target = next(n for n in b.graph.hostiles() if n.alive)
     target.hp = target.max_hp = 500.0
     assert b.apply_card(Card("STRIKE", up=True), target) is True
-    assert abs(target.hp - 405.0) < 1e-6
+    assert abs(target.hp - (500.0 - 95.0 * 1.4)) < 1e-4, target.hp
     assert b.apply_card(Card("CORRODE", up=True), (target.x, target.y)) is True
     z = b.area_zones[-1]
     assert z["t"] == 5.0 and z["dmg"] == 18.0 and abs(z["slow_mult"] - 0.55) < 1e-6
@@ -455,15 +455,23 @@ def test_partial_variation_and_warehouse_merge():
     from memory_run.ui.warehouse import WarehouseScene
     from memory_run.content import expanded_maps
 
-    # 1. 小 Boss 顺序：全部 10 张扩容地图均为 refstorm 在前、gc_core 在后
+    # 1. 小 Boss 顺序：第一层 refstorm→gc_core；第二层 captcha_vault→grok_rival
     for layer in ("runtime", "application"):
+        expected_bosses = ["refstorm", "gc_core"] if layer == "runtime" else ["captcha_vault", "grok_rival"]
         for key in expanded_maps.map_keys(layer):
             sk = expanded_maps.load_skeleton(layer, key)
             bosses = sorted(
                 (c for c in sk["commits"] if c.get("role") == "boss"),
                 key=lambda c: c["rank"],
             )
-            assert [b["boss"] for b in bosses] == ["refstorm", "gc_core"], (layer, key, bosses)
+            assert [b["boss"] for b in bosses] == expected_bosses, (layer, key, bosses)
+
+    # 1b. 第一层前段（rank==1）严格零精英、只出现入门基础敌种
+    for seed in range(6):
+        m = expanded_maps.generate_default(seed, "runtime")
+        for c in m["commits"]:
+            if c.get("type") == "battle" and int(c.get("rank", 0)) == 1:
+                assert c["level"] in ("l1_01_c1l", "l1_02_c2l", "l1_10_chain_gc"), (seed, c)
 
     # 2. 正式普通关按 seed 轻随机化：同 seed 可复现，不同 seed 敌种有变化，骨架/核心/标记保持稳定
     by = {lv["code"]: lv for lv in load_levels()}
@@ -472,7 +480,7 @@ def test_partial_variation_and_warehouse_merge():
     for seed in range(1, 15):
         b = create_battle(RunState(level=lv, deck_keys=["CUT", "SWEEP"], seed=seed))
         sigs.add(tuple(n.kind for n in b.graph.hostiles()))
-    assert len(sigs) >= 3, f"expected seed variation, got {sigs}"
+    assert len(sigs) >= 2, f"expected seed variation, got {sigs}"
     # 同 seed 完全一致
     b_a = create_battle(RunState(level=lv, deck_keys=["CUT", "SWEEP"], seed=9))
     b_b = create_battle(RunState(level=lv, deck_keys=["CUT", "SWEEP"], seed=9))

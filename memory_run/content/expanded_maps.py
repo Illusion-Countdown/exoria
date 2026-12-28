@@ -27,31 +27,48 @@ EXPANDED_DIR = Path(__file__).resolve().parent / "maps" / "expanded"
 COLUMNS = 15
 TYPES = ("battle", "event", "shop", "reward", "punishment")
 
-# #290 / #302 / #358 定稿配额（每张地图总槽位 26，引入惩罚房与两层分段奖励约束）。
+# 扩容地图配额（总槽位 26）：拉长单局流程（每层 10–11 场普通战 + 2 全新区段 Boss + 1 守卫），
+# 并实行严格前/中/后段关卡池化，确保前期零精英、难度从易到难平滑递进。
 LAYERS = {
     "runtime": {
         "keys": ("echo_gorge", "switchback", "fanout_coral", "twin_isles", "hollow_ring"),
         "names": ("回响裂谷", "盘山栈道", "扇出珊瑚", "双核浮岛", "环形空洞"),
-        "quota": {"battle": 9, "event": 7, "shop": 4, "reward": 5, "punishment": 1},
-        "ranges": {"battle": (3, 5), "event": (2, 5), "shop": (1, 2), "reward": (1, 3), "punishment": (0, 1)},
-        # 第一层奖励关设计：前段 0 个、中段 3 个、后段 2 个。
-        "reward_segments": {1: 0, 2: 3, 3: 2},
+        "quota": {"battle": 11, "event": 6, "shop": 4, "reward": 4, "punishment": 1},
+        "ranges": {"battle": (4, 6), "event": (1, 5), "shop": (1, 2), "reward": (1, 3), "punishment": (0, 1)},
+        # 第一层奖励关设计：前段 0 个、中段 2 个、后段 2 个。
+        "reward_segments": {1: 0, 2: 2, 3: 2},
         "levels": (
-            "l1_01_c1l", "l1_02_c2l", "l1_03_c4u", "l1_04_c5u", "l1_05_c7l",
-            "l1_06_c8l", "l1_07_c10l", "l1_08_c11l", "l1_09_c13l",
+            "l1_01_c1l", "l1_02_c2l", "l1_10_chain_gc", "l1_03_c4u",
+            "l1_04_c5u", "l1_05_c7l", "l1_06_c8l", "l1_11_quant_pressure", "l1_12_gate_fortress",
+            "l1_07_c10l", "l1_08_c11l", "l1_09_c13l", "l1_13_loh_siege",
         ),
+        "segment_levels": {
+            1: ("l1_01_c1l", "l1_02_c2l", "l1_10_chain_gc", "l1_03_c4u"),
+            2: ("l1_04_c5u", "l1_05_c7l", "l1_06_c8l", "l1_11_quant_pressure", "l1_12_gate_fortress"),
+            3: ("l1_07_c10l", "l1_08_c11l", "l1_09_c13l", "l1_13_loh_siege"),
+        },
+        "opener_levels": ("l1_01_c1l", "l1_02_c2l", "l1_10_chain_gc"),
+        "required_levels": (),
     },
     "application": {
         "keys": ("double_helix", "stack_ascent", "popup_pulse", "cache_hive", "dual_bus"),
         "names": ("双螺旋握手", "栈帧攀升", "弹窗脉冲", "缓存蜂巢", "双轨总线"),
-        "quota": {"battle": 8, "event": 7, "shop": 5, "reward": 4, "punishment": 2},
-        "ranges": {"battle": (3, 5), "event": (2, 5), "shop": (1, 3), "reward": (1, 3), "punishment": (0, 2)},
-        # #358 第二层奖励关设计：前段 0 个、中段 2 个、后段 2 个。
+        "quota": {"battle": 10, "event": 6, "shop": 4, "reward": 4, "punishment": 2},
+        "ranges": {"battle": (4, 6), "event": (1, 5), "shop": (1, 3), "reward": (1, 3), "punishment": (0, 2)},
+        # 第二层奖励关设计：前段 0 个、中段 2 个、后段 2 个。
         "reward_segments": {1: 0, 2: 2, 3: 2},
         "levels": (
-            "l2_01_c1l", "l2_02_c4u", "l2_03_c5l", "l2_04_c8u",
-            "l2_05_c9u", "l2_06_c10u", "l2_07_c12u", "l2_08_c14l",
+            "l2_09_ad_crossfire", "l2_10_endpoint_mesh", "l2_01_c1l",
+            "l2_02_c4u", "l2_03_c5l", "l2_11_double_popup", "l2_04_c8u", "l2_05_c9u",
+            "l2_06_c10u", "l2_07_c12u", "l2_12_splitter_cascade", "l2_13_pre_final_trial", "l2_08_c14l",
         ),
+        "segment_levels": {
+            1: ("l2_09_ad_crossfire", "l2_10_endpoint_mesh", "l2_01_c1l"),
+            2: ("l2_04_c8u", "l2_02_c4u", "l2_03_c5l", "l2_11_double_popup", "l2_05_c9u"),
+            3: ("l2_06_c10u", "l2_07_c12u", "l2_12_splitter_cascade", "l2_13_pre_final_trial", "l2_08_c14l"),
+        },
+        "opener_levels": ("l2_09_ad_crossfire", "l2_10_endpoint_mesh", "l2_01_c1l"),
+        "required_levels": ("l2_04_c8u", "l2_06_c10u"),
     },
 }
 
@@ -426,7 +443,7 @@ def _layout_quality_ok(layer, key, problem, types_index):
                 total += 1
                 if rank_of[problem["slots"][si]] <= 7:
                     early += 1
-    if max_runs["battle"] > 2 or max_runs.get("shop", 0) > 2 or max_runs["event"] > 3:
+    if max_runs["battle"] > 3 or max_runs.get("shop", 0) > 2 or max_runs["event"] > 3:
         return False
     if not total:
         return False
@@ -464,13 +481,60 @@ def _generate_cached(layer, key, seed):
             slot_by_id[commit["id"]] = item
     slots.sort(key=lambda s: (s["rank"], s["y"], s["id"]))
 
-    # 战斗：本层正式关卡池按 seed 洗牌后不重复填入所有战斗槽。
-    levels = list(info["levels"])
+    # 战斗：严格按前/中/后段池化抽关，保证第 1 列温和开局、难度从易到难递进且同图不重关。
     battle_slots = [s for s in slots if s["type"] == "battle"]
-    if len(levels) != len(battle_slots):
-        raise MapError("%s/%s: 战斗槽 %d 个与关卡池 %d 个不一致" % (layer, key, len(battle_slots), len(levels)))
-    rng.shuffle(levels)
-    for slot, code in zip(battle_slots, levels):
+    seg_pools = {seg: list(codes) for seg, codes in (info.get("segment_levels") or {}).items()}
+    for codes in seg_pools.values():
+        rng.shuffle(codes)
+    used_levels = set()
+    openers = [c for c in (info.get("opener_levels") or ()) if c in info["levels"]]
+    rng.shuffle(openers)
+    required = list(info.get("required_levels") or ())
+
+    def _take_from(pool_list):
+        while pool_list:
+            cand = pool_list.pop(0)
+            if cand not in used_levels:
+                used_levels.add(cand)
+                return cand
+        return None
+
+    # 1) 优先确保必出特征关（如第二层弹窗教学/破核关）落在对应段位
+    for req_code in required:
+        req_seg = next((seg for seg, codes in (info.get("segment_levels") or {}).items()
+                        if req_code in codes), None)
+        cands = [s for s in battle_slots if "level" not in s and (req_seg is None or s["segment"] == req_seg)]
+        if not cands:
+            cands = [s for s in battle_slots if "level" not in s]
+        if cands:
+            pick_slot = rng.choice(cands)
+            pick_slot["level"] = req_code
+            used_levels.add(req_code)
+
+    # 2) 第一列（rank == 1）战斗固定从温和开局池抽取
+    for slot in battle_slots:
+        if "level" in slot:
+            continue
+        if slot["rank"] == 1 and openers:
+            code = _take_from(openers)
+            if code is not None:
+                slot["level"] = code
+
+    # 3) 其余战斗槽严格优先取本段池；本段抽完时再按相邻段（Seg1 绝不借用 Seg3）回退
+    fallback_order = {1: (1, 2), 2: (2, 1, 3), 3: (3, 2, 1)}
+    for slot in battle_slots:
+        if "level" in slot:
+            continue
+        seg = int(slot.get("segment") or 1)
+        code = None
+        for fb in fallback_order.get(seg, (1, 2, 3)):
+            code = _take_from(seg_pools.get(fb, []))
+            if code is not None:
+                break
+        if code is None:
+            leftover = [c for c in info["levels"] if c not in used_levels]
+            code = leftover[0] if leftover else info["levels"][0]
+            used_levels.add(code)
         slot["level"] = code
 
     # 事件 / 奖励 / 惩罚：按层复用内容池抽取（同 seed 不放回、可复现）。

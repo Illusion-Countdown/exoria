@@ -1,7 +1,7 @@
 {
   "code": "l1_07_c10l",
   "title": "L1-7 · PINPOINT LOH",
-  "cn": "L1-7 · 定点回收大对象",
+  "cn": "巨装窄巷 · 大对象核心",
   "slot": "c10l",
   "layer": "runtime",
   "zone": 1,

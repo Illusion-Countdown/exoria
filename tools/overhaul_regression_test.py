@@ -155,7 +155,7 @@ def test_plugin_run_hooks_and_layer2_content():
     l2_events = [c["event"] for c in l2_map["commits"] if c["type"] == "event"]
     l2_rewards = [c["reward"] for c in l2_map["commits"] if c["type"] == "reward"]
     l2_puns = [c["punishment"] for c in l2_map["commits"] if c["type"] == "punishment"]
-    assert len(l2_events) == 7 and all(e.startswith("EV_L2_") for e in l2_events)
+    assert len(l2_events) == 6 and all(e.startswith("EV_L2_") for e in l2_events)
     assert len(l2_rewards) == 4 and all(r.startswith("reward_l2_") for r in l2_rewards)
     assert len(l2_puns) == 2 and all(cp.get_punishment(p) is not None for p in l2_puns)
     # 窗口缩放动效推进验证（先设初始态 map，再打开 pause 触发缩放展开）

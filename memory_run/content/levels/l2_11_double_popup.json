@@ -1,0 +1,104 @@
+{
+  "code": "l2_11_double_popup",
+  "title": "L2-11",
+  "cn": "黑产推广街 · 双源弹窗",
+  "zone": 2,
+  "layer": "application",
+  "danger": 7,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "ANNIHILATE"
+  },
+  "intro": "双加载器外加压码干扰灵齐发，不抢先断金线的话手牌槽很快会被糊满！",
+  "hint": "扇区横扫或连剪能一口气切断两条广告供能金线。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "ad_s",
+      "kind": "AD_SERVER",
+      "p": [
+        0.5,
+        0.26
+      ],
+      "name": "黑产广告源.01",
+      "marked": true
+    },
+    {
+      "id": "ad_l1",
+      "kind": "AD_LOADER",
+      "p": [
+        0.3,
+        0.42
+      ],
+      "name": "弹窗加载器.01"
+    },
+    {
+      "id": "ad_l2",
+      "kind": "AD_LOADER",
+      "p": [
+        0.7,
+        0.42
+      ],
+      "name": "弹窗加载器.02"
+    },
+    {
+      "id": "q1",
+      "kind": "QUANTIZER",
+      "p": [
+        0.5,
+        0.48
+      ],
+      "name": "压码干扰灵.01"
+    },
+    {
+      "id": "s1",
+      "kind": "SHORT",
+      "p": [
+        0.22,
+        0.54
+      ],
+      "name": "短路火花.01"
+    },
+    {
+      "id": "s2",
+      "kind": "SHORT",
+      "p": [
+        0.78,
+        0.54
+      ],
+      "name": "短路火花.02"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "ad_s",
+      "STRONG"
+    ],
+    [
+      "ad_s",
+      "ad_l1",
+      "STRONG"
+    ],
+    [
+      "ad_s",
+      "ad_l2",
+      "STRONG"
+    ],
+    [
+      "scope",
+      "q1",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

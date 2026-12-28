@@ -1,7 +1,7 @@
 {
   "code": "l1_04_c5u",
   "title": "L1-4 · GC PAUSE WINDOW",
-  "cn": "L1-4 · GC 暂停窗口",
+  "cn": "堆栈分岔口 · 分配潮涌",
   "slot": "c5u",
   "layer": "runtime",
   "zone": 0,

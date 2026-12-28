@@ -72,7 +72,7 @@ def main():
     entries = app.editor.plugin_entries()
     assert [e["id"] for e in entries] == installed
     assert [e["name"] for e in entries] == [
-        "静态内联", "编译器优化", "内存整理"]
+        "普攻狂化芯", "极限减费芯", "战中修格器"]
     assert all(e["desc"] for e in entries)
     app.update(0.05)
     app.draw()

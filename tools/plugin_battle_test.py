@@ -332,6 +332,65 @@ def test_custom_level_waves_keep_plugin_state():
     print("[ok] 自定义关卡多波次保留插件会话与常驻修正，不绕过清场钩子")
 
 
+def test_card_archetype_synergies():
+    """验证四大卡牌流派与联动插件的真实战斗机制（含条件被动与新效果）。"""
+    # 1. 断链回收：PLG_PARITY_BIT 全 gc 牌 -1 费，PLG_ZERO_COPY 打出 gc 牌挂悬垂+劈雷
+    run = _run(keys=("CUT", "MARK_NULL", "STRIKE", "SHIELD"))
+    _install(run, "PLG_PARITY_BIT", "PLG_ZERO_COPY")
+    # 装入 gc 联动芯片后，gc 牌在奖励池中权重提升
+    pool, weights = run.card_pool()
+    w_map = dict(zip(pool, weights))
+    assert w_map["SWEEP"] > w_map["BITCRUSH"], (w_map["SWEEP"], w_map["BITCRUSH"])
+    b = _playing(run)
+    idx_cut, cut_card = _find(b, "CUT")
+    assert b.card_work(cut_card) == 1  # 基础 2 - 1 = 1
+    n = _enemy(b, hp=500.0)
+    idx_mn, mn_card = _find(b, "MARK_NULL")
+    assert b.card_work(mn_card) == 0  # 基础 1 - 1 = 0
+    before_hp = n.hp
+    assert b.use_card(mn_card, ("slot", idx_mn), target=n)
+    assert n.hp < before_hp  # PLG_ZERO_COPY 劈 14 伤电弧
+    assert float(n.data.get("dangling_t", 0.0) or 0.0) > 0.0
+
+    # 2. 超频直写：PLG_WRITE_THROUGH 打出 write 牌额外 +1 层超频
+    run2 = _run(keys=("STRIKE", "STRIKE", "STRIKE"))
+    _install(run2, "PLG_WRITE_THROUGH")
+    b2 = _playing(run2)
+    n2 = _enemy(b2, hp=500.0)
+    idx_s, s_card = _find(b2, "STRIKE")
+    assert b2.use_card(s_card, ("slot", idx_s), target=n2)
+    # STRIKE 本身 +1 超频，PLG_WRITE_THROUGH 联动再 +1 = 2 层
+    assert b2.overclock_stacks == 2
+
+    # 3. 护盾控场：PLG_REDUNDANT_COPY 打出 control 牌额外获 8 护盾；PLG_WATCHDOG 满血不误触、低血触发
+    run3 = _run(keys=("SHIELD", "SHIELD", "SHIELD"))
+    _install(run3, "PLG_REDUNDANT_COPY", "PLG_WATCHDOG")
+    b3 = _playing(run3)
+    b3.plugin_tick(0.1)
+    assert b3.player_shield == 0.0  # 满血不触发 PLG_WATCHDOG
+    idx_sh, sh_card = _find(b3, "SHIELD")
+    assert b3.use_card(sh_card, ("slot", idx_sh))
+    assert b3.player_shield >= 40.0  # SHIELD 32 + 护盾扩容芯 8
+    b3.hp = b3.run.hp = b3.max_hp * 0.25
+    b3.plugin_tick(0.1)
+    assert b3.hp > b3.max_hp * 0.25 and b3.player_shield >= 64.0
+
+    # 4. 降质爆发：PLG_LOW_MEM_GUARD 画质 <60% 时 quality 牌增伤 +35%（含战中降质）
+    run4 = _run(keys=("BITCRUSH", "BITCRUSH", "BITCRUSH"))
+    _install(run4, "PLG_LOW_MEM_GUARD")
+    b4 = _playing(run4)
+    # 满画质时无加成
+    assert abs(b4.plugin_stat("card_damage", 100.0, {"card_archetype": "quality"}) - 100.0) < 1e-6
+    # 压低画质（坏死格 + 降质冲击）到 <60% 后触发 +35%，且不影响 gc 牌
+    run4.add_dead_cells(10)
+    b4.bitcrush_t = 6.0
+    b4.bitcrush_q_pen = 18.0
+    assert b4.quality() < 60.0, b4.quality()
+    assert abs(b4.plugin_stat("card_damage", 100.0, {"card_archetype": "quality"}) - 135.0) < 1e-6
+    assert abs(b4.plugin_stat("card_damage", 100.0, {"card_archetype": "gc"}) - 100.0) < 1e-6
+    print("[ok] 四大卡牌流派 × 插件联动（费用/超频/护盾/悬垂/低画质条件/掉落协同）")
+
+
 def main():
     test_seven_battle_hooks()
     test_stat_queries_and_damage_scopes()
@@ -342,6 +401,7 @@ def main():
     test_condition_and_status_effects()
     test_deck_effects_in_host()
     test_custom_level_waves_keep_plugin_state()
+    test_card_archetype_synergies()
     print("PLUGIN BATTLE OK")
 
 

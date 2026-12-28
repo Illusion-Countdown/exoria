@@ -74,12 +74,12 @@ def test_assignment_by_segment():
             seg_of = {c["id"]: c.get("segment") for c in sk["commits"] if c.get("role") == "slot"}
             reward_slots = [sid for sid, t in types.items() if t == "reward"]
             got = sorted(seg_of[sid] for sid in reward_slots)
-            assert got == [2, 2, 2, 3, 3], (key, seed, got)
+            assert got == [2, 2, 3, 3], (key, seed, got)
     # 单张地图的抽内容：中/后各用各自池、同段不重复、合法解析
     data = expanded_maps.generate(42, "runtime")
     slots = [{"id": c["id"], "type": "reward", "segment": c["segment"]}
              for c in data["commits"] if c["type"] == "reward"]
-    assert len([s for s in slots if s["segment"] == 2]) == 3
+    assert len([s for s in slots if s["segment"] == 2]) == 2
     assert len([s for s in slots if s["segment"] == 3]) == 2
     picked = {}
     for seed in range(20):
@@ -87,7 +87,7 @@ def test_assignment_by_segment():
         out = cp.draw_layer_slots(slots, rng)
         mid = [out[s["id"]]["reward"] for s in slots if s["segment"] == 2]
         back = [out[s["id"]]["reward"] for s in slots if s["segment"] == 3]
-        assert len(set(mid)) == 3 and len(set(back)) == 2
+        assert len(set(mid)) == 2 and len(set(back)) == 2
         for ref in mid:
             base, seg = cp.parse_reward_ref(ref)
             assert seg == 2 and base in cp.reward_ids(2)

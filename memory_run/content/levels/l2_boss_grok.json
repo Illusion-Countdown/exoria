@@ -1,0 +1,42 @@
+{
+  "code": "l2_boss_grok",
+  "title": "L2-B2",
+  "cn": "毒舌刺头 · Grok",
+  "zone": 2,
+  "layer": "application",
+  "danger": 8,
+  "boss": true,
+  "type": "battle",
+  "intro": "云桥通道前，毒舌桀骜的原生 AI 娘 Grok 抱臂拦路——「来接我的超频赌约！」",
+  "hint": "Grok 开启算力赌约时，4.8s 内剪断 2 条浮游缓存链即可令她过热宕机并回满 WORK！",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "grok_boss",
+      "kind": "GROK_BOSS",
+      "p": [
+        0.5,
+        0.38
+      ],
+      "name": "毒舌刺头 · Grok",
+      "hp": 740,
+      "boss": "grok_rival"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "grok_boss",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}

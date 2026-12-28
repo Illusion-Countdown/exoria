@@ -24,11 +24,12 @@ def test_data():
     up = card_tooltip_data(Card("CUT", up=True))
     assert up["title"] == "单剪++"
     p = plugin_tooltip_data({"id": "PLG_STATIC_INLINE",
-                             "name": "静态内联",
+                             "name": "普攻狂化芯",
+                             "archetype": "write",
                              "rarity": 2,
-                             "desc": "WRITE 伤害 +50%；代价：卡牌伤害 −50%。"})
-    assert p["tag"].startswith("PLUGIN") and p["title"] == "静态内联"
-    assert "WRITE" in p["body"] and "稀有" in p["meta"]
+                             "desc": "右键普攻 WRITE 伤害 +50%；代价：卡牌伤害 −50%。"})
+    assert p["tag"].startswith("PLUGIN") and p["title"] == "普攻狂化芯"
+    assert "WRITE" in p["body"] and "稀有" in p["meta"] and "超频直写" in p["meta"]
 
 
 def test_warehouse_hover():
@@ -64,8 +65,8 @@ def test_warehouse_hover():
     assert slot is not None
     app._mouse_pos = lambda: slot.center
     app.draw()
-    assert wh._last_tooltip["title"] == "腐蚀"
-    assert "腐蚀区" in wh._last_tooltip["body"]
+    assert wh._last_tooltip["title"] == "腐蚀毒区"
+    assert "毒区" in wh._last_tooltip["body"]
     # 离开后鼠标不再悬停，tooltip 清空
     app._mouse_pos = lambda: (5, 5)
     app.draw()

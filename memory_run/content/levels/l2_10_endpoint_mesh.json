@@ -1,0 +1,117 @@
+{
+  "code": "l2_10_endpoint_mesh",
+  "title": "L2-10",
+  "cn": "微服灯塔网 · 端点破核",
+  "zone": 2,
+  "layer": "application",
+  "danger": 5,
+  "boss": false,
+  "type": "battle",
+  "objective": {
+    "mode": "BREAK_CORE",
+    "core_targets": [
+      "core_ward"
+    ]
+  },
+  "intro": "云桥端点群排成高空火力网，全由中央的契约盾卫统一分发护盾。",
+  "hint": "核心破坏：直切或集火中央契约盾卫核心，整座火力网将瞬间瓦解。",
+  "nodes": [
+    {
+      "id": "scope",
+      "kind": "ROOT",
+      "p": [
+        0.5,
+        0.08
+      ],
+      "name": "SCOPE"
+    },
+    {
+      "id": "core_ward",
+      "kind": "WARD",
+      "p": [
+        0.5,
+        0.3
+      ],
+      "name": "契约盾卫·中枢",
+      "core": true
+    },
+    {
+      "id": "ep1",
+      "kind": "ENDPOINT",
+      "p": [
+        0.26,
+        0.42
+      ],
+      "name": "云桥端点.01"
+    },
+    {
+      "id": "ep2",
+      "kind": "ENDPOINT",
+      "p": [
+        0.5,
+        0.5
+      ],
+      "name": "云桥端点.02"
+    },
+    {
+      "id": "ep3",
+      "kind": "ENDPOINT",
+      "p": [
+        0.74,
+        0.42
+      ],
+      "name": "云桥端点.03"
+    },
+    {
+      "id": "rq1",
+      "kind": "REQUEST",
+      "p": [
+        0.36,
+        0.56
+      ],
+      "name": "纸鹤封包.01"
+    },
+    {
+      "id": "rq2",
+      "kind": "REQUEST",
+      "p": [
+        0.64,
+        0.56
+      ],
+      "name": "纸鹤封包.02"
+    }
+  ],
+  "edges": [
+    [
+      "scope",
+      "core_ward",
+      "STRONG"
+    ],
+    [
+      "core_ward",
+      "ep1",
+      "STRONG"
+    ],
+    [
+      "core_ward",
+      "ep2",
+      "STRONG"
+    ],
+    [
+      "core_ward",
+      "ep3",
+      "STRONG"
+    ],
+    [
+      "ep1",
+      "rq1",
+      "STRONG"
+    ],
+    [
+      "ep3",
+      "rq2",
+      "STRONG"
+    ]
+  ],
+  "extra_waves": []
+}
