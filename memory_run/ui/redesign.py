@@ -125,54 +125,67 @@ def draw_jade_shard(screen, cx, cy, scale=1.0):
 
 
 def draw_hud(screen, run=None, map_state=None, layer="runtime"):
-    """左上 碎片/回溯/跳跃，右上只显示 1/2 或 2/2 两层。"""
+    """左上 碎片 / REF / MERGE / REVERT / 内存，右上只显示 1/2 或 2/2 两层。"""
+    from memory_run.run.mapstate import MERGE_LIMIT, REVERT_LIMIT
+    from memory_run.run.runstate import REF_MAX
     th = theme_for(layer)
     shards = int(getattr(run, "shards", 0) or 0) if run is not None else 0
-    rewind = int(getattr(map_state, "rewind_left", 0) or 0) if map_state is not None else 0
-    jump = int(getattr(map_state, "jump_left", 0) or 0) if map_state is not None else 0
+    refs = int(getattr(run, "refs", 0) or 0) if run is not None else 0
+    merge_left = int(getattr(map_state, "merge_left", 0) or 0) if map_state is not None else 0
+    revert_left = int(getattr(map_state, "revert_left", 0) or 0) if map_state is not None else 0
     amber = th["amber"]
     violet = (178, 150, 255)
     gold = (255, 209, 102)
     jade = (137, 181, 163)
-    items = [("碎片", str(shards), "shards", jade, 214),
-             ("回溯", "%d / 3" % rewind, "rewind", violet, 238),
-             ("跳跃", "%d / 2" % jump, "jump", gold, 226)]
+    ref_col = amber if refs > 0 else (225, 102, 118)
+    items = [("碎片", str(shards), "shards", jade, 178),
+             ("REF", "%d/%d" % (refs, REF_MAX), "ref", ref_col, 188),
+             ("MERGE", "%d/%d" % (merge_left, MERGE_LIMIT), "merge", gold, 214),
+             ("REVERT", "%d/%d" % (revert_left, REVERT_LIMIT), "revert", violet, 224)]
     if run is not None and getattr(run, "deck", None) is not None:
         g = run.deck.grid
-        items.append(("内存", "%d×%d" % (int(g.w), int(g.h)), "memory", th["primary"], 224))
-    x = 58
+        items.append(("内存", "%d×%d" % (int(g.w), int(g.h)), "memory", th["primary"], 188))
+    x = 46
     for label, value, kind, col, w in items:
         rect = pygame.Rect(x, 42, w, 82)
         draw_panel(screen, rect, col, fill=(9, 18, 30), alpha=218, radius=24,
                    width=2, shadow=True)
-        cx, cy = x + 39, 83
-        pygame.draw.circle(screen, dim(col, .22), (cx, cy), 23)
-        pygame.draw.circle(screen, dim(col, .62), (cx, cy), 23, 2)
+        cx, cy = x + 35, 83
+        pygame.draw.circle(screen, dim(col, .22), (cx, cy), 21)
+        pygame.draw.circle(screen, dim(col, .62), (cx, cy), 21, 2)
         if kind == "shards":
-            draw_jade_shard(screen, cx, cy, 1.0)
-        elif kind == "rewind":
-            pygame.draw.arc(screen, col, pygame.Rect(cx - 13, cy - 13, 26, 26),
-                            math.radians(130), math.radians(420), 4)
-            pygame.draw.polygon(screen, col, [(cx + 12, cy - 11), (cx + 18, cy + 2),
-                                               (cx + 4, cy - 2)])
+            draw_jade_shard(screen, cx, cy, 0.92)
+        elif kind == "ref":
+            # 盾形免死锚点图标
+            pts = [(cx, cy - 12), (cx + 10, cy - 6), (cx + 8, cy + 5),
+                   (cx, cy + 12), (cx - 8, cy + 5), (cx - 10, cy - 6)]
+            pygame.draw.lines(screen, col, True, pts, 3)
+            pygame.draw.circle(screen, col, (cx, cy), 3)
+        elif kind == "revert":
+            pygame.draw.arc(screen, col, pygame.Rect(cx - 12, cy - 12, 24, 24),
+                            math.radians(130), math.radians(420), 3)
+            pygame.draw.polygon(screen, col, [(cx + 11, cy - 10), (cx + 16, cy + 2),
+                                              (cx + 3, cy - 2)])
         elif kind == "memory":
             # 2×2 微型页框图标
             for rr in range(2):
                 for cc in range(2):
-                    bx = cx - 10 + cc * 11
-                    by = cy - 10 + rr * 11
-                    pygame.draw.rect(screen, col, (bx, by, 8, 8), 1, border_radius=2)
+                    bx = cx - 9 + cc * 10
+                    by = cy - 9 + rr * 10
+                    pygame.draw.rect(screen, col, (bx, by, 7, 7), 1, border_radius=2)
         else:
-            pygame.draw.line(screen, col, (cx - 12, cy), (cx + 10, cy), 4)
-            pygame.draw.polygon(screen, col, [(cx + 13, cy), (cx + 1, cy - 10),
-                                               (cx + 1, cy + 10)])
-            pygame.draw.line(screen, dim(col, .62), (cx - 10, cy - 12),
-                             (cx - 10, cy + 12), 2)
-        blit_text(screen, label, (x + 73, 83), 22, (236, 244, 250), bold=True,
+            # MERGE 分支合流图标
+            pygame.draw.line(screen, col, (cx - 10, cy - 8), (cx + 2, cy), 3)
+            pygame.draw.line(screen, col, (cx - 10, cy + 8), (cx + 2, cy), 3)
+            pygame.draw.line(screen, col, (cx + 2, cy), (cx + 11, cy), 3)
+            pygame.draw.circle(screen, col, (cx - 10, cy - 8), 3)
+            pygame.draw.circle(screen, col, (cx - 10, cy + 8), 3)
+            pygame.draw.circle(screen, col, (cx + 11, cy), 3)
+        blit_text(screen, label, (x + 64, 83), 18, (236, 244, 250), bold=True,
                   anchor="midleft")
-        blit_text(screen, value, (x + w - 21, 83), 31 if kind == "shards" else 27,
+        blit_text(screen, value, (x + w - 16, 83), 26 if kind == "shards" else 22,
                   col, bold=True, mono=True, anchor="midright")
-        x += w + 15
+        x += w + 12
     # 右上：只有两层的层数指示
     rx, ry, rw, rh = W - 58 - 470, 42, 470, 82
     primary = th["primary"]

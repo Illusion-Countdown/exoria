@@ -147,6 +147,11 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.focus_max = 3.2
         self.plan = False
         self.hurt_flash = 0.0
+        self.ref_revive_flash = 0.0
+        self.allow_ref_revive = False
+        self.merge_work_cap_bonus = 0
+        self.merge_write_bonus = 0.0
+        self.active_merge_tags = []
         self.spawn_flash = 1.0
         self.alias_pool = None
         self.banner = self.room.get("intro", "")
@@ -164,6 +169,54 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         self.build_room()
         self._validate_and_count_objective()
         self.shuffle_room()
+        self._apply_pending_merge_buffs()
+
+    def _apply_pending_merge_buffs(self):
+        """消费 RunState.pending_merge_buffs（来自地图 MERGE 效应池与合并冲突）。"""
+        pending = getattr(self.run, "pending_merge_buffs", None)
+        if not isinstance(pending, list) or not pending:
+            return
+        items = list(pending)
+        pending.clear()
+        tags = []
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            role = entry.get("role", "buff")
+            name = entry.get("name") or ("合并冲突" if role == "conflict" else "合并效应")
+            if entry.get("shield"):
+                sh = float(entry["shield"])
+                self.player_shield = float(self.player_shield) + sh
+                self.player_shield_t = max(float(self.player_shield_t), 45.0)
+                tags.append("%s +%d 护盾" % (name, int(round(sh))))
+            if entry.get("work_cap_bonus"):
+                wb = int(entry["work_cap_bonus"])
+                self.merge_work_cap_bonus += wb
+                tags.append("%s WORK+%d" % (name, wb))
+            if entry.get("extra_draw"):
+                ed = int(entry["extra_draw"])
+                self.hand_limit = min(Hand.LIMIT, int(getattr(self, "hand_limit", 3)) + ed)
+                while len(self.hand.slots) < self.hand_limit:
+                    self.hand.slots.append(None)
+                for _ in range(ed):
+                    self.draw_one(initial=True)
+                tags.append("多抽 +%d 牌" % ed)
+            if entry.get("write_bonus"):
+                wr = float(entry["write_bonus"])
+                self.merge_write_bonus += wr
+                tags.append("%s WRITE+%d" % (name, int(round(wr))))
+            if entry.get("speed_bonus"):
+                sp = float(entry["speed_bonus"])
+                self.speed += wf(sp)
+                tags.append("移速+%d" % int(round(sp)))
+            if entry.get("start_work_used"):
+                sw = float(entry["start_work_used"])
+                cap = float(self.work_cap())
+                self.work_used = min(cap, float(self.work_used) + sw)
+                tags.append("冲突: %s（开局占 %d WORK）" % (name, int(round(sw))))
+        self.active_merge_tags = tags
+        if tags and not self.room.get("tutorial"):
+            self.toast("MERGE 生效：" + " · ".join(tags), 3.4)
 
     # ================================================================ 构建
 

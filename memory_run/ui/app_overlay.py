@@ -31,7 +31,7 @@ class AppOverlayMixin:
         return False
 
     def _manual_observe_run(self):
-        """按当前运行状态自动收录已接触到的全局机制（插件/回溯/跳跃/内存扩容）。"""
+        """按当前运行状态自动收录已接触到的全局机制（插件/MERGE/REVERT/内存扩容）。"""
         if self.run is not None:
             if getattr(self.run, "plugins", None):
                 self.unlock_manual("PLUGINS_SETS")
@@ -39,8 +39,8 @@ class AppOverlayMixin:
             if deck is not None and deck.grid.w * deck.grid.h > 20:
                 self.unlock_manual("MEMORY_EXPANSION")
         if self.map_state is not None:
-            if (int(getattr(self.map_state, "rewind_left", 0) or 0) > 0
-                    or int(getattr(self.map_state, "jump_left", 0) or 0) > 0):
+            if (int(getattr(self.map_state, "revert_left", 0) or 0) > 0
+                    or int(getattr(self.map_state, "merge_left", 0) or 0) > 0):
                 self.unlock_manual("REWIND_JUMP")
 
     def _manual_observe_battle(self):

@@ -79,8 +79,8 @@ def test_effect_texts_cover_all_new_effects():
     assert "自选" in effect_text({"type": "grant_set_piece", "count": 1})
     assert "卸下" in effect_text(
         {"type": "uninstall_random_plugin", "count": 1})
-    assert "回溯次数 +4" in effect_text({"type": "rewind", "delta": 4})
-    assert "跳跃次数 +1" in effect_text({"type": "jump", "delta": 1})
+    assert "REVERT 回退 +4" in effect_text({"type": "rewind", "delta": 4})
+    assert "MERGE 合并 +1" in effect_text({"type": "jump", "delta": 1})
     assert "×2" in effect_text({"type": "card", "key": "SHIELD", "count": 2})
     assert "自选 1 张已有牌升级" in effect_text(
         {"type": "upgrade_card", "count": 1})

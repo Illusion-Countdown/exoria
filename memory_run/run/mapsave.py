@@ -22,9 +22,9 @@ SAVE_PATH = SAVE_DIR / "run.json"
 
 _RUN_FIELDS = (
     "tutorial", "seed", "girl_id", "max_hp", "hp", "speed", "work_regen",
-    "refs", "shards", "score", "step", "bosses_cleared", "rooms_cleared",
-    "perfects", "grid_bonus", "rd_choice", "ended", "victory",
-    "tutorial_done", "max_work_bonus", "write_power_bonus",
+    "refs", "ref_shop_bought", "shards", "score", "step", "bosses_cleared",
+    "rooms_cleared", "perfects", "grid_bonus", "rd_choice", "ended",
+    "victory", "tutorial_done", "max_work_bonus", "write_power_bonus",
     "write_damage_pct", "backpack_capacity", "hand_limit_bonus",
     "shop_mem_expands", "stat_upgrades",
 )
@@ -51,6 +51,7 @@ def capture_run(run):
         "stats": copy.deepcopy(run.stats),
         "log": copy.deepcopy(run.log),
         "last_room": copy.deepcopy(run.last_room),
+        "pending_merge_buffs": copy.deepcopy(getattr(run, "pending_merge_buffs", [])),
         "modules": copy.deepcopy(run.modules),
         "rules": copy.deepcopy(run.rules),
         "level": copy.deepcopy(run.level),
@@ -97,6 +98,11 @@ def restore_run(run, data):
     run.plugin_session = None
     run.final_debt = FinalDebt.from_snapshot(data.get("final_debt"))
     run.last_room = copy.deepcopy(data.get("last_room", None))
+    raw_merge_buffs = data.get("pending_merge_buffs")
+    run.pending_merge_buffs = (
+        copy.deepcopy(raw_merge_buffs) if isinstance(raw_merge_buffs, list) else []
+    )
+    run.ref_shop_bought = bool(getattr(run, "ref_shop_bought", False))
     run.modules = copy.deepcopy(data.get("modules", []))
     run.rules = copy.deepcopy(data.get("rules", []))
     run.level = copy.deepcopy(data.get("level", None))

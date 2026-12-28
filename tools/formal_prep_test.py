@@ -45,7 +45,7 @@ def main():
     assert app.map_state is state and app.run is run and app.map_scene is scene
     assert state.head == head and app.battle is None
     assert app.editor.start_label == "返回地图"
-    assert "正式远征" in app.editor.context_text
+    assert "林海远征" in app.editor.context_text
     assert app.editor.plugin_entries() == []
     app.update(1.5)
     app.draw()

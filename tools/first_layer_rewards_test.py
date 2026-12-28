@@ -137,7 +137,7 @@ def test_effects_and_rules():
     r = _run()
     r.map = MapState(expanded_maps.generate(42, "runtime"))
     assert ee.apply_reward(r, cp.get_reward("reward_sky_vault@3"), [1])["ok"]
-    assert r.map.rewind_left == 4 == REWIND_LIMIT and r.map.jump_left == 1 <= JUMP_LIMIT
+    assert r.map.revert_left == 4 == REWIND_LIMIT and r.map.merge_left == 2 <= JUMP_LIMIT
     # 卡牌 work 永久减费 + 存档往返
     r = _run()
     before_work = {c.uid: c.d["work"] for c in r.deck.cards}

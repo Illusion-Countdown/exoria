@@ -380,6 +380,24 @@ class MapSceneRedesign(_LegacyMapScene):
             if active:
                 pygame.draw.aalines(screen, second, False, pts)
                 pygame.draw.lines(screen, second, False, pts, max(2, int(round(3 * self.zoom))))
+            elif kind == "merge":
+                # MERGE 金色合并支线
+                pygame.draw.lines(screen, dim(GOLD, 0.36), False, pts,
+                                  max(4, int(round(7 * self.zoom))))
+                pygame.draw.aalines(screen, GOLD, False, pts)
+                pygame.draw.lines(screen, GOLD, False, pts,
+                                  max(2, int(round(3 * self.zoom))))
+                if next_edge and len(pts) >= 2:
+                    frac = (float(getattr(self, "t", 0.0) or 0.0) * 0.65 + idx * 0.17) % 1.0
+                    pos_f = frac * (len(pts) - 1)
+                    i0 = int(pos_f)
+                    i1 = min(len(pts) - 1, i0 + 1)
+                    k = pos_f - i0
+                    px = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * k
+                    py = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * k
+                    glow(screen, int(px), int(py), max(10, int(18 * self.zoom)), GOLD, 0.60)
+                    pygame.draw.circle(screen, (255, 248, 224), (int(px), int(py)),
+                                       max(3, int(round(4.5 * self.zoom))))
             elif next_edge:
                 pygame.draw.aalines(screen, primary, False, pts)
                 pygame.draw.lines(screen, dim(primary, 0.78), False, pts,
@@ -633,6 +651,25 @@ class MapSceneRedesign(_LegacyMapScene):
                 R.draw_type_icon(screen, "event", nx + 23, yy + 22, 10, accent, 2)
                 blit_text(screen, ctext, (nx + 42, yy + 22), 18, (230, 240, 248), anchor="midleft")
                 nx += pr.w + 12
+            yy += 58
+        # 已通过 MERGE 合并连通的节点：直观展示本次抽中的合并效应与冲突
+        outcome = self.map.merge_outcome(cid) if hasattr(self.map, "merge_outcome") else None
+        if isinstance(outcome, dict):
+            from memory_run.run.merge_effects import format_outcome_lines
+            mlines = format_outcome_lines(outcome)
+            if mlines:
+                pygame.draw.line(screen, (46, 70, 90), (x + 36, yy), (x + w - 36, yy), 1)
+                yy += 22
+                for lab, txt, is_conf in mlines:
+                    mcol = (242, 114, 128) if is_conf else GOLD
+                    box = pygame.Rect(x + 36, yy, w - 72, 54)
+                    panel(screen, box, fill=mix((14, 18, 26), mcol, 0.16),
+                          line=dim(mcol, 0.72), radius=12, width=1, alpha=245)
+                    blit_text(screen, lab, (box.x + 14, box.y + 15), 13, mcol,
+                              bold=True, anchor="midleft")
+                    blit_text(screen, txt[:34], (box.x + 14, box.y + 37), 14,
+                              (236, 242, 248), anchor="midleft")
+                    yy += 62
         # 动作按钮
         all_actions = self._preview_actions(cid)
         actions = [a for a in all_actions if a[0] != "enter"]

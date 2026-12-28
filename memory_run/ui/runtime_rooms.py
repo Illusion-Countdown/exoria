@@ -77,9 +77,11 @@ def effect_text(eff):
     if kind == "write_damage_pct":
         return "写入伤害 +%d%%" % int(eff.get("pct", 0) or 0)
     if kind == "rewind":
-        return "回溯次数 +%d" % delta
+        return "REVERT 回退 +%d" % delta
     if kind == "jump":
-        return "跳跃次数 +%d" % delta
+        return "MERGE 合并 +%d" % delta
+    if kind == "ref":
+        return "REF 免死锚点 +%d" % delta
     if kind == "card_draft":
         tier = eff.get("rarity")
         tag = ("稀有牌" if tier == 2

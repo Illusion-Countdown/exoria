@@ -155,7 +155,7 @@ def test_hover_bar_and_curves_and_labels():
 def test_preview_content_names_and_summaries():
     state = make_state()
     event = ms.node_preview_info(state.commits["b2"])
-    assert event["title"] == "只读页的背面", event
+    assert event["title"] == "只读光板的背面笔记", event
     assert "只读内存" in event["summary"], event
     assert any("选项" in name for name, _value in event["facts"]), event
     assert any("代价" in name for name, _value in event["facts"]), event
@@ -182,13 +182,14 @@ def test_preview_content_names_and_summaries():
     scene.selected = "b2"
     surf = pygame.Surface((W, H))
     seen = capture_draw(scene, surf)
-    assert "只读页的背面" in seen, seen
+    assert "只读光板的背面笔记" in seen, seen
     assert any("只读内存" in text for text in seen), seen
     assert "EV_READONLY_BACKSIDE" not in seen, "右侧预览不应再只显示原始事件 id"
 
 
 def test_merge_verify_and_revert_from_preview():
     state = make_state(advanced=True)
+    state.grant_revert(1)
     calls = []
     scene = ms.MapScene(
         state,

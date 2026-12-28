@@ -24,9 +24,10 @@ class ActionsMixin:
         return max(0, int(round(w)))
 
     def work_cap(self):
-        """战斗内有效工作内存上限（保底 8 点 + 永久算力扩容加成）。"""
-        return max(8, self.deck.grid.free_count()) + int(
-            getattr(self.run, "max_work_bonus", 0) or 0)
+        """战斗内有效工作内存上限（保底 8 点 + 永久算力扩容 + 本场 MERGE 临时加成）。"""
+        return (max(8, self.deck.grid.free_count())
+                + int(getattr(self.run, "max_work_bonus", 0) or 0)
+                + int(getattr(self, "merge_work_cap_bonus", 0) or 0))
 
     def spend_work(self, card):
         cost = self.card_work(card)

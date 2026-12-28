@@ -13,7 +13,8 @@ from memory_run.run.mapsave import (
     save_session,
 )
 from memory_run.run.mapstate import (
-    GOP_START, MERGE_COST, MapState, MapStateError, REVERT_COST,
+    GOP_START, MERGE_LIMIT, MERGE_START, MapState, MapStateError,
+    REVERT_LIMIT, REVERT_START,
 )
 from memory_run.run.runstate import RunState
 from tools.map_test import layer_runtime
@@ -28,9 +29,9 @@ def main():
                      payload_restorer=lambda value: payload.update(value))
 
     assert state.head == "c00"
-    assert state.gop == GOP_START
+    assert state.merge_left == MERGE_START == 1
+    assert state.revert_left == REVERT_START == 0
     assert state.cleared == {"c00"}
-    assert state.snapshots["c00"]["gop"] == GOP_START
     assert state.reachable() == ["a1", "b1", "c1"]
     assert "a1" in state.visible() and "b1" in state.visible()
     # 视野 N=3：起点在 L3，沿 L3 看到 c1 / c2 / c3
@@ -49,36 +50,44 @@ def main():
     assert state.arrive("b2")
     payload["hp"] = 80
     assert state.complete()
-    assert state.gop == GOP_START
+    assert state.merge_left == MERGE_START
 
-    # merge：b2 -> a3（相邻 lane、下一 rank、同段、视野内）
+    # merge：b2 -> a3（同区段下一 rank 支线）消耗 1 次 MERGE
     assert state.can_merge("a3")[0], state.can_merge("a3")
     assert state.merge("a3")
-    assert state.gop == GOP_START - MERGE_COST
+    assert state.merge_left == MERGE_START - 1 == 0
     assert any(link["from"] == "b2" and link["to"] == "a3"
                for link in state.created_links)
     assert "a3" in state.reachable()
 
-    # 非法 merge：Boss / 已通关 / 已有连接；不扣 GOP
-    before = state.gop
+    # 非法 merge：Boss / 已通关 / 已有连接；不扣库存
+    state.grant_merge(1)
+    before = state.merge_left
     assert not state.can_merge("d4")[0]
     assert not state.merge("d4")
-    assert state.gop == before
+    assert state.merge_left == before
     assert not state.merge("a3")
-    assert state.gop == before
+    assert state.merge_left == before
 
-    # revert 回 start：撤销通关、奖励、连接与 GOP
-    assert state.revert("c00")
-    assert state.head == "c00"
-    assert state.cleared == {"c00"}
+    # revert 改为单步撤销：不能跨两步直接回 c00，只能撤销最后一步 b2 -> b1
+    state.grant_revert(1)
+    assert not state.can_revert("c00")[0], "单步 REVERT 不应允许跨多步回滚到起点 SL"
+    assert state.can_revert("b1")[0] and state.can_revert("b2")[0]
+    assert state.revert("b1")
+    assert state.head == "b1"
+    assert state.cleared == {"c00", "b1"}
     assert state.created_links == []
-    assert state.gop == GOP_START - REVERT_COST
-    assert payload["hp"] == 100
-    assert state.snapshots["c00"]["gop"] == state.gop
-    assert not state.can_revert("c00")[0], "GOP 不足时不应再回滚"
+    assert state.history == ["c00", "b1"]
+    assert state.revert_left == 0
+    assert payload["hp"] == 90
+    assert not state.can_revert("c00")[0], "REVERT 库存不足时不应再回退"
     assert not state.revert("c00")
 
-    # 回滚点之后可以重新选路
+    # 再发放 1 次 REVERT 退回起点 c00，然后重选另一条路线 a1
+    state.grant_revert(1)
+    assert state.revert("c00")
+    assert state.head == "c00" and state.cleared == {"c00"}
+    assert payload["hp"] == 100
     assert state.arrive("a1")
     payload["hp"] = 70
     assert state.complete()
@@ -166,6 +175,7 @@ def main():
         assert "b1" in app.map_state.cleared
         assert mapsave.SAVE_PATH.exists()
         app.draw()
+        app.map_state.grant_revert(1)
         assert app.map_revert("c00")
         assert app.map_state.head == "c00"
         pygame.quit()

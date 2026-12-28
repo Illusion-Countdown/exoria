@@ -92,6 +92,7 @@ TESTS = [
     "formal_entry_integration_test.py",
     "tooltip_test.py",
     "overhaul_regression_test.py",
+    "ref_merge_revert_test.py",
 ]
 
 

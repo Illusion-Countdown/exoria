@@ -206,10 +206,11 @@ def test_action_purchase_caps_and_plugin_replace():
         None,
     ]
     ok, msg = session.buy(0)
-    assert ok and state.rewind_left == 1 and run.shards == 8
+    assert ok and state.revert_left == 1 and run.shards == 8
     assert session.items[0] is None
+    before_merge = state.merge_left
     ok, msg = session.buy(1)
-    assert ok and state.jump_left == 1 and run.shards == 5
+    assert ok and state.merge_left == before_merge + 1 and run.shards == 5
     assert session.items[1] is None
     state.grant_rewind(9)
     assert state.rewind_left == REWIND_LIMIT
@@ -251,7 +252,7 @@ def test_mapstate_rewind_and_jump_mechanics():
     state = MapState(mapgen.generate(1),
                      payload_provider=lambda: copy.deepcopy(payload),
                      payload_restorer=lambda data: payload.update(data))
-    assert state.rewind_left == 0 and state.jump_left == 0
+    assert state.revert_left == 0 and state.merge_left == 1
     assert not state.can_rewind()[0]
     assert not state.rewind()
     assert state.grant_rewind(9) == REWIND_LIMIT
@@ -266,19 +267,17 @@ def test_mapstate_rewind_and_jump_mechanics():
     assert payload == {"hp": 100, "shards": 0}, payload
     assert state.snapshots.get("a1") is None
 
-    # 重新完成事件房后测试跳跃：只从已结算事件起跳，到同 rank 另一支线。
+    # 重新完成常规节点后测试 MERGE（收编原跳跃）：同区段同列/下一列支线节点建桥连通。
     assert state.arrive("a1")
     assert state.complete()
-    assert state.grant_jump(9) == JUMP_LIMIT
-    targets = [cid for cid in state.commits if state.can_jump(cid)[0]]
-    assert targets, "事件房结算后应有合法跳跃目标"
+    assert state.grant_merge(9) == JUMP_LIMIT - 1
+    targets = [cid for cid in state.commits if state.can_merge(cid)[0]]
+    assert targets, "常规节点结算后应有合法 MERGE 目标"
     target = targets[0]
-    assert state.jump(target)
-    assert state.head == target and state.jump_left == JUMP_LIMIT - 1
-    assert target in state.visited and target not in state.cleared
-    assert state.jump_left == 1
-    assert not state.can_jump(target)[0]
-    print("[ok] MapState：0初始库存/回溯恢复RunState快照/事件房跳出并扣库存")
+    assert state.merge(target)
+    assert target in state.reachable() and state.merge_left == JUMP_LIMIT - 1
+    assert not state.can_merge(target)[0]
+    print("[ok] MapState：初始1次MERGE/0次REVERT，单步REVERT恢复快照，MERGE跨线建桥")
 
 
 def test_app_shop_ui_and_map_actions():
@@ -374,31 +373,25 @@ def test_app_shop_ui_and_map_actions():
             app2.run.shards = 7
             assert app2.map_complete()
             scene = ms.MapScene(app2.map_state,
-                                rewind_fn=lambda: True, jump_fn=lambda c: True)
-            assert "rewind" in [a[0] for a in scene._preview_actions(first)]
+                                revert_fn=lambda c=None: True,
+                                merge_fn=lambda c: True)
+            assert "revert" in [a[0] for a in scene._preview_actions(first)]
             assert app2.map_rewind()
             assert app2.map_state.head == app2.map_state.start
             assert app2.run.shards == 0 and app2.map_state.rewind_left == 0
             assert app2.map_state.arrive(first) and app2.map_complete()
-            app2.map_state.grant_jump(1)
             targets = [cid for cid in app2.map_state.commits
-                       if app2.map_state.can_jump(cid)[0]]
-            while not targets:
-                # 新地图按 seed 随机类型：若同 rank 兄弟节点不可跳，沿路再完成一个事件房。
-                next_events = [cid for cid in app2.map_state.reachable()
-                               if app2.map_state.commit(cid)["type"] == "event"]
-                assert next_events, "路线后续应仍有可跳跃的事件房"
-                nxt = next_events[0]
-                assert app2.map_state.arrive(nxt) and app2.map_complete()
-                targets = [cid for cid in app2.map_state.commits
-                           if app2.map_state.can_jump(cid)[0]]
-            assert targets
+                       if app2.map_state.can_merge(cid)[0]]
+            assert targets, "30 节点首列结算后应存在同区段可 MERGE 的支线节点"
             scene = ms.MapScene(app2.map_state,
-                                rewind_fn=lambda: True, jump_fn=lambda c: True)
-            assert "jump" in [a[0] for a in scene._preview_actions(targets[0])]
-            assert app2.map_jump(targets[0])
-            assert app2.map_state.head == targets[0]
-            assert app2.map_state.jump_left == 0
+                                revert_fn=lambda c=None: True,
+                                merge_fn=lambda c: True)
+            assert "merge" in [a[0] for a in scene._preview_actions(targets[0])]
+            before_m = app2.map_state.merge_left
+            assert app2.map_merge(targets[0])
+            assert targets[0] in app2.map_state.reachable()
+            assert app2.map_state.merge_left == before_m - 1
+            assert app2.map_state.merge_outcome(targets[0]) is not None
 
             # 地图商店节点：到达即按节点名开店，离开结算该节点回地图。
             app3 = App(fullscreen=False, headless=True)

@@ -12,7 +12,8 @@ from memory_run.content import (
 from memory_run.const import clamp
 
 MAX_HP = 80
-REF_START = 3
+REF_START = 1
+REF_MAX = 2
 EXPANSIONS = [(5, 4), (5, 5), (6, 5), (6, 6), (7, 6), (7, 7)]
 DEFAULT_DECK = ("CUT", "STRIKE", "SHIELD")
 
@@ -45,6 +46,8 @@ class RunState:
         self.shop_mem_expands = 0        # 商店页框扩容已购买次数（兼容字段）
         self.stat_upgrades = {}          # 商店系统调优已购买次数 {key: count}
         self.refs = REF_START
+        self.ref_shop_bought = False     # 商店稀缺 REF 锚点整局限购标记
+        self.pending_merge_buffs = []    # MERGE 触发的待生效战斗增益/冲突列表
         self.shards = 0
         self.score = 0
         self.step = 0

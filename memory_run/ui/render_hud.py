@@ -194,15 +194,26 @@ class HudMixin:
         pygame.draw.rect(screen, T.UI_WHITE if hov else T.UI_AMBER, (ix + 9, iy, 5, 16), border_radius=1)
         blit_text(screen, "暂停", (pr.x + 48, pr.centery), 16,
                   T.UI_WHITE if hov else T.UI_AMBER_H, bold=True, anchor="midleft")
-        T.txt_px(screen, "REF", (2083, 128), 13, T.UI_AMBER_L, mono=True)
-        for i in range(3):
+        from memory_run.run.runstate import REF_MAX
+        ref_count = int(getattr(b.run, "refs", 0) or 0)
+        ref_slots = max(REF_MAX, ref_count)
+        ref_label_col = T.UI_AMBER_L if ref_count > 0 else RED
+        T.txt_px(screen, "REF", (2083, 128), 13, ref_label_col, mono=True)
+        for i in range(ref_slots):
             cx = 2195 + i * 29
-            on = i < b.run.refs
+            on = i < ref_count
             if on:
                 pygame.draw.rect(screen, T.UI_AMBER, (cx - 7, 126, 14, 16))
             else:
                 pygame.draw.rect(screen, T.UI_AMBER_X, (cx - 7, 126, 14, 16))
-                pygame.draw.rect(screen, T.UI_AMBER_L, (cx - 7, 126, 14, 16), 1)
+                pygame.draw.rect(screen, ref_label_col, (cx - 7, 126, 14, 16), 1)
+        ref_hint = "免死就绪" if ref_count > 0 else "无免死"
+        T.txt(screen, ref_hint, (2195 + ref_slots * 29 + 6, 126), 12,
+              T.UI_AMBER_H if ref_count > 0 else RED, mono=False)
+        if getattr(b, "active_merge_tags", None):
+            mtxt = "MERGE · " + " / ".join(b.active_merge_tags[:2])
+            T.txt(screen, mtxt, (2515, 174 if b.erase_streak else 150), 12,
+                  GOLD, mono=False, anchor="topright")
         if b.erase_streak:
             T.txt(screen, f"CASCADE x{b.erase_streak}", (2515, 150), 13,
                   T.UI_GREEN, mono=True, anchor="topright")

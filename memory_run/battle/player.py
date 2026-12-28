@@ -86,6 +86,8 @@ class PlayerMixin:
             self.banner_t -= dt
         if self.toast_t > 0:
             self.toast_t -= dt
+        if getattr(self, "ref_revive_flash", 0.0) > 0:
+            self.ref_revive_flash = max(0.0, float(self.ref_revive_flash) - dt)
         if self.run.girl_id == "deepseek" and not self.deepseek_ready:
             self.deepseek_t = max(0.0, self.deepseek_t - dt)
             if self.deepseek_t <= 0:
@@ -425,7 +427,8 @@ class PlayerMixin:
                 "share": 0.0, "mode": "render",
             })
             if self.hp <= 0:
-                self.die("render")
+                if not self.try_ref_revive("render"):
+                    self.die("render")
         finally:
             self._defer_clear = max(0, getattr(self, "_defer_clear", 1) - 1)
             if self.state == "playing":
@@ -547,11 +550,46 @@ class PlayerMixin:
                 "share": share, "mode": "normal",
             })
             if self.hp <= 0:
-                self.die("hp")
+                if not self.try_ref_revive("hp"):
+                    self.die("hp")
         finally:
             self._defer_clear = max(0, getattr(self, "_defer_clear", 1) - 1)
             if self.state == "playing":
                 self.check_clear()
+
+    def try_ref_revive(self, reason="hp"):
+        """战中原地免死：持有 REF 锚点且允许战中免死时，消耗 1 次原地抢救。"""
+        if self.state in ("dead", "clear"):
+            return False
+        if not getattr(self, "allow_ref_revive", False):
+            return False
+        refs = int(getattr(self.run, "refs", 0) or 0)
+        if refs <= 0:
+            return False
+        self.run.refs = refs - 1
+        revive_hp = min(float(self.max_hp), max(20.0, float(self.max_hp) * 0.50))
+        self.hp = revive_hp
+        self.run.hp = revive_hp
+        if self.player_node is not None:
+            self.player_node.alive = True
+        self.iframe = max(float(getattr(self, "iframe", 0.0)), 2.5)
+        self.crash_t = 0.0
+        self.crash_tick_t = 0.0
+        self.crash_warned = False
+        self.hurt_flash = 0.0
+        self.ref_revive_flash = 1.2
+        self.projectiles.clear()
+        self.delayed_blasts.clear()
+        self.area_zones.clear()
+        self.final_hazards.clear()
+        self.clock.add_hitstop(0.12)
+        self.bus.emit(events.BATTLE_REDUNDANCY, player=self.player_node)
+        self.toast(
+            "REF 锚点生效！原地恢复 %d HP 并清空弹幕（剩余 REF %d）"
+            % (int(round(revive_hp)), int(self.run.refs)),
+            3.0,
+        )
+        return True
 
     def die(self, reason="hp"):
         if self.state in ("dead", "clear"):
@@ -609,7 +647,10 @@ class PlayerMixin:
                       start=(px, py), end=(tx, ty), target=best)
         # 奖励提供的 WRITE 固定伤按角色基础攻速归一化（以 0.50s 为基准），
         # 避免快攻角色（DeepSeek）吃满双倍收益而慢攻角色（Claude）吃亏。
-        power_bonus = float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)
+        power_bonus = (
+            float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)
+            + float(getattr(self, "merge_write_bonus", 0.0) or 0.0)
+        )
         scaled_bonus = power_bonus * (base_cd / 0.50)
         dmg = (getattr(self, "power", self.WRITE_POWER) + scaled_bonus) * self.damage_mult()
         dmg *= 1.0 + float(getattr(self.run, "write_damage_pct", 0.0) or 0.0) / 100.0

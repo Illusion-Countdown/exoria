@@ -13,7 +13,7 @@ from memory_run.ui import layout as L
 from memory_run.ui import theme as T
 from memory_run.ui.render import draw_wrap
 from memory_run.ui.screens import _tbutton, draw_title_bg
-from memory_run.run.mapstate import REWIND_LIMIT, JUMP_LIMIT
+from memory_run.run.mapstate import MERGE_LIMIT, REVERT_LIMIT
 
 
 LAYER_CN = {"runtime": "运行时层", "application": "应用层", "kernel": "内核层"}
@@ -69,7 +69,7 @@ def _draw_action_glyph(screen, r, col, kind):
         pygame.draw.polygon(screen, col, [
             (ax, ay - L.sx(10)), (ax + L.sx(10), ay + L.sx(3)),
             (ax - L.sx(10), ay + L.sx(3))])
-        blit_text(screen, "REWIND", (cx, cy + rad + 18), L.ss(13), col,
+        blit_text(screen, "REVERT", (cx, cy + rad + 18), L.ss(13), col,
                   mono=True, bold=True, anchor="center")
     else:
         for i, yy in enumerate((cy - L.sx(22), cy + L.sx(22))):
@@ -80,7 +80,7 @@ def _draw_action_glyph(screen, r, col, kind):
         pygame.draw.polygon(screen, col, [
             (cx + rad * 0.95, cy), (cx + rad * 0.45, cy - L.sx(15)),
             (cx + rad * 0.45, cy + L.sx(15))])
-        blit_text(screen, "JUMP", (cx, cy + rad + 18), L.ss(13), col,
+        blit_text(screen, "MERGE", (cx, cy + rad + 18), L.ss(13), col,
                   mono=True, bold=True, anchor="center")
 
 
@@ -102,17 +102,17 @@ def _item_view(session, item):
             item.get("id") or "?", RARITY_CN[rarity])
         desc, tag = item.get("desc") or "", "PLUGIN"
     elif kind == "rewind":
-        col, name = PURPLE, "回溯"
-        sub = "ACTION / REWIND"
+        col, name = PURPLE, "REVERT · 提交回退"
+        sub = "GIT CMD / REVERT"
         desc = item.get("desc") or ""
-        held, limit = int(session.map_state.rewind_left), REWIND_LIMIT
-        tag = "REWIND"
+        held, limit = int(session.map_state.revert_left), REVERT_LIMIT
+        tag = "REVERT"
     else:
-        col, name = GOLD, "跳跃"
-        sub = "ACTION / JUMP"
+        col, name = GOLD, "MERGE · 分支合并"
+        sub = "GIT CMD / MERGE"
         desc = item.get("desc") or ""
-        held, limit = int(session.map_state.jump_left), JUMP_LIMIT
-        tag = "JUMP"
+        held, limit = int(session.map_state.merge_left), MERGE_LIMIT
+        tag = "MERGE"
     price = int(item.get("price", 0))
     full = held is not None and limit is not None and held >= limit
     can = run.shards >= price and not full
@@ -196,8 +196,8 @@ def draw_shop_v2(screen, run, session, replace_item=None,
     weights = dict(session.type_weights())
     rare_pct = int(round(session.rare_chance() * 100))
     subtitle = ("%s · 第%d段 · 手牌%d%%（其中稀有%d%%） / 插件%d%%"
-                " / 回溯%d%% / 跳跃%d%%"
-                " · 支持回收手牌换碎片与修复坏死格"
+                " / REVERT %d%% / MERGE %d%%"
+                " · 支持回收手牌、修格与系统调优"
                 % (layer_cn, session.segment, weights["card"], rare_pct,
                    weights["plugin"], weights["rewind"], weights["jump"]))
     blit_text(screen, subtitle, (L.sx(94), L.sy(168)), L.ss(14), DIM)
@@ -334,6 +334,45 @@ def draw_shop_v2(screen, run, session, replace_item=None,
             blit_text(screen, plabel, pbox.center, L.ss(15),
                       GOLD if can else DIM2, bold=True, anchor="center")
             out["tuning_items"].append((ent["key"], cr))
+        # 底部左侧：稀缺 REF 免死锚点（整局限购 1 次）
+        if hasattr(session, "ref_anchor_entry"):
+            ref_ent = session.ref_anchor_entry()
+            ref_r = pygame.Rect(panel.x + L.sx(36), panel.bottom - L.sy(68),
+                                panel.w - L.sx(304), L.sy(52))
+            rcan = bool(ref_ent["can"])
+            rhov = mouse is not None and ref_r.collidepoint(mouse)
+            pygame.draw.rect(
+                screen,
+                ((34, 24, 14) if rhov else (22, 17, 11)) if rcan else (12, 12, 14),
+                ref_r, border_radius=L.ss(10),
+            )
+            pygame.draw.rect(
+                screen,
+                GOLD if (rhov and rcan) else dim(GOLD, 0.85 if rcan else 0.35),
+                ref_r, 2 if (rhov and rcan) else 1, border_radius=L.ss(10),
+            )
+            blit_text(
+                screen,
+                "稀缺保底 · %s" % ref_ent["name"],
+                (ref_r.x + L.sx(20), ref_r.centery),
+                L.ss(17), GOLD if rcan else DIM, bold=True, anchor="midleft",
+            )
+            blit_text(
+                screen,
+                ref_ent["status"],
+                (ref_r.x + L.sx(275), ref_r.centery),
+                L.ss(14), WHITE if rcan else DIM2, anchor="midleft",
+            )
+            rprice_txt = "已限购" if ref_ent["bought"] else (
+                "已满" if ref_ent["maxed"] else "购买 ◆%d" % int(ref_ent["price"])
+            )
+            blit_text(
+                screen,
+                rprice_txt,
+                (ref_r.right - L.sx(22), ref_r.centery),
+                L.ss(16), GOLD if rcan else DIM2, bold=True, anchor="midright",
+            )
+            out["tuning_items"].append(("ref_anchor", ref_r))
         close_r = pygame.Rect(panel.right - L.sx(240), panel.bottom - L.sy(64),
                               L.sx(204), L.sy(44))
         pygame.draw.rect(screen, (18, 16, 26), close_r, border_radius=L.ss(8))

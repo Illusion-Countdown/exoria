@@ -13,7 +13,8 @@
 import copy
 
 from memory_run.core.cards import CARD_DEFS
-from memory_run.run.mapstate import REWIND_LIMIT, JUMP_LIMIT
+from memory_run.run.mapstate import MERGE_LIMIT, REVERT_LIMIT, REWIND_LIMIT, JUMP_LIMIT
+from memory_run.run.runstate import REF_MAX
 
 
 def _segment_number(value):
@@ -198,18 +199,18 @@ class ShopSession:
 
     def _rewind_item(self):
         return {
-            "kind": "rewind", "id": "rewind", "name": "回溯",
+            "kind": "rewind", "id": "rewind", "name": "REVERT · 提交回退",
             "price": self.REWIND_PRICE, "layer": self.layer,
-            "desc": "撤销刚完成的房间，退回上一间并恢复结算前的状态。"
-                    "不返还该行动本身；每轮最多出现一次。",
+            "desc": "撤销刚刚结算的最后 1 个节点，退回上一位置并还原进房前的状态。"
+                    "次数不随快照返还，守卫不可撤销；每轮最多出现一次。",
         }
 
     def _jump_item(self):
         return {
-            "kind": "jump", "id": "jump", "name": "跳跃",
+            "kind": "jump", "id": "jump", "name": "MERGE · 分支合并",
             "price": self.JUMP_PRICE, "layer": self.layer,
-            "desc": "事件房结算后，跳到同 rank 的另一条支线未探索节点。"
-                    "当前事件奖励保留；每轮最多出现一次。",
+            "desc": "从任意已结算节点向同区段同列/下一列支线拉出金色合并线，"
+                    "随机掷出 1 条合并效应（35% 概率伴生轻度合并冲突）；每轮最多一次。",
         }
 
     def _roll_items(self, count):
@@ -315,18 +316,18 @@ class ShopSession:
             if self.run.shards < price:
                 return False, "碎片不足"
             if kind == "rewind":
-                added = self.map_state.grant_rewind(1)
-                limit, held = REWIND_LIMIT, self.map_state.rewind_left
-                label = "回溯"
+                added = self.map_state.grant_revert(1)
+                limit, held = REVERT_LIMIT, self.map_state.revert_left
+                label = "REVERT 回退"
             else:
-                added = self.map_state.grant_jump(1)
-                limit, held = JUMP_LIMIT, self.map_state.jump_left
-                label = "跳跃"
+                added = self.map_state.grant_merge(1)
+                limit, held = MERGE_LIMIT, self.map_state.merge_left
+                label = "MERGE 合并"
             if added <= 0:
                 return False, "%s持有已达上限（%d/%d）" % (label, held, limit)
             self.run.shards -= price
             self.items[index] = None
-            return True, "已购入%s ×1（持有 %d/%d）" % (label, held, limit)
+            return True, "已购入 %s ×1（持有 %d/%d）" % (label, held, limit)
         ok, msg = self.run.buy_shop_item(item, replace_id=replace_id)
         if ok:
             self.items[index] = None
@@ -457,8 +458,49 @@ class ShopSession:
             })
         return out
 
+    def ref_anchor_entry(self):
+        """稀缺免死道具：整局限购 1 次的 REF 锚点（上限 REF_MAX）。"""
+        r = self.run
+        bought = bool(getattr(r, "ref_shop_bought", False))
+        held = int(getattr(r, "refs", 0) or 0)
+        price = r._shop_price(10)
+        full = held >= REF_MAX
+        maxed = bought or full
+        can = (not maxed) and (int(r.shards) >= price)
+        if bought:
+            status = "本局已购（限购 1 次）"
+        elif full:
+            status = "持有已满（%d/%d）" % (held, REF_MAX)
+        else:
+            status = "持有 %d/%d · 战中原地免死并恢复 50%% HP" % (held, REF_MAX)
+        return {
+            "key": "ref_anchor",
+            "name": "REF 免死锚点",
+            "en": "REF ANCHOR",
+            "price": price,
+            "held": held,
+            "limit": REF_MAX,
+            "bought": bought,
+            "maxed": maxed,
+            "can": can,
+            "status": status,
+        }
+
     def buy_tuning(self, key):
-        """购买一项系统调优基础属性强化。"""
+        """购买一项系统调优基础属性强化（或整局限购的 REF 免死锚点）。"""
+        if key == "ref_anchor":
+            ent = self.ref_anchor_entry()
+            if ent["bought"]:
+                return False, "本局商店 REF 免死锚点已购完（限购 1 次）"
+            if ent["held"] >= REF_MAX:
+                return False, "REF 免死锚点已达持有上限（%d/%d）" % (ent["held"], REF_MAX)
+            price = int(ent["price"])
+            if self.run.shards < price:
+                return False, "碎片不足：购买 REF 免死锚点需要 %d 碎片" % price
+            self.run.shards -= price
+            self.run.refs = min(REF_MAX, int(getattr(self.run, "refs", 0) or 0) + 1)
+            self.run.ref_shop_bought = True
+            return True, "已购入 REF 免死锚点 ×1（当前持有 %d/%d）" % (int(self.run.refs), REF_MAX)
         entry = next((e for e in self.tuning_entries() if e["key"] == key), None)
         if entry is None:
             return False, "未知的强化项目"

@@ -431,17 +431,17 @@ def _uninstall_random_plugin(run, count=1):
 def _map_inventory(run, kind, delta):
     map_state = getattr(run, "map", None)
     if map_state is None:
-        raise EffectError("当前没有地图，无法获得%s" % ("回溯" if kind == "rewind" else "跳跃"))
+        raise EffectError("当前没有地图，无法获得 %s" % ("REVERT 回退" if kind == "rewind" else "MERGE 合并"))
     delta = int(delta)
     if delta <= 0:
         raise EffectError("数量必须为正整数")
     if kind == "rewind":
-        added = int(map_state.grant_rewind(delta))
-        label, held = "回溯", int(map_state.rewind_left)
+        added = int(map_state.grant_revert(delta))
+        label, held = "REVERT 回退", int(map_state.revert_left)
     else:
-        added = int(map_state.grant_jump(delta))
-        label, held = "跳跃", int(map_state.jump_left)
-    return "%s次数 %+d（当前 %d）" % (label, added, held)
+        added = int(map_state.grant_merge(delta))
+        label, held = "MERGE 合并", int(map_state.merge_left)
+    return "%s %+d（当前 %d）" % (label, added, held)
 
 
 def _remove_rarity_card(run, rarity=2, count=1):

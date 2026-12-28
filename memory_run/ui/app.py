@@ -21,8 +21,9 @@ from memory_run.content.content_pools import get_event, get_reward, get_punishme
 from memory_run.content.level_catalog import BOSS_FALLBACK_LEVEL, BOSS_LEVEL_CODES
 from memory_run.ui import layout as L
 from memory_run.ui.battle_factory import create_battle
-from memory_run.run.runstate import DEFAULT_DECK, RunState
-from memory_run.run.mapstate import GOP_START, JUMP_LIMIT, MapState
+from memory_run.run.runstate import DEFAULT_DECK, REF_START, RunState
+from memory_run.run.mapstate import GOP_START, MERGE_LIMIT, REVERT_LIMIT, JUMP_LIMIT, MapState
+from memory_run.run.merge_effects import apply_merge_outcome, roll_merge_outcome
 from memory_run.run.shop import ShopSession, infer_shop_segment
 from memory_run.run.runtime_flow import RuntimeSession
 from memory_run.run.node_scaling import scale_node_content
@@ -233,6 +234,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.run.begin_room()
         self._codex_clear_pending()
         self.battle = create_battle(self.run)
+        self.battle.allow_ref_revive = not bool(getattr(self, "tutorial_mode", False))
         self.state = "battle"
         self._finished_handled = False
         self.result = None
@@ -320,14 +322,14 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.end_run(True)
         else:
             self.death_reason = b.ending or "hp"
-            # 只留给重试页做目标失败文案；不改变 Battle 的结算或 REF 流程。
+            # 只留给重试页做目标失败文案；HP 归零的 REF 免死已在战中直接触发。
             self.last_failed_objective = b.objective_state
-            self.run.refs -= 1
             self.battle = None
-            if self.run.refs <= 0:
-                self.end_run(False)
-            else:
+            if int(getattr(self.run, "refs", 0) or 0) > 0:
+                self.run.refs -= 1
                 self.state = "retry"
+            else:
+                self.end_run(False)
 
     def _start_next_formal_layer(self):
         """第一层守卫结算后进入第二层：同一 RunState，换成第二层 30 节点新地图。"""
@@ -637,22 +639,33 @@ class App(AppOverlayMixin, AppTutorialMixin):
         return True
 
     def map_merge(self, target):
-        if not self.map_state or not self.map_state.merge(target):
+        """消耗 1 次 MERGE：跨支线合并连通目标节点，随机掷出合并效应与可选冲突。"""
+        if not self.map_state:
             return False
+        ok, reason = self.map_state.can_merge(target)
+        if not ok:
+            self.notice = reason or "当前不能 MERGE"
+            self.notice_t = 2.0
+            return False
+        outcome = roll_merge_outcome(self.run.rng) if self.run is not None else None
+        if not self.map_state.merge(target, outcome=outcome):
+            self.notice = self.map_state.last_error or "MERGE 失败"
+            self.notice_t = 2.0
+            return False
+        summary = apply_merge_outcome(self.run, outcome, target_cid=target) if outcome else ""
         self.save_map_session()
+        self.notice = ("MERGE 成功：" + summary) if summary else (
+            "已 MERGE 连通 %s（剩余 %d/%d）"
+            % (target, self.map_state.merge_left, MERGE_LIMIT)
+        )
+        self.notice_t = 3.6
         return True
 
-    def map_revert(self, target):
+    def map_revert(self, target=None):
+        """消耗 1 次 REVERT：单步撤销刚结算的房间并还原进房前完整快照。"""
         if not self.map_state or not self.map_state.revert(target):
-            return False
-        self.save_map_session()
-        return True
-
-    def map_rewind(self):
-        """消耗 1 次回溯库存，撤销刚结算的房间并恢复进房前快照。"""
-        if not self.map_state or not self.map_state.rewind():
             self.notice = ((self.map_state.last_error if self.map_state else "")
-                           or "当前不能回溯")
+                           or "当前不能 REVERT")
             self.notice_t = 2.0
             return False
         self.runtime_session = None
@@ -663,23 +676,18 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.shop_sell_page = 0
         self.shop_tuning_open = False
         self.save_map_session()
-        self.notice = "已回溯并撤销上一房间结算"
-        self.notice_t = 2.0
+        self.notice = "REVERT 已撤销上一步提交并还原快照（剩余 %d/%d）" % (
+            self.map_state.revert_left, REVERT_LIMIT)
+        self.notice_t = 2.4
         return True
 
+    def map_rewind(self):
+        """兼容接口：统一路由到单步 REVERT。"""
+        return self.map_revert(None)
+
     def map_jump(self, target):
-        """消耗 1 次跳跃库存，从已结算事件房跳到同 rank 另一支线。"""
-        if not self.map_state or not self.map_state.jump(target):
-            self.notice = ((self.map_state.last_error if self.map_state else "")
-                           or "当前不能跳跃")
-            self.notice_t = 2.0
-            return False
-        self.runtime_session = None
-        self.save_map_session()
-        self.notice = "已跳跃到 %s，跳跃库存 %d/%d" % (
-            target, self.map_state.jump_left, JUMP_LIMIT)
-        self.notice_t = 2.0
-        return True
+        """兼容接口：统一路由到 MERGE 分支合并。"""
+        return self.map_merge(target)
 
     def save_map_session(self):
         if self.map_state is None:
@@ -739,7 +747,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
 
     def retry(self):
         self.run.restore_room_snapshot()
-        self.run.hp = max(20, int(self.run.max_hp * 0.55))
+        self.run.hp = max(float(self.run.hp), max(24.0, float(self.run.max_hp) * 0.70))
         self.start_battle()
 
     def finish_room(self, skip_safehouse=False):
@@ -812,7 +820,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.run.tutorial_done = True
         self.run.step = TUTORIAL_COUNT
         self.run.hp = self.run.max_hp
-        self.run.refs = 3
+        self.run.refs = REF_START
         self.run.shards += 1
         self.run.deck.add("ECC", auto=False)
         self.state = "deck"
@@ -2437,9 +2445,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if fail and fail.get("kind") == "timeout":
             blit_text(screen, fail["detail"], (W // 2, L.sy(263)),
                       L.ss(14), AMBER, anchor="center")
-        blit_text(screen, f"REF 快照回滚：剩余 {self.run.refs} 次",
+        blit_text(screen, f"已消耗 1 枚 REF 锚点回滚本房（剩余 REF：{self.run.refs}）",
                   (W // 2, L.sy(300)), L.ss(18), WHITE, anchor="center")
-        blit_text(screen, "本次房间的坏死格和已用卡会重置；网格与模块保留。",
+        blit_text(screen, "本房新增的坏死格会重置，生命回复至至少 70%；牌组与插件保留。",
                   (W // 2, L.sy(336)), L.ss(13), DIM, anchor="center")
         if self.death_reason == "render":
             blit_text(screen, "提示：修坏死格、删卡、扩格都会让画质回升。",

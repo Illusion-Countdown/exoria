@@ -400,6 +400,8 @@ def test_map_revert_restores_plugins():
     snap_plugins = list(run.plugins)
     assert pr.install_plugin(run, "PLG_STATIC", data)["ok"]
     assert len(run.plugins) == 2
+    assert state.arrive("b2") and state.complete()
+    state.grant_revert(1)
     assert state.revert("b1")
     assert run.plugins == snap_plugins == ["PLG_FULL"]
 
