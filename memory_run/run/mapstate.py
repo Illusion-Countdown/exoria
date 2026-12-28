@@ -1,29 +1,36 @@
 # -*- coding: utf-8 -*-
-"""Git 地图运行时状态：HEAD、视野、merge、revert、回溯/跳跃、快照与存档。
+"""Git 地图运行时状态：HEAD、视野、MERGE（分支合并）、REVERT（单步撤销）、快照与存档。
 
-1.20 第一层为 25 commit / 3 lane / 3–2–2 三段；地图数据由
-``memory_run.content.map_schema`` 校验，本模块只读地图数据，不写回。
-
-快照中的 RunState 部分由调用方通过 ``payload_provider`` 提供，
-revert 时通过 ``payload_restorer`` 还原。这样地图层不需要 import
-ui 或 battle，也不直接依赖 RunState 的具体字段。
-
-回溯/跳跃是商店/事件发放的库存行动：开局为 0，购买后增加，持有上限分别为
-3 / 2。回溯撤销刚完成的一个房间并恢复进房前的 RunState 快照；跳跃只能从
-已结算的事件房跳到同 rank 另一条支线的未探索普通节点。次数不随快照返还。
+统一双指令规则：
+- ``MERGE``（分支合并）：开局赠送 1 次，持有上限 3 次，商店/事件可补充。
+  可在任意已结算常规节点向同区段、同列或下一列的未探索支线节点拉出一条金色合并线，
+  同时随机掷出 1 条正面「合并效应」，并有 35% 概率伴生 1 条轻度「合并冲突」。
+- ``REVERT``（提交回退）：开局 0 次，持有上限 3 次，商店/事件可补充。
+  仅支持撤销刚刚结算的最后 1 个节点，退回上一个位置并还原进房前的完整 RunState
+  快照（含血量、碎片、卡牌、插件与待生效合并效应）；次数不随快照返还，守卫不可撤销。
+- 彻底废除旧版隐形 GOP 门槛与可无限回滚回起点的 SL 漏洞；保留旧字段/属性代理
+  （``rewind_left`` / ``jump_left`` / ``gop``）以兼容旧存档与事件调用。
 """
 import copy
 
 from memory_run.content.map_schema import normalize_map, validate_map
 from memory_run.content.shop_names import name_shop_nodes
 
+# 保留旧常量名供兼容引用，不再作为资源门槛
 GOP_START = 3
 GOP_MAX = 9
 MERGE_COST = 1
-REVERT_COST = 2
+REVERT_COST = 1
 VISION_AHEAD = 3
-REWIND_LIMIT = 4
-JUMP_LIMIT = 2
+
+MERGE_START = 1
+MERGE_LIMIT = 3
+REVERT_START = 0
+REVERT_LIMIT = 4
+
+# 兼容别名（商店与旧测试可能引用）
+REWIND_LIMIT = REVERT_LIMIT
+JUMP_LIMIT = MERGE_LIMIT
 
 
 class MapStateError(ValueError):
@@ -32,7 +39,8 @@ class MapStateError(ValueError):
 
 class MapState:
     def __init__(self, data, gop=GOP_START, payload_provider=None,
-                 payload_restorer=None):
+                 payload_restorer=None, merge_left=MERGE_START,
+                 revert_left=REVERT_START):
         errors = validate_map(data)
         if errors:
             raise MapStateError("；".join(errors))
@@ -49,9 +57,10 @@ class MapState:
         self.cleared = {self.start}
         self.gop = _clamp_gop(gop)
         self.created_links = []
+        self.merged_nodes = {}
         self.snapshots = {}
-        self.rewind_left = 0
-        self.jump_left = 0
+        self._merge_left = _clamp_stock(merge_left, MERGE_LIMIT)
+        self._revert_left = _clamp_stock(revert_left, REVERT_LIMIT)
         self.shop_state = {}
         # 已结算房间的线性路径；arrive 尚未 complete 的节点不进入 history。
         self.history = [self.start]
@@ -60,6 +69,40 @@ class MapState:
         self._payload_restorer = payload_restorer
         self.last_error = ""
         self.snapshots[self.start] = self._snapshot()
+
+    # ------------------------------------------------------------ 统一指令库存属性
+    @property
+    def merge_left(self):
+        return int(self._merge_left)
+
+    @merge_left.setter
+    def merge_left(self, value):
+        self._merge_left = _clamp_stock(value, MERGE_LIMIT)
+
+    @property
+    def revert_left(self):
+        return int(self._revert_left)
+
+    @revert_left.setter
+    def revert_left(self, value):
+        self._revert_left = _clamp_stock(value, REVERT_LIMIT)
+
+    # 兼容属性：旧事件/商店/HUD 读写 jump_left / rewind_left 时无缝同步到 MERGE / REVERT
+    @property
+    def jump_left(self):
+        return self.merge_left
+
+    @jump_left.setter
+    def jump_left(self, value):
+        self.merge_left = value
+
+    @property
+    def rewind_left(self):
+        return self.revert_left
+
+    @rewind_left.setter
+    def rewind_left(self, value):
+        self.revert_left = value
 
     # ------------------------------------------------------------ 数据
     def commit(self, cid):
@@ -70,6 +113,10 @@ class MapState:
 
     def rank_of(self, cid):
         return int(self.commits[cid]["rank"])
+
+    def merge_outcome(self, cid):
+        """查询某节点挂载的 MERGE 效应与冲突信息；未合并返回 None。"""
+        return self.merged_nodes.get(cid)
 
     def _lane_index(self, lane):
         try:
@@ -119,11 +166,12 @@ class MapState:
         return sorted(cid for cid in candidates if cid not in self.cleared)
 
     def visible(self):
-        """已探索 + 分叉子节点 + 当前 lane 前方 N 个 + rung 邻接下一个。"""
+        """已探索 + 分叉子节点 + 当前 lane 前方 N 个 + rung/merge 邻接。"""
         seen = set(self.visited) | set(self.cleared) | {self.head}
         current_lane = self.commits[self.head]["lane"]
         children = self._path_children(self.head)
         seen.update(children)
+        seen.update(self._merge_targets(self.head))
         frontier = list(children)
         for _depth in range(1, VISION_AHEAD):
             nxt = []
@@ -180,7 +228,6 @@ class MapState:
         if not self.history:
             self.history = [self.start]
         if self.history[-1] != cid:
-            # 正常前进或跳跃后只会在队尾追加一次。
             if cid in self.history:
                 self.history = self.history[:self.history.index(cid) + 1]
             else:
@@ -189,120 +236,115 @@ class MapState:
         self.last_error = ""
         return True
 
-    # ------------------------------------------------------------ merge
+    # ------------------------------------------------------------ 库存发放
+    def grant_merge(self, n=1):
+        """发放 MERGE 分支合并库存；返回实际增加数量。"""
+        before = int(self._merge_left)
+        self._merge_left = _clamp_stock(before + int(n), MERGE_LIMIT)
+        return self._merge_left - before
+
+    def grant_revert(self, n=1):
+        """发放 REVERT 提交回退库存；返回实际增加数量。"""
+        before = int(self._revert_left)
+        self._revert_left = _clamp_stock(before + int(n), REVERT_LIMIT)
+        return self._revert_left - before
+
+    def grant_jump(self, n=1):
+        """兼容接口：原「跳跃」已统一收编为 MERGE 分支合并。"""
+        return self.grant_merge(n)
+
+    def grant_rewind(self, n=1):
+        """兼容接口：原「回溯」已统一收编为 REVERT 提交回退。"""
+        return self.grant_revert(n)
+
+    # ------------------------------------------------------------ MERGE（分支合并）
     def can_merge(self, target):
-        if self.gop < MERGE_COST:
-            return False, "GOP 不足（需要 %d）" % MERGE_COST
+        """是否可消耗 1 次 MERGE 从当前 HEAD 跨支线连接目标节点。"""
+        if int(self._merge_left) <= 0:
+            return False, "没有可用的 MERGE 指令（可在商店或事件获取）"
         if target not in self.commits:
             return False, "未知 commit: %s" % target
         if target == self.head:
-            return False, "不能 merge 到当前节点"
-        if target not in self.visible():
-            return False, "目标不在视野内"
+            return False, "不能合并到当前节点"
+        if self.head not in self.cleared:
+            return False, "请先完成当前节点后再发起 MERGE"
         if target in self.cleared:
-            return False, "目标已通关"
+            return False, "目标节点已通关"
         spec = self.commits[target]
-        if spec["type"] in ("start", "guardian", "boss"):
-            return False, "不能直接连接 start / Boss / guardian"
+        if spec.get("type") in ("start", "guardian", "boss"):
+            return False, "不能直接合并起点 / 区 Boss / 守卫"
+        if spec.get("status") == "placeholder":
+            return False, "占位节点不能作为合并目标"
         head_spec = self.commits[self.head]
-        if head_spec["type"] in ("start", "guardian"):
-            return False, "当前节点不能发起 merge"
+        if head_spec.get("type") in ("start", "boss", "guardian"):
+            return False, "起点 / 区 Boss / 守卫节点不能发起 MERGE"
 
-        ia = self._lane_index(head_spec["lane"])
-        ib = self._lane_index(spec["lane"])
-        if ia < 0 or ib < 0 or abs(ia - ib) != 1:
-            return False, "只能连接相邻 lane"
-
-        delta = spec["rank"] - head_spec["rank"]
+        delta = int(spec["rank"]) - int(head_spec["rank"])
         if delta not in (0, 1):
-            return False, "只能连接同 rank 或下一 rank"
-        if _segment(head_spec["rank"]) != _segment(spec["rank"]):
-            return False, "不能跨段 / 跨区 Boss 闸门"
-
+            return False, "只能合并到同列或下一列的支线节点"
+        seg_a = _segment_of(head_spec)
+        seg_b = _segment_of(spec)
+        if seg_a < 0 or seg_b < 0 or seg_a != seg_b:
+            return False, "不能跨区段或跨区 Boss 闸门合并"
         if self._linked(self.head, target):
-            return False, "两个节点已有连接"
+            return False, "两个节点之间已有连接"
         return True, ""
 
-    def merge(self, target):
+    def merge(self, target, outcome=None):
+        """消耗 1 次 MERGE 建一条金色合并线，并记录本次合并效应/冲突。"""
         ok, reason = self.can_merge(target)
         if not ok:
             return self._fail(reason)
-        self.gop -= MERGE_COST
-        self.created_links.append({"from": self.head, "to": target,
-                                   "kind": "merge"})
+        self._merge_left = max(0, int(self._merge_left) - 1)
+        self.created_links.append({
+            "from": self.head,
+            "to": target,
+            "kind": "merge",
+        })
+        if isinstance(outcome, dict):
+            self.merged_nodes[target] = copy.deepcopy(outcome)
         self.last_error = ""
         return True
 
-    # ------------------------------------------------------------ revert
-    def can_revert(self, target):
-        if target not in self.cleared:
-            return False, "只能回滚到已通关 commit"
-        snap = self.snapshots.get(target)
-        if snap is None:
-            return False, "缺少回滚快照"
-        if snap["gop"] < REVERT_COST:
-            return False, "目标快照的 GOP 不足（需要 %d）" % REVERT_COST
-        return True, ""
+    # 兼容接口：旧 jump 调用统一路由到 MERGE
+    def can_jump(self, target):
+        return self.can_merge(target)
 
-    def revert(self, target):
-        ok, reason = self.can_revert(target)
-        if not ok:
-            return self._fail(reason)
+    def jump(self, target, outcome=None):
+        return self.merge(target, outcome=outcome)
 
-        snap = copy.deepcopy(self.snapshots[target])
-        self.head = snap["head"]
-        self.visited = set(snap["visited"])
-        self.cleared = set(snap["cleared"])
-        self.gop = int(snap["gop"]) - REVERT_COST
-        self.created_links = copy.deepcopy(snap["created_links"])
+    # ------------------------------------------------------------ REVERT（单步撤销）
+    def revert_target(self):
+        """返回当前唯一合法的 REVERT 回退目标节点 ID；不可回退时返回 None。"""
+        if len(self.history) < 2:
+            return None
+        return self.history[-2]
 
-        # 回滚点之后的快照全部作废；目标快照记录已支付的回滚费用。
-        self.snapshots = {cid: value for cid, value in self.snapshots.items()
-                          if cid in self.cleared}
-        if target in self.snapshots:
-            self.snapshots[target]["gop"] = self.gop
-
-        if self._payload_restorer is not None and snap.get("payload") is not None:
-            self._payload_restorer(copy.deepcopy(snap["payload"]))
-        self.last_error = ""
-        return True
-
-    # ------------------------------------------------------------ 回溯 / 跳跃
-    def grant_rewind(self, n=1):
-        """发放回溯库存；返回实际增加数量（不超过持有上限）。"""
-        before = int(self.rewind_left)
-        self.rewind_left = max(0, min(REWIND_LIMIT, before + int(n)))
-        return self.rewind_left - before
-
-    def grant_jump(self, n=1):
-        """发放跳跃库存；返回实际增加数量（不超过持有上限）。"""
-        before = int(self.jump_left)
-        self.jump_left = max(0, min(JUMP_LIMIT, before + int(n)))
-        return self.jump_left - before
-
-    def can_rewind(self):
-        """当前是否可用一次回溯；返回 ``(ok, reason)``。"""
-        if int(self.rewind_left) <= 0:
-            return False, "没有可用的回溯库存（可在商店购买）"
+    def can_revert(self, target=None):
+        """是否可消耗 1 次 REVERT 撤销刚结算的最后 1 个提交。"""
+        if int(self._revert_left) <= 0:
+            return False, "没有可用的 REVERT 指令（可在商店或事件获取）"
         if self.head == self.start or len(self.history) < 2:
-            return False, "没有可回溯的房间"
+            return False, "当前没有可撤销的上一步提交"
         if self.head not in self.cleared:
-            return False, "当前房间尚未结算，不能回溯"
+            return False, "当前房间尚未结算，不能撤销"
         if self.head != self.history[-1]:
-            return False, "当前房间不在已结算路径上"
-        spec = self.commits.get(self.head) or {}
-        if spec.get("type") == "guardian":
-            return False, "守卫 Boss 不可回溯"
+            return False, "当前房间不在已结算路径末端"
+        head_spec = self.commits.get(self.head) or {}
+        if head_spec.get("type") == "guardian":
+            return False, "层守卫通关后不可撤销"
         prev = self.history[-2]
+        if target is not None and target not in (self.head, prev):
+            return False, "REVERT 只能撤销上一步提交（退回 %s）" % prev
         if prev not in self.commits or prev not in self.cleared:
             return False, "缺少上一个位置"
         if prev not in self.snapshots:
-            return False, "缺少回溯快照"
+            return False, "缺少回退快照"
         return True, ""
 
-    def rewind(self):
-        """消耗 1 次回溯：退回上一位置并恢复进房前的完整 RunState 快照。"""
-        ok, reason = self.can_rewind()
+    def revert(self, target=None):
+        """消耗 1 次 REVERT：撤销刚完成的房间并恢复进房前的完整 RunState 快照。"""
+        ok, reason = self.can_revert(target)
         if not ok:
             return self._fail(reason)
         prev = self.history[-2]
@@ -310,53 +352,25 @@ class MapState:
         self.head = prev
         self.visited = set(snap["visited"])
         self.cleared = set(snap["cleared"])
-        self.gop = int(snap["gop"])
-        self.created_links = copy.deepcopy(snap["created_links"])
+        self.gop = int(snap.get("gop", self.gop))
+        self.created_links = copy.deepcopy(snap.get("created_links", []))
+        self.merged_nodes = copy.deepcopy(snap.get("merged_nodes", {}))
         self.history = list(self.history[:-1])
         self.snapshots = {cid: value for cid, value in self.snapshots.items()
                           if cid in self.cleared}
-        self.rewind_left = max(0, int(self.rewind_left) - 1)
+        # 消耗的 REVERT 次数不随快照返还
+        self._revert_left = max(0, int(self._revert_left) - 1)
         if self._payload_restorer is not None and snap.get("payload") is not None:
             self._payload_restorer(copy.deepcopy(snap["payload"]))
         self.last_error = ""
         return True
 
-    def can_jump(self, target):
-        """当前事件房是否可以跳到另一条 lane 的同 rank 节点。"""
-        if int(self.jump_left) <= 0:
-            return False, "没有可用的跳跃库存（可在商店购买）"
-        if target not in self.commits:
-            return False, "未知节点: %s" % target
-        head_spec = self.commits.get(self.head) or {}
-        if self.head not in self.cleared or head_spec.get("type") != "event":
-            return False, "只有完成结算的事件房可以起跳"
-        if target == self.head:
-            return False, "不能跳到当前节点"
-        if target in self.cleared or target in self.visited:
-            return False, "只能跳到未探索的节点"
-        spec = self.commits[target]
-        if spec.get("type") in ("start", "guardian", "boss"):
-            return False, "不能跳到起点 / Boss / 守卫"
-        if spec.get("type") == "battle":
-            return False, "固定战斗位不能作为跳跃落点"
-        if spec.get("status") == "placeholder":
-            return False, "占位房间不能作为跳跃落点"
-        if int(spec.get("rank", -1)) != int(head_spec.get("rank", -2)):
-            return False, "只能跳到同一 rank 的支线节点"
-        if spec.get("lane") == head_spec.get("lane"):
-            return False, "跳跃目标必须在另一条支线"
-        return True, ""
+    # 兼容接口：旧 rewind 调用统一路由到 REVERT
+    def can_rewind(self):
+        return self.can_revert(None)
 
-    def jump(self, target):
-        """消耗 1 次跳跃，把 HEAD 移到另一条支线的未探索节点。"""
-        ok, reason = self.can_jump(target)
-        if not ok:
-            return self._fail(reason)
-        self.jump_left = max(0, int(self.jump_left) - 1)
-        self.head = target
-        self.visited.add(target)
-        self.last_error = ""
-        return True
+    def rewind(self):
+        return self.revert(None)
 
     # ------------------------------------------------------------ 快照
     def _snapshot(self):
@@ -369,6 +383,7 @@ class MapState:
             "cleared": sorted(self.cleared),
             "gop": int(self.gop),
             "created_links": copy.deepcopy(self.created_links),
+            "merged_nodes": copy.deepcopy(self.merged_nodes),
             "payload": copy.deepcopy(payload),
         }
 
@@ -381,8 +396,12 @@ class MapState:
             "cleared": sorted(self.cleared),
             "gop": int(self.gop),
             "created_links": copy.deepcopy(self.created_links),
-            "rewind_left": int(self.rewind_left),
-            "jump_left": int(self.jump_left),
+            "merged_nodes": copy.deepcopy(self.merged_nodes),
+            "merge_left": int(self._merge_left),
+            "revert_left": int(self._revert_left),
+            # 兼容旧存档读取字段
+            "rewind_left": int(self._revert_left),
+            "jump_left": int(self._merge_left),
             "history": list(self.history),
             "shop_state": copy.deepcopy(self.shop_state),
             "snapshots": copy.deepcopy(self.snapshots),
@@ -392,25 +411,21 @@ class MapState:
     def from_dict(cls, data, payload_provider=None, payload_restorer=None):
         if not isinstance(data, dict) or not isinstance(data.get("map"), dict):
             raise MapStateError("地图存档缺少 map 数据")
+        raw_merge = data.get("merge_left", data.get("jump_left", MERGE_START))
+        raw_revert = data.get("revert_left", data.get("rewind_left", REVERT_START))
         state = cls(data["map"],
                     gop=data.get("gop", GOP_START),
                     payload_provider=payload_provider,
-                    payload_restorer=payload_restorer)
+                    payload_restorer=payload_restorer,
+                    merge_left=raw_merge,
+                    revert_left=raw_revert)
         state.head = data.get("head", state.start)
         state.visited = set(data.get("visited", [state.start]))
         state.cleared = set(data.get("cleared", [state.start]))
         state.gop = _clamp_gop(data.get("gop", GOP_START))
         state.created_links = copy.deepcopy(data.get("created_links", []))
-        try:
-            state.rewind_left = max(0, min(REWIND_LIMIT,
-                                             int(data.get("rewind_left", 0))))
-        except (TypeError, ValueError):
-            state.rewind_left = 0
-        try:
-            state.jump_left = max(0, min(JUMP_LIMIT,
-                                         int(data.get("jump_left", 0))))
-        except (TypeError, ValueError):
-            state.jump_left = 0
+        raw_mn = data.get("merged_nodes")
+        state.merged_nodes = copy.deepcopy(raw_mn) if isinstance(raw_mn, dict) else {}
         history = data.get("history")
         if isinstance(history, list) and history:
             state.history = [str(cid) for cid in history if cid in state.commits]
@@ -440,12 +455,30 @@ def _clamp_gop(value):
     return max(0, min(GOP_MAX, value))
 
 
+def _clamp_stock(value, limit):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        value = 0
+    return max(0, min(int(limit), value))
+
+
 def _segment(rank):
-    """1.20 三段：rank 1–3、5–6、8–9；0/4/7/10 为跨段共享节点。"""
+    """兼容旧 25 节点三段：rank 1–3、5–6、8–9；0/4/7/10 为跨段共享节点。"""
     if 1 <= rank <= 3:
-        return 0
-    if 5 <= rank <= 6:
         return 1
-    if 8 <= rank <= 9:
+    if 5 <= rank <= 6:
         return 2
+    if 8 <= rank <= 9:
+        return 3
     return -1
+
+
+def _segment_of(commit):
+    """优先读取 30 节点扩容图自带的 segment（1/2/3），缺失时回退旧 rank 规则。"""
+    if not isinstance(commit, dict):
+        return -1
+    seg = commit.get("segment")
+    if isinstance(seg, int) and not isinstance(seg, bool) and seg >= 1:
+        return seg
+    return _segment(int(commit.get("rank", -1)))

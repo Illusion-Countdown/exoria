@@ -26,6 +26,11 @@ TARGET_TYPES = frozenset({
     "upgrade_card",
     "grant_set_piece",
     "uninstall_random_plugin",
+    "plugin_draft",
+    "copy_card",
+    "uninstall_plugin",
+    "remove_rarity_card",
+    "remove_upgraded_card",
 })
 
 
@@ -40,6 +45,13 @@ def _needs_target(eff):
     return True
 
 
+def _session_selected_indices(session):
+    sel = getattr(session, "selected", None)
+    if getattr(session, "kind", None) == "event":
+        return [sel] if isinstance(sel, int) and not isinstance(sel, bool) else []
+    return list(sel or [])
+
+
 def _fingerprint(run, session):
     """生成只读状态指纹，用于 commit 时识别过期计划。"""
     deck_sig = tuple(
@@ -48,14 +60,15 @@ def _fingerprint(run, session):
         for c in getattr(run.deck, "cards", [])
     )
     plugins_sig = tuple(getattr(run, "plugins", []) or [])
-    sel_sig = tuple(getattr(session, "selected", None) or [])
+    sel_sig = tuple(_session_selected_indices(session))
     return (
         str(getattr(session, "commit_id", "")),
+        str(getattr(session, "kind", "")),
         str((getattr(session, "content", None) or {}).get("id", "")),
         sel_sig,
         deck_sig,
         plugins_sig,
-        int(getattr(run, "plugin_capacity", 4)),
+        int(getattr(run, "plugin_capacity", 3)),
         int(getattr(run, "shards", 0)),
     )
 
@@ -213,11 +226,12 @@ def _prepare_grant_set_piece(run, eff, projected_free_slots):
     return {"title": "选择 %d 枚套装组件" % count, "count": count, "items": items}, ""
 
 
-def _prepare_uninstall_plugin(run, eff):
+def _prepare_uninstall_plugin(run, eff, cost_mode=False):
     count = max(1, int(eff.get("count", 1) or 1))
     installed = list(getattr(run, "plugins", []) or [])
     if len(installed) < count:
-        return None, "当前没有足够已安装的插件可回收（需要 %d，已装 %d）" % (count, len(installed))
+        return None, "当前没有足够已安装的插件可%s（需要 %d，已装 %d）" % (
+            "交出" if cost_mode else "回收", count, len(installed))
     cat = pr.load_plugin_catalog()
     items = []
     for pid in installed:
@@ -228,61 +242,175 @@ def _prepare_uninstall_plugin(run, eff):
             "id": pid,
             "plugin_id": pid,
             "name": name,
-            "lines": ["无损卸下（保留空槽）", desc],
+            "lines": ["交出该插件（保留插件槽）" if cost_mode else "无损卸下（保留空槽）", desc],
         })
-    return {"title": "选择 %d 枚要回收的已装插件" % count, "count": count, "items": items}, ""
+    title = ("选择 %d 枚要交出的已装插件" % count) if cost_mode else ("选择 %d 枚要回收的已装插件" % count)
+    return {"title": title, "count": count, "items": items}, ""
+
+
+def _prepare_plugin_draft(run, eff, rng, projected_free_slots):
+    show = max(1, int(eff.get("show", 3) or 3))
+    count = min(show, max(1, int(eff.get("count", 1) or 1)))
+    if projected_free_slots < count:
+        return None, "插件槽位不足（需要 %d 空位，当前可用 %d）" % (count, max(0, projected_free_slots))
+    cat = pr.load_plugin_catalog()
+    pool = ee._effective_grant_pool(run, eff.get("pool") or "runtime_plugin")
+    candidates = pr.available_plugin_ids(run, cat, pool=pool)
+    if len(candidates) < count:
+        return None, "没有足够的未拥有插件可供选择（需要 %d，可用 %d）" % (count, len(candidates))
+    shown = rng.sample(candidates, min(show, len(candidates)))
+    rarity_cn = {0: "普通插件", 1: "进阶插件", 2: "稀有插件"}
+    items = []
+    for pid in shown:
+        pdef = cat.plugins.get(pid) or {}
+        name = str(pdef.get("name") or plugin_pool.plugin_name(pid))
+        desc = str(pdef.get("desc") or pdef.get("summary") or "")
+        tag = rarity_cn.get(int(pdef.get("rarity", 0) or 0), "插件")
+        items.append({
+            "id": pid,
+            "plugin_id": pid,
+            "name": name,
+            "lines": [tag, desc],
+        })
+    return {"title": "从 %d 枚插件中选择 %d 枚" % (len(shown), count), "count": count, "items": items}, ""
+
+
+def _prepare_copy_card(run, eff):
+    count = max(1, int(eff.get("count", 1) or 1))
+    eligible = list(run.deck.cards)
+    if len(eligible) < count:
+        return None, "牌组中没有可复制的卡牌"
+    labels = _duplicate_labels(eligible)
+    items = []
+    for c in eligible:
+        cur_w = _card_current_work(c)
+        uses = card_effective_uses(c)
+        items.append({
+            "id": "uid:%d" % c.uid,
+            "card_uid": int(c.uid),
+            "name": labels[c.uid],
+            "card_key": c.key,
+            "lines": [
+                "复制（保留 ++ 与减费）：%d 费 · %d 次 · %s" % (cur_w, uses, _shape_cn(c.key)),
+                card_effective_desc(c),
+            ],
+        })
+    return {"title": "选择 %d 张牌进行复制" % count, "count": count, "items": items}, ""
+
+
+def _prepare_remove_rarity_card(run, eff):
+    rarity = int(eff.get("rarity", 2) if eff.get("rarity") is not None else 2)
+    count = max(1, int(eff.get("count", 1) or 1))
+    eligible = [c for c in run.deck.cards
+                if int((CARD_DEFS.get(c.key) or {}).get("rarity", 0)) >= rarity]
+    if len(eligible) < count:
+        return None, "牌组中稀有牌不足（需要 %d，拥有 %d）" % (count, len(eligible))
+    labels = _duplicate_labels(eligible)
+    items = []
+    for c in eligible:
+        cur_w = _card_current_work(c)
+        uses = card_effective_uses(c)
+        items.append({
+            "id": "uid:%d" % c.uid,
+            "card_uid": int(c.uid),
+            "name": labels[c.uid],
+            "card_key": c.key,
+            "lines": [
+                "将交出此稀有牌 · %d 费 · %d 次 · %s" % (cur_w, uses, _shape_cn(c.key)),
+                card_effective_desc(c),
+            ],
+        })
+    return {"title": "选择 %d 张要交出的稀有牌" % count, "count": count, "items": items}, ""
+
+
+def _prepare_remove_upgraded_card(run, eff):
+    count = max(1, int(eff.get("count", 1) or 1))
+    eligible = [c for c in run.deck.cards if getattr(c, "up", False)]
+    if len(eligible) < count:
+        return None, "牌组中 ++ 牌不足（需要 %d，拥有 %d）" % (count, len(eligible))
+    labels = _duplicate_labels(eligible)
+    items = []
+    for c in eligible:
+        cur_w = _card_current_work(c)
+        uses = card_effective_uses(c)
+        items.append({
+            "id": "uid:%d" % c.uid,
+            "card_uid": int(c.uid),
+            "name": labels[c.uid],
+            "card_key": c.key,
+            "lines": [
+                "将交出此 ++ 牌 · %d 费 · %d 次 · %s" % (cur_w, uses, _shape_cn(c.key)),
+                card_effective_desc(c),
+            ],
+        })
+    return {"title": "选择 %d 张要交出的 ++ 牌" % count, "count": count, "items": items}, ""
 
 
 def prepare(run, session):
-    """为 session.selected 中需要玩家自选目标的效果生成确定性候选计划。"""
-    selected = list(getattr(session, "selected", None) or [])
+    """为 session 已选选项中需要玩家自选目标的效果生成确定性候选计划（兼容奖励与事件）。"""
+    selected = _session_selected_indices(session)
     options = list(getattr(session, "options", None) or [])
+    is_event = getattr(session, "kind", None) == "event"
     if not selected:
-        return {"groups": [], "error": "尚未选择奖励选项"}
+        return {"groups": [], "error": "尚未选择选项"}
     fp = _fingerprint(run, session)
     rng = _preview_rng(run, session, fp)
 
-    # 预估同次奖励里插件扩容 / 卸下后可用插件空位，避免组合选法被误拦截。
-    cap = int(getattr(run, "plugin_capacity", 4))
+    # 预估同次结算里插件扩容 / 卸下后可用插件空位，避免组合选法被误拦截。
+    cap = int(getattr(run, "plugin_capacity", 3))
     used_slots = len(getattr(run, "plugins", []) or [])
     for idx in selected:
         if 0 <= idx < len(options):
-            for eff in options[idx].get("gain") or []:
+            for eff in (options[idx].get("cost") or []) + (options[idx].get("gain") or []):
                 if eff.get("type") == "plugin_capacity":
-                    cap += int(eff.get("delta", 0) or 0)
-                elif eff.get("type") == "uninstall_random_plugin":
+                    cap = min(ee.MAX_PLUGIN_CAPACITY, cap + int(eff.get("delta", 0) or 0))
+                elif eff.get("type") in ("uninstall_random_plugin", "uninstall_plugin", "lose_plugin"):
                     used_slots = max(0, used_slots - max(1, int(eff.get("count", 1) or 1)))
     free_slots = cap - used_slots
 
     groups = []
     for idx in selected:
         if idx < 0 or idx >= len(options):
-            return {"groups": [], "error": "奖励选项下标越界"}
+            return {"groups": [], "error": "选项下标越界"}
         opt = options[idx]
         opt_id = opt.get("id")
-        for j, eff in enumerate(opt.get("gain") or []):
-            if not _needs_target(eff):
-                continue
-            kind = eff["type"]
-            if kind == "card_draft":
-                g, err = _prepare_card_draft(eff, rng)
-            elif kind == "card_work_discount":
-                g, err = _prepare_card_work_discount(run, eff, rng)
-            elif kind == "upgrade_card":
-                g, err = _prepare_upgrade_card(run, eff)
-            elif kind == "grant_set_piece":
-                g, err = _prepare_grant_set_piece(run, eff, free_slots)
-                if g is not None:
-                    free_slots -= g["count"]
-            elif kind == "uninstall_random_plugin":
-                g, err = _prepare_uninstall_plugin(run, eff)
-            else:
-                g, err = None, "不支持的自选目标类型: %s" % kind
-            if err:
-                return {"groups": [], "error": err}
-            g["source"] = (opt_id, j)
-            g["type"] = kind
-            groups.append(g)
+        buckets = (("cost", opt.get("cost") or []), ("gain", opt.get("gain") or [])) if is_event else (("gain", opt.get("gain") or []),)
+        for bucket_name, eff_list in buckets:
+            for j, eff in enumerate(eff_list):
+                if not _needs_target(eff):
+                    continue
+                kind = eff["type"]
+                if kind == "card_draft":
+                    g, err = _prepare_card_draft(eff, rng)
+                elif kind == "card_work_discount":
+                    g, err = _prepare_card_work_discount(run, eff, rng)
+                elif kind == "upgrade_card":
+                    g, err = _prepare_upgrade_card(run, eff)
+                elif kind == "grant_set_piece":
+                    g, err = _prepare_grant_set_piece(run, eff, free_slots)
+                    if g is not None:
+                        free_slots -= g["count"]
+                elif kind == "uninstall_random_plugin":
+                    g, err = _prepare_uninstall_plugin(run, eff, cost_mode=False)
+                elif kind == "uninstall_plugin":
+                    g, err = _prepare_uninstall_plugin(run, eff, cost_mode=(bucket_name == "cost"))
+                elif kind == "plugin_draft":
+                    g, err = _prepare_plugin_draft(run, eff, rng, free_slots)
+                    if g is not None:
+                        free_slots -= g["count"]
+                elif kind == "copy_card":
+                    g, err = _prepare_copy_card(run, eff)
+                elif kind == "remove_rarity_card":
+                    g, err = _prepare_remove_rarity_card(run, eff)
+                elif kind == "remove_upgraded_card":
+                    g, err = _prepare_remove_upgraded_card(run, eff)
+                else:
+                    g, err = None, "不支持的自选目标类型: %s" % kind
+                if err:
+                    return {"groups": [], "error": err}
+                g["source"] = (opt_id, j) if (not is_event) else (opt_id, bucket_name, j)
+                g["type"] = kind
+                groups.append(g)
 
     return {
         "groups": groups,
@@ -346,7 +474,7 @@ def _apply_targeted(run, eff, group, chosen_ids):
             names.append(item["name"])
         return "获得套装组件：" + "、".join(names)
 
-    if kind == "uninstall_random_plugin":
+    if kind in ("uninstall_random_plugin", "uninstall_plugin"):
         names = []
         for item in picked_items:
             pid = item["plugin_id"]
@@ -356,22 +484,58 @@ def _apply_targeted(run, eff, group, chosen_ids):
             if not res.get("ok"):
                 raise ee.EffectError(res.get("reason") or "插件卸下失败")
             names.append("「%s」" % item["name"])
-        return "无损卸下插件：" + "、".join(names)
+        prefix = "交出插件：" if kind == "uninstall_plugin" else "无损卸下插件："
+        return prefix + "、".join(names)
+
+    if kind == "plugin_draft":
+        cat = pr.load_plugin_catalog()
+        names = []
+        for item in picked_items:
+            pid = item["plugin_id"]
+            res = pr.grant_plugin(run, plugin_id=pid, catalog=cat)
+            if not res.get("ok"):
+                raise ee.EffectError(res.get("reason") or "插件授予失败")
+            names.append("「%s」" % item["name"])
+        return "自选获得插件：" + "、".join(names)
+
+    if kind == "copy_card":
+        by_uid = {int(c.uid): c for c in run.deck.cards}
+        names = []
+        for item in picked_items:
+            card = by_uid.get(int(item["card_uid"]))
+            if card is None:
+                raise ee.EffectError("目标卡牌已不在牌组中")
+            cloned = run.deck.add(card.key, up=bool(getattr(card, "up", False)), auto=False)
+            cloned.work_discount = int(getattr(card, "work_discount", 0) or 0)
+            names.append(item["name"])
+        return "复制卡牌：" + "、".join(names)
+
+    if kind in ("remove_rarity_card", "remove_upgraded_card"):
+        by_uid = {int(c.uid): c for c in run.deck.cards}
+        names = []
+        for item in picked_items:
+            card = by_uid.get(int(item["card_uid"]))
+            if card is None:
+                raise ee.EffectError("目标卡牌已不在牌组中")
+            run.deck.remove_card(card)
+            names.append(item["name"])
+        return ("交出稀有牌：" if kind == "remove_rarity_card" else "交出 ++ 牌：") + "、".join(names)
 
     raise ee.EffectError("不支持的自选目标类型: %s" % kind)
 
 
 def commit(run, session, plan, picks):
-    """校验 plan/picks 并原子结算全部选中奖励（失败自动完整回滚）。"""
+    """校验 plan/picks 并原子结算全部选中奖励/事件（失败自动完整回滚）。"""
     if not isinstance(plan, dict) or not isinstance(plan.get("groups"), list):
         return {"ok": False, "stale": True, "errors": ["无效的候选计划"], "log": [], "picked": []}
-    selected = list(getattr(session, "selected", None) or [])
+    is_event = getattr(session, "kind", None) == "event"
+    selected = _session_selected_indices(session)
     options = list(getattr(session, "options", None) or [])
-    need_opts = int(getattr(session, "pick", 1) or 1)
+    need_opts = 1 if is_event else int(getattr(session, "pick", 1) or 1)
     if len(selected) != need_opts:
         return {
             "ok": False, "stale": True,
-            "errors": ["需要选择 %d 项奖励，当前已选 %d 项" % (need_opts, len(selected))],
+            "errors": ["需要选择 %d 项，当前已选 %d 项" % (need_opts, len(selected))],
             "log": [], "picked": [],
         }
     if selected != list(plan.get("selected") or []) or _fingerprint(run, session) != plan.get("fingerprint"):
@@ -404,14 +568,19 @@ def commit(run, session, plan, picks):
                 return {"ok": False, "errors": ["所选目标不在候选列表中: %s" % tok], "log": [], "picked": []}
         target_map[tuple(g["source"])] = (g, list(chosen))
 
-    # 校验全部非目标效果语法合法，并按顺序原子执行
+    # 校验全部效果合法
     for idx in selected:
         opt = options[idx]
-        if opt.get("cost"):
-            return {"ok": False, "errors": ["奖励选项不能带代价: %s" % opt.get("id")], "log": [], "picked": []}
-        errs = ee.check_effects(opt.get("gain") or [])
-        if errs:
-            return {"ok": False, "errors": errs, "log": [], "picked": []}
+        if is_event:
+            errs = ee.check_option(run, opt)
+            if errs:
+                return {"ok": False, "errors": errs, "log": [], "picked": []}
+        else:
+            if opt.get("cost"):
+                return {"ok": False, "errors": ["奖励选项不能带代价: %s" % opt.get("id")], "log": [], "picked": []}
+            errs = ee.check_effects(opt.get("gain") or [])
+            if errs:
+                return {"ok": False, "errors": errs, "log": [], "picked": []}
 
     snap = ee._snapshot(run)
     log = []
@@ -419,19 +588,29 @@ def commit(run, session, plan, picks):
         for idx in selected:
             opt = options[idx]
             opt_id = opt.get("id")
-            for j, eff in enumerate(opt.get("gain") or []):
-                src = (opt_id, j)
-                if src in target_map:
-                    g, chosen = target_map[src]
-                    log.append(_apply_targeted(run, eff, g, chosen))
-                else:
-                    log.append(ee._apply_one(run, eff, []))
+            if is_event:
+                for bucket_name, eff_list in (("cost", opt.get("cost") or []), ("gain", opt.get("gain") or [])):
+                    for j, eff in enumerate(eff_list):
+                        src = (opt_id, bucket_name, j)
+                        if src in target_map:
+                            g, chosen = target_map[src]
+                            log.append(_apply_targeted(run, eff, g, chosen))
+                        else:
+                            log.append(ee._apply_one(run, eff, []))
+            else:
+                for j, eff in enumerate(opt.get("gain") or []):
+                    src = (opt_id, j)
+                    if src in target_map:
+                        g, chosen = target_map[src]
+                        log.append(_apply_targeted(run, eff, g, chosen))
+                    else:
+                        log.append(ee._apply_one(run, eff, []))
     except ee.EffectError as exc:
         ee._restore(run, snap)
         return {"ok": False, "errors": [str(exc)], "log": [], "picked": []}
     except Exception as exc:
         ee._restore(run, snap)
-        return {"ok": False, "errors": ["奖励结算失败: %s" % exc], "log": [], "picked": []}
+        return {"ok": False, "errors": ["结算失败: %s" % exc], "log": [], "picked": []}
 
     return {
         "ok": True,

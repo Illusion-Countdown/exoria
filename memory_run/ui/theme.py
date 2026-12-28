@@ -237,8 +237,19 @@ def code_loading(dst, t, dur, lines, hold=1.25, fade_txt=0.17, fade_bg=0.28,
 # ---------------------------------------------------------------- 卡面
 def card_face(dst, rect, card, selected=False, hover=False, dimmed=False,
               text_scale=1.0):
-    """终端风卡面：直角框 + 四角刻度 + 色条 + 可读的卡名（按卡高自适应）。"""
+    """全局统一卡面：竖版比例走统一实体卡牌绘制，兼容旧横向测试矩形。"""
     from memory_run.core.cards import CARD_DEFS, SHAPE_NAMES, RARITY_CN
+    r_obj = pygame.Rect(rect)
+    if r_obj.h >= r_obj.w:
+        from memory_run.ui import item_cards
+        item_cards.draw_unified_card(
+            dst, r_obj, card.key,
+            upgraded=bool(getattr(card, "up", False)),
+            work_discount=int(getattr(card, "work_discount", 0) or 0),
+            selected=selected, hover=hover, dimmed=dimmed,
+            show_desc=(r_obj.h >= 210),
+        )
+        return
 
     ts = max(0.6, min(2.0, float(text_scale)))
 

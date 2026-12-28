@@ -37,7 +37,7 @@ def draw_guardian_notice(screen, run, layer="runtime", guardian_title=""):
     # 容量卡片：六个槽位示意，实心为当前可用，暗框为尚未扩展。
     box = pygame.Rect(x + 54, y + 204, w - 108, 152)
     R.draw_panel(screen, box, primary, fill=(9, 22, 34), alpha=230, radius=20, width=1)
-    cap = max(1, min(6, int(getattr(run, "plugin_capacity", 4) or 4)))
+    cap = max(1, min(6, int(getattr(run, "plugin_capacity", 3) or 3)))
     used = len(getattr(run, "plugins", []) or [])
     blit_text(screen, "当前插件容量", (box.x + 26, box.y + 35), 15, (145, 173, 192),
               anchor="midleft")

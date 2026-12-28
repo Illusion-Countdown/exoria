@@ -33,9 +33,13 @@ class PluginBattleMixin:
         base_speed = float(self.run.speed)
         self.speed = wf(max(self.PLUGIN_SPEED_FLOOR, float(self.plugin_stat(
             "speed", base_speed, {}))))
-        # 存储扩容（backpack_capacity）每 +2 格提供 +1 战斗手牌上限（最多 +2 槽，即 5 槽）。
+        # 存储扩容（backpack_capacity）每 +2 格提供 +1 战斗手牌上限，
+        # 加上永久手牌上限加成（hand_limit_bonus），合计最多 +2 槽（即基础最多 5 槽）。
         extra_hand = min(
-            2, max(0, int(getattr(self.run, "backpack_capacity", 0) or 0)) // 2)
+            2,
+            max(0, int(getattr(self.run, "backpack_capacity", 0) or 0)) // 2
+            + max(0, int(getattr(self.run, "hand_limit_bonus", 0) or 0)),
+        )
         limit = int(round(self.plugin_stat(
             "hand_limit", float(Hand.LIMIT + extra_hand), {})))
         self.hand_limit = max(1, limit)

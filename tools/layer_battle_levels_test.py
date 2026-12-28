@@ -360,9 +360,9 @@ def test_unified_card_upgrades():
     assert b.card_work(Card("TIMESTOP", up=True)) == 4
 
     # HEAL++ / SHIELD++ / REGEN++ / COMPRESS++ / RECHARGE++ / TIMESTOP++
-    b.hp = 40.0
+    b.hp = 30.0
     assert b.apply_card(Card("HEAL", up=True), None) is True
-    assert abs(b.hp - 82.0) < 1e-6
+    assert abs(b.hp - 72.0) < 1e-6
     assert b.apply_card(Card("SHIELD", up=True), None) is True
     assert b.player_shield == 48.0 and b.player_shield_t == 7.0
     assert b.apply_card(Card("REGEN", up=True), None) is True

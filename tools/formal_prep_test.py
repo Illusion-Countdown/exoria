@@ -45,7 +45,7 @@ def main():
     assert app.map_state is state and app.run is run and app.map_scene is scene
     assert state.head == head and app.battle is None
     assert app.editor.start_label == "返回地图"
-    assert "正式远征" in app.editor.context_text
+    assert "林海远征" in app.editor.context_text
     assert app.editor.plugin_entries() == []
     app.update(1.5)
     app.draw()
@@ -63,9 +63,8 @@ def main():
     click(app, prep_rect.center)
     assert app.state == "deck" and app.prep_context == "map"
 
-    # 装入插件：整备右侧插件架应能读到顺序、名称、说明
-    installed = ["PLG_STATIC_INLINE", "PLG_OPTIMIZER",
-                 "PLG_MEM_DEFRAG", "PLG_CACHE_WARMUP"]
+    # 装入插件（初始 3 槽）：整备左侧插件架应能读到顺序、名称、说明
+    installed = ["PLG_STATIC_INLINE", "PLG_OPTIMIZER", "PLG_MEM_DEFRAG"]
     for i, pid in enumerate(installed):
         result = pr.install_plugin(app.run, pid)
         assert result.get("ok"), result
@@ -73,7 +72,7 @@ def main():
     entries = app.editor.plugin_entries()
     assert [e["id"] for e in entries] == installed
     assert [e["name"] for e in entries] == [
-        "静态内联", "编译器优化", "内存整理", "缓存预热"]
+        "静态内联", "编译器优化", "内存整理"]
     assert all(e["desc"] for e in entries)
     app.update(0.05)
     app.draw()

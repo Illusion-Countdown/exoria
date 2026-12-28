@@ -15,7 +15,7 @@ from memory_run.const import (
 )
 from memory_run.platform import audio
 from memory_run.run.mapstate import (
-    MERGE_COST, REVERT_COST, REWIND_LIMIT, JUMP_LIMIT,
+    MERGE_LIMIT, REVERT_LIMIT, REWIND_LIMIT, JUMP_LIMIT,
 )
 from memory_run.content.level_catalog import (
     BOSS_FALLBACK_LEVEL as _BOSS_FALLBACK_LEVEL,
@@ -114,12 +114,12 @@ def _clean_preview_text(value):
 
 @lru_cache(maxsize=1)
 def _preview_tables():
-    """一次性读入事件、奖励、关卡表，供 hover / 右侧预览显示真实名称与概况。"""
+    """一次性读入事件、奖励、惩罚、关卡表，供 hover / 右侧预览显示真实名称与概况。"""
     events, rewards, levels = {}, {}, {}
     try:
         from memory_run.content import content_pools
-        events = {str(e.get("id")): e for e in content_pools.load_events()}
-        rewards = {str(r.get("id")): r for r in content_pools.load_rewards()}
+        events = {str(e.get("id")): e for e in content_pools.load_events(layer="all")}
+        rewards = {str(r.get("id")): r for r in content_pools.load_rewards(layer="all")}
     except Exception:
         pass
     try:
@@ -141,8 +141,12 @@ def _node_level_code(commit):
     return ""
 
 
-def node_preview_info(commit):
-    """返回地图节点在 hover/右侧预览里显示的真实名称、概况和补充字段。"""
+def node_preview_info(commit, revealed=True):
+    """返回地图节点在 hover/右侧预览里显示的真实名称、概况和补充字段。
+
+    ``revealed=False`` 时，对未进入的 event / reward / punishment 节点统一隐藏具体标题，
+    只展示按色相区分的「林海事件」信号倾向（防止提前剧透或无脑绕开异变节点）。
+    """
     if not isinstance(commit, dict):
         return {"title": "未知节点", "summary": "", "facts": []}
     kind = commit.get("type", "battle")
@@ -155,6 +159,24 @@ def node_preview_info(commit):
                     "facts": []}
         return {"title": fallback, "summary": "占位房间：内容暂未开放。",
                 "facts": []}
+    if not revealed and kind in ("event", "reward", "punishment"):
+        if kind == "reward":
+            return {
+                "title": "澄光事件",
+                "summary": "泛着翡翠微光的林海事件信号：高概率为正向补给与成长强化，进入后揭晓具体内容。",
+                "facts": [("信号色相", "翠绿 · 澄光"), ("收益倾向", "偏向正向补给")],
+            }
+        if kind == "punishment":
+            return {
+                "title": "异变事件",
+                "summary": "剧烈脉动的绯紫异常信号：高概率需承受系统代价，但小概率（25%–30%）触发异变逆转，免疫代价并爆发强力增强！",
+                "facts": [("信号色相", "绯紫 · 高危异变"), ("博弈机制", "约 25-30% 逆转暴击")],
+            }
+        return {
+            "title": "林海事件",
+            "summary": "林海中的天青事件信号：可能偶遇原住民、交易官或未知奇遇，进入后揭晓。",
+            "facts": [("信号色相", "天青 · 常规事件"), ("收益倾向", "随机奇遇与抉择")],
+        }
     events, rewards, levels = _preview_tables()
     if kind == "event":
         event = events.get(str(commit.get("event") or ""))
@@ -204,6 +226,15 @@ def node_preview_info(commit):
             if level.get("danger") is not None:
                 facts.append(("危险度", str(level.get("danger"))))
             return {"title": title, "summary": summary, "facts": facts}
+    elif kind == "punishment":
+        from memory_run.content import content_pools
+        pun = content_pools.get_punishment(str(commit.get("punishment") or ""))
+        if pun:
+            title = _clean_preview_text(pun.get("title")) or fallback
+            summary = _clean_preview_text(pun.get("body") or type_desc)
+            opts = pun.get("options") or []
+            facts = [("类型", "系统惩罚"), ("选项", "%d 项代价择一" % len(opts))] if opts else [("类型", "系统惩罚")]
+            return {"title": title, "summary": summary or type_desc, "facts": facts}
     elif kind == "start":
         return {"title": "起点", "summary": "从 HEAD 出发，选择一条前进路线。",
                 "facts": []}
@@ -279,6 +310,7 @@ def _dashed_polyline(screen, color, pts, dash=12.0, gap=9.0, width=2):
 
 class MapScene:
     """Git 路线图渲染与交互。"""
+    HIDE_UNVISITED_EVENTS = False
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
                  merge_fn=None, revert_fn=None, rewind_fn=None, jump_fn=None):
@@ -451,11 +483,12 @@ class MapScene:
         if ev.type == pygame.MOUSEWHEEL:
             if self.legend_detail:
                 return None
-            pos = pygame.mouse.get_pos()
+            pos = getattr(ev, "pos", None) or getattr(self, "_mouse_pos", self._view_rect().center)
             if self._view_rect().collidepoint(pos):
                 self._zoom_at(pos, ev.y)
             return None
         if ev.type == pygame.MOUSEMOTION:
+            self._mouse_pos = ev.pos
             if self.dragging:
                 self._drag_to(ev.pos)
                 return None
@@ -550,77 +583,51 @@ class MapScene:
         ok, reason = self.map.can_merge(cid)
         if not ok:
             audio.play("deny")
-            self.notice = reason or "当前不能 merge"
+            self.notice = reason or "当前不能 MERGE"
             self.notice_t = 1.6
             return
         done = False
         if self.merge_fn is not None:
             done = bool(self.merge_fn(cid))
+        elif self.jump_fn is not None:
+            done = bool(self.jump_fn(cid))
         if done:
             audio.play("select")
-            self.notice = "Merge 完成：节点已验证"
-            self.notice_t = 1.8
+            self.notice = "MERGE 分支合并完成：已连通并附加随机效应"
+            self.notice_t = 2.0
             self.hover_action = None
         else:
             audio.play("deny")
-            self.notice = self.map.last_error or "merge 失败"
+            self.notice = self.map.last_error or "MERGE 失败"
             self.notice_t = 1.6
 
     def _try_revert(self, cid):
         ok, reason = self.map.can_revert(cid)
         if not ok:
             audio.play("deny")
-            self.notice = reason or "当前不能 revert"
+            self.notice = reason or "当前不能 REVERT"
             self.notice_t = 1.6
             return
         done = False
         if self.revert_fn is not None:
             done = bool(self.revert_fn(cid))
+        elif self.rewind_fn is not None:
+            done = bool(self.rewind_fn())
         if done:
             audio.play("select")
-            self.notice = "已回退"
-            self.notice_t = 1.6
+            self.notice = "REVERT 已撤销上一步提交并还原快照"
+            self.notice_t = 1.8
             self._sync_head()
         else:
             audio.play("deny")
-            self.notice = self.map.last_error or "revert 失败"
+            self.notice = self.map.last_error or "REVERT 失败"
             self.notice_t = 1.6
 
     def _try_rewind(self):
-        ok, reason = self.map.can_rewind()
-        if not ok:
-            audio.play("deny")
-            self.notice = reason or "当前不能回溯"
-            self.notice_t = 1.6
-            return
-        done = bool(self.rewind_fn()) if self.rewind_fn is not None else False
-        if done:
-            audio.play("select")
-            self.notice = "已回溯：退回上一房间并撤销结算"
-            self.notice_t = 1.8
-            self._sync_head()
-        else:
-            audio.play("deny")
-            self.notice = self.map.last_error or "回溯失败"
-            self.notice_t = 1.6
+        self._try_revert(None)
 
     def _try_jump(self, cid):
-        ok, reason = self.map.can_jump(cid)
-        if not ok:
-            audio.play("deny")
-            self.notice = reason or "当前不能跳跃"
-            self.notice_t = 1.6
-            return
-        done = bool(self.jump_fn(cid)) if self.jump_fn is not None else False
-        if done:
-            audio.play("select")
-            self.notice = "已跳到 %s" % cid
-            self.notice_t = 1.8
-            self._sync_head()
-        else:
-            audio.play("deny")
-            self.notice = self.map.last_error or "跳跃失败"
-            self.notice_t = 1.6
+        self._try_merge(cid)
 
     def _do_action(self, action):
         if action == "enter":
@@ -734,9 +741,9 @@ class MapScene:
         blit_text(screen, self.map.data.get("title", ""),
                   (right.right - 34, right.centery - 15), 16, TEXT_DIM,
                   anchor="midright")
-        stock = "回溯 %d/%d  ·  跳跃 %d/%d" % (
-            getattr(self.map, "rewind_left", 0), REWIND_LIMIT,
-            getattr(self.map, "jump_left", 0), JUMP_LIMIT)
+        stock = "MERGE %d/%d  ·  REVERT %d/%d" % (
+            getattr(self.map, "merge_left", 0), MERGE_LIMIT,
+            getattr(self.map, "revert_left", 0), REVERT_LIMIT)
         blit_text(screen, stock, (right.right - 34, right.centery + 17), 14,
                   TEXT_MID, anchor="midright")
 
@@ -964,7 +971,8 @@ class MapScene:
         kind = commit.get("type", "battle")
         label, col, _desc = TYPE_META.get(kind, ("未知", DIM, ""))
         state = self._state_of(cid)
-        info = node_preview_info(commit)
+        revealed = (not getattr(self, "HIDE_UNVISITED_EVENTS", False)) or (cid in self.map.cleared)
+        info = node_preview_info(commit, revealed=revealed)
         title = info["title"]
         summary = info.get("summary") or ""
         summary_lines = self._wrap_text(summary, 13, 380, max_lines=2) if summary else []
@@ -1009,20 +1017,17 @@ class MapScene:
         actions = []
         if self.enter_fn and cid in self.map.reachable():
             actions.append(("enter", "确认进入", CYAN))
-        if self.merge_fn and self.map.can_merge(cid)[0]:
-            actions.append(("merge", "Merge 到此 · %d GOP" % MERGE_COST,
-                            GOLD))
-        if (self.revert_fn and cid != self.map.head
+        if (self.merge_fn or self.jump_fn) and self.map.can_merge(cid)[0]:
+            actions.append(("merge", "MERGE 合并到此 · 剩 %d 次（随机效应/35%%冲突）"
+                            % self.map.merge_left, GOLD))
+        if ((self.revert_fn or self.rewind_fn)
                 and self.map.can_revert(cid)[0]):
-            actions.append(("revert", "Revert 到此 · %d GOP" % REVERT_COST,
-                            PURPLE))
-        if (self.rewind_fn and cid == self.map.head
-                and self.map.can_rewind()[0]):
-            actions.append(("rewind", "回溯 · 退回上一间（剩 %d 次）"
-                            % self.map.rewind_left, GREEN))
-        if self.jump_fn and self.map.can_jump(cid)[0]:
-            actions.append(("jump", "跳跃到此 · 剩 %d 次" % self.map.jump_left,
-                            GOLD))
+            prev = self.map.revert_target()
+            label = ("REVERT 撤销上一步 · 剩 %d 次" % self.map.revert_left
+                     if cid == self.map.head
+                     else "REVERT 退回此处 · 剩 %d 次" % self.map.revert_left)
+            if prev:
+                actions.append(("revert", label, PURPLE))
         return actions
 
     def _wrap_text(self, text, size, max_width, bold=False, max_lines=2):
@@ -1166,7 +1171,7 @@ class MapScene:
                 hint = "当前不可进入"
             blit_text(screen, hint, (rect.centerx, rect.bottom - 70), 15,
                       TEXT_DIM, anchor="center")
-        blit_text(screen, "点击按钮确认 · 回溯/跳跃消耗库存 · Merge/Revert 改变 Git 历史",
+        blit_text(screen, "点击按钮确认 · MERGE 跨支线合并（随机效应/35%冲突） · REVERT 单步撤销",
                   (rect.centerx, rect.bottom - 28), 12, DIM2, anchor="center")
 
     # ------------------------------------------------------------ 图标

@@ -90,7 +90,7 @@ def test_cone_geometry_and_locked_facing():
         b = make_battle()
         b.final_enter_p2()
         boss = b.final_boss
-        b.hp = 100.0
+        b.hp = 80.0
         b.player_node.x = boss.x + (100.0 if front else -100.0)
         b.player_node.y = boss.y
         b.final_p2_start_action(boss, "row_scan")
@@ -112,13 +112,13 @@ def test_cone_geometry_and_locked_facing():
     boss.data["final_p2_rest_t"] = 0.0
     boss.data["final_action_t"] = 0.0
     b.final_p2_boss_ai(boss, 0.01)
-    assert b.hp == 100.0
+    assert b.hp == 80.0
 
     b, boss = setup(front=True)
     boss.data["final_p2_rest_t"] = 0.0
     boss.data["final_action_t"] = 0.0
     b.final_p2_boss_ai(boss, 0.01)
-    assert b.hp == 92.0
+    assert b.hp == 72.0
 
 
 def test_mark_attach_target_is_fixed_at_windup():

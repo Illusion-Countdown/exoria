@@ -63,7 +63,7 @@ def main():
 
     b = make_battle()
     free = b.deck.grid.free_count()
-    assert free == 20, free
+    assert free == 16, free
     r = BattleRenderer()
     full = pygame.Surface((2560, 1440))
     grid_rect = pygame.Rect(60, 246, 312, 189)
@@ -73,7 +73,7 @@ def main():
     used_fill = dim(T.UI_AMBER, 0.46)
     free_fill = dim(T.UI_CYAN, 0.16)
     for used, used_cells in ((0.0, 0), (5.0, 5), (4.2, 5),
-                             (4.0, 4), (20.0, 20)):
+                             (4.0, 4), (16.0, 16)):
         b.work_used = used
         full.fill((0, 0, 0))
         r.draw_memory(full, b)
@@ -85,14 +85,12 @@ def main():
             got = full.get_at((px, py))[:3]
             want = used_fill if i < used_cells else free_fill
             assert got == want, ("left", used, i, (rr, cc), got, want)
-        # WORK 下方仍是 STATUS 同款分段横条（不是被删掉，也不是按点变色）。
+        # WORK 下方仍是 STATUS 同款分段横条（右上重复 WORK 条已去重删除）。
         frac = 1 - used / float(free)
         assert_seg_bar(full, 60, 480, 312, 10, 3, frac,
                        T.UI_CYAN, T.UI_AMBER_X)
         full.fill((0, 0, 0))
         r.draw_top(full, b)
-        assert_seg_bar(full, 2170, 48, 224, 10, 3, frac,
-                       T.UI_CYAN, T.UI_AMBER_X)
     print("WORK HUD OK")
 
 

@@ -59,17 +59,21 @@ def main():
     app.draw()
     assert scene._view_rect().collidepoint(scene._node_screen(scene.map.start))
 
-    # 左面板展开 -> 地图区域缩窄，整备入口跟着右移但没被左面板盖住
+    # 左面板展开 -> 以浮层形式打开，不挤压地图区域；整备入口自动避让不被左面板盖住
+    view_before = scene._view_rect().copy()
+    node_before = scene._node_screen(scene.map.start)
     click(app, scene._left_tab_rect().center)
     assert scene.left_open
     app.draw()
-    assert scene._view_rect().x == 550
+    assert scene._view_rect() == view_before, "左面板展开不应挤压地图视口"
+    assert scene._node_screen(scene.map.start) == node_before, "左面板展开不应挤偏节点"
     assert app.ui["map_prep"].x > 522
-    # 右面板展开 -> 区域再缩窄，入口仍在可见地图左下角
+    # 右面板展开 -> 以浮层形式打开，地图区域依然保持完整不挤压
     click(app, scene._right_tab_rect().center)
     assert scene.right_open
     app.draw()
-    assert scene._view_rect().right == 1910
+    assert scene._view_rect() == view_before, "右面板展开不应挤压地图视口"
+    assert scene._node_screen(scene.map.start) == node_before, "右面板展开不应挤偏节点"
     assert app.ui["map_prep"].right < 1938
     # 收/展之后仍可点节点展开事件
     click(app, scene._left_close_rect().center)
@@ -91,8 +95,9 @@ def main():
     app.update(0.05)
     app.draw()
     wh = app.editor
-    assert {"start", "back", "repair"} <= set(wh.buttons)
-    assert wh.buttons["start"].x == 52 and wh.buttons["repair"].x > wh.buttons["start"].right
+    assert {"start", "back", "repair", "merge"} <= set(wh.buttons)
+    assert wh.buttons["start"].x < wh._char_rect.x and wh.buttons["repair"].bottom < wh.buttons["start"].top
+    assert not wh.buttons["repair"].colliderect(wh.buttons["merge"])
     # 按住卡牌时按 R：实际旋转 90°（占格宽高互换），右键可取消持牌
     app.draw()
     asym_rect, asym_card = next(

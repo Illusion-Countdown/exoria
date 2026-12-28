@@ -11,10 +11,14 @@ from memory_run.content import (
 )
 from memory_run.const import clamp
 
-MAX_HP = 100
-REF_START = 3
-EXPANSIONS = [(5, 5), (6, 6), (6, 7), (7, 7), (7, 7), (7, 7)]
-DEFAULT_DECK = ("CUT", "SWEEP", "ECC")
+MAX_HP = 80
+REF_START = 1
+REF_MAX = 2
+SHOP_SLOTS_START = 4
+SHOP_SLOTS_MAX = 8
+SHOP_LOYALTY_STEP = 3
+EXPANSIONS = [(5, 4), (5, 5), (6, 5), (6, 6), (7, 6), (7, 7)]
+DEFAULT_DECK = ("CUT", "STRIKE", "SHIELD")
 
 
 class RunState:
@@ -41,7 +45,15 @@ class RunState:
         self.write_power_bonus = 0.0     # 「指令强化」：WRITE 基础伤害加成
         self.write_damage_pct = 0.0      # 「写入增幅」：WRITE 伤害百分比加成
         self.backpack_capacity = 0       # 「背包扩容」：背包格数
+        self.hand_limit_bonus = 0        # 「线程派生」等永久手牌上限加成（基础 3，总计最多 5）
+        self.shop_mem_expands = 0        # 商店页框扩容已购买次数（兼容字段）
+        self.stat_upgrades = {}          # 商店系统调优已购买次数 {key: count}
+        self.shop_slot_count = SHOP_SLOTS_START  # 商店货架格数（初始 4，最高 8）
+        self.shop_purchases = 0          # 商店累计交易次数（每 3 次自动扩 1 槽）
+        self.shop_direct_expands = 0     # 在商店直接打点店主扩容的次数
         self.refs = REF_START
+        self.ref_shop_bought = False     # 商店稀缺 REF 锚点整局限购标记
+        self.pending_merge_buffs = []    # MERGE 触发的待生效战斗增益/冲突列表
         self.shards = 0
         self.score = 0
         self.step = 0
@@ -50,7 +62,8 @@ class RunState:
         # 插件系统（#260）：有序插件架、可变名额、持久计数与套装完成标记。
         # 战斗内临时状态放在 run.plugin_session，不进存档。
         self.plugins = []
-        self.plugin_capacity = 4
+        self.plugin_vault = []
+        self.plugin_capacity = 3
         self.plugin_state = {
             "uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": [],
         }
@@ -240,6 +253,38 @@ class RunState:
             if self.deck.grid.auto_place(card):
                 self.deck.vault.remove(card)
 
+    def expand_shop_slots(self, delta=1):
+        """永久扩展商店货架槽位（上限 SHOP_SLOTS_MAX=8），返回实际新增格数。"""
+        before = max(SHOP_SLOTS_START, int(getattr(self, "shop_slot_count", SHOP_SLOTS_START) or SHOP_SLOTS_START))
+        after = min(SHOP_SLOTS_MAX, before + max(0, int(delta or 0)))
+        self.shop_slot_count = after
+        return after - before
+
+    def next_memory_step(self):
+        """预览下一次 +1 行/列 内存扩容后的目标尺寸（优先扩展较短边，上限 7×7）。"""
+        g = self.deck.grid
+        w, h = int(g.w), int(g.h)
+        if w >= 7 and h >= 7:
+            return (w, h, 0)
+        if w <= h and w < 7:
+            nw, nh = w + 1, h
+        elif h < 7:
+            nw, nh = w, h + 1
+        else:
+            nw, nh = min(7, w + 1), h
+        return (nw, nh, nw * nh - w * h)
+
+    def expand_memory_step(self):
+        """永久扩展一行或一列内存格（上限 7×7），同步更新插件基准网格。"""
+        g = self.deck.grid
+        ow, oh = int(g.w), int(g.h)
+        nw, nh, added = self.next_memory_step()
+        if added <= 0:
+            return ((ow, oh), (ow, oh), 0)
+        self._expand_to(nw, nh)
+        self.plugin_base_grid = (nw, nh)
+        return ((ow, oh), (nw, nh), added)
+
     # ------------------------------------------------------------ 画质
     def set_rd(self, idx):
         self.rd_choice = clamp(int(idx), 0, 2)
@@ -331,6 +376,8 @@ class RunState:
     def _shop_price(self, base_price):
         """插件商店折扣：应用 ``shop_price`` 常驻修正后向下取整，最低 0。"""
         base = max(0.0, float(base_price))
+        if not getattr(self, "plugins", None):
+            return max(0, int(math.floor(base + 1e-9)))
         try:
             from memory_run.run import plugin_runtime as pr
             value = pr.stat_total(self, "shop_price", base)
@@ -391,6 +438,7 @@ class RunState:
                 "rarity": pdef.get("rarity", 0),
                 "name": pdef.get("name") or pid,
                 "desc": pdef.get("desc") or "",
+                "origin": pdef.get("origin") or "",
                 "layer": str(layer),
             })
         return items
@@ -441,12 +489,16 @@ class RunState:
         return False, "未知商品类型"
 
     def card_sell_price(self, card):
-        base = 2 + int(CARD_DEFS[card.key].get("rarity", 0)) * 2
-        return base
+        """卡牌回收价：严格低于买入价（防会员折扣套利），++ 牌额外 +1 碎片。"""
+        rarity = int(CARD_DEFS[card.key].get("rarity", 0))
+        bonus = 1 if getattr(card, "up", False) else 0
+        return max(1, 1 + rarity + bonus)
 
-    def sell_card(self, card):
-        """整备界面拖到 SELL：把不要的卡换成碎片。"""
+    def sell_card(self, card, allow_last=False):
+        """商店或整备界面出售不要的卡换取碎片（默认保底留 1 张牌）。"""
         if card is None or card not in self.deck.cards:
+            return 0
+        if not allow_last and len(self.deck.cards) <= 1:
             return 0
         price = self.card_sell_price(card)
         self.deck.grid.remove(card)

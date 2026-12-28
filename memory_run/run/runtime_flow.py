@@ -8,6 +8,9 @@
 
 会话只做选择与调 :mod:`memory_run.run.event_effects`；不负责切换 App 状态或保存。
 """
+import hashlib
+import random
+
 from memory_run.run import event_effects
 
 
@@ -16,8 +19,9 @@ class RuntimeSessionError(ValueError):
 
 
 class RuntimeSession:
-    def __init__(self, commit_id, kind, content, complete_node=True, exit_event=False):
-        if kind not in ("event", "reward"):
+    def __init__(self, commit_id, kind, content, complete_node=True,
+                 exit_event=False, skip_dialogue=False):
+        if kind not in ("event", "reward", "punishment"):
             raise RuntimeSessionError("未知房间类型: %r" % kind)
         if not isinstance(content, dict):
             raise RuntimeSessionError("房间缺少内容")
@@ -26,16 +30,55 @@ class RuntimeSession:
         self.content = content
         self.complete_node = bool(complete_node)
         self.exit_event = bool(exit_event)
-        self.selected = None                  # 事件：选项下标；奖励：下标列表
+        self.selected = None                  # 事件/惩罚：选项下标；奖励：下标列表
         self.result = None
+        self.anomaly_triggered = False        # 高危异变事件是否触发小概率逆转暴击
         self.error = ""
+        body_lines = [ln for ln in (content.get("body") or []) if str(ln).strip()]
+        self.dialogue_idx = 0
+        # 奖励房无前段对话；无头/显式跳过模式直接进入选项阶段以保持测试兼容。
+        self.dialogue_done = bool(
+            skip_dialogue or kind == "reward" or len(body_lines) == 0
+            or content.get("structure") == "linear"
+        )
         if kind == "reward":
             self.phase = "choose"
             self.selected = []
+        elif kind == "punishment":
+            self.phase = "choose" if content.get("options") else "intro"
         elif content.get("structure") == "linear":
             self.phase = "intro"
         else:
             self.phase = "choose"
+
+    @property
+    def dialogue_lines(self):
+        return [str(ln).strip() for ln in (self.content.get("body") or []) if str(ln).strip()]
+
+    def advance_dialogue(self):
+        """推进一句 AVG 对话；到达最后一句后展开决策选项。"""
+        if self.dialogue_done:
+            return False
+        total = len(self.dialogue_lines)
+        if self.dialogue_idx + 1 < total:
+            self.dialogue_idx += 1
+        else:
+            self.dialogue_done = True
+        return True
+
+    def skip_dialogue(self):
+        """跳过剩余对话，直接展示选项卡片。"""
+        self.dialogue_done = True
+        self.dialogue_idx = max(0, len(self.dialogue_lines) - 1)
+        return True
+
+    def replay_dialogue(self):
+        """从头重看本次事件的对话剧情。"""
+        if self.dialogue_lines:
+            self.dialogue_idx = 0
+            self.dialogue_done = False
+            return True
+        return False
 
     @property
     def title(self):
@@ -75,6 +118,26 @@ class RuntimeSession:
             return True
         return False
 
+    def _emit_event_finished(self, run):
+        """触发插件事件完成钩子（如 PLG_RECEIPT 事件回执、PLG_EVENT_DIVIDEND），仅结算后执行一次。"""
+        if self.kind != "event" or self.selected is None:
+            return
+        try:
+            from memory_run.run import plugin_runtime as pr
+            opt = self.options[self.selected]
+            cost_hp = sum(
+                max(0, -int(e.get("delta", 0) or 0))
+                for e in (opt.get("cost") or [])
+                if e.get("type") == "hp" and int(e.get("delta", 0) or 0) < 0
+            )
+            pr.dispatch_hook(run, "MAP_EVENT_FINISHED", {
+                "event_id": self.content.get("id", ""),
+                "commit_id": self.commit_id,
+                "cost_hp": cost_hp,
+            })
+        except Exception:
+            pass
+
     def confirm_event(self, run):
         """确认所选事件选项：原子结算；成功后进入只显示该分支反馈的阶段。"""
         if self.kind != "event" or self.phase != "preview" or self.selected is None:
@@ -84,6 +147,66 @@ class RuntimeSession:
         self.result = result
         if not result.get("ok"):
             self.error = "；".join(result.get("errors") or ["结算失败"])
+            return False
+        self.error = ""
+        self.phase = "feedback"
+        self._emit_event_finished(run)
+        return True
+
+    # ------------------------------------------------------------ 高危异变（原惩罚房）
+    def _roll_anomaly(self, run, option):
+        """基于本局 seed + 节点 ID + 选项 ID 的确定性判定（防反复进出刷概率）。"""
+        chance = float(option.get("anomaly_chance") or 0.0)
+        if chance <= 0.0 or not option.get("anomaly_gain"):
+            return False
+        seed = int(getattr(run, "seed", 0) or 0)
+        raw = "%s:%s:%s" % (seed, str(self.commit_id), str(option.get("id") or ""))
+        digest = hashlib.blake2b(raw.encode("utf-8"), digest_size=8).digest()
+        val = int.from_bytes(digest, "big") / float(1 << 64)
+        return val < chance
+
+    def choose_punishment(self, run, index):
+        """高危异变结算：高概率承受代价，小概率（25%-30%）触发异变逆转免疫代价并获得强力正面增强。"""
+        if self.kind != "punishment" or self.phase != "choose":
+            return False
+        if isinstance(index, bool) or not isinstance(index, int) or \
+                index < 0 or index >= len(self.options):
+            self.error = "选项不存在"
+            return False
+        option = self.options[index]
+        errors = event_effects.check_option(run, option)
+        if errors:
+            self.error = errors[0]
+            return False
+        self.anomaly_triggered = False
+        if self._roll_anomaly(run, option):
+            log, errs = event_effects.apply_effects(run, list(option.get("anomaly_gain") or []))
+            if not errs:
+                self.anomaly_triggered = True
+                self.result = {"ok": True, "log": log, "errors": [], "anomaly_triggered": True}
+                self.selected = index
+                self.error = ""
+                self.phase = "feedback"
+                return True
+        result = event_effects.apply_option(run, option)
+        self.result = result
+        if not result.get("ok"):
+            self.error = "；".join(result.get("errors") or ["结算失败"])
+            return False
+        self.selected = index
+        self.error = ""
+        self.phase = "feedback"
+        return True
+
+    def confirm_punishment(self, run):
+        """无选项的强制惩罚房直接执行惩罚效果并进入反馈。"""
+        if self.kind != "punishment" or self.phase != "intro":
+            return False
+        effects = list(self.content.get("cost") or self.content.get("effects") or [])
+        log, errors = event_effects.apply_effects(run, effects)
+        self.result = {"ok": not errors, "log": log, "errors": errors}
+        if errors:
+            self.error = "；".join(errors)
             return False
         self.error = ""
         self.phase = "feedback"
@@ -139,7 +262,7 @@ class RuntimeSession:
     # ------------------------------------------------------------ 收尾
     @property
     def can_finish(self):
-        if self.kind == "reward":
+        if self.kind in ("reward", "punishment"):
             return self.phase == "feedback"
         if self.content.get("structure") == "linear":
             return self.phase == "after"
@@ -151,5 +274,10 @@ class RuntimeSession:
         if idx is None or not isinstance(idx, int) or idx < 0 or idx >= len(self.options):
             return None
         opt = self.options[idx]
-        return {"label": opt.get("label", ""), "cost": list(opt.get("cost") or []),
-                "gain": list(opt.get("gain") or []), "feedback": opt.get("feedback", "")}
+        return {
+            "label": opt.get("label", ""),
+            "requires": list(opt.get("requires") or []),
+            "cost": list(opt.get("cost") or []),
+            "gain": list(opt.get("gain") or []),
+            "feedback": opt.get("feedback", ""),
+        }

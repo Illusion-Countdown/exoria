@@ -127,7 +127,8 @@ class GcMixin:
         self._defer_clear = getattr(self, "_defer_clear", 0) + 1
         try:
             if any(m is self.player_node for m in members):
-                self.die("alias")
+                if not self.try_ref_revive("alias"):
+                    self.die("alias")
             for m in members:
                 if m is not self.player_node and m.alive:
                     self.kill_node(m, source="alias")
@@ -340,8 +341,9 @@ class GcMixin:
             return
         # 同帧最高优先级：玩家死亡判负 > 超时判负 > 核心击破/清场胜利。
         if self.hp <= 0 or (self.player_node is not None and not self.player_node.alive):
-            self.die("hp")
-            return
+            if not self.try_ref_revive("hp"):
+                self.die("hp")
+                return
         if getattr(self, "final_state", None) is not None and \
                 self.final_state.active:
             return

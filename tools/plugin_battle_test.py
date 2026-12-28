@@ -150,7 +150,7 @@ def test_stat_queries_and_damage_scopes():
     assert b.plugin_card_max_uses(card) == 1
 
     n = _enemy(b, hp=1000.0)
-    base = getattr(b, "power", 14.5) * b.damage_mult()
+    base = getattr(b, "power", b.WRITE_POWER) * b.damage_mult()
     write_dmg = b.plugin_stat("write_damage", base, {"enemy_kind": n.kind})
     all_mult = b.plugin_stat("all_damage", 1.0, {"enemy_kind": n.kind})
     b.mouse = (n.x, n.y)
@@ -171,17 +171,17 @@ def test_capacity_clamps_and_boss_recalc():
     _install(run, "PLG_FULL_POWER", "PLG_MEMORY_COMPRESS")
     b = _playing(run)
     assert b.hand_limit == 2 and b.hand.total() == 2
-    assert (b.deck.grid.w, b.deck.grid.h) == (4, 3)
+    assert (b.deck.grid.w, b.deck.grid.h) == (5, 2)
     assert len(b.deck.cards) == 24
     assert all(
-        (not c.anchor) or (c.anchor[0] + c.shape[1] <= 3
-                           and c.anchor[1] + c.shape[0] <= 4)
+        (not c.anchor) or (c.anchor[0] + c.shape[1] <= 2
+                           and c.anchor[1] + c.shape[0] <= 5)
         for c in b.deck.cards)
 
     run.bosses_cleared = 1
     run._expand_after_boss()
-    assert run.plugin_base_grid == (6, 6)
-    expected = memory_grid_size(6, 6, int(6 * 6 * 0.5))
+    assert run.plugin_base_grid == (5, 5)
+    expected = memory_grid_size(5, 5, int(5 * 5 * 0.5))
     assert (b.deck.grid.w, b.deck.grid.h) == expected
     b.plugin_end_battle()
 
@@ -196,11 +196,12 @@ def test_capacity_clamps_and_boss_recalc():
 def test_effect_host_damage_heal_buff_and_time():
     data = _data_with_extra()
     run = _run(data)
+    run.plugin_capacity = 4
     _install(run, "PLG_HOST", "PLG_HEAL", "PLG_BUFF", "PLG_TIME")
     b = _playing(run)
     n = _enemy(b, hp=1000.0)
     b.hp = b.run.hp = 50.0
-    base = getattr(b, "power", 14.5) * b.damage_mult()
+    base = getattr(b, "power", b.WRITE_POWER) * b.damage_mult()
     assert b.plugin_session.activate("PLG_BUFF")["ok"]
     assert b.plugin_stat("write_damage", base, {}) == base + 8
     b.mouse = (n.x, n.y)
@@ -228,14 +229,14 @@ def test_dodge_uses_run_rng_and_skips_hurt():
     b = _playing(run)
     assert b.plugin_dodge_chance() == 0.5
     for seed, should_dodge in ((7, True), (2, False)):
-        b.hp = b.run.hp = 100.0
+        b.hp = b.run.hp = 70.0
         b.iframe = 0.0
         b.run.rng = random.Random(seed)
         expected = random.Random(seed).random() < 0.5
         assert expected is should_dodge
         b.damage_player(10.0, force=True)
-        assert (b.hp == 100.0) is should_dodge
-        assert b.hp == (100.0 if should_dodge else 90.0)
+        assert (b.hp == 70.0) is should_dodge
+        assert b.hp == (70.0 if should_dodge else 60.0)
     print("[ok] dodge_chance 由本局种子 RNG 判定，闪避时 HP 不变")
 
 
@@ -264,14 +265,14 @@ def test_condition_and_status_effects():
     run = _run(data)
     _install(run, "PLG_COND", "PLG_ADDDEAD", "PLG_ACTIVE")
     b = _playing(run)
-    b.hp = b.run.hp = 40.0
+    b.hp = b.run.hp = 35.0
     b.plugin_hook("BATTLE_WRITE_HIT", {"hit": True})
-    assert b.hp == 42.0, (b.hp, b.run.hp)
+    assert b.hp == 37.0, (b.hp, b.run.hp)
     before_dead = len(b.deck.grid.dead)
     b.iframe = 0.0
-    b.hp = b.run.hp = 90.0
+    b.hp = b.run.hp = 70.0
     b.damage_player(5.0, force=True)
-    assert len(b.deck.grid.dead) >= min(25, before_dead + 2)
+    assert len(b.deck.grid.dead) >= min(16, before_dead + 2)
     if b.deck.grid.dead:
         before = len(b.deck.grid.dead)
         assert b.plugin_session.activate("PLG_ACTIVE")["ok"]

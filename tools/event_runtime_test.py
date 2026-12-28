@@ -55,14 +55,14 @@ def test_engine():
     run = RunState(seed=5, deck_keys=["CUT"])
     run.hp = 50
     gift = cp.get_event("EV_RETRY_THIRTEEN")["options"][0]
-    assert gift["gain"] == [{"type": "grant_plugin", "id": "PLG_CRON_WRITE"}]
-    assert ee.apply_option(run, gift)["ok"] and run.plugins == ["PLG_CRON_WRITE"] and run.hp == 44.0
+    assert gift["gain"][0] == {"type": "grant_plugin", "id": "PLG_CRON_WRITE"}
+    assert ee.apply_option(run, gift)["ok"] and run.plugins == ["PLG_CRON_WRITE"] and run.hp == 38.0
     after = snapshot(run)
     assert not ee.apply_option(run, gift)["ok"] and snapshot(run) == after
-    run.plugins = ["PLG_COPY", "PLG_PARITY_BIT", "PLG_MEM_DEFRAG", "PLG_CRON_WRITE"]
+    run.plugins = ["PLG_COPY", "PLG_PARITY_BIT", "PLG_CRON_WRITE"]
     before = snapshot(run)
     assert not ee.apply_option(run, gift)["ok"] and snapshot(run) == before
-    assert ee.apply_effects(run, [{"type": "plugin_capacity", "delta": 1}])[1] == [] and run.plugin_capacity == 5
+    assert ee.apply_effects(run, [{"type": "plugin_capacity", "delta": 1}])[1] == [] and run.plugin_capacity == 4
     pool_run = RunState(seed=6, deck_keys=["CUT"])
     assert ee.apply_effects(pool_run, [{"type": "grant_plugin", "pool": "runtime_plugin"}])[1] == []
     assert len(pool_run.plugins) == 1 and pool_run.plugins[0].startswith("PLG_")
@@ -74,7 +74,7 @@ def test_engine():
     # #258：满容量 grant_plugin 需要替换；取消/非法替换不扣代价并完整回滚，包括套标记。
     run = RunState(seed=11, deck_keys=["CUT"])
     run.hp = 80
-    run.plugins = ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_COPY"]
+    run.plugins = ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_COPY"]
     plain_opt = {"cost": [{"type": "hp", "delta": -6}],
                  "gain": [{"type": "grant_plugin", "id": "PLG_STATIC_INLINE"}]}
     before = snapshot(run)
@@ -85,9 +85,9 @@ def test_engine():
     assert not bad_replace["ok"] and snapshot(run) == before
     replaced = ee.apply_option(run, plain_opt, replacements="PLG_COPY")
     assert replaced["ok"], replaced
-    assert run.plugins == ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_STATIC_INLINE"]
-    assert run.hp == 74.0 and run.plugin_capacity == 4
-    # #258：热插拔（失去 1 随机已装，获得 2 随机插件），同 seed 完全可复现。
+    assert run.plugins == ["PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_STATIC_INLINE"]
+    assert run.hp == 74.0 and run.plugin_capacity == 3
+    # 新第一层热插拔 A：自选卸下 1 枚旧插件 -> 插件容量 +1 + 随机 ++ 牌
     def _hot_run():
         r = RunState(seed=12, deck_keys=["CUT"])
         r.hp = 80
@@ -101,24 +101,12 @@ def test_engine():
     assert ee.check_option(r1, hot_opt) == []
     res1, res2 = ee.apply_option(r1, hot_opt), ee.apply_option(r2, hot_opt)
     assert res1["ok"] and res2["ok"], (res1, res2)
-    assert r1.plugins == r2.plugins and len(r1.plugins) == 3
-    assert len(set(r1.plugins)) == 3 and r1.plugin_capacity == 4
-    assert len(set(r1.plugins) & {"PLG_OPTIMIZER", "PLG_FULL_POWER"}) == 1
+    assert r1.plugins == r2.plugins and len(r1.plugins) == 1
+    assert r1.plugin_capacity == 4 and any(c.up for c in r1.deck.cards)
     fresh = RunState(seed=12, deck_keys=["CUT"])
     before = snapshot(fresh)
     assert ee.check_option(fresh, hot_opt), "没有已装插件时热插拔不可选"
     assert not ee.apply_option(fresh, hot_opt)["ok"] and snapshot(fresh) == before
-    full_hot = _hot_run()
-    full_hot.plugins += ["PLG_DEBUG_VIEW", "PLG_COPY"]
-    before = snapshot(full_hot)
-    assert any("需要先替换" in x for x in ee.check_option(full_hot, hot_opt)), \
-        "满容量时净增 1 枚的热插拔不可选，必须先腾出空位"
-    assert not ee.apply_option(full_hot, hot_opt)["ok"] and snapshot(full_hot) == before
-    narrow = _hot_run()
-    narrow.level = dict(narrow.level or {}, plugin_config={
-        "pool": ["PLG_OPTIMIZER", "PLG_FULL_POWER"], "capacity": 4})
-    assert any("没有足够的插件可授予" in x for x in ee.check_option(narrow, hot_opt)), \
-        "失去 1 后候选不足 2 时应判为不可选"
     # 两个授予逐枚走运行时；第三件组件自动合成守护进程（占 1 名额）。
     synth_run = RunState(seed=13, deck_keys=["CUT"])
     assert ee.apply_effects(synth_run, [
@@ -126,42 +114,55 @@ def test_engine():
         {"type": "grant_plugin", "id": "PLG_REDUNDANT_COPY"},
         {"type": "grant_plugin", "id": "PLG_PARITY_BIT"}])[1] == []
     assert synth_run.plugins == ["PLG_DAEMON"] and synth_run.plugin_state["completed_sets"] == ["SET_DAEMON"]
-    # #258：扩容事件以永久基础数值换名额；1 次 +1，容量上限 6，第三次不可选且零变化。
+    # 扩容事件：opt_1 降生命上限换插件槽，opt_2 降移速换 3 次回溯，opt_3 交回插件回血并加生命上限
     expand = cp.get_event("EV_PLUGIN_EXPANSION")
     ex = RunState(seed=14, deck_keys=["CUT"])
-    assert ex.max_hp == 115 and ex.speed == 268 and ex.plugin_capacity == 4
+    ex.map = MapState(mapgen.generate(0))
+    init_max_hp = ex.max_hp
     assert ee.apply_option(ex, expand["options"][0])["ok"]
-    assert ex.max_hp == 105 and ex.plugin_capacity == 5 and ex.hp <= ex.max_hp
+    assert ex.max_hp == init_max_hp - 6 and ex.plugin_capacity == 4 and ex.hp <= ex.max_hp
     assert ee.apply_option(ex, expand["options"][1])["ok"]
-    assert ex.speed == 244 and ex.plugin_capacity == 6
-    before = snapshot(ex)
-    third = ee.apply_option(ex, expand["options"][0])
-    assert not third["ok"] and any("最多 6" in x for x in third["errors"])
-    assert snapshot(ex) == before
-    # 全量 54 选项 + 奖励全部选项在真实 RunState 可结算
+    assert ex.speed == 258 and ex.map.rewind_left >= 2
+    # 软条件 requires 校验：不满足不可选且零消耗；满足后可选且不消耗条件资源
+    race = cp.get_event("EV_RACE_WINDOW")["options"][0]
+    r_req = RunState(seed=15, deck_keys=["CUT"])
+    r_req.shards = 4
+    assert ee.check_option(r_req, race), "碎片 < 6 不应满足"
+    r_req.shards = 6
+    assert ee.check_option(r_req, race) == []
+    assert ee.apply_option(r_req, race)["ok"] and r_req.shards == 6
+    # 全量 18+16 事件共 102 选项 + 6 惩罚房 + 两层奖励全部选项在真实 RunState 可结算
     n = 0
-    for e in cp.load_events():
+    for e in cp.load_events(layer="all"):
         for o in e["options"]:
-            r = RunState(seed=100 + n, deck_keys=["CUT", "SWEEP", "ECC"])
-            r.hp, r.shards = 80, 8
-            if e["id"] == "EV_HOT_SWAP" and o["id"] == "opt_1":
-                assert ee.apply_effects(r, [
-                    {"type": "grant_plugin", "id": "PLG_DEBUG_VIEW"},
-                    {"type": "grant_plugin", "id": "PLG_OPTIMIZER"}])[1] == []
+            r = RunState(seed=100 + n, deck_keys=["CUT", "SWEEP", "SHIELD", "STRIKE", "FULL_GC", "TIMESTOP"])
+            r.deck.cards[0].up = True
+            r.hp, r.max_hp, r.shards = 100, 100, 20
+            r.plugin_capacity = 4
+            r.map = MapState(mapgen.generate(0))
+            assert ee.apply_effects(r, [
+                {"type": "grant_plugin", "id": "PLG_DEBUG_VIEW"},
+                {"type": "grant_plugin", "id": "PLG_OPTIMIZER"},
+                {"type": "grant_plugin", "id": "PLG_FULL_POWER"}])[1] == []
             res = ee.apply_option(r, o)
             assert res["ok"], (e["id"], o["label"], res)
             assert 1 <= r.hp <= r.max_hp and r.shards >= 0 and r.speed >= 40 and len(r.plugins) <= r.plugin_capacity
             n += 1
-    assert n == 54
+    assert n == (23 + 21) * 3
+    for pun in cp.load_punishments():
+        for o in pun["options"]:
+            r = RunState(seed=300, deck_keys=["CUT", "SWEEP"])
+            r.hp, r.shards = 60, 20
+            assert ee.apply_option(r, o)["ok"], (pun["id"], o["label"])
     resolved_rewards = []
-    for raw in cp.load_rewards():
+    for raw in cp.load_rewards(layer="all"):
         for seg in cp.reward_segments(raw):
             resolved_rewards.append(cp.get_reward("%s@%d" % (raw["id"], seg)))
-    assert len(resolved_rewards) == 5 * 3 + 5
+    assert len(resolved_rewards) == (5 * 3 + 5) + (4 * 3 + 4)
     for rw in resolved_rewards:
         for i in range(len(rw["options"])):
-            picks = [i] if rw["pick"] == 1 else [i, (i + 1) % len(rw["options"])]
-            r = RunState(seed=200 + i, deck_keys=["CUT", "SWEEP", "ECC"])
+            picks = [(i + k) % len(rw["options"]) for k in range(int(rw.get("pick", 1)))]
+            r = RunState(seed=200 + i, deck_keys=["CUT", "SWEEP", "ECC", "SHIELD"])
             r.hp = 50
             r.map = MapState(mapgen.generate(0))
             res = ee.apply_reward(r, rw, picks)
@@ -172,11 +173,11 @@ def test_engine():
     before = snapshot(r)
     for bad_pick in ([0], [0, 0], [0, 1, 2], [99], ["no_such"]):
         assert not ee.apply_reward(r, backup, bad_pick)["ok"] and snapshot(r) == before
-    print("ENGINE OK：原子回滚、卡牌升级、插件授予/替换/热插拔/扩槽/存档、54 选项与 20 份奖励变体全量结算")
+    print("ENGINE OK：原子回滚、软条件 requires、两层 102 事件选项、6 惩罚房与 36 份奖励变体全量结算")
 
 
 def test_pool_and_sessions():
-    assert cp.content_ready() and len(cp.event_ids()) == 18 and len(cp.pool_event_ids()) == 18
+    assert cp.content_ready() and len(cp.event_ids()) == 23 and len(cp.pool_event_ids()) == 23
     assert cp.get_exit_event() is None
     data = mapgen.generate(0)
     nodes = [c for c in data["commits"] if c["type"] == "event"]
@@ -189,7 +190,7 @@ def test_pool_and_sessions():
     before = snapshot(r)
     assert s.choose(r, 2) and s.phase == "preview" and snapshot(r) == before
     assert s.cancel_preview() and s.choose(r, 2) and s.confirm_event(r) and s.phase == "feedback"
-    assert r.hp == 64.0 and r.speed == 260.0 and not s.confirm_event(r)
+    assert r.max_hp >= 80 and r.speed == 262.0 and r.max_work_bonus == 2 and not s.confirm_event(r)
     poor = RunState(seed=43, deck_keys=["CUT"])
     before = snapshot(poor)
     assert not RuntimeSession("c1", "event", cp.get_event("EV_GATE_TWO_LOCKS")).choose(poor, 0) and snapshot(poor) == before
@@ -238,13 +239,33 @@ def test_ui():
         app.draw()
         assert app.ui["confirm"] is not None and app.ui["back"] is not None
         click(app, "confirm")
-        assert app.runtime_session.phase == "feedback" and app.run.hp == 54.0 and app.run.speed == 260.0
+        assert app.runtime_session.phase == "feedback" and app.run.speed == 262.0 and app.run.max_work_bonus == 2
         after = snapshot(app.run)
         app.draw()
         assert app.ui.get("continue") is not None and not app.ui.get("options")
         click(app, "continue")
         assert app.state == "map" and cid in app.map_state.cleared and snapshot(app.run) == after
         assert not app.map_enter_node(cid) and snapshot(app.run) == after
+
+        # 惩罚房 UI 实机 + 地图回溯撤销验证
+        app_pun = App(fullscreen=False, headless=True)
+        app_pun.run = RunState(level=app_pun.levels[0], seed=8, deck_keys=["CUT"])
+        app_pun.run.hp, app_pun.run.shards = 60, 10
+        assert app_pun.start_map(map_with("punishment", punishment="PUN_OOM_KILLER"))
+        app_pun.map_state.grant_rewind(1)
+        assert app_pun.map_enter_node(cid) and app_pun.state == "runtime_room"
+        app_pun.draw()
+        assert len(app_pun.ui["options"]) == 3
+        click(app_pun, app_pun.ui["options"][0])
+        assert app_pun.runtime_session.phase == "feedback"
+        if getattr(app_pun.runtime_session, "anomaly_triggered", False):
+            assert app_pun.run.hp == 70.0
+        else:
+            assert app_pun.run.hp == 50.0
+        app_pun.draw()
+        click(app_pun, "continue")
+        assert app_pun.state == "map" and cid in app_pun.map_state.cleared
+        assert app_pun.map_rewind() and app_pun.run.hp == 60.0 and cid not in app_pun.map_state.cleared
 
         app2 = App(fullscreen=False, headless=True)
         app2.run = RunState(level=app2.levels[0], seed=6, deck_keys=["CUT"])

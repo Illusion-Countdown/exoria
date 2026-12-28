@@ -15,6 +15,9 @@ from memory_run.ui import refstorm_ui
 from memory_run.ui import final_boss_ui
 from memory_run.ui import twin_cat_art
 from memory_run.ui import objective_ui
+from memory_run.content.card_defs import (
+    card_effective_work, card_effective_uses, card_effective_desc,
+)
 
 
 def used_work_cells(work_used, cells):
@@ -65,7 +68,7 @@ class HudMixin:
         twin_cat_art.draw_screen_fx(
             screen, b, float(getattr(self, "t", 0.0) or 0.0),
             getattr(self, "cam_offset", (0, 0)))
-        self.draw_top(screen, b)
+        self.draw_top(screen, b, mouse)
         objective_ui.draw_hud(screen, b)
         final_boss_ui.draw_hud(screen, b)
         self.draw_memory(screen, b)
@@ -75,10 +78,41 @@ class HudMixin:
         self.draw_hint(screen, b, mouse)
         self.draw_last_cast(screen, b)
         self.draw_banner(screen, b)
+        # 低血量危险心跳边晕（<= 30% HP 时柔和红边脉冲提示，不遮挡战场中央）
+        if b.state == "playing" and b.max_hp > 0 and (b.hp / float(b.max_hp)) <= 0.30:
+            danger = 1.0 - max(0.0, b.hp / float(b.max_hp)) / 0.30
+            pulse = 0.45 + 0.55 * abs(math.sin(float(getattr(self, "t", 0.0) or 0.0) * 4.2))
+            alpha = int(clamp(28 + 56 * danger * pulse, 18, 88))
+            band = 24
+            top_s = pygame.Surface((W, band), pygame.SRCALPHA)
+            top_s.fill((220, 42, 56, alpha))
+            screen.blit(top_s, (0, 0))
+            screen.blit(top_s, (0, H - band))
+            side_s = pygame.Surface((band, H - band * 2), pygame.SRCALPHA)
+            side_s.fill((220, 42, 56, alpha))
+            screen.blit(side_s, (0, band))
+            screen.blit(side_s, (W - band, band))
+        if getattr(self, "tutorial_tip", ""):
+            tip = str(self.tutorial_tip)
+            tw = min(1320, max(540, int(text_w(tip, 17, bold=True)) + 56))
+            tr = pygame.Rect(W // 2 - tw // 2, 114, tw, 46)
+            T.panel_block(screen, tr, (8, 22, 34, 228), T.UI_CYAN)
+            blit_text(screen, tip, tr.center, 17, T.UI_WHITE, bold=True, anchor="center")
+        elif getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
+            gr = pygame.Rect(45, 588, 396, 158)
+            T.panel_block(screen, gr, (8, 16, 26, 206), T.UI_CYAN)
+            T.txt_px(screen, "> QUICK_START", (gr.x + 16, gr.y + 12), 11, T.UI_CYAN, mono=True)
+            tips = [
+                "① 左键划过青色连线：剪断引用触发 GC",
+                "② 右键 WRITE 补伤 · 1-5/滚轮选牌",
+                "③ E 冲刺躲弹 · 中键慢放 · H 看手册",
+            ]
+            for i, line in enumerate(tips):
+                blit_text(screen, line, (gr.x + 16, gr.y + 44 + i * 34), 15, T.UI_WHITE)
 
     # ------------------------------------------------------------ 顶部
 
-    def draw_top(self, screen, b):
+    def draw_top(self, screen, b, mouse=None):
         r = b.room
         zone = b.run.zone_name
         T.txt_px(screen, "> ZONE.%02d" % max(1, b.run.zone), (45, 7), 10,
@@ -89,40 +123,37 @@ class HudMixin:
                    else f"{r['code']} · {r['title']}")
         T.txt(screen, caption, (45, 83), 13, T.UI_AMBER_M)
 
-        # 计时
+        # 顶部中央统一简洁战术条：计时 + WAVE + P1 标记（去掉冗余的 STEP 01/37，与目标条不撞车）
         mm = int(b.time // 60)
         ss = int(b.time % 60)
-        T.txt_px(screen, "RUN", (W // 2 - 160, 3), 10, T.UI_AMBER_L, mono=True)
-        T.txt(screen, f"{mm:02d}:{ss:02d}", (W // 2 - 160, 39), 26,
-              T.UI_AMBER_H, mono=True, bloom=0.45)
+        has_obj = objective_ui.state_of(b) is not None
+        cx_mid = (W // 2 + 124) if has_obj else (W // 2)
+        T.txt(screen, f"{mm:02d}:{ss:02d}", (cx_mid - 108, 48), 30,
+              T.UI_AMBER_H, mono=True, bloom=0.35, anchor="center")
 
-        # 进度
-        total = max(1, TUTORIAL_COUNT + len(RUN_ROOMS))
-        cur = max(1, min(total, b.run.step + 1))
-        px = W // 2 + 105
-        T.txt_px(screen, "STEP", (px, 29), 13, T.UI_AMBER_L, mono=True)
-        T.seg_bar(screen, px, 55, 199, cur / total, T.UI_AMBER, segs=10, h=13)
-        T.txt(screen, f"{cur:02d}/{total}", (px + 211, 48), 13, T.UI_AMBER_M,
-              mono=True)
-
-        # 波次：常驻 WAVE n/N；清场等待下一波时显示倒计时
+        # 波次与标记紧邻计时右侧，合并为一个轻盈整体
         wave_total = b.wave_index + len(b.extra_waves)
         if b.wave_wait > 0:
-            wtxt = "WAVE %d/%d INCOMING · %.1fs" % (
+            wtxt = "WAVE %d/%d · %.1fs" % (
                 b.wave_index + 1, max(wave_total, 1), b.wave_wait)
             wcol = T.UI_AMBER
         else:
             wtxt = "WAVE %d/%d" % (b.wave_index, max(wave_total, 1))
-            wcol = T.UI_AMBER_L
-        T.txt_px(screen, wtxt, (px, 78), 11, wcol, mono=True)
+            wcol = T.UI_AMBER_M
+        sep_s = pygame.Surface((2, 42), pygame.SRCALPHA)
+        sep_s.fill((160, 138, 96, 86))
+        screen.blit(sep_s, (cx_mid - 26, 26))
+        T.txt_px(screen, wtxt, (cx_mid - 4, 34), 13, wcol, mono=True, anchor="midleft")
         marked = sum(1 for n in b.graph.hostiles()
                      if n.data.get("marked"))
         if marked:
-            T.txt_px(screen, "BOSS P1 MARKED x%d" % marked,
-                     (px, 100), 11, GOLD, mono=True, bloom=0.35)
+            T.txt_px(screen, "BOSS P1 标记 ×%d" % marked,
+                     (cx_mid - 4, 66), 12, GOLD, mono=False, bloom=0.30, anchor="midleft")
+        elif b.erase_streak:
+            T.txt_px(screen, f"CASCADE ×{b.erase_streak}",
+                     (cx_mid - 4, 66), 12, T.UI_GREEN, mono=True, anchor="midleft")
 
-        # 右上：HP / WORK / QUAL / REF
-        free = max(1, b.deck.grid.free_count())
+        # 右上：去重后只保留 HP / QUAL / REF（WORK 已在左侧 MEMORY_GRID 实时展示，不再重复）
         q = b.quality()
         qcol = T.UI_GREEN if q >= 75 else (T.UI_AMBER if q >= 50 else T.UI_RED)
         hp_col = T.UI_RED if b.hp < b.max_hp * 0.35 else (255, 120, 74)
@@ -135,31 +166,53 @@ class HudMixin:
             hp_col = qcol = crash_col
         rows = (
             ("HP", b.hp / max(1, b.max_hp), f"{int(b.hp)}/{int(b.max_hp)}", hp_col, 12),
-            ("WORK", 1 - b.work_used / free, f"{int(b.work_used)}/{free}", T.UI_CYAN, 10),
             ("QUAL", q / 100.0, f"{int(q)}%", qcol, 10),
         )
         for i, (label, frac, val, col, segs) in enumerate(rows):
-            y = 9 + i * 39
+            y = 14 + i * 42
             T.txt_px(screen, label, (2083, y + 2), 13, T.UI_AMBER_L, mono=True)
-            T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=13)
+            T.seg_bar(screen, 2170, y, 224, frac, col, segs=segs, h=14)
             T.txt(screen, val, (2515, y), 13, T.UI_WHITE, mono=True,
                   anchor="topright")
-        twin_cat_art.draw_quality_link(screen, b, 2170, 87, 224, 13, q)
+        twin_cat_art.draw_quality_link(screen, b, 2170, 56, 224, 14, q)
         if crash_active:
             twin_cat_art.draw_crash_bar_fx(
-                screen, b, ((2170, 9, 224, 13), (2170, 87, 224, 13)))
-        T.txt_px(screen, "REF", (2083, 128), 13, T.UI_AMBER_L, mono=True)
-        for i in range(3):
+                screen, b, ((2170, 14, 224, 14), (2170, 56, 224, 14)))
+        # 顶部可点击的暂停按钮（半透明精致玻璃风格，与全局统一）
+        pr = pygame.Rect(1914, 18, 128, 46)
+        self.pause_rect = pr
+        hov = mouse is not None and pr.collidepoint(mouse)
+        ps = pygame.Surface((pr.w, pr.h), pygame.SRCALPHA)
+        pygame.draw.rect(ps, (28, 34, 44, 210) if hov else (10, 15, 22, 148),
+                         ps.get_rect(), border_radius=12)
+        pygame.draw.rect(ps, (T.UI_AMBER if hov else T.UI_AMBER_L) + (210 if hov else 120,),
+                         ps.get_rect(), 2 if hov else 1, border_radius=12)
+        screen.blit(ps, pr.topleft)
+        ix, iy = pr.x + 20, pr.centery - 8
+        pygame.draw.rect(screen, T.UI_WHITE if hov else T.UI_AMBER, (ix, iy, 4, 16), border_radius=1)
+        pygame.draw.rect(screen, T.UI_WHITE if hov else T.UI_AMBER, (ix + 9, iy, 4, 16), border_radius=1)
+        blit_text(screen, "暂停", (pr.x + 48, pr.centery), 16,
+                  T.UI_WHITE if hov else T.UI_AMBER_H, bold=True, anchor="midleft")
+        from memory_run.run.runstate import REF_MAX
+        ref_count = int(getattr(b.run, "refs", 0) or 0)
+        ref_slots = max(REF_MAX, ref_count)
+        ref_label_col = T.UI_AMBER_L if ref_count > 0 else RED
+        T.txt_px(screen, "REF", (2083, 100), 13, ref_label_col, mono=True)
+        for i in range(ref_slots):
             cx = 2195 + i * 29
-            on = i < b.run.refs
+            on = i < ref_count
             if on:
-                pygame.draw.rect(screen, T.UI_AMBER, (cx - 7, 126, 14, 16))
+                pygame.draw.rect(screen, T.UI_AMBER, (cx - 7, 98, 14, 16), border_radius=2)
             else:
-                pygame.draw.rect(screen, T.UI_AMBER_X, (cx - 7, 126, 14, 16))
-                pygame.draw.rect(screen, T.UI_AMBER_L, (cx - 7, 126, 14, 16), 1)
-        if b.erase_streak:
-            T.txt(screen, f"CASCADE x{b.erase_streak}", (2515, 150), 13,
-                  T.UI_GREEN, mono=True, anchor="topright")
+                pygame.draw.rect(screen, T.UI_AMBER_X, (cx - 7, 98, 14, 16), border_radius=2)
+                pygame.draw.rect(screen, ref_label_col, (cx - 7, 98, 14, 16), 1, border_radius=2)
+        ref_hint = "免死就绪" if ref_count > 0 else "无免死"
+        T.txt(screen, ref_hint, (2195 + ref_slots * 29 + 6, 98), 12,
+              T.UI_AMBER_H if ref_count > 0 else RED, mono=False)
+        if getattr(b, "active_merge_tags", None):
+            mtxt = "MERGE · " + " / ".join(b.active_merge_tags[:2])
+            T.txt(screen, mtxt, (2515, 130), 12,
+                  GOLD, mono=False, anchor="topright")
 
         # Boss 血条
         boss = next((n for n in b.graph.nodes
@@ -199,8 +252,11 @@ class HudMixin:
               T.UI_AMBER_M, mono=True, anchor="topright")
         self.mini_grid(screen, pygame.Rect(x + 19, y + 45, w - 39, 189),
                        b.deck.grid, b.work_used)
-        free = max(1, b.deck.grid.free_count())
+        free = max(1, b.work_cap() if hasattr(b, "work_cap") else b.deck.grid.free_count())
+        work_bonus = int(getattr(b.run, "max_work_bonus", 0) or 0)
         work_label = f"WORK {int(b.work_used)}/{free}"
+        if work_bonus > 0:
+            work_label += f" (+{work_bonus})"
         if b.recharge_t > 0:
             work_label += " ×4"
         T.txt(screen, work_label, (x + 19, y + 253), 13,
@@ -217,7 +273,8 @@ class HudMixin:
         T.txt(screen, f"PILE {len(b.pile)}   RECYCLE {b.returned}   "
                       f"USED {len(b.used)}", (x + 19, y + 304), 13,
               T.UI_AMBER_M, mono=True)
-        T.txt(screen, f"HAND {b.hand.total()}/3", (x + 19, y + 333), 13,
+        T.txt(screen, f"HAND {b.hand.total()}/{int(getattr(b, 'hand_limit', 3) or 3)}",
+              (x + 19, y + 333), 13,
               T.UI_AMBER_L, mono=True)
         if b.run.modules:
             names = " ".join(m["name"] for m in b.run.modules[-3:])
@@ -320,18 +377,32 @@ class HudMixin:
             msg = "进程没了。回滚快照，别停在原地。"
         if not msg:
             return
-        x, y = W - 643, 198
-        T.txt_px(screen, "> GUIDE", (x, 153), 13, T.UI_AMBER_M, mono=True)
-        pygame.draw.line(screen, T.UI_AMBER_X, (x, 183), (x + 595, 183), 1)
-        lines = _wrap_t(msg, 16, 573)
-        for i, ln in enumerate(lines[:4]):
-            T.txt(screen, ln, (x, y + i * 45), 16, T.UI_AMBER_M)
-        if b.toast_t > 0:
-            pygame.draw.line(screen, dim(CYAN, 0.5), (x - 16, y),
-                             (x - 16, y + 45 * len(lines[:4])), 2)
+        # 常规房间攻略提示仅在开战前 10 秒轻柔浮现并渐隐，避免大块文字常驻遮挡右侧战场；实时 toast 始终清晰显示
+        alpha = 255
+        if b.toast_t <= 0 and b.state == "playing":
+            if b.time > 10.5:
+                return
+            if b.time > 7.5:
+                alpha = int(255 * max(0.0, (10.5 - b.time) / 3.0))
+        if alpha <= 8:
+            return
+        x, y = W - 516, 156
+        lines = _wrap_t(msg, 12, 472)[:4]
+        h_box = 22 + len(lines) * 28 + 14
+        bg = pygame.Surface((494, h_box), pygame.SRCALPHA)
+        pygame.draw.rect(bg, (8, 12, 18, int(156 * alpha / 255.0)), bg.get_rect(), border_radius=12)
+        bar_c = CYAN if b.toast_t > 0 else T.UI_AMBER
+        pygame.draw.rect(bg, bar_c + (int(215 * alpha / 255.0),), (0, 10, 3, h_box - 20), border_radius=2)
+        screen.blit(bg, (x, y))
+        for i, ln in enumerate(lines):
+            T.txt(screen, ln, (x + 16, y + 12 + i * 28), 12,
+                  T.UI_WHITE if b.toast_t > 0 else T.UI_AMBER_M, alpha=alpha)
 
     def draw_card_detail(self, screen, card, rect):
         d = card.d
+        eff_work = max(0, int(card_effective_work(card)) - int(getattr(card, "work_discount", 0) or 0))
+        eff_uses = int(card_effective_uses(card))
+        eff_desc = str(card_effective_desc(card) or d.get("desc", ""))
         T.panel_block(screen, rect, (10, 8, 6, 216), T.UI_AMBER_X)
         pygame.draw.rect(screen, d["color"], (rect.x, rect.y, rect.w, 5))
         T.txt_px(screen, "> CARD_DETAIL", (rect.x + 23, rect.y + 19), 13,
@@ -339,27 +410,23 @@ class HudMixin:
         T.txt_px(screen, "%s · WORK %d · ×%d" % (
                      RARITY_CN[min(len(RARITY_CN) - 1,
                                    max(0, int(d.get("rarity", 0))))],
-                     d["work"], d.get("uses", 2)),
+                     eff_work, eff_uses),
                  (rect.right - 23, rect.y + 16),
               13, T.UI_AMBER, mono=True, anchor="topright")
         T.txt(screen, d["cn"] + ("++" if card.up else ""),
               (rect.x + 23, rect.y + 48), 27,
               GOLD if card.up else T.UI_WHITE, bloom=0.3)
-        T.txt(screen, d["en"], (rect.x + 23, rect.y + 115), 13, d["color"],
+        T.txt(screen, d["en"] + ("++" if card.up else ""), (rect.x + 23, rect.y + 115), 13, d["color"],
               mono=True)
         T.dotted(screen, (rect.x + 23, rect.y + 151),
                  (rect.right - 23, rect.y + 151), T.UI_AMBER_X, 8, 3)
         y = rect.y + 167
-        lines = _wrap_t(d["desc"], 15, rect.w - 46)
-        for i, ln in enumerate(lines[:3]):
+        lines = _wrap_t(eff_desc, 15, rect.w - 46)
+        for i, ln in enumerate(lines[:4]):
             T.txt(screen, ln, (rect.x + 23, y + i * 41), 15, T.UI_AMBER_M)
-        if card.up:
-            T.txt(screen, "++ " + d.get("up", d.get("desc", "")),
-                  (rect.x + 23, rect.bottom - 71), 13,
-                  GOLD)
         T.txt(screen, "目标：" + {"edge": "划一条边", "two": "拖两个对象",
                                 "node": "点一个对象", "area": "点一块区域",
-                                "self": "自己", "dead": "自动修复"}[d["target"]],
+                                "self": "自己", "dead": "自动修复"}.get(d["target"], d["target"]),
               (rect.x + 23, rect.bottom - 39), 13, T.UI_AMBER_L)
 
     # ------------------------------------------------------------ 用牌时左上角牌面
@@ -386,11 +453,11 @@ class HudMixin:
     def draw_banner(self, screen, b):
         if b.banner_t > 0 and b.banner:
             a = int(255 * min(1.0, b.banner_t / 0.5))
-            # 房间开场提示：长句子自动折行并缩小，避免压住右侧 GUIDE
-            lines = wrap(b.banner, 12, 912)
+            # 房间开场提示：放在屏幕中下方安全区（避开顶部核心目标与 BOSS P1 标签）
+            lines = wrap(b.banner, 13, 980)
             for i, line in enumerate(lines[:2]):
-                T.txt(screen, line, (W // 2, 204 + i * 31), 14, T.UI_WHITE,
-                      anchor="midtop", alpha=a, bloom=0.35)
+                T.txt(screen, line, (W // 2, 132 + i * 30), 13, T.UI_WHITE,
+                      anchor="midtop", alpha=a, bloom=0.30)
         outcome = None
         if b.state in ("clear", "dead"):
             try:

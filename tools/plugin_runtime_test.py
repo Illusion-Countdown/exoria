@@ -159,12 +159,12 @@ def test_catalog_validation():
 def test_capacity_and_transactions():
     data = catalog_data()
     run = _new_run()
-    assert run.plugin_capacity == pr.PLUGIN_CAPACITY_START == 4
+    assert run.plugin_capacity == pr.PLUGIN_CAPACITY_START == 3
     assert run.plugins == []
 
-    for pid in ("PLG_STATIC", "PLG_FULL", "PLG_ADD", "PLG_MUL"):
+    for pid in ("PLG_STATIC", "PLG_FULL", "PLG_ADD"):
         assert pr.install_plugin(run, pid, data)["ok"], pid
-    assert len(run.plugins) == 4
+    assert len(run.plugins) == 3
     assert not pr.install_plugin(run, "PLG_HEAL", data)["ok"]
     assert not pr.install_plugin(run, "PLG_STATIC", data)["ok"]
 
@@ -177,13 +177,14 @@ def test_capacity_and_transactions():
     # 战斗内禁止安装/卸载/换位
     session = pr.begin_battle(run, catalog=data)
     assert not pr.install_plugin(run, "PLG_TIME", data)["ok"]
-    assert not pr.uninstall_plugin(run, "PLG_MUL", data)["ok"]
+    assert not pr.uninstall_plugin(run, "PLG_HEAL", data)["ok"]
     assert not pr.swap_plugins(run, 0, 1)["ok"]
     pr.end_battle(run)
 
     # 扩槽后能继续装
-    assert pr.expand_plugin_capacity(run, 2)["ok"]
+    assert pr.expand_plugin_capacity(run, 3)["ok"]
     assert run.plugin_capacity == 6
+    assert pr.install_plugin(run, "PLG_MUL", data)["ok"]
     assert pr.install_plugin(run, "PLG_TIME", data)["ok"]
     assert pr.install_plugin(run, "PLG_COND", data)["ok"]
     assert len(run.plugins) == 6
@@ -258,14 +259,14 @@ def test_set_synthesis():
     assert not set(pr.available_plugin_ids(run, data)) & {
         "PLG_DAEMON_A", "PLG_DAEMON_B", "PLG_DAEMON_C"}
 
-    # 满容量也可合成：合成结果占 1 名额，成功后总数量反而减少
+    # 满容量也可合成：初始上限 3 格，满 3 个时合成结果占 1 名额，成功后总数量减少为 2
     run2 = _new_run()
-    for pid in ("PLG_DAEMON_A", "PLG_DAEMON_B", "PLG_STATIC", "PLG_FULL"):
+    for pid in ("PLG_DAEMON_A", "PLG_DAEMON_B", "PLG_STATIC"):
         assert pr.install_plugin(run2, pid, data)["ok"]
-    assert len(run2.plugins) == 4
+    assert len(run2.plugins) == 3
     r = pr.install_plugin(run2, "PLG_DAEMON_C", data)
     assert r["ok"] and r["synthesized"] == "SET_DAEMON"
-    assert len(run2.plugins) == 3
+    assert len(run2.plugins) == 2
     assert "PLG_DAEMON" in run2.plugins
     assert not pr.install_plugin(run2, "PLG_DAEMON", data)["ok"]
 
@@ -304,13 +305,13 @@ def test_triggers_uses_cooldown():
     run = _new_run()
     assert pr.install_plugin(run, "PLG_COND", data)["ok"]
     pr.begin_battle(run, catalog=data)
-    run.hp = 40
-    assert pr.check_conditions(run, catalog=data) and run.hp == 42
+    run.hp = 35
+    assert pr.check_conditions(run, catalog=data) and run.hp == 37
     assert pr.check_conditions(run, catalog=data) == []
     run.hp = 80
     assert pr.check_conditions(run, catalog=data) == []
-    run.hp = 40
-    assert pr.check_conditions(run, catalog=data) and run.hp == 42
+    run.hp = 35
+    assert pr.check_conditions(run, catalog=data) and run.hp == 37
     assert pr.check_conditions(run, catalog=data) == []
     pr.end_battle(run)
 
@@ -400,6 +401,8 @@ def test_map_revert_restores_plugins():
     snap_plugins = list(run.plugins)
     assert pr.install_plugin(run, "PLG_STATIC", data)["ok"]
     assert len(run.plugins) == 2
+    assert state.arrive("b2") and state.complete()
+    state.grant_revert(1)
     assert state.revert("b1")
     assert run.plugins == snap_plugins == ["PLG_FULL"]
 
@@ -416,6 +419,7 @@ def test_effects_stats_buffs():
     assert mods["stats"]["all_damage"]["mul"] == 1.5
 
     # currency + currency_percent（当前余额依次结算）
+    run = _new_run()
     run.shards = 10
     assert pr.install_plugin(run, "PLG_CURRENCY", data)["ok"]
     pr.begin_battle(run, catalog=data)
@@ -446,9 +450,9 @@ def test_effects_stats_buffs():
 def test_save_restore_and_grants():
     data = catalog_data()
     run = _new_run(seed=7)
+    assert pr.expand_plugin_capacity(run, 2)["ok"]
     for pid in ("PLG_FULL", "PLG_COPY", "PLG_EVENT", "PLG_OUT"):
         assert pr.install_plugin(run, pid, data)["ok"]
-    assert pr.expand_plugin_capacity(run, 1)["ok"]
     run.hp = 50
     pr.dispatch_hook(run, "MAP_EVENT_FINISHED", {"cost_hp": 3}, catalog=data)
     assert pr.dispatch_hook(run, "RUN_ROOM_CLEARED", catalog=data)

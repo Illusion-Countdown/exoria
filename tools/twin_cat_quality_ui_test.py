@@ -152,22 +152,22 @@ def test_quality_border_hatch_and_crash_flash():
     seg = seen_rects[0]
     assert 2170 < seg.x < 2394 and seg.x + seg.w == 2394, seg
     assert abs(seg.w - round(224 * 0.44)) <= 1, seg
-    # 外框在 QUAL 条之外也真的画出像素（不是只改内部 data）。
-    border = screen.get_at((2200, 83))
+    # 外框在 QUAL 条之外也真的画出像素（右上删除重复 WORK 后，QUAL 位于 y=56，上缘外框 y=52）。
+    border = screen.get_at((2200, 52))
     assert border[:3] != (0, 0, 0), border
 
-    # crash_t >= 0.8：HP 和 QUAL 的 seg 颜色相同（同步红闪）。
+    # crash_t >= 0.8：HP（y=14）和 QUAL（y=56）的 seg 颜色相同（同步红闪）。
     b2 = make_battle()
     before = draw_top_capture(b2)
-    assert before[(2170, 9)] != before[(2170, 87)], before
+    assert before[(2170, 14)] != before[(2170, 56)], before
     b2.crash_t = 0.9
     b2.time = math.pi / 22.0  # sin=1 → 红闪最亮相位
     crash = draw_top_capture(b2)
-    assert crash[(2170, 9)] == crash[(2170, 87)], crash
+    assert crash[(2170, 14)] == crash[(2170, 56)], crash
     b2.time = 0.0
     outro = draw_top_capture(b2)
-    assert outro[(2170, 9)] == outro[(2170, 87)], outro
-    assert crash[(2170, 87)] != outro[(2170, 87)], "红闪应随时间脉动"
+    assert outro[(2170, 14)] == outro[(2170, 56)], outro
+    assert crash[(2170, 56)] != outro[(2170, 56)], "红闪应随时间脉动"
 
 
 def test_rage_floor_and_low_quality_vignette():

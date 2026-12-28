@@ -48,9 +48,9 @@ def test_stock_rules_and_probabilities():
     assert ShopSession.REFRESH_LIMIT == 4 and ShopSession.REFRESH_COST == 1
     assert ShopSession.REWIND_PRICE == 2 and ShopSession.JUMP_PRICE == 3
     expected_weights = {
-        1: {"card": 55, "plugin": 15, "rewind": 15, "jump": 15},
-        2: {"card": 45, "plugin": 25, "rewind": 15, "jump": 15},
-        3: {"card": 35, "plugin": 35, "rewind": 15, "jump": 15},
+        1: {"card": 42, "plugin": 14, "tuning": 22, "rewind": 11, "jump": 11},
+        2: {"card": 35, "plugin": 22, "tuning": 21, "rewind": 11, "jump": 11},
+        3: {"card": 28, "plugin": 29, "tuning": 21, "rewind": 11, "jump": 11},
     }
     assert {segment: dict(weights) for segment, weights
             in ShopSession.TYPE_WEIGHTS_BY_SEGMENT.items()} == expected_weights
@@ -71,18 +71,20 @@ def test_stock_rules_and_probabilities():
             assert kinds.count("jump") <= 1, kinds
             cards = [it["key"] for it in session.items if it["kind"] == "card"]
             plugins = [it["id"] for it in session.items if it["kind"] == "plugin"]
+            tunings = [it["key"] for it in session.items if it["kind"] == "tuning"]
             assert len(cards) == len(set(cards)), cards
             assert len(plugins) == len(set(plugins)), plugins
+            assert len(tunings) == len(set(tunings)), tunings
         for kind, pct in expected.items():
             got = first[kind] / float(samples)
             assert abs(got - pct / 100.0) < 0.07, (segment, kind, got, pct)
-    seed2 = ShopSession(_run(2), _map(), "runtime", "测试店", segment=2)
-    assert {it["kind"] for it in seed2.items} == {
-        "card", "plugin", "rewind", "jump"}
-    plugin = next(it for it in seed2.items if it["kind"] == "plugin")
-    assert plugin["rarity"] in (0, 1, 2) and plugin["name"] and plugin["desc"]
-    print("[ok] 4 格/三段分类权重 55-45-35 与插件 15-25-35/同轮回退跳跃各最多1次/"
-          "卡牌与插件不重复")
+    # 在若干种子内，5 类商品（card/plugin/tuning/rewind/jump）均应能刷出
+    seen_kinds = set()
+    for seed in range(20):
+        s = ShopSession(_run(seed), _map(), "runtime", "测试店", segment=2)
+        seen_kinds.update(it["kind"] for it in s.items)
+    assert {"card", "plugin", "tuning", "rewind", "jump"} <= seen_kinds, seen_kinds
+    print("[ok] 初始4格/三段分类权重含调优池/同轮回退合并各最多1次/卡牌插件调优均不重复")
 
 
 def test_rare_card_chances_by_segment():
@@ -182,7 +184,7 @@ def test_refresh_cap_cost_and_sold_slots():
         assert ok, msg
         assert run.shards == before - 1
         assert session.refresh_left == 4 - n
-        assert session.items[sold] is None, "已售出格子刷新后应保持售罄"
+        assert session.items[sold] is not None, "刷新应重新补满全部货架槽位（含已售出格）"
     before = run.shards
     ok, msg = session.refresh()
     assert not ok and "已用完" in msg and run.shards == before
@@ -191,7 +193,7 @@ def test_refresh_cap_cost_and_sold_slots():
     s0 = ShopSession(poor, _map(), "runtime", "测试店")
     ok, msg = s0.refresh()
     assert not ok and "碎片不足" in msg and poor.shards == 0
-    print("[ok] 刷新每次1碎片/最多4次/售罄格不回填/余额不足与用尽拒绝")
+    print("[ok] 刷新每次1碎片/最多4次/全部槽位重刷补满/余额不足与用尽拒绝")
 
 
 def test_action_purchase_caps_and_plugin_replace():
@@ -206,10 +208,11 @@ def test_action_purchase_caps_and_plugin_replace():
         None,
     ]
     ok, msg = session.buy(0)
-    assert ok and state.rewind_left == 1 and run.shards == 8
+    assert ok and state.revert_left == 1 and run.shards == 8
     assert session.items[0] is None
+    before_merge = state.merge_left
     ok, msg = session.buy(1)
-    assert ok and state.jump_left == 1 and run.shards == 5
+    assert ok and state.merge_left == before_merge + 1 and run.shards == 5
     assert session.items[1] is None
     state.grant_rewind(9)
     assert state.rewind_left == REWIND_LIMIT
@@ -227,7 +230,7 @@ def test_action_purchase_caps_and_plugin_replace():
 
     full = _run(3)
     full.shards = 60
-    for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_COPY"):
+    for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_COPY"):
         assert pr.install_plugin(full, pid)["ok"]
     fs = ShopSession(full, state, "runtime", "测试店")
     new_item = {"kind": "plugin", "id": "PLG_WRITE_THROUGH", "price": 5,
@@ -251,7 +254,7 @@ def test_mapstate_rewind_and_jump_mechanics():
     state = MapState(mapgen.generate(1),
                      payload_provider=lambda: copy.deepcopy(payload),
                      payload_restorer=lambda data: payload.update(data))
-    assert state.rewind_left == 0 and state.jump_left == 0
+    assert state.revert_left == 0 and state.merge_left == 1
     assert not state.can_rewind()[0]
     assert not state.rewind()
     assert state.grant_rewind(9) == REWIND_LIMIT
@@ -266,19 +269,17 @@ def test_mapstate_rewind_and_jump_mechanics():
     assert payload == {"hp": 100, "shards": 0}, payload
     assert state.snapshots.get("a1") is None
 
-    # 重新完成事件房后测试跳跃：只从已结算事件起跳，到同 rank 另一支线。
+    # 重新完成常规节点后测试 MERGE（收编原跳跃）：同区段同列/下一列支线节点建桥连通。
     assert state.arrive("a1")
     assert state.complete()
-    assert state.grant_jump(9) == JUMP_LIMIT
-    targets = [cid for cid in state.commits if state.can_jump(cid)[0]]
-    assert targets, "事件房结算后应有合法跳跃目标"
+    assert state.grant_merge(9) == JUMP_LIMIT - 1
+    targets = [cid for cid in state.commits if state.can_merge(cid)[0]]
+    assert targets, "常规节点结算后应有合法 MERGE 目标"
     target = targets[0]
-    assert state.jump(target)
-    assert state.head == target and state.jump_left == JUMP_LIMIT - 1
-    assert target in state.visited and target not in state.cleared
-    assert state.jump_left == 1
-    assert not state.can_jump(target)[0]
-    print("[ok] MapState：0初始库存/回溯恢复RunState快照/事件房跳出并扣库存")
+    assert state.merge(target)
+    assert target in state.reachable() and state.merge_left == JUMP_LIMIT - 1
+    assert not state.can_merge(target)[0]
+    print("[ok] MapState：初始1次MERGE/0次REVERT，单步REVERT恢复快照，MERGE跨线建桥")
 
 
 def test_app_shop_ui_and_map_actions():
@@ -319,10 +320,9 @@ def test_app_shop_ui_and_map_actions():
                                                 key=pygame.K_ESCAPE))
             assert app.state == "deck" and app.shop_from == "deck"
 
-            # 满插件架购买 -> 打开替换选择框并画出取消/替换项。
+            # 满插件架购买 -> 打开替换选择框并画出取消/替换项（初始插件上限 3 格）。
             app.run.shards = 40
-            for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER",
-                        "PLG_DEBUG_VIEW", "PLG_COPY"):
+            for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW"):
                 assert pr.install_plugin(app.run, pid)["ok"]
             app.enter_shop("deck")
             session = app.shop_session
@@ -339,44 +339,59 @@ def test_app_shop_ui_and_map_actions():
             assert app.run.plugins[0] == "PLG_WRITE_THROUGH"
             assert session.items[0] is None
 
+            # 商店底部精简为「刷新商品」与「打开整备界面」（不再出现卖卡/修格/调优三按钮）
+            app.run.shards = 20
+            app.draw()
+            assert "open_prep" in app.ui and "expand_shelf" in app.ui
+            assert "sell_open" not in app.ui and "repair_dead" not in app.ui and "tuning_open" not in app.ui
+            _click(app, app.ui["open_prep"].center)
+            assert app.state == "deck" and app.prep_context == "shop"
+            app.draw()
+            assert app.editor.start_label == "返回商店"
+            app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+            assert app.state == "shop"
+            # 商店直接打点店主扩容货架（4 -> 5 格，新槽位立即可见）
+            before_slots = len(session.items)
+            app.draw()
+            _click(app, app.ui["expand_shelf"].center)
+            assert len(session.items) == before_slots + 1 and app.run.shop_slot_count == before_slots + 1
+
             # App 地图回调：发库存 -> 完成 -> 回溯恢复；事件房 -> 跳跃。
             app2 = App(fullscreen=False, headless=True)
-            # seed=1 的 30 节点布局首步有可达事件房（固定奖励段位后 seed=0 首步为 3 场战斗）。
-            assert app2.reroll_entry(seed=1)
-            assert app2.start_formal_run()
-            assert len(app2.map_state.commits) == 30
-            first = next(cid for cid in app2.map_state.reachable()
-                         if app2.map_state.commit(cid)["type"] == "event")
+            first = None
+            for cand_seed in range(20):
+                assert app2.reroll_entry(seed=cand_seed)
+                assert app2.start_formal_run()
+                ev_cids = [cid for cid in app2.map_state.reachable()
+                           if app2.map_state.commit(cid)["type"] == "event"]
+                if ev_cids:
+                    first = ev_cids[0]
+                    break
+            assert first is not None and len(app2.map_state.commits) == 30
             app2.map_state.grant_rewind(1)
             assert app2.map_state.arrive(first)
             app2.run.shards = 7
             assert app2.map_complete()
             scene = ms.MapScene(app2.map_state,
-                                rewind_fn=lambda: True, jump_fn=lambda c: True)
-            assert "rewind" in [a[0] for a in scene._preview_actions(first)]
+                                revert_fn=lambda c=None: True,
+                                merge_fn=lambda c: True)
+            assert "revert" in [a[0] for a in scene._preview_actions(first)]
             assert app2.map_rewind()
             assert app2.map_state.head == app2.map_state.start
             assert app2.run.shards == 0 and app2.map_state.rewind_left == 0
             assert app2.map_state.arrive(first) and app2.map_complete()
-            app2.map_state.grant_jump(1)
             targets = [cid for cid in app2.map_state.commits
-                       if app2.map_state.can_jump(cid)[0]]
-            while not targets:
-                # 新地图按 seed 随机类型：若同 rank 兄弟节点不可跳，沿路再完成一个事件房。
-                next_events = [cid for cid in app2.map_state.reachable()
-                               if app2.map_state.commit(cid)["type"] == "event"]
-                assert next_events, "路线后续应仍有可跳跃的事件房"
-                nxt = next_events[0]
-                assert app2.map_state.arrive(nxt) and app2.map_complete()
-                targets = [cid for cid in app2.map_state.commits
-                           if app2.map_state.can_jump(cid)[0]]
-            assert targets
+                       if app2.map_state.can_merge(cid)[0]]
+            assert targets, "30 节点首列结算后应存在同区段可 MERGE 的支线节点"
             scene = ms.MapScene(app2.map_state,
-                                rewind_fn=lambda: True, jump_fn=lambda c: True)
-            assert "jump" in [a[0] for a in scene._preview_actions(targets[0])]
-            assert app2.map_jump(targets[0])
-            assert app2.map_state.head == targets[0]
-            assert app2.map_state.jump_left == 0
+                                revert_fn=lambda c=None: True,
+                                merge_fn=lambda c: True)
+            assert "merge" in [a[0] for a in scene._preview_actions(targets[0])]
+            before_m = app2.map_state.merge_left
+            assert app2.map_merge(targets[0])
+            assert targets[0] in app2.map_state.reachable()
+            assert app2.map_state.merge_left == before_m - 1
+            assert app2.map_state.merge_outcome(targets[0]) is not None
 
             # 地图商店节点：到达即按节点名开店，离开结算该节点回地图。
             app3 = App(fullscreen=False, headless=True)

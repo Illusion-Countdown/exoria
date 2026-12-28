@@ -251,8 +251,53 @@ def init():
     return _reinit()
 
 
+def _bell(f0, dur, vol=0.32, decay=5.2, ratio=2.0, shimmer=0.30,
+          f1=None, attack=0.0025, release=0.018):
+    """清脆温润的现代电子风铃 / 玻璃晶振音色（替代刺耳的方波嘟嘟声）。"""
+    phase = [0.0]
+    target = f0 if f1 is None else f1
+
+    def fn(t):
+        f = f0 * ((target / f0) ** t) if target != f0 else f0
+        phase[0] += 2.0 * math.pi * f / _freq
+        p = phase[0]
+        # 基频 + 清亮偶次/泛音 + 极轻快衰金属感
+        overtone = math.sin(p * ratio) * shimmer * math.exp(-3.2 * t)
+        sparkle = math.sin(p * (ratio + 1.0)) * (shimmer * 0.35) * math.exp(-7.5 * t)
+        return math.sin(p) + overtone + sparkle
+
+    return _render(dur, fn, vol, attack=attack, decay=decay, release=release)
+
+
+def _punch(f0, f1, dur, vol=0.38, decay=4.5, noise=0.18, sub=0.22,
+           noise_smooth=0.36, attack=0.002):
+    """紧实有打击感的瞬态冲击音（无刺耳方波毛刺，兼具清晰起音与浑厚低频）。"""
+    phase = [0.0]
+    nbuf = [0.0]
+    seed = (int(abs(f0) * 131) + int(abs(f1) * 977) + int(dur * 10000)) & 0x7fffffff
+    rng = random.Random(seed)
+
+    def fn(t):
+        # 前段快速下潜制造打击瞬态
+        f = f0 * ((f1 / max(1.0, f0)) ** (t ** 0.55))
+        phase[0] += 2.0 * math.pi * f / _freq
+        p = phase[0]
+        body = math.sin(p) + 0.28 * math.sin(2.0 * p) * math.exp(-4.0 * t)
+        if sub > 0:
+            body += math.sin(p * 0.5) * sub
+        if noise > 0:
+            white = rng.uniform(-1.0, 1.0)
+            nbuf[0] += (white - nbuf[0]) * noise_smooth
+            n_env = math.exp(-5.0 * t)
+            body = body * (1.0 - noise * 0.55) + nbuf[0] * 1.35 * noise * n_env
+        return body
+
+    return _render(dur, fn, vol, attack=attack, decay=decay)
+
+
 def _build():
     s = _sounds
+    # ---- 战斗与引用图核心音效（保持原《渐进记号》统一合成音色，协调一致）
     s["link"] = _chord([520, 780, 1046], 0.28, 0.30, decay=4.6, gap=0.025)
     s["cut"] = _sweep(1400, 240, 0.12, 0.32, "saw", decay=7.0, noise=0.30)
     s["weak"] = _sweep(320, 460, 0.16, 0.28, "tri", decay=4.6)
@@ -267,7 +312,6 @@ def _build():
     s["cast"] = _chord([620, 880, 1180, 1560], 0.30, 0.34, decay=3.6, gap=0.018)
     s["alias"] = _chord([440, 554, 659, 880], 0.42, 0.30, decay=2.6, gap=0.04)
     s["hijack"] = _chord([660, 880, 1100, 1320], 0.48, 0.28, decay=2.4, gap=0.04)
-    s["ui"] = _sweep(1100, 1100, 0.04, 0.16, "square", decay=10.0)
     s["dash"] = _sweep(600, 1500, 0.14, 0.20, "sine", decay=6.0, noise=0.48)
     s["clear"] = _chord([523, 659, 784, 1046], 0.56, 0.34, decay=2.4,
                         gap=0.065, warmth=0.20)
@@ -275,22 +319,34 @@ def _build():
                       gap=0.08, warmth=0.22)
     s["glitch"] = _sweep(120, 1200, 0.18, 0.28, "square", decay=5.0, noise=0.75)
     s["meta"] = _sweep(300, 760, 0.18, 0.24, "sine", decay=5.0)
-    s["select"] = _sweep(660, 990, 0.06, 0.18, "square", decay=9.0)
-    s["place"] = _sweep(300, 620, 0.14, 0.24, "sine", decay=5.0, noise=0.06)
-    s["deny"] = _sweep(220, 108, 0.20, 0.30, "square", decay=3.4, noise=0.25)
     s["corehit"] = _sweep(90, 45, 0.30, 0.42, "saw", decay=3.4, noise=0.42,
                           sub=0.22)
     s["corebreak"] = _sweep(70, 28, 1.25, 0.56, "saw", decay=1.6, noise=0.55,
                             sub=0.28)
     s["battle"] = _chord([110, 165, 220, 330], 0.90, 0.38, decay=1.8,
                          gap=0.10, warmth=0.16)
-    s["hover"] = _sweep(1200, 1500, 0.03, 0.08, "sine", decay=12.0)
     s["anchor"] = _chord([392, 523, 659], 0.42, 0.30, decay=2.6,
                          gap=0.05, warmth=0.16)
     s["warn"] = _sweep(220, 180, 0.32, 0.30, "square", decay=2.4, noise=0.10)
 
+    # ---- 克制柔和的 UI 与地图交互音效（无“成功感”上扬旋律，与原音色同源）
+    s["ui"] = _sweep(760, 620, 0.036, 0.14, "tri", decay=13.0)
+    s["select"] = _sweep(600, 520, 0.046, 0.15, "tri", decay=11.0, noise=0.04)
+    s["back"] = _sweep(460, 330, 0.068, 0.14, "sine", decay=9.5)
+    s["hover"] = _sweep(1080, 1140, 0.030, 0.11, "sine", decay=12.0)
+    s["place"] = _sweep(300, 520, 0.11, 0.22, "sine", decay=6.5, noise=0.05)
+    s["deny"] = _sweep(210, 115, 0.18, 0.26, "tri", decay=4.2, noise=0.16)
+    s["travel"] = _sweep(340, 500, 0.15, 0.13, "sine", decay=6.5, noise=0.14)
+    s["buy"] = _chord([523, 659], 0.18, 0.22, decay=6.0, gap=0.03, warmth=0.14)
+    s["sell"] = _chord([659, 523], 0.18, 0.20, decay=6.0, gap=0.03, warmth=0.12)
+    s["merge_up"] = _chord([440, 554, 659, 880], 0.38, 0.30, decay=3.2,
+                           gap=0.04, warmth=0.20)
+    s["ref_revive"] = _chord([262, 392, 523, 659], 0.68, 0.36, decay=2.0,
+                             gap=0.055, warmth=0.22)
+    s["boss_intro"] = _chord([82, 123, 165, 247], 0.95, 0.42, decay=1.5,
+                             gap=0.05, warmth=0.26)
+
     # ---------------------------------------------------------- 第一波机制音效
-    # 触发点由 UI/战斗层调用 play("<名字>")；本层只负责合成音色。
     s["shield_up"] = _chord([660, 990, 1320], 0.34, 0.28, decay=3.0,
                             gap=0.02, warmth=0.18)
     s["shield_hit"] = _sweep(900, 520, 0.10, 0.30, "tri", decay=6.0, noise=0.25)
@@ -314,7 +370,6 @@ def _build():
     s["strike"] = _sweep(1200, 240, 0.18, 0.36, "saw", decay=4.2, noise=0.35)
     s["corrode"] = _sweep(260, 70, 0.60, 0.28, "tri", decay=2.0, noise=0.45)
     s["slice"] = _sweep(1800, 360, 0.13, 0.34, "saw", decay=6.0, noise=0.25)
-    # 五张特殊牌：每一张都有独立音色，避免全落在默认 select 上。
     s["recharge"] = _chord([392, 523, 659, 784], 0.42, 0.28, decay=2.8,
                            gap=0.03, warmth=0.18)
     s["bind"] = _chord([440, 554, 740, 880], 0.36, 0.30, decay=2.8,

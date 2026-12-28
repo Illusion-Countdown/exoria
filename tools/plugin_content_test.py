@@ -30,9 +30,9 @@ def test_catalog():
     assert pr.validate_catalog(data) == [], pr.validate_catalog(data)
     plugins = plugin_pool.load_plugins()
     defs = plugin_pool.plugin_map()
-    assert data["schema"] == 2 and len(plugins) == len(defs) == 22
+    assert data["schema"] == 2 and len(plugins) == len(defs) == 29
     direct = plugin_pool.direct_plugin_ids()
-    assert len(direct) == 21 and "PLG_DAEMON" not in direct
+    assert len(direct) == 28 and "PLG_DAEMON" not in direct
     assert set(plugin_pool.pool_ids("runtime_plugin")) == set(direct)
     assert plugin_pool.known_pool_ids() == ["runtime_plugin"]
 
@@ -145,7 +145,7 @@ def test_shop_config_and_draw():
     assert after_set and not ({x["id"] for x in after_set} & {
         "PLG_INLINE_CACHE", "PLG_REDUNDANT_COPY", "PLG_PARITY_BIT", "PLG_DAEMON"})
     # 全部已装时没有商品（不显示）。
-    _, none = offers(1, count=2, setup=lambda r: setattr(r, "plugin_capacity", 21)
+    _, none = offers(1, count=2, setup=lambda r: setattr(r, "plugin_capacity", len(plugin_pool.direct_plugin_ids()))
                      or [pr.install_plugin(r, pid) for pid in plugin_pool.direct_plugin_ids()])
     assert none == []
 
@@ -198,9 +198,9 @@ def test_buy_and_shop_member():
     # 满容量：不带 replace_id 拒绝且不扣；非法替换不扣；合法替换保留原位置并扣款。
     full = _run(seed=2)
     full.shards = 50
-    for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_COPY"):
+    for pid in ("PLG_OPTIMIZER", "PLG_FULL_POWER", "PLG_COPY"):
         assert pr.install_plugin(full, pid)["ok"]
-    assert len(full.plugins) == full.plugin_capacity == 4
+    assert len(full.plugins) == full.plugin_capacity == 3
     new_item = {"kind": "plugin", "id": "PLG_STATIC_INLINE", "price": 9,
                 "rarity": 2, "name": "静态内联", "desc": "x", "layer": "runtime"}
     def snap():
@@ -212,7 +212,7 @@ def test_buy_and_shop_member():
     assert not ok and snap() == before
     ok, msg = full.buy_shop_plugin_item(new_item, replace_id="PLG_OPTIMIZER")
     assert ok, msg
-    assert full.plugins == ["PLG_STATIC_INLINE", "PLG_FULL_POWER", "PLG_DEBUG_VIEW", "PLG_COPY"]
+    assert full.plugins == ["PLG_STATIC_INLINE", "PLG_FULL_POWER", "PLG_COPY"]
     assert full.shards == 41
 
     # 商店会员：插件与手牌价格都 ×0.8 向下取整；购买按折后价扣款。
@@ -262,9 +262,9 @@ def test_custom_level_runtime_init():
                                                "PLG_PARITY_BIT"], "capacity": 4}
     set_run = RunState(seed=19, deck_keys=["CUT"], level=normalize_level(set_level))
     assert set_run.plugins == ["PLG_DAEMON"] and len(set_run.plugins) <= set_run.plugin_capacity
-    # 未配置时保持正式流程默认值：0 已装、容量 4。
+    # 未配置时保持正式流程默认值：0 已装、容量 3。
     plain = _run(seed=20)
-    assert plain.plugins == [] and plain.plugin_capacity == 4
+    assert plain.plugins == [] and plain.plugin_capacity == 3
     print("[ok] 自定义关卡 RunState：battle/shop 均可初始装插件、可变容量、套装自动合成")
 
 

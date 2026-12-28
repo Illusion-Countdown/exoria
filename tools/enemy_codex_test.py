@@ -348,8 +348,11 @@ def test_pause_entry_keeps_battle_frozen_and_returns_to_pause():
     assert app.state == "pause"
     app.draw()
     keys = list(app.ui)
-    assert keys == ["resume", "help", "codex", "abandon"], keys
-    click(app, app.ui["codex"].center)
+    assert keys == ["mute", "resume", "archive", "menu", "abandon"], keys
+    click(app, app.ui["archive"].center)
+    assert app.state == "manual" and app.manual_from == "pause"
+    app.draw()
+    click(app, app.ui["tab_codex"].center)
     assert app.state == "codex" and app.codex_from == "pause"
     b = app.battle
     before = (b.time, b.intro_t, b.hp, app.run.hp)
@@ -363,10 +366,10 @@ def test_pause_entry_keeps_battle_frozen_and_returns_to_pause():
     app.update(0.5)
     assert (b.time, b.intro_t, b.hp) == before[:3]
     app.draw()
-    assert "resume" in app.ui and "codex" in app.ui
+    assert "resume" in app.ui and "archive" in app.ui
     key(app, pygame.K_ESCAPE)
     assert app.state == "battle" and app.battle is b
-    print("[ok] 暂停第三行入口、查阅冻结战斗、Esc 返回暂停且不恢复战斗")
+    print("[ok] 暂停统一档案入口、标签切换至图鉴、查阅冻结战斗、Esc 返回暂停")
 
 
 def test_unavailable_viewer_and_missing_art():

@@ -198,7 +198,7 @@ def test_damage_card_no_longer_consumes_charge():
     b.mouse = (n.x, n.y)
     b.write_cd = 0.0
     before = n.hp
-    dmg = 14.5 * b.damage_mult()
+    dmg = b.WRITE_POWER * b.damage_mult()
     b.write_attack()
     assert abs((before - n.hp) - dmg) < 0.02, n.hp
     assert b.deepseek_ready is True

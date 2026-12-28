@@ -22,10 +22,12 @@ SAVE_PATH = SAVE_DIR / "run.json"
 
 _RUN_FIELDS = (
     "tutorial", "seed", "girl_id", "max_hp", "hp", "speed", "work_regen",
-    "refs", "shards", "score", "step", "bosses_cleared", "rooms_cleared",
-    "perfects", "grid_bonus", "rd_choice", "ended", "victory",
-    "tutorial_done", "max_work_bonus", "write_power_bonus",
-    "write_damage_pct", "backpack_capacity",
+    "refs", "ref_shop_bought", "shards", "score", "step", "bosses_cleared",
+    "rooms_cleared", "perfects", "grid_bonus", "rd_choice", "ended",
+    "victory", "tutorial_done", "max_work_bonus", "write_power_bonus",
+    "write_damage_pct", "backpack_capacity", "hand_limit_bonus",
+    "shop_mem_expands", "stat_upgrades", "shop_slot_count",
+    "shop_purchases", "shop_direct_expands",
 )
 
 
@@ -39,7 +41,8 @@ def capture_run(run):
     deck = run.deck
     return {
         "plugins": copy.deepcopy(getattr(run, "plugins", [])),
-        "plugin_capacity": int(getattr(run, "plugin_capacity", 4)),
+        "plugin_vault": copy.deepcopy(getattr(run, "plugin_vault", [])),
+        "plugin_capacity": int(getattr(run, "plugin_capacity", 3)),
         "plugin_base_grid": list(getattr(
             run, "plugin_base_grid", (run.deck.grid.w, run.deck.grid.h))),
         "plugin_state": copy.deepcopy(getattr(
@@ -50,6 +53,7 @@ def capture_run(run):
         "stats": copy.deepcopy(run.stats),
         "log": copy.deepcopy(run.log),
         "last_room": copy.deepcopy(run.last_room),
+        "pending_merge_buffs": copy.deepcopy(getattr(run, "pending_merge_buffs", [])),
         "modules": copy.deepcopy(run.modules),
         "rules": copy.deepcopy(run.rules),
         "level": copy.deepcopy(run.level),
@@ -78,11 +82,12 @@ def restore_run(run, data):
     run.stats = copy.deepcopy(data.get("stats", run.stats))
     run.log = copy.deepcopy(data.get("log", []))
     run.plugins = [str(pid) for pid in data.get("plugins", [])]
+    run.plugin_vault = [str(pid) for pid in data.get("plugin_vault", [])]
     try:
         run.plugin_capacity = max(len(run.plugins),
-                                  int(data.get("plugin_capacity", 4)))
+                                  int(data.get("plugin_capacity", 3)))
     except (TypeError, ValueError):
-        run.plugin_capacity = max(len(run.plugins), 4)
+        run.plugin_capacity = max(len(run.plugins), 3)
     state = data.get("plugin_state")
     if not isinstance(state, dict):
         state = {}
@@ -96,6 +101,11 @@ def restore_run(run, data):
     run.plugin_session = None
     run.final_debt = FinalDebt.from_snapshot(data.get("final_debt"))
     run.last_room = copy.deepcopy(data.get("last_room", None))
+    raw_merge_buffs = data.get("pending_merge_buffs")
+    run.pending_merge_buffs = (
+        copy.deepcopy(raw_merge_buffs) if isinstance(raw_merge_buffs, list) else []
+    )
+    run.ref_shop_bought = bool(getattr(run, "ref_shop_bought", False))
     run.modules = copy.deepcopy(data.get("modules", []))
     run.rules = copy.deepcopy(data.get("rules", []))
     run.level = copy.deepcopy(data.get("level", None))

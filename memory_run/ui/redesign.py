@@ -5,6 +5,8 @@ import random
 
 import pygame
 
+from pathlib import Path
+
 from memory_run.const import (
     W, H, WHITE, dim, mix, blit_text, text_w, get_font, glow, panel,
 )
@@ -31,14 +33,16 @@ THEMES = {
 }
 
 TYPE_COLOR = {
-    "start": (139, 233, 255), "event": (97, 200, 255),
+    "start": (139, 233, 255),
+    "event": (106, 186, 245),       # 天青：常规林海事件
+    "reward": (92, 224, 158),       # 翠绿：澄光事件（偏向正面补给）
+    "punishment": (216, 112, 232),  # 绯紫：异变事件（高危博弈·可逆转暴击）
     "battle": (255, 136, 120), "boss": (255, 106, 203),
     "guardian": (255, 209, 102), "shop": (255, 189, 96),
-    "reward": (123, 234, 166),
 }
-TYPE_CN = {"start": "起点", "event": "事件", "battle": "战斗",
+TYPE_CN = {"start": "起点", "event": "林海事件", "battle": "战斗",
            "boss": "区 BOSS", "guardian": "层守卫", "shop": "商店",
-           "reward": "奖励"}
+           "reward": "澄光事件", "punishment": "异变事件"}
 
 
 def theme_for(layer):
@@ -46,14 +50,63 @@ def theme_for(layer):
 
 
 _BG_CACHE = {}
+_BG_ART_PATH = Path(__file__).resolve().parents[2] / "assets" / "maps" / "git_constellation_bg.jpg"
+
+
+def _load_map_art():
+    if not _BG_ART_PATH.exists():
+        return None
+    try:
+        raw = pygame.image.load(str(_BG_ART_PATH))
+        if pygame.display.get_surface() is not None:
+            raw = raw.convert()
+        if raw.get_size() != (W, H):
+            raw = pygame.transform.smoothscale(raw, (W, H))
+        return raw
+    except Exception:
+        return None
 
 
 def background(layer):
-    """一次生成整张背景（渐变 + 流光 + 星屑），之后每帧直接 blit。"""
+    """一次生成整张世界背景（星图 Git 脉络底画 + 层级色温 + 中心聚焦暗纱），之后每帧直接 blit。"""
     layer = str(layer or "runtime")
     if layer in _BG_CACHE:
         return _BG_CACHE[layer]
     th = theme_for(layer)
+    art = _load_map_art()
+    if art is not None:
+        surf = art.copy()
+        if layer == "application":
+            # 第二层（应用层）：明显区别于第一层冷蓝的暖暮绯紫·琥珀星海色调
+            mul = pygame.Surface((W, H))
+            mul.fill((255, 168, 198))
+            surf.blit(mul, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+            tint = pygame.Surface((W, H), pygame.SRCALPHA)
+            tint.fill((58, 16, 46, 112))
+            surf.blit(tint, (0, 0))
+            glow(surf, int(W * 0.24), int(H * 0.30), int(W * 0.42), (172, 76, 52), 0.36)
+            glow(surf, int(W * 0.78), int(H * 0.40), int(W * 0.44), (138, 42, 134), 0.38)
+            glow(surf, int(W * 0.50), int(H * 0.78), int(W * 0.40), (165, 92, 58), 0.24)
+        else:
+            # 第一层（运行时层）：清冽午夜青蓝星图（均匀通透，无硬边圆环）
+            tint = pygame.Surface((W, H), pygame.SRCALPHA)
+            tint.fill((4, 12, 22, 68))
+            surf.blit(tint, (0, 0))
+        # 顶部 136px 极柔渐变暗纱，供透明无框 HUD 清晰浮现
+        top_fade = pygame.Surface((W, 136), pygame.SRCALPHA)
+        for yy in range(136):
+            a = int(148 * ((1.0 - yy / 136.0) ** 1.65))
+            pygame.draw.line(top_fade, (4, 8, 16, a), (0, yy), (W, yy))
+        surf.blit(top_fade, (0, 0))
+        # 底部 96px 柔和渐暗，托住提示字与左下整备入口
+        bot_fade = pygame.Surface((W, 96), pygame.SRCALPHA)
+        for yy in range(96):
+            a = int(130 * ((yy / 96.0) ** 1.5))
+            pygame.draw.line(bot_fade, (4, 8, 16, a), (0, yy), (W, yy))
+        surf.blit(bot_fade, (0, H - 96))
+        _BG_CACHE[layer] = surf
+        return surf
+
     surf = pygame.Surface((W, H))
     top, bot = th["bg_top"], th["bg_bottom"]
     for y in range(H):
@@ -61,7 +114,6 @@ def background(layer):
         pygame.draw.line(surf, col, (0, y), (W, y))
     for (cx, cy), col, strength, radius in th["glows"]:
         glow(surf, int(W * cx), int(H * cy), int(W * radius), col, 1.45 * strength)
-    # 很淡的斜向流光轨道
     overlay = pygame.Surface((W, H), pygame.SRCALPHA)
     primary = th["primary"]
     second = th["secondary"]
@@ -78,7 +130,6 @@ def background(layer):
         rr = pygame.Rect(inset, 170 + inset * .2, W - inset * 2, H - 160 - inset * .2)
         pygame.draw.ellipse(overlay, primary + (12,), rr, 1)
     surf.blit(overlay, (0, 0))
-    # 星屑
     rnd = random.Random(20261223)
     for _ in range(430):
         x, y = rnd.randrange(W), rnd.randrange(H)
@@ -125,68 +176,67 @@ def draw_jade_shard(screen, cx, cy, scale=1.0):
 
 
 def draw_hud(screen, run=None, map_state=None, layer="runtime"):
-    """左上 碎片/回溯/跳跃，右上只显示 1/2 或 2/2 两层。"""
+    """透明无框顶部 HUD：左上仅显示 碎片 与 内存（REF/MERGE/REVERT 已移入仓库实体道具），右上无框层数。"""
     th = theme_for(layer)
     shards = int(getattr(run, "shards", 0) or 0) if run is not None else 0
-    rewind = int(getattr(map_state, "rewind_left", 0) or 0) if map_state is not None else 0
-    jump = int(getattr(map_state, "jump_left", 0) or 0) if map_state is not None else 0
-    amber = th["amber"]
-    violet = (178, 150, 255)
-    gold = (255, 209, 102)
-    jade = (137, 181, 163)
-    items = [("碎片", str(shards), "shards", jade, 214),
-             ("回溯", "%d / 3" % rewind, "rewind", violet, 238),
-             ("跳跃", "%d / 2" % jump, "jump", gold, 226)]
-    x = 58
-    for label, value, kind, col, w in items:
-        rect = pygame.Rect(x, 42, w, 82)
-        draw_panel(screen, rect, col, fill=(9, 18, 30), alpha=218, radius=24,
-                   width=2, shadow=True)
-        cx, cy = x + 39, 83
-        pygame.draw.circle(screen, dim(col, .22), (cx, cy), 23)
-        pygame.draw.circle(screen, dim(col, .62), (cx, cy), 23, 2)
-        if kind == "shards":
-            draw_jade_shard(screen, cx, cy, 1.0)
-        elif kind == "rewind":
-            pygame.draw.arc(screen, col, pygame.Rect(cx - 13, cy - 13, 26, 26),
-                            math.radians(130), math.radians(420), 4)
-            pygame.draw.polygon(screen, col, [(cx + 12, cy - 11), (cx + 18, cy + 2),
-                                               (cx + 4, cy - 2)])
-        else:
-            pygame.draw.line(screen, col, (cx - 12, cy), (cx + 10, cy), 4)
-            pygame.draw.polygon(screen, col, [(cx + 13, cy), (cx + 1, cy - 10),
-                                               (cx + 1, cy + 10)])
-            pygame.draw.line(screen, dim(col, .62), (cx - 10, cy - 12),
-                             (cx - 10, cy + 12), 2)
-        blit_text(screen, label, (x + 73, 83), 22, (236, 244, 250), bold=True,
-                  anchor="midleft")
-        blit_text(screen, value, (x + w - 21, 83), 31 if kind == "shards" else 27,
-                  col, bold=True, mono=True, anchor="midright")
-        x += w + 15
-    # 右上：只有两层的层数指示
-    rx, ry, rw, rh = W - 58 - 470, 42, 470, 82
+    jade = (146, 206, 182)
     primary = th["primary"]
-    draw_panel(screen, pygame.Rect(rx, ry, rw, rh), primary, fill=(9, 18, 30),
-               alpha=218, radius=24, width=2, shadow=True)
-    blit_text(screen, "LAYER  /  层数", (rx + 28, ry + 18), 12, primary, bold=True,
-              anchor="midleft")
+
+    items = [("碎片", str(shards), "shards", jade)]
+    if run is not None and getattr(run, "deck", None) is not None:
+        g = run.deck.grid
+        items.append(("内存", "%d×%d" % (int(g.w), int(g.h)), "memory", primary))
+
+    x = 58
+    cy = 68
+    for idx_i, (label, value, kind, col) in enumerate(items):
+        if idx_i > 0:
+            # 极细竖向半透明分隔线，零矩形方框
+            sep = pygame.Surface((2, 30), pygame.SRCALPHA)
+            sep.fill((140, 182, 210, 62))
+            screen.blit(sep, (x - 24, cy - 15))
+        cx = x + 16
+        glow(screen, cx, cy, 34, col, 0.24)
+        if kind == "shards":
+            draw_jade_shard(screen, cx, cy, 0.96)
+        elif kind == "memory":
+            for rr in range(2):
+                for cc in range(2):
+                    bx = cx - 9 + cc * 10
+                    by = cy - 9 + rr * 10
+                    pygame.draw.rect(screen, col, (bx, by, 7, 7), 1, border_radius=2)
+        blit_text(screen, label, (cx + 28, cy), 17, (176, 204, 224),
+                  anchor="midleft", shadow=1)
+        val_x = cx + 28 + int(text_w(label, 17)) + 14
+        blit_text(screen, value, (val_x, cy), 28 if kind == "shards" else 24,
+                  col, bold=True, mono=True, anchor="midleft", shadow=1)
+        x = val_x + int(text_w(value, 28 if kind == "shards" else 24, bold=True, mono=True)) + 48
+
+    # 右上：透明无框 1/2 层数指示
     idx = 1 if str(layer or "runtime") == "runtime" else 2
-    blit_text(screen, "%d / 2" % idx, (rx + 28, ry + 51), 34, (244, 250, 255),
-              bold=True, mono=True, anchor="midleft")
-    x1, x2, cy = rx + 247, rx + 319, ry + 44
-    pygame.draw.line(screen, (90, 118, 138), (x1 + 18, cy), (x2 - 18, cy), 2)
+    right_edge = W - 62
+    layer_txt = "运行时层" if idx == 1 else "应用层"
+    blit_text(screen, layer_txt, (right_edge, cy), 22, primary, bold=True,
+              anchor="midright", shadow=1)
+    lt_w = int(text_w(layer_txt, 22, bold=True))
+    x2 = right_edge - lt_w - 38
+    x1 = x2 - 64
+    pygame.draw.line(screen, (96, 134, 158), (x1 + 15, cy), (x2 - 15, cy), 2)
     for i, cx in enumerate((x1, x2)):
         active = (i + 1 == idx)
-        col = primary if active else (102, 125, 145)
-        rr = 18 if active else 15
+        col = primary if active else (102, 130, 152)
+        rr = 15 if active else 12
         if active:
-            glow(screen, cx, cy, 48, primary, .34)
-        pygame.draw.circle(screen, (24, 50, 65) if active else (10, 17, 26), (cx, cy), rr)
+            glow(screen, cx, cy, 42, primary, .38)
+            pygame.draw.circle(screen, (20, 48, 66), (cx, cy), rr)
         pygame.draw.circle(screen, col, (cx, cy), rr, 2)
-        blit_text(screen, str(i + 1), (cx, cy), 16, (245, 251, 255) if active else (130, 148, 165),
+        blit_text(screen, str(i + 1), (cx, cy), 15,
+                  (245, 251, 255) if active else (130, 152, 172),
                   bold=True, mono=True, anchor="center")
-    blit_text(screen, "运行时层" if idx == 1 else "应用层", (rx + rw - 28, ry + 44),
-              21, primary, bold=True, anchor="midright")
+    blit_text(screen, "%d / 2" % idx, (x1 - 32, cy + 5), 26, (238, 248, 255),
+              bold=True, mono=True, anchor="midright", shadow=1)
+    blit_text(screen, "LAYER", (x1 - 32, cy - 17), 11, dim(primary, 0.85),
+              bold=True, mono=True, anchor="midright", shadow=1)
 
 
 def draw_prep_button(screen, rect, theme):
@@ -218,7 +268,8 @@ def draw_type_icon(screen, kind, cx, cy, rr, col, width=2):
     if kind == "start":
         pygame.draw.circle(screen, col, (int(cx), int(cy)), int(r * .52), width)
         pygame.draw.circle(screen, col, (int(cx), int(cy)), max(2, int(r * .16)))
-    elif kind == "event":
+    elif kind in ("event", "reward", "punishment"):
+        # 事件、澄光补给、高危异变统一为菱形「林海事件」图标，以颜色区隔信号倾向
         pts = [(cx, cy - r * .68), (cx + r * .62, cy), (cx, cy + r * .68), (cx - r * .62, cy)]
         pygame.draw.lines(screen, col, True, pts, width)
         pygame.draw.line(screen, col, (cx, cy - r * .30), (cx, cy + r * .12), width)

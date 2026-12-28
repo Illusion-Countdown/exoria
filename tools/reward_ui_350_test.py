@@ -59,30 +59,30 @@ def draw_capture(session, run):
 
 def test_effect_texts_cover_all_new_effects():
     assert "内存格 +5" in effect_text({"type": "memory_cells", "delta": 5})
-    assert "工作内存上限 +3" in effect_text({"type": "work_cap", "delta": 3})
-    assert "工作内存恢复速度 +25%" in effect_text(
+    assert "工作上限 +3" in effect_text({"type": "work_cap", "delta": 3})
+    assert "工作回充 +25%" in effect_text(
         {"type": "work_regen_pct", "pct": 25})
-    assert "写入基础伤害 +9" in effect_text(
+    assert "WRITE 伤害 +9" in effect_text(
         {"type": "write_power", "delta": 9})
-    assert "写入伤害 +18%" in effect_text(
+    assert "WRITE +18%" in effect_text(
         {"type": "write_damage_pct", "pct": 18})
-    assert "存储扩容 +2 格" in effect_text(
+    assert "存储 +2 格" in effect_text(
         {"type": "backpack_capacity", "delta": 2})
-    assert "手牌上限" in effect_text(
+    assert "手牌" in effect_text(
         {"type": "backpack_capacity", "delta": 2})
-    assert "稀有牌 5 选 2" in effect_text(
+    assert "稀有牌 5选2" in effect_text(
         {"type": "card_draft", "show": 5, "count": 2, "rarity": 2})
-    assert "3 选 1" in effect_text(
+    assert "3选1" in effect_text(
         {"type": "card_draft", "show": 3, "count": 1, "upgraded": True})
-    assert "工作内存消耗 −1" in effect_text(
+    assert "减费 −1" in effect_text(
         {"type": "card_work_discount", "show": 4, "count": 2})
-    assert "自选" in effect_text({"type": "grant_set_piece", "count": 1})
+    assert "套装组件" in effect_text({"type": "grant_set_piece", "count": 1})
     assert "卸下" in effect_text(
         {"type": "uninstall_random_plugin", "count": 1})
-    assert "回溯次数 +4" in effect_text({"type": "rewind", "delta": 4})
-    assert "跳跃次数 +1" in effect_text({"type": "jump", "delta": 1})
+    assert "REVERT +4" in effect_text({"type": "rewind", "delta": 4})
+    assert "MERGE +1" in effect_text({"type": "jump", "delta": 1})
     assert "×2" in effect_text({"type": "card", "key": "SHIELD", "count": 2})
-    assert "自选 1 张已有牌升级" in effect_text(
+    assert "自选 1 张牌升级" in effect_text(
         {"type": "upgrade_card", "count": 1})
 
     raw = json.loads((ROOT / "memory_run" / "content" / "rewards" /
@@ -112,9 +112,9 @@ def test_gallery_shows_template_text_and_effect_cards():
     assert "插件扩容" in joined and "镜像抽取" in joined
     assert "双卡减费" in joined and "指令强化" in joined
     # 新效果的中文说明直接进奖励卡（非原始字段名/通用随机提示）。
-    assert "卡牌3选1（已升级）" in flat, joined
-    assert "从4张候选牌中选择2张，工作内存消耗−1" in flat, joined
-    assert "写入基础伤害+9" in flat, joined
+    assert "卡牌3选1（++）" in flat, joined
+    assert "自选2张牌减费−1" in flat, joined
+    assert "WRITE伤害+9" in flat, joined
 
     # 另一个模板：背包/恢复/卡牌等纯收益卡片也使用它自己的 text，不回落通用提示。
     content2 = cp.get_reward("reward_balance_matrix@1")
@@ -122,7 +122,7 @@ def test_gallery_shows_template_text_and_effect_cards():
     _screen, ui2, labels2 = draw_capture(s2, run)
     flat2 = "".join(("\n".join(labels2)).split())
     assert "".join(str(content2["text"]).split()) in flat2
-    assert "存储扩容+2格" in flat2
+    assert "存储+2格" in flat2
     assert len(ui2["options"]) == 4
 
     # 全量 10 模板 × 3 段的已解析奖励都能画，选项数不被 new gallery 改丢。

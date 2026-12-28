@@ -25,16 +25,16 @@ from memory_run.content.shop_names import name_shop_nodes
 
 EXPANDED_DIR = Path(__file__).resolve().parent / "maps" / "expanded"
 COLUMNS = 15
-TYPES = ("battle", "event", "shop", "reward")
+TYPES = ("battle", "event", "shop", "reward", "punishment")
 
-# #290 2026-12-24 更新后的最新定稿配额（每张地图相同）。
+# #290 / #302 / #358 定稿配额（每张地图总槽位 26，引入惩罚房与两层分段奖励约束）。
 LAYERS = {
     "runtime": {
         "keys": ("echo_gorge", "switchback", "fanout_coral", "twin_isles", "hollow_ring"),
         "names": ("回响裂谷", "盘山栈道", "扇出珊瑚", "双核浮岛", "环形空洞"),
-        "quota": {"battle": 9, "event": 8, "shop": 4, "reward": 5},
-        "ranges": {"battle": (3, 5), "event": (3, 5), "shop": (1, 2), "reward": (1, 3)},
-        # 第一层奖励关设计：前段 0 个、中段 3 个、后段 2 个（写死到类型布局约束里）。
+        "quota": {"battle": 9, "event": 7, "shop": 4, "reward": 5, "punishment": 1},
+        "ranges": {"battle": (3, 5), "event": (2, 5), "shop": (1, 2), "reward": (1, 3), "punishment": (0, 1)},
+        # 第一层奖励关设计：前段 0 个、中段 3 个、后段 2 个。
         "reward_segments": {1: 0, 2: 3, 3: 2},
         "levels": (
             "l1_01_c1l", "l1_02_c2l", "l1_03_c4u", "l1_04_c5u", "l1_05_c7l",
@@ -44,8 +44,10 @@ LAYERS = {
     "application": {
         "keys": ("double_helix", "stack_ascent", "popup_pulse", "cache_hive", "dual_bus"),
         "names": ("双螺旋握手", "栈帧攀升", "弹窗脉冲", "缓存蜂巢", "双轨总线"),
-        "quota": {"battle": 8, "event": 9, "shop": 5, "reward": 4},
-        "ranges": {"battle": (3, 5), "event": (2, 5), "shop": (1, 3), "reward": (1, 3)},
+        "quota": {"battle": 8, "event": 7, "shop": 5, "reward": 4, "punishment": 2},
+        "ranges": {"battle": (3, 5), "event": (2, 5), "shop": (1, 3), "reward": (1, 3), "punishment": (0, 2)},
+        # #358 第二层奖励关设计：前段 0 个、中段 2 个、后段 2 个。
+        "reward_segments": {1: 0, 2: 2, 3: 2},
         "levels": (
             "l2_01_c1l", "l2_02_c4u", "l2_03_c5l", "l2_04_c8u",
             "l2_05_c9u", "l2_06_c10u", "l2_07_c12u", "l2_08_c14l",
@@ -232,7 +234,8 @@ def _anneal_layout(problem, seed):
     indexes = tuple(range(size))
     types = list(base)
     rng.shuffle(types)
-    counts = [[0, 0, 0, 0] for _ in range(route_count)]
+    type_count = len(TYPES)
+    counts = [[0] * type_count for _ in range(route_count)]
     for ri, route in enumerate(routes):
         row = counts[ri]
         for si in route:
@@ -240,9 +243,9 @@ def _anneal_layout(problem, seed):
     bad = 0
     for ri in range(route_count):
         row = counts[ri]
-        for ti in range(4):
+        for ti in range(type_count):
             bad += _violation(row[ti], bounds[ti][0], bounds[ti][1])
-    early = sum(1 for i in first if types[i] in (2, 3))
+    early = sum(1 for i in first if types[i] >= 2)
     reward_counts = collections.Counter()
     if reward_segments:
         for i, ti in enumerate(types):
@@ -293,9 +296,9 @@ def _anneal_layout(problem, seed):
             delta += new - old
         d_early = 0
         if i in first:
-            d_early += (1 if b in (2, 3) else 0) - (1 if a in (2, 3) else 0)
+            d_early += (1 if b >= 2 else 0) - (1 if a >= 2 else 0)
         if j in first:
-            d_early += (1 if a in (2, 3) else 0) - (1 if b in (2, 3) else 0)
+            d_early += (1 if a >= 2 else 0) - (1 if b >= 2 else 0)
         # 奖励分段配额（只对 reward 类型的交换有影响）。
         d_reward_bad = 0
         if reward_segments and (a == reward_index or b == reward_index):
@@ -470,11 +473,12 @@ def _generate_cached(layer, key, seed):
     for slot, code in zip(battle_slots, levels):
         slot["level"] = code
 
-    # 事件 / 奖励：复用现有内容池抽取（同 seed 不放回、可复现）。
+    # 事件 / 奖励 / 惩罚：按层复用内容池抽取（同 seed 不放回、可复现）。
     try:
         assigned = content_pools.draw_layer_slots(
-            [{"id": s["id"], "type": s["type"], "segment": s["segment"]} for s in slots], rng)
-    except Exception as exc:  # 内容缺失时不让整张图生成失败，退化为占位节点。
+            [{"id": s["id"], "type": s["type"], "segment": s["segment"]} for s in slots],
+            rng, layer=layer)
+    except Exception:  # 内容缺失时不让整张图生成失败，退化为占位节点。
         assigned = {}
     for slot in slots:
         got = assigned.get(slot["id"]) or {}
@@ -493,6 +497,13 @@ def _generate_cached(layer, key, seed):
                 slot["reward"] = reward_id
             else:
                 slot["reward"] = content_pools.REWARD_POOL_ID
+                slot["status"] = PLACEHOLDER
+        elif slot["type"] == "punishment":
+            pun_id = got.get("punishment")
+            if pun_id and content_pools.get_punishment(pun_id) is not None:
+                slot["punishment"] = pun_id
+            else:
+                slot["punishment"] = content_pools.PUNISHMENT_POOL_ID
                 slot["status"] = PLACEHOLDER
         elif slot["type"] == "shop":
             slot["pool"] = "runtime_shop"
