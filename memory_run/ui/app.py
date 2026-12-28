@@ -890,7 +890,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
         gid = fields.get("girl_id") if isinstance(fields, dict) else None
         self.entry_save_girl = GIRL_BY_ID.get(gid) if gid else None
 
-    def start_formal_run(self, seed=None):
+    def start_formal_run(self, seed=None, deck_keys=None):
         """从入口开始正式远征：每次新开一局自动随机生成新种子与地图。"""
         if seed is not None:
             ok = self.reroll_entry(seed=seed)
@@ -908,8 +908,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice = "第一层地图不可用：先跑 tools/mapgen_test.py 检查骨架"
             self.notice_t = 3.0
             return False
-        picks = list(getattr(self, "entry_starter_picks", None) or ("STRIKE", "SHIELD"))
-        starter_deck = ["CUT"] + picks[:2]
+        if deck_keys is not None:
+            starter_deck = list(deck_keys)
+        else:
+            starter_deck = list(DEFAULT_DECK)
         self.run = RunState(level=self.levels[0] if self.levels else None,
                             deck_keys=starter_deck, girl_id=self.girl_id,
                             seed=self.entry_seed)
@@ -1062,6 +1064,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ev_title(ev)
         elif self.state == "entry":
             self.ev_entry(ev)
+        elif self.state == "starter_draft":
+            self.ev_starter_draft(ev)
         elif self.state == "help":
             self.ev_help(ev)
         elif self.state == "level":
@@ -1245,14 +1249,79 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.boot_t = startup_scene.BOOT_TOTAL
             self.state = "title"
 
+    STARTER_POOL = ("CUT", "STRIKE", "SHIELD", "SWEEP", "HEAL")
+
+    def open_starter_draft(self):
+        """进入奖励风格的初始选牌界面：5 张基础牌随机 3 张，自选 2 张出发。"""
+        rng = random.Random()
+        self.starter_choices = rng.sample(self.STARTER_POOL, 3)
+        self.starter_picked = []
+        self.state = "starter_draft"
+
+    def _toggle_starter_pick(self, idx):
+        choices = list(getattr(self, "starter_choices", []) or [])
+        if not (0 <= idx < len(choices)):
+            return
+        picked = list(getattr(self, "starter_picked", []) or [])
+        if idx in picked:
+            picked.remove(idx)
+            audio.play("ui")
+        elif len(picked) < 2:
+            picked.append(idx)
+            audio.play("select")
+        else:
+            # 已选 2 张时点第 3 张自动替换最早选中的那张，手感顺滑
+            picked.pop(0)
+            picked.append(idx)
+            audio.play("select")
+        self.starter_picked = picked
+
+    def _confirm_starter_draft(self):
+        choices = list(getattr(self, "starter_choices", []) or [])
+        picked = list(getattr(self, "starter_picked", []) or [])
+        if len(picked) != 2:
+            audio.play("deny")
+            return False
+        deck_keys = [choices[i] for i in picked if 0 <= i < len(choices)]
+        return self.start_formal_run(deck_keys=deck_keys)
+
+    def ev_starter_draft(self, ev):
+        if ev.type == pygame.KEYDOWN:
+            if ev.key == pygame.K_ESCAPE:
+                audio.play("back")
+                self.state = "entry"
+                return
+            if ev.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                self._toggle_starter_pick(ev.key - pygame.K_1)
+                return
+            if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                self._confirm_starter_draft()
+                return
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            ui = self.ui if isinstance(self.ui, dict) else {}
+            back_r = ui.get("back")
+            if back_r is not None and back_r.collidepoint(ev.pos):
+                audio.play("back")
+                self.state = "entry"
+                return
+            conf_r = ui.get("confirm")
+            if conf_r is not None and conf_r.collidepoint(ev.pos):
+                self._confirm_starter_draft()
+                return
+            for i, cr in (ui.get("cards") or {}).items():
+                if cr.collidepoint(ev.pos):
+                    self._toggle_starter_pick(int(i))
+                    return
+
     def ev_entry(self, ev):
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
-                audio.play("ui")
+                audio.play("back")
                 self.state = "title"
                 return
             if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
-                self.start_formal_run()
+                audio.play("ui")
+                self.open_starter_draft()
                 return
             if ev.key == pygame.K_c:
                 self.continue_formal_run()
@@ -1263,25 +1332,13 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 return
             if k == "enter":
                 audio.play("ui")
-                self.start_formal_run()
+                self.open_starter_draft()
             elif k == "continue":
                 audio.play("ui")
                 self.continue_formal_run()
             elif k == "back":
                 audio.play("back")
                 self.state = "title"
-            elif isinstance(k, str) and k.startswith("starter_"):
-                ckey = k[len("starter_"):]
-                picks = list(getattr(self, "entry_starter_picks", None) or ["STRIKE", "SHIELD"])
-                if ckey in picks:
-                    if len(picks) > 1:
-                        picks.remove(ckey)
-                else:
-                    if len(picks) >= 2:
-                        picks.pop(0)
-                    picks.append(ckey)
-                self.entry_starter_picks = picks
-                audio.play("select")
 
     def ev_help(self, ev):
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
@@ -2072,9 +2129,16 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 layer=self.entry_layer, has_save=self.entry_has_save,
                 progress=self.entry_progress,
                 placeholder=self.entry_placeholder,
-                save_girl=self.entry_save_girl,
-                starter_picks=getattr(self, "entry_starter_picks", None),
-                mouse=self._mouse_pos())
+                save_girl=self.entry_save_girl)
+        elif self.state == "starter_draft":
+            from memory_run.ui import starter_draft_scene
+            self.ui = starter_draft_scene.draw_starter_draft(
+                self.screen,
+                getattr(self, "starter_choices", []),
+                getattr(self, "starter_picked", []),
+                t=self.t,
+                mouse=self._mouse_pos(),
+            )
         elif self.state == "help":
             self.ui = draw_help(self.screen, mouse=self._mouse_pos())
         elif self.state == "level":
@@ -2150,7 +2214,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
         elif self.state == "retry":
             self.draw_retry()
         elif self.state == "end":
-            self.ui = draw_end(self.screen, self.run, self.run.victory, self.t)
+            self.ui = draw_end(self.screen, self.run, self.run.victory, self.t,
+                               mouse=self._mouse_pos())
         elif self.state == "runtime_room":
             self.draw_runtime_room()
         elif self.state == "map":

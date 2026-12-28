@@ -21,10 +21,6 @@ from memory_run.const import (
 from memory_run.content import (
     GIRL_BY_ID, GIRLS, DEFAULT_GIRL_ID, GIRL_BASE_STATS,
 )
-from memory_run.core.cards import CARD_DEFS
-
-STARTER_CHOICES = ("STRIKE", "SHIELD", "SWEEP", "HEAL", "COMPRESS", "RECHARGE")
-DEFAULT_STARTER_PICKS = ("STRIKE", "SHIELD")
 from memory_run.content import expanded_maps
 from memory_run.content.mapgen import load_fallback
 from memory_run.content.map_schema import MapError
@@ -181,9 +177,8 @@ def _stat_pill(screen, rect, label, value, accent):
 
 
 # ---------------------------------------------------------------- 自机档案
-def _draw_pilot(screen, rect, girl, t, starter_picks=None, mouse=None):
-    """开放无框自机档案：去掉多重嵌套方框，采用大气透明光晕舞台 + 清晰排版特性 + 初始 2 张自选牌。"""
-    starter_rects = {}
+def _draw_pilot(screen, rect, girl, t):
+    """开放无框自机档案：去掉多重嵌套方框，采用大气透明光晕舞台 + 清晰排版特性 + 横向行内数值条。"""
     accent = girl["color"]
     gid = str(girl.get("id") or "")
     kit = pilot_kit(girl)
@@ -269,9 +264,9 @@ def _draw_pilot(screen, rect, girl, t, starter_picks=None, mouse=None):
                          (228, 238, 248), maxw, L.ss(32))
         yy += used + L.sy(16)
 
-    # 底部：简洁横向数值行 + 初始自选 2 张卡牌
-    foot_y = rect.bottom - L.sy(256)
-    pygame.draw.line(screen, dim(accent, 0.25), (tx, foot_y - L.sy(14)), (right, foot_y - L.sy(14)), 1)
+    # 底部：简洁横向数值行（告别 4 个零散小方框）
+    foot_y = rect.bottom - L.sy(210)
+    pygame.draw.line(screen, dim(accent, 0.25), (tx, foot_y - L.sy(18)), (right, foot_y - L.sy(18)), 1)
     blit_text(screen, "通用配置 // LOADOUT", (tx, foot_y),
               L.ss(13), dim(accent, 0.90), bold=True, mono=True)
     stats = (
@@ -281,57 +276,16 @@ def _draw_pilot(screen, rect, girl, t, starter_picks=None, mouse=None):
         ("工作回充", "%gs/点" % float(GIRL_BASE_STATS["regen"])),
     )
     sw = col_w // len(stats)
-    sy = foot_y + L.sy(28)
+    sy = foot_y + L.sy(36)
     for idx_s, (lab, val) in enumerate(stats):
         sx = tx + idx_s * sw
         if idx_s > 0:
-            pygame.draw.line(screen, (38, 56, 74), (sx - L.sx(12), sy + 4), (sx - L.sx(12), sy + L.sy(48)), 1)
+            pygame.draw.line(screen, (38, 56, 74), (sx - L.sx(12), sy + 4), (sx - L.sx(12), sy + L.sy(54)), 1)
         blit_text(screen, lab, (sx, sy), L.ss(13), (146, 172, 194))
-        blit_text(screen, val, (sx, sy + L.sy(22)), L.ss(24), WHITE, bold=True, mono=True)
+        blit_text(screen, val, (sx, sy + L.sy(26)), L.ss(26), WHITE, bold=True, mono=True)
 
-    # 初始牌组自选 2 张（CUT 必带 + 从 6 张基础战术牌中任选 2 张）
-    picks = list(starter_picks) if starter_picks is not None else list(DEFAULT_STARTER_PICKS)
-    pick_y = foot_y + L.sy(106)
-    blit_text(screen, "初始牌组 · 必带 CUT + 自选 2 张", (tx, pick_y),
-              L.ss(15), WHITE, bold=True)
-    blit_text(screen, "已选 %d / 2  ·  点击切换" % len(picks), (right, pick_y + L.sy(2)),
-              L.ss(13), accent, mono=True, anchor="topright")
-
-    chip_gap = L.sx(10)
-    chip_w = (col_w - chip_gap * (len(STARTER_CHOICES) - 1)) // len(STARTER_CHOICES)
-    chip_h = L.sy(76)
-    cy0 = pick_y + L.sy(32)
-    hov_desc = None
-    for idx_c, ckey in enumerate(STARTER_CHOICES):
-        cd = CARD_DEFS.get(ckey) or {}
-        ccol = tuple(cd.get("color", CYAN)[:3])
-        selected = ckey in picks
-        cr = pygame.Rect(tx + idx_c * (chip_w + chip_gap), cy0, chip_w, chip_h)
-        hov = mouse is not None and cr.collidepoint(mouse)
-        starter_rects["starter_" + ckey] = cr
-        cs = pygame.Surface((cr.w, cr.h), pygame.SRCALPHA)
-        bg_c = mix((10, 18, 28), ccol, 0.34 if selected else (0.18 if hov else 0.06))
-        pygame.draw.rect(cs, bg_c + (225 if selected else (188 if hov else 128),),
-                         cs.get_rect(), border_radius=12)
-        pygame.draw.rect(cs, (ccol if (selected or hov) else dim(ccol, 0.45)) + (240 if selected else 145,),
-                         cs.get_rect(), 2 if selected else 1, border_radius=12)
-        if selected:
-            pygame.draw.rect(cs, ccol, (8, 2, cr.w - 16, 4), border_radius=2)
-        screen.blit(cs, cr.topleft)
-        cn = cd.get("cn") or ckey
-        blit_text(screen, cn, (cr.centerx, cr.y + L.sy(28)), L.ss(17),
-                  WHITE if (selected or hov) else (186, 206, 222), bold=True, anchor="center")
-        work_v = int(cd.get("work", 0) or 0)
-        blit_text(screen, "W%d" % work_v + (" · 已选" if selected else ""),
-                  (cr.centerx, cr.y + L.sy(54)), L.ss(12),
-                  ccol if selected else (138, 162, 182), mono=False, anchor="center")
-        if hov:
-            hov_desc = "%s（W%d）：%s" % (cn, work_v, cd.get("desc") or "")
-
-    foot_note = hov_desc or "初始插件槽 3 格 · 仓库上限 4 张 · 悬停上方卡牌查看效果"
-    blit_text(screen, foot_note, (tx, rect.bottom - L.sy(26)), L.ss(14),
-              (210, 232, 246) if hov_desc else (156, 182, 204))
-    return starter_rects
+    blit_text(screen, "出发时从 5 张基础牌中随机 3 张，自选 2 张作为初始牌组 · 插件槽 3 格",
+              (tx, rect.bottom - L.sy(54)), L.ss(15), (176, 200, 220))
 
 
 # ---------------------------------------------------------------- 主线剧情（无框渐变）
@@ -381,7 +335,7 @@ def _draw_intel(screen, rect, t, seed):
 # ---------------------------------------------------------------- 入口界面
 def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
                has_save=False, progress=None, placeholder=False,
-               save_girl=None, starter_picks=None, mouse=None):
+               save_girl=None):
     """林海远征入口：去框化通透双栏布局（左：标题/简明主线/操作钮；右：开放自机档案；底：无框情报带）。"""
     girl = GIRL_BY_ID.get(girl_id, GIRLS[0])
 
@@ -450,12 +404,9 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
     hint_y = buttons["back"].bottom + L.sy(22)
     blit_text(screen, hint, (x0, hint_y), L.ss(14), DIM2, mono=True)
 
-    # ---- 右栏：开放自机档案（含初始自选 2 张卡牌）
-    starter_rects = _draw_pilot(
-        screen, pygame.Rect(L.sx(826), L.sy(54), L.sx(1010), L.sy(866)),
-        girl, t, starter_picks=starter_picks, mouse=mouse,
-    )
-    buttons.update(starter_rects)
+    # ---- 右栏：开放自机档案
+    _draw_pilot(screen, pygame.Rect(L.sx(826), L.sy(54), L.sx(1010),
+                                    L.sy(866)), girl, t)
 
     # ---- 底部：无框情报轮播带
     _draw_intel(screen, pygame.Rect(x0, L.sy(948), L.sx(1752), L.sy(82)),
