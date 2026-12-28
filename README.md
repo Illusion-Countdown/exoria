@@ -11,7 +11,21 @@
 
 把卡牌塞进内存网格，留白就是工作内存；挥手剪断强引用，让整片对象连锁归零。
 
-![战斗](screenshots/03_battle.png)
+![入口](screenshots/01_entry.png)
+
+> **快速查阅全部游戏内容**：[卡牌 / 插件 / 事件 / 敌人总图鉴 (`docs/catalog/`)](docs/catalog/README.md)
+
+---
+
+## 画面一览
+
+| 初始 5 抽 3 选 2 | 第一层 · 运行时层 | 第二层 · 应用层 |
+|---|---|---|
+| ![初始选牌](screenshots/02_starter_draft.png) | ![运行时层地图](screenshots/03_map_layer1.png) | ![应用层地图](screenshots/04_map_layer2.png) |
+
+| 整备与道具/插件仓 | 林海黑市商店 |
+|---|---|
+| ![整备界面](screenshots/05_warehouse.png) | ![商店界面](screenshots/06_shop.png) |
 
 ---
 
@@ -40,7 +54,7 @@
 | **初始选牌与整备构筑** | 出发前进入独立奖励风格 **5 抽 3 选 2 初始构筑页**（基础牌池 `CUT / STRIKE / SHIELD / SWEEP / HEAL` 随机 3 张自选 2 张，不强制带 `CUT`）；整备界面仓库上限 **4 张**，`REF / MERGE / REVERT` 按件展示于随身道具仓，卡牌 / 插件 / 道具均支持拖至屏幕边缘红光区回收 |
 | **图鉴、手册与体验** | **敌人图鉴**（按遭遇解锁）、**渐进式《系统教学手册》**（按遇收录机制，`H` 随时回看）、全场景 `ESC` 暂停/栈式返回（`ESC` 永不直接退出游戏）、层守卫 Boss 登场特写切入、去框化星图背景（一层冷蓝 / 二层暖暮绯紫）与分场景动效 |
 
-完整世界观设定请参阅 [`docs/worldbuilding/WORLD_OVERVIEW.md`](docs/worldbuilding/WORLD_OVERVIEW.md) 与 [`docs/worldbuilding/WORLDBUILDING.md`](docs/worldbuilding/WORLDBUILDING.md)，游戏内容表见 [`docs/CONTENT.md`](docs/CONTENT.md)。
+完整世界观设定请参阅 [`docs/worldbuilding/WORLD_OVERVIEW.md`](docs/worldbuilding/WORLD_OVERVIEW.md) 与 [`docs/worldbuilding/WORLDBUILDING.md`](docs/worldbuilding/WORLDBUILDING.md)，全部卡牌 / 插件 / 事件 / 敌人总图鉴见 [`docs/catalog/`](docs/catalog/README.md)。
 
 ---
 
@@ -63,7 +77,7 @@ python run.py
 
 ### 分辨率与窗口参数
 
-游戏采用原生 **2560×1440** 逻辑坐标基准；1080p 屏幕按 `0.75` 等比整画布缩放，完整契约见 [`docs/2K_MIGRATION.md`](docs/2K_MIGRATION.md)。
+游戏采用原生 **2560×1440** 逻辑坐标基准；1080p 屏幕按 `0.75` 等比整画布缩放。
 
 ```bat
 python run.py                                  # 默认启动（F11 切换全屏/窗口）
