@@ -7,6 +7,7 @@ import pygame
 
 from memory_run.const import W, H, WHITE, GOLD, CYAN, MAGENTA, RED, blit_text, dim, mix, glow
 from memory_run.platform import audio
+from . import new_bosses_art
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -188,7 +189,11 @@ class BossIntroOverlay:
                     target_h = 740
                     tw = int(raw.get_width() * target_h / max(1, raw.get_height()))
                     out.append(pygame.transform.smoothscale(raw, (tw, target_h)))
-            elif boss_id in ("captcha_vault", "grok_rival", "gc_core"):
+            elif boss_id in ("captcha_vault", "grok_rival"):
+                pic = new_bosses_art.portrait(boss_id, target_height=740)
+                out.append(pic if pic is not None
+                           else self._procedural_portrait(boss_id))
+            elif boss_id == "gc_core":
                 out.append(self._procedural_portrait(boss_id))
         except Exception:
             out = []

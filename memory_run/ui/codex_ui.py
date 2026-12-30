@@ -184,12 +184,15 @@ def _draw_art_preview(surface, entry, rect, t):
         return True
     if key in ("CAPTCHA_BOSS", "GROK_BOSS"):
         from memory_run.ui.boss_intro import BossIntroOverlay
+        from memory_run.ui import new_bosses_art
         bid = "captcha_vault" if key == "CAPTCHA_BOSS" else "grok_rival"
-        pic = BossIntroOverlay()._procedural_portrait(bid)
         sz = min(w - 36, h - 36, 360)
-        if pic is not None and sz > 16:
-            scaled = pygame.transform.smoothscale(pic, (sz, sz))
-            canvas.blit(scaled, scaled.get_rect(center=(cx, cy)))
+        pic = (new_bosses_art.portrait(bid, max_width=sz, max_height=sz)
+               if sz > 16 else None)
+        if pic is None:
+            pic = BossIntroOverlay()._procedural_portrait(bid)
+        if (pic is not None and sz > 16
+                and _blit_fitted(canvas, pic, pygame.Rect(0, 0, w, h), sz, sz)):
             surface.blit(canvas, rect.topleft)
             return True
     if key == "RUNTIME_FINAL":
