@@ -403,3 +403,66 @@ def card_effective_desc(card):
         if up and "desc" in up:
             return up["desc"]
     return str(card.d.get("desc", ""))
+
+
+# ============================================================ 技能倍率与暴击契约表
+# 统一定义全部伤害来源的基础攻击倍率（以角色基础 ATK=18 为 100% 基准）与是否可暴击。
+# 规则：直伤/爆发/追击类技能吃面板 ATK 与暴击；持续毒伤/反伤/环境/处决/单测源不可暴击。
+SKILL_DAMAGE_SPECS = {
+    "write": {"label": "右键普攻 WRITE", "atk_ratio": 1.00, "can_crit": True},
+    "inline": {"label": "内联普攻", "atk_ratio": 1.50, "can_crit": True},
+    "deepseek": {"label": "DeepSeek 协战重击", "atk_ratio": 1.35, "can_crit": True, "bonus_crit_rate": 0.10},
+    "strike": {"label": "直击光束", "atk_ratio": 3.30, "can_crit": True, "bonus_crit_rate": 0.10},
+    "overdrive": {"label": "过载重炮", "atk_ratio": 3.90, "can_crit": True, "bonus_crit_dmg": 0.25},
+    "lossy": {"label": "烧格重爆", "atk_ratio": 7.20, "can_crit": True, "bonus_crit_rate": 0.10, "bonus_crit_dmg": 0.20},
+    "bitcrush": {"label": "降质冲击", "atk_ratio": 3.60, "can_crit": True},
+    "defrag": {"label": "整理脉冲", "atk_ratio": 1.60, "can_crit": True},
+    "aegis_bash": {"label": "壁垒猛击", "atk_ratio": 2.00, "can_crit": True, "bonus_crit_rate": 0.12},
+    "mark_null": {"label": "悬垂爆裂", "atk_ratio": 3.05, "can_crit": True},
+    "cascade_arc": {"label": "断链电弧", "atk_ratio": 1.45, "can_crit": True},
+    "slice": {"label": "连环剪碎光", "atk_ratio": 1.65, "can_crit": True},
+    "stasis": {"label": "断点冻结爆裂", "atk_ratio": 2.50, "can_crit": True},
+    "overdue": {"label": "定时炸弹", "atk_ratio": 8.00, "can_crit": True, "bonus_crit_dmg": 0.20},
+    "boom": {"label": "爆炸冲击", "atk_ratio": 2.00, "can_crit": True},
+    "full_gc": {"label": "强制 GC 冲击", "atk_ratio": 3.50, "can_crit": False},
+    "corrode": {"label": "内存腐蚀 DOT", "atk_ratio": 0.65, "can_crit": False},
+    "thorns": {"label": "护盾反伤", "atk_ratio": 1.00, "can_crit": False},
+    "reflect": {"label": "折射电弧", "atk_ratio": 1.00, "can_crit": False},
+    "mutator": {"label": "战场异象", "atk_ratio": 3.80, "can_crit": False},
+    "plugin": {"label": "插件追伤", "atk_ratio": 1.00, "can_crit": True},
+}
+
+CARD_SKILL_META = {
+    "SLICE": {"ratio": 1.65, "up_ratio": 2.20, "can_crit": True},
+    "MARK_NULL": {"ratio": 3.05, "up_ratio": 4.45, "can_crit": True},
+    "CASCADE_ECHO": {"ratio": 1.45, "up_ratio": 2.10, "can_crit": True},
+    "STRIKE": {"ratio": 3.30, "up_ratio": 4.40, "can_crit": True, "note": "固有暴击率 +10%（++ +25%）"},
+    "OVERDRIVE": {"ratio": 3.90, "up_ratio": 5.30, "can_crit": True, "note": "暴伤 +25% · 吃全部超频"},
+    "LOSSY": {"ratio": 7.20, "up_ratio": 9.40, "can_crit": True, "note": "暴击率 +10% · 暴伤 +20%"},
+    "BITCRUSH": {"ratio": 3.60, "up_ratio": 5.00, "can_crit": True, "note": "激活 6s 暴伤 +25%"},
+    "DEFRAG": {"ratio": 1.60, "up_ratio": 2.20, "can_crit": True},
+    "AEGIS_BASH": {"ratio": 2.00, "up_ratio": 2.60, "can_crit": True, "note": "护盾转伤 · 暴击率 +12%"},
+    "STASIS_TRAP": {"ratio": 2.50, "up_ratio": 3.60, "can_crit": True},
+    "OVERDUE": {"ratio": 8.00, "up_ratio": 12.2, "can_crit": True, "note": "暴伤 +20%"},
+    "CORRODE": {"ratio": 0.65, "up_ratio": 0.90, "can_crit": False, "note": "持续 DOT · 不可暴击"},
+    "SHIELD": {"ratio": 1.00, "up_ratio": 1.50, "can_crit": False, "note": "反伤电弧 · 不可暴击"},
+    "FULL_GC": {"ratio": 3.50, "up_ratio": 5.20, "can_crit": False, "note": "强制回收 · 不可暴击"},
+}
+
+
+def card_skill_tag(card_or_key, upgraded=False):
+    """返回卡牌的倍率与暴击标签（供悬浮卡片与整备面板展示）。"""
+    if isinstance(card_or_key, str):
+        key = card_or_key
+        up = bool(upgraded)
+    else:
+        key = getattr(card_or_key, "key", "")
+        up = bool(getattr(card_or_key, "up", False))
+    meta = CARD_SKILL_META.get(key)
+    if not meta:
+        return ""
+    ratio = meta["up_ratio"] if up else meta["ratio"]
+    crit_txt = "可暴击" if meta.get("can_crit") else "不可暴击"
+    base = "倍率 %d%% ATK · %s" % (int(round(ratio * 100)), crit_txt)
+    note = meta.get("note")
+    return ("%s · %s" % (base, note)) if note else base

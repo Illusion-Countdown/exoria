@@ -54,7 +54,7 @@ def test_catalog():
     # 关键数值与设计稿对齐。
     static = defs["PLG_STATIC_INLINE"]
     assert [(e["stat"], e["op"], e["value"]) for e in static["triggers"][0]["effects"]] == [
-        ("write_damage", "mul", 1.5), ("card_damage", "mul", 0.5)]
+        ("write_damage", "mul", 1.5), ("crit_rate", "add", 0.12), ("card_damage", "mul", 0.5)]
     parity = defs["PLG_PARITY_BIT"]
     assert parity["set"] == "SET_DAEMON" and parity["set_part"] == "C"
     assert parity["archetype"] == "gc"

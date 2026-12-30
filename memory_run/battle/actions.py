@@ -15,7 +15,7 @@ from memory_run.content.card_defs import (
 class ActionsMixin:
     def add_overclock(self, stacks=1, dur=7.0):
         cur = int(getattr(self, "overclock_stacks", 0) or 0)
-        nxt = min(5, cur + max(1, int(stacks)))
+        nxt = min(8, cur + max(1, int(stacks)))
         self.overclock_stacks = nxt
         self.overclock_t = max(float(getattr(self, "overclock_t", 0.0) or 0.0), float(dur))
         return nxt
@@ -478,9 +478,10 @@ class ActionsMixin:
             if float(n.data.get("dangling_t", 0.0) or 0.0) > 0.0 \
                     or float(n.data.get("corrode_slow_t", 0.0) or 0.0) > 0.0:
                 dmg += 45.0 if up else 30.0
-            self.apply_damage(n, dmg, AMBER, source="strike")
+            self.apply_damage(n, dmg, AMBER, source="strike",
+                              crit_rate_bonus=(0.15 if up else 0.0))
             stacks = self.add_overclock(2 if up else 1)
-            self.toast("晶核直击%s：%.0f 伤（超频 %d/5 层）" % (
+            self.toast("晶核直击%s：%.0f 伤（超频 %d/8 层）" % (
                 "++" if up else "", dmg, stacks), 1.3)
             return True
         if key == "CORRODE":
@@ -510,7 +511,7 @@ class ActionsMixin:
             self.recharge_t = dur
             self.recharge_mult = mult
             stacks = self.add_overclock(3 if up else 2)
-            self.toast("并行回充%s：WORK 恢复 ×%.0f + 超频 %d/5 层" % (
+            self.toast("并行回充%s：WORK 恢复 ×%.0f + 超频 %d/8 层" % (
                 "++" if up else "", mult, stacks))
             return True
         if key == "BIND":

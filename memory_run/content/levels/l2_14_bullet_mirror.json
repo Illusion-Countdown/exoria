@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "code": "l2_14_bullet_mirror",
+  "title": "L2-14",
+  "cn": "万花筒弹幕矩阵",
+  "zone": 4,
+  "danger": 7,
+  "boss": false,
+  "special_mode": "BULLET_DODGE",
+  "special_tier": 2,
+  "special_duration": 26.0,
+  "intro": "非战斗高阶试炼：双发射塔织出交叉螺旋弹幕与缺口光墙，坚持 26 秒即过关！",
+  "hint": "积极拾取绿色加速球（-2.5s 并回血）并从绿色激光缺口穿行（-2.0s）！",
+  "objective": {
+    "mode": "ANNIHILATE",
+    "core_targets": []
+  },
+  "nodes": [
+    {"id": "scope", "kind": "ROOT", "p": [0.5, 0.08], "name": "SCOPE"},
+    {"id": "emit_l", "kind": "PYLON", "p": [0.30, 0.34], "name": "MATRIX.L", "hp": 100, "special_emitter": true},
+    {"id": "emit_r", "kind": "PYLON", "p": [0.70, 0.34], "name": "MATRIX.R", "hp": 100, "special_emitter": true}
+  ],
+  "edges": [
+    ["scope", "emit_l", "STRONG"],
+    ["scope", "emit_r", "STRONG"]
+  ],
+  "extra_waves": []
+}

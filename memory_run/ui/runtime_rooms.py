@@ -69,7 +69,13 @@ def effect_text(eff):
     if kind == "work_cap":
         return "工作上限 +%d" % delta
     if kind == "write_power":
-        return "WRITE 伤害 +%d" % delta
+        return "攻击力 ATK +%d" % delta
+    if kind == "atk":
+        return "攻击力 ATK %+d" % delta
+    if kind == "crit_rate":
+        return "暴击率 %+d%%" % delta
+    if kind == "crit_dmg":
+        return "暴击伤害 %+d%%" % delta
     if kind == "backpack_capacity":
         return "存储 +%d 格（每 2 格 +1 手牌）" % delta
     if kind == "work_regen_pct":

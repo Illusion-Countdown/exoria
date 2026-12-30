@@ -263,8 +263,10 @@ class HudMixin:
         self.mini_grid(screen, pygame.Rect(x + 19, y + 45, w - 39, 189),
                        b.deck.grid, b.work_used)
         free = max(1, b.work_cap() if hasattr(b, "work_cap") else b.deck.grid.free_count())
+        used_w = max(0.0, float(getattr(b, "work_used", 0.0) or 0.0))
+        avail_w = max(0, min(free, int(math.floor(free - used_w + 1e-6))))
         work_bonus = int(getattr(b.run, "max_work_bonus", 0) or 0)
-        work_label = f"WORK {int(b.work_used)}/{free}"
+        work_label = f"WORK {avail_w}/{free}"
         if work_bonus > 0:
             work_label += f" (+{work_bonus})"
         if b.recharge_t > 0:
@@ -278,7 +280,8 @@ class HudMixin:
               T.UI_CYAN, mono=True, anchor="topright")
         # 工作内存条保持 STATUS 同款 10 段进度条；另外 5×5 网格的空闲格
         # 会用琥珀色额外标出已使用/恢复中的工作内存（1 点 = 1 格）。
-        T.seg_bar(screen, x + 19, y + 279, w - 39, 1 - b.work_used / free,
+        T.seg_bar(screen, x + 19, y + 279, w - 39,
+                  clamp(1.0 - used_w / float(free), 0.0, 1.0),
                   T.UI_CYAN, segs=10, h=9)
         T.txt(screen, f"PILE {len(b.pile)}   RECYCLE {b.returned}   "
                       f"USED {len(b.used)}", (x + 19, y + 304), 13,
@@ -300,8 +303,14 @@ class HudMixin:
                          b.player_shield_t, 6.0, BLUE))
         if int(getattr(b, "overclock_stacks", 0) or 0) > 0:
             oc = int(b.overclock_stacks)
-            rows.append(("STRIKE", "超频 %d/5 (+%d%%)" % (oc, oc * 15),
+            rows.append(("STRIKE", "超频 %d/8 (+%d%%伤/+%d%%暴)" % (oc, oc * 12, oc * 4),
                          float(getattr(b, "overclock_t", 0.0)), 7.0, AMBER))
+        if hasattr(b, "rogue_card_mult") and b.rogue_card_mult() >= 1.10:
+            rows.append(("COMPRESS", "协议增幅 ×%.2f" % b.rogue_card_mult(),
+                         1.0, 1.0, GOLD))
+        if float(getattr(b, "mutator_dmg_mult", 1.0) or 1.0) > 1.05:
+            rows.append(("OVERDRIVE", "算力裂隙 ×%.1f" % float(b.mutator_dmg_mult),
+                         1.0, 1.0, MAGENTA))
         if float(getattr(b, "multicast_t", 0.0) or 0.0) > 0:
             rows.append(("MULTICAST", "并行分叉 x3",
                          float(b.multicast_t), 6.0, AMBER))

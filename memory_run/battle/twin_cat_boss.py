@@ -163,10 +163,12 @@ class TwinCatBossMixin:
         if flash is None or pro is None:
             return False
 
+        b_scale = self.boss_hp_scale() if hasattr(self, "boss_hp_scale") else 1.0
+        scaled_hp = float(round(TWIN_BASE_MAX_HP * b_scale))
         st = TwinBossState(
             active=True, flash=flash, pro=pro,
-            base_max_hp=TWIN_BASE_MAX_HP,
-            shared_max_hp=TWIN_BASE_MAX_HP,
+            base_max_hp=scaled_hp,
+            shared_max_hp=scaled_hp,
             revives_left=TWIN_REVIVES, revive_tier=0,
             link_state="synced",
             head_flash_alive=True, head_pro_alive=True,

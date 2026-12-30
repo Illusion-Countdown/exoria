@@ -151,7 +151,9 @@ def test_heal_shield_regen():
 
 
 def test_damage_cards():
-    _, b = make_battle()
+    run, b = make_battle()
+    run.base_crit_rate = 0.0
+    run.crit_rate_bonus = -1.0
     n = add_enemy(b, hp=100.0)
     assert b.apply_card(Card("STRIKE"), n)
     assert abs(n.hp - 40.0) < 1e-6, n.hp

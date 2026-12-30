@@ -77,6 +77,8 @@ class PlayerMixin:
                 self.player_node.y += (self.player_node.y - n.y) / d * push
 
     def update_work(self, dt):
+        if self.work_used < 0.0:
+            self.work_used = 0.0
         if self.work_used > 0:
             scale = getattr(self, "recharge_mult", 4.0) if self.recharge_t > 0 else 1.0
             self.work_used = max(0.0, self.work_used
@@ -401,7 +403,10 @@ class PlayerMixin:
         if target is None or not target.alive:
             return None
         before = target.hp
-        self.apply_damage(target, DEEPSEEK_WHALE_ATTACK_DAMAGE, CYAN,
+        whale_dmg = DEEPSEEK_WHALE_ATTACK_DAMAGE * (
+            self.rogue_write_mult() if hasattr(self, "rogue_write_mult") else 1.0
+        )
+        self.apply_damage(target, whale_dmg, CYAN,
                           source="deepseek", nonlethal=True)
         actual = max(0.0, before - target.hp)
         self.deepseek_ready = False
@@ -503,7 +508,8 @@ class PlayerMixin:
             self.toast("冗余校验：画质从崩溃边缘被拉回 50%")
             q = self.quality()
         # 移除坏死格 ≥50% 瞬间判死（necro）；坏死格仍通过占格/压低画质施压。
-        # 画质归零（<=0.05）超过 0.8s 缓冲后改为持续掉血：每 0.5s 扣 3→6 HP（6→12 HP/s）。
+        # 画质归零（<=0.05）超过 0.8s 缓冲后改为温和持续掉血：每 0.5s 扣 2→4 HP（4→8 HP/s），
+        # 离开归零态时快速衰减缓冲，避免偶发降质直接失血暴毙。
         if q <= 0.05:
             self.crash_t += dt
             if self.crash_t >= 0.8:
@@ -514,12 +520,12 @@ class PlayerMixin:
                 while self.crash_tick_t >= 0.5 and self.state == "playing":
                     self.crash_tick_t -= 0.5
                     over = max(0.0, self.crash_t - 0.8)
-                    tick_dmg = min(6.0, 3.0 + over * 0.25)
+                    tick_dmg = min(4.0, 2.0 + over * 0.15)
                     self._apply_render_drain(tick_dmg)
         else:
             self.crash_t = max(0.0, self.crash_t - dt * 1.5)
             self.crash_tick_t = 0.0
-            if self.crash_t <= 0.0:
+            if self.crash_t < 0.2:
                 self.crash_warned = False
 
     def update_pending(self, dt):
@@ -548,6 +554,8 @@ class PlayerMixin:
             return
         if amount <= 0:
             return
+        if (getattr(self, "room", None) or {}).get("boss") and hasattr(self, "boss_damage_scale"):
+            amount = float(amount) * self.boss_damage_scale()
         # 冲刺无敌帧与受击保护：仅不可躲避的机制惩罚（如条款违约）使用 force=True。
         if not force and (self.dash_t > 0 or self.iframe > 0):
             return
@@ -719,16 +727,14 @@ class PlayerMixin:
         tx, ty = best.x, best.y
         self.bus.emit(events.BATTLE_WRITE, player=self.player_node,
                       start=(px, py), end=(tx, ty), target=best)
-        # 奖励提供的 WRITE 固定伤按角色基础攻速归一化（以 0.50s 为基准），
-        # 避免快攻角色（DeepSeek）吃满双倍收益而慢攻角色（Claude）吃亏。
-        power_bonus = (
-            float(getattr(self.run, "write_power_bonus", 0.0) or 0.0)
-            + float(getattr(self, "merge_write_bonus", 0.0) or 0.0)
-        )
-        scaled_bonus = power_bonus * (base_cd / 0.50)
-        dmg = (getattr(self, "power", self.WRITE_POWER) + scaled_bonus) * self.damage_mult()
+        # 统一面板驱动：普攻吃角色 ATK 成长（含战后/商店/插件）与协议增幅，避免重复叠加 write_power_bonus
+        base_power = float(getattr(self, "power", self.WRITE_POWER))
+        merge_bonus = float(getattr(self, "merge_write_bonus", 0.0) or 0.0) * (base_cd / 0.50)
+        atk_mult = self.atk_scale() if hasattr(self, "atk_scale") else 1.0
+        amp = self.protocol_amp() if hasattr(self, "protocol_amp") else 1.0
+        dmg = (base_power * atk_mult + merge_bonus) * self.damage_mult() * amp
         if oc > 0:
-            dmg *= 1.0 + 0.15 * oc
+            dmg *= 1.0 + 0.12 * oc
         dmg *= 1.0 + float(getattr(self.run, "write_damage_pct", 0.0) or 0.0) / 100.0
         if self.run.has("inline"):
             dmg *= 1.5

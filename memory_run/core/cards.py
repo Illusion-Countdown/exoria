@@ -124,7 +124,12 @@ class Grid:
                 if (r, c) not in self.owner and (r, c) not in self.dead]
 
     def free_count(self):
-        return self.w * self.h - len(self.owner) - len(self.dead)
+        # 严格按网格边界内的「占格 ∪ 坏死格」并集计算，绝不重复扣减，也绝不返回负数。
+        used = {
+            rc for rc in (set(self.owner.keys()) | set(self.dead))
+            if 0 <= rc[0] < self.h and 0 <= rc[1] < self.w
+        }
+        return max(0, self.w * self.h - len(used))
 
     def card_corroded(self, card):
         return any(cell in self.dead for cell in card.cells())
@@ -245,14 +250,37 @@ class Deck:
             d[c.key] = d.get(c.key, 0) + 1
         return d
 
-    def quality(self, work_used=0.0, extra_free=0):
+    def quality(self, work_used=0.0, extra_free=0, work_cap=None):
+        """画质计算公式（0..rd_cap）：
+        - 普通占格（卡片）最多带来温和负载（最高 -26%），正常塞满卡组不会莫名低画质暴毙；
+        - 坏死格腐蚀带来显著画质压力（最高 -48%），鼓励使用修格净化/战中修格器；
+        - 工作内存占用按实际可用上限（保底 >= 8）而非剩余空格数折算（满耗最高 -32%），
+          杜绝「网格剩 1-2 空位时出两张牌画质瞬间归零扣死」的机制冲突。
+        """
         extra = max(0, int(extra_free or 0))
-        total = self.grid.w * self.grid.h + extra
-        occupied = len(self.grid.owner)
-        dead = len(self.grid.dead)
-        load = occupied + dead
-        free = max(1, total - load)
-        base = 100 - 50.0 * load / max(1, total) - 50.0 * work_used / free
+        w_used = max(0.0, float(work_used or 0.0))
+        w, h = self.grid.w, self.grid.h
+        total = max(1, w * h + extra)
+        occ_cells = {
+            rc for rc in self.grid.owner
+            if 0 <= rc[0] < h and 0 <= rc[1] < w
+        }
+        dead_cells = {
+            rc for rc in self.grid.dead
+            if 0 <= rc[0] < h and 0 <= rc[1] < w
+        }
+        # 已被坏死格腐蚀的卡格按坏死格计压，不双重扣减
+        pure_occ = len(occ_cells - dead_cells)
+        dead_cnt = len(dead_cells)
+        free_slots = max(0, total - pure_occ - dead_cnt)
+        eff_cap = max(
+            8.0,
+            float(work_cap) if work_cap is not None else float(max(8, free_slots)),
+        )
+        occ_pen = 26.0 * (pure_occ / float(total))
+        dead_pen = 48.0 * (dead_cnt / float(total))
+        work_pen = 32.0 * min(1.5, w_used / eff_cap)
+        base = 100.0 - occ_pen - dead_pen - work_pen
         return max(0.0, min(float(self.rd_cap), base))
 
     def quality_band(self, q=None):

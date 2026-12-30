@@ -35,11 +35,20 @@ class RunState:
         self.deck.start(keys)
         # memory_capacity 的缩放基线；插件缩格是派生状态，不覆盖这个基础尺寸。
         self.plugin_base_grid = (self.deck.grid.w, self.deck.grid.h)
-        # 四名 AI 娘当前共享基础属性；数据结构不再参与自机选择。
-        self.max_hp = GIRL_BASE_STATS["hp"]
+        # 角色独立初始战斗面板（ATK / 暴击率 / 暴击伤害）+ 共享基础 HP / 移速 / 工作回充。
+        gstats = dict(GIRL_BASE_STATS)
+        if isinstance(self.girl.get("stats"), dict):
+            gstats.update(self.girl["stats"])
+        self.max_hp = int(gstats["hp"])
         self.hp = self.max_hp
-        self.speed = GIRL_BASE_STATS["speed"]
-        self.work_regen = GIRL_BASE_STATS["regen"]
+        self.speed = float(gstats["speed"])
+        self.work_regen = float(gstats["regen"])
+        self.base_atk = float(gstats.get("atk", GIRL_BASE_STATS["atk"]))
+        self.atk_bonus = 0.0             # 战后成长 / 商店调优 / 事件带来的永久攻击力加成
+        self.base_crit_rate = float(gstats.get("crit_rate", GIRL_BASE_STATS["crit_rate"]))
+        self.crit_rate_bonus = 0.0       # 永久暴击率加成（0.05 = +5%）
+        self.base_crit_dmg = float(gstats.get("crit_dmg", GIRL_BASE_STATS["crit_dmg"]))
+        self.crit_dmg_bonus = 0.0        # 永久暴击伤害加成（0.15 = +15%）
         # 第一层奖励带来的永久成长（全部随存档/快照保存）。
         self.max_work_bonus = 0          # 「算力扩容」：work 上限加成
         self.write_power_bonus = 0.0     # 「指令强化」：WRITE 基础伤害加成
@@ -290,9 +299,13 @@ class RunState:
         self.rd_choice = clamp(int(idx), 0, 2)
         self.deck.rd_cap = (100, 75, 50)[self.rd_choice]
 
-    def quality(self, work_used=0.0):
+    def quality(self, work_used=0.0, work_cap=None):
         extra = max(0, int(getattr(self, "backpack_capacity", 0) or 0))
-        q = self.deck.quality(work_used, extra_free=extra)
+        cap = work_cap
+        if cap is None:
+            cap = (max(8, self.deck.grid.free_count() + extra)
+                   + int(getattr(self, "max_work_bonus", 0) or 0))
+        q = self.deck.quality(work_used, extra_free=extra, work_cap=cap)
         if self.has("redundancy") and q < 25 and not self._redundancy_used_room():
             q = 50.0
         return q
@@ -547,6 +560,99 @@ class RunState:
         if r.get("tut") == "cast":
             return "红色虚线是析构器。先 CAST 剥掉，再剪，别让它炸你。"
         return ""
+
+    # ------------------------------------------------------------ 统一战斗面板
+    def _plugin_stat_safe(self, stat, base, session=None):
+        try:
+            from memory_run.run import plugin_runtime as pr
+            return float(pr.stat_total(
+                self, stat, base,
+                catalog=(session.catalog if session is not None else None),
+                session=session, context={}))
+        except Exception:
+            return float(base)
+
+    def effective_atk(self, session=None):
+        """最终算力攻击力（角色基础 + 战后/商店/事件成长 + 历史 write_power_bonus + 插件修正）。"""
+        base = float(getattr(self, "base_atk", GIRL_BASE_STATS["atk"]) or GIRL_BASE_STATS["atk"])
+        bonus = (float(getattr(self, "atk_bonus", 0.0) or 0.0)
+                 + float(getattr(self, "write_power_bonus", 0.0) or 0.0))
+        return max(1.0, self._plugin_stat_safe("atk", base + bonus, session=session))
+
+    def atk_scale(self, session=None):
+        """相对角色初始攻击力的面板倍率（0 成长时严格为 1.00×）。"""
+        base = max(1.0, float(getattr(self, "base_atk", GIRL_BASE_STATS["atk"]) or GIRL_BASE_STATS["atk"]))
+        return max(0.5, self.effective_atk(session=session) / base)
+
+    def effective_crit_rate_raw(self, session=None):
+        """原始有效暴击率（可超过 1.0，溢出部分 1:1 转化为额外暴击伤害）。"""
+        base = float(getattr(self, "base_crit_rate", GIRL_BASE_STATS["crit_rate"]) or 0.14)
+        bonus = float(getattr(self, "crit_rate_bonus", 0.0) or 0.0)
+        return max(0.0, self._plugin_stat_safe("crit_rate", base + bonus, session=session))
+
+    def effective_crit_rate(self, session=None):
+        return clamp(self.effective_crit_rate_raw(session=session), 0.0, 1.0)
+
+    def effective_crit_dmg(self, session=None):
+        """最终暴击伤害倍率（含暴击率超过 100% 后的 1:1 溢出转化）。"""
+        base = float(getattr(self, "base_crit_dmg", GIRL_BASE_STATS["crit_dmg"]) or 1.65)
+        bonus = float(getattr(self, "crit_dmg_bonus", 0.0) or 0.0)
+        raw_cr = self.effective_crit_rate_raw(session=session)
+        overflow = max(0.0, raw_cr - 1.0)
+        val = self._plugin_stat_safe("crit_dmg", base + bonus, session=session) + overflow
+        return max(1.10, val)
+
+    def protocol_amp(self):
+        """协议增幅（替代旧“肉鸽火力”）：由通关进度、Boss 突破与已编入 ++ 卡牌驱动；0 进度严格 1.00×。"""
+        rooms = max(0, int(getattr(self, "rooms_cleared", 0) or 0))
+        bosses = max(0, int(getattr(self, "bosses_cleared", 0) or 0))
+        up_cards = sum(
+            1 for c in getattr(self.deck, "cards", ())
+            if getattr(c, "up", False) and getattr(c, "anchor", None)
+        )
+        wpct = max(0.0, float(getattr(self, "write_damage_pct", 0.0) or 0.0))
+        if rooms == 0 and bosses == 0 and up_cards == 0 and wpct <= 0.0:
+            return 1.0
+        m = (
+            (1.0 + 0.015 * rooms)
+            * (1.0 + 0.08 * bosses)
+            * (1.0 + 0.05 * up_cards)
+            * (1.0 + 0.006 * wpct)
+        )
+        return min(2.6, m)
+
+    def combat_panel(self, session=None):
+        """返回用于整备面板、结算与 HUD 的完整战斗属性快照。"""
+        atk = self.effective_atk(session=session)
+        base_atk = float(getattr(self, "base_atk", GIRL_BASE_STATS["atk"]) or 18.0)
+        cr_raw = self.effective_crit_rate_raw(session=session)
+        cr = clamp(cr_raw, 0.0, 1.0)
+        cd = self.effective_crit_dmg(session=session)
+        amp = self.protocol_amp()
+        hand_lim = min(5, 3 + min(2, int(getattr(self, "backpack_capacity", 0) or 0) // 2)
+                       + int(getattr(self, "hand_limit_bonus", 0) or 0))
+        work_cap = max(8, self.deck.grid.free_count()) + int(getattr(self, "max_work_bonus", 0) or 0)
+        up_cards = sum(1 for c in getattr(self.deck, "cards", ()) if getattr(c, "up", False) and getattr(c, "anchor", None))
+        return {
+            "girl_name": self.girl.get("name", self.girl_id.upper()),
+            "role": self.girl.get("role", "协议执行者"),
+            "hp": float(self.hp),
+            "max_hp": int(self.max_hp),
+            "atk": atk,
+            "base_atk": base_atk,
+            "atk_bonus": max(0.0, atk - base_atk),
+            "atk_scale": atk / max(1.0, base_atk),
+            "crit_rate": cr,
+            "crit_rate_overflow": max(0.0, cr_raw - 1.0),
+            "crit_dmg": cd,
+            "protocol_amp": amp,
+            "total_power_mult": (atk / max(1.0, base_atk)) * amp,
+            "speed": float(self.speed),
+            "work_cap": work_cap,
+            "work_regen": float(self.work_regen),
+            "hand_limit": hand_lim,
+            "up_cards": up_cards,
+        }
 
     def summary(self):
         return {

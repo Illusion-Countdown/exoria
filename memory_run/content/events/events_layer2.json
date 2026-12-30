@@ -58,6 +58,10 @@
               "type": "card_draft",
               "show": 4,
               "count": 2
+            },
+            {
+              "type": "atk",
+              "delta": 5
             }
           ],
           "feedback": "我侧身穿过旧维护侧道，虽被门禁余波蹭伤，却省下碎片并顺手捞走道旁物资。"
@@ -138,6 +142,10 @@
             {
               "type": "shards",
               "delta": 8
+            },
+            {
+              "type": "crit_dmg",
+              "delta": 18
             }
           ],
           "feedback": "我们并肩把漫天弹窗逐个点散，虽沾了些噪点疲惫，却赢得了商街居民的热情馈赠。"
@@ -696,6 +704,10 @@
               "type": "card_draft",
               "show": 4,
               "count": 2
+            },
+            {
+              "type": "atk",
+              "delta": 5
             }
           ],
           "feedback": "我眼疾手快从高速队列里捞出一把线索封包，收获颇丰。"
