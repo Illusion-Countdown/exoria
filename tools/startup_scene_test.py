@@ -16,14 +16,19 @@ pygame.display.set_mode((64, 64))
 
 from memory_run.const import W, H  # noqa: E402
 from memory_run.run.codex import CodexStore  # noqa: E402
+from memory_run.run.manual_store import ManualStore  # noqa: E402
 from memory_run.ui.app import App  # noqa: E402
 from memory_run.ui import startup_scene  # noqa: E402
 
 
-def boot_app():
+def boot_app(first_run_welcome=False):
     # 非 headless 的默认场景模式才应进入启动词标；用 0.25 缩窗在 dummy 驱动下构造。
+    # #368 的欢迎对话默认持久化在 save/manual.json；词标回归用内存 ManualStore
+    # 并显式设定是否已提示，避免受开发机存档/CI 全新环境差异影响。
+    manual = ManualStore(None)
+    manual.tutorial_prompted = not first_run_welcome
     return App(fullscreen=False, headless=False, scale=0.25,
-               codex_store=CodexStore(None))
+               codex_store=CodexStore(None), manual_store=manual)
 
 
 def key(code):
@@ -128,6 +133,16 @@ def main():
     finally:
         startup_scene.LOGO_PATH = old_logo
         startup_scene.reset_cache()
+
+    # 首次欢迎对话仍是正常行为：#307 的词标只负责把玩家交到 title；
+    # 全新存档下接着由 #368 的欢迎浮窗接待，而不是直接进入 entry。
+    fresh = boot_app(first_run_welcome=True)
+    assert fresh.state == "boot" and not fresh.manual.tutorial_prompted
+    fresh.update(startup_scene.BOOT_TOTAL + 0.01)
+    assert fresh.state == "title" and fresh.tutorial_phase == "welcome"
+    assert fresh.manual.tutorial_prompted and fresh.manual.path is None
+    fresh.handle_event(key(pygame.K_RETURN))
+    assert fresh.state == "title" and fresh.tutorial_phase == "welcome"
 
     print("STARTUP SCENE OK")
 

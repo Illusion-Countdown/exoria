@@ -71,7 +71,7 @@ TITLE = "悬垂：内存远征  DANGLING RUN"
 
 class App(AppOverlayMixin, AppTutorialMixin):
     def __init__(self, fullscreen=False, headless=False, scale=1.0,
-                 codex_store=None, codex_path=None):
+                 codex_store=None, codex_path=None, manual_store=None):
         self.headless = headless
         self.scale = float(scale)
         if headless:
@@ -198,7 +198,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.codex_sel = 0
         self.codex_scroll = 0
         # 渐进式《教学手册》：首次遇到新机制自动收录并提示，未遇机制不提前展示。
-        self.manual = ManualStore(None if headless else ManualStore().path)
+        if manual_store is not None:
+            self.manual = manual_store
+        else:
+            self.manual = ManualStore(None if headless else ManualStore().path)
         self.manual_from = "title"
         self.manual_sel = 0
         self.manual_scroll = 0
