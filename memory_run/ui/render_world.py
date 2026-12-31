@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from .render_deps import *
-from . import enemy_art
+from . import enemy_art, new_boss_art
 from . import deepseek_art
 from . import claude_art
 from . import final_boss_art
@@ -37,6 +37,9 @@ _AREA_RADII = {
 class WorldMixin:
     def draw_world(self, surf, b, cam, mouse):
         ox, oy = cam
+        motion = getattr(b.fx, "card_motion", None)
+        if motion is not None:
+            motion.draw(surf, cam)
         # 内存数据微粒：上升数据光丝 + 偶发亮点，提升战场空间质感
         for i in range(32):
             speed_y = 18 + (i % 6) * 7
@@ -61,7 +64,10 @@ class WorldMixin:
         # 引用边：弱引用先画，强引用压在上面
         edges = sorted([e for e in b.graph.edges if e.alive],
                        key=lambda e: 0 if e.kind != STRONG else 1)
+        puzzle = (getattr(b,"special_trial",None) or {}).get("mode") == "BEACON_PUZZLE"
         for e in edges:
+            if puzzle and e.dst.data.get("special_emitter"):
+                continue
             if not e.src.alive or not e.dst.alive:
                 continue
             if getattr(e, "split_chain", False):
@@ -80,6 +86,8 @@ class WorldMixin:
         # 节点
         for n in b.graph.nodes:
             if not n.alive or n is b.player_node:
+                continue
+            if puzzle and n.data.get("special_emitter"):
                 continue
             self.draw_node(surf, b, n, ox, oy, n is b.hover_node)
         twin_cat_art.draw_overlays(surf, b, ox, oy, self.t)
@@ -559,18 +567,21 @@ class WorldMixin:
         if (girl["id"] == "deepseek"
                 and not (b.state == "dead" or getattr(b, "hp", 1.0) <= 0)):
             self._draw_deepseek_whale(surf, b, x, y, visual_scale)
+        rim = any(other.alive and other.kind not in ("PLAYER", "ROOT")
+                  and (other.x-n.x)**2 + (other.y-n.y)**2 < (105 + other.r)**2
+                  for other in b.graph.nodes)
         ds_view = {} if girl["id"] == "deepseek" else None
         self.claude_copy_rect = None
         if girl["id"] == "claude" and claude_art.available():
             self.claude_copy_rect = claude_art.draw_actor(
                 surf, b, x, y + 2, visual_scale, self.t, facing, moving,
-                alpha, pose=pose, pose_t=pose_t)
+                alpha, pose=pose, pose_t=pose_t, rim=rim)
         else:
             draw_girl(surf, x, y + 2, visual_scale, col,
                       girl["hair"], 0, self.t,
                       gid=girl["id"], facing=facing, moving=moving,
                       alpha=alpha, pose=pose, pose_t=pose_t, once=once,
-                      info=ds_view)
+                      info=ds_view, rim=rim)
         if ds_view is not None:
             dead = b.state == "dead" or getattr(b, "hp", 1.0) <= 0
             ds_view["facing"] = facing
@@ -707,13 +718,13 @@ class WorldMixin:
             art = new_bosses_ui.art_bounds(b, n)
             if art is not None:
                 return art[0]
-        return n.r
+        return new_boss_art.visual_radius(n)
 
     def draw_node(self, surf, b, n, ox, oy, hover=False):
         x, y = n.x + ox, n.y + oy
         art = (new_bosses_ui.art_bounds(b, n)
                if n.kind in new_bosses_ui.NEW_BOSS_ART_KINDS else None)
-        vis_r = art[0] if art is not None else n.r
+        vis_r = art[0] if art is not None else new_boss_art.visual_radius(n)
         half_h = art[2] if art is not None else n.r
         if n.kind == "REF_ANCHOR":
             refstorm_ui.draw_anchor(surf, b, n, x, y, hover, self.t)
@@ -807,7 +818,7 @@ class WorldMixin:
         if n.kind in enemy_art.V06_KINDS:
             self._draw_v06_overlay(surf, b, n, x, y, base_col, ox, oy)
         if n.kind in ("SPLITTER", "GATE", "LOH"):
-            mk = n.r * 0.95
+            mk = vis_r * 0.95
             mx, my = x + mk, y - mk
             pygame.draw.polygon(surf, GOLD, [(mx, my - 6), (mx + 6, my),
                                              (mx, my + 6), (mx - 6, my)], 1)
@@ -819,7 +830,7 @@ class WorldMixin:
             glow(surf, x, y, vis_r * 2.2, col, 0.25 * (1 - k))
         if n.kind != "ROOT" and not refstorm_art:
             self.draw_refcount(surf, n, b.graph.refcount(n),
-                               radius=(vis_r + 9 if art is not None else None))
+                               radius=vis_r + 9, ox=ox, oy=oy)
         if n.hit_flash > 0 and not refstorm_art:
             pygame.draw.circle(surf, with_alpha(WHITE, int(170 * n.hit_flash)),
                                (int(x), int(y)), int(vis_r + 2), 2)
@@ -888,9 +899,9 @@ class WorldMixin:
         if n.kind == "REFSTORM":
             refstorm_ui.draw_local_info(surf, b, n, x, y)
         elif n.kind != "ROOT":
-            w = max(38, n.r * 2)
+            w = max(38, vis_r * 2)
             r = pygame.Rect(x - w / 2,
-                            y - (half_h + 18 if art is not None else n.r + 16),
+                            y - (half_h + 18 if art is not None else vis_r + 16),
                             w, 4)
             pygame.draw.rect(surf, (30, 20, 26), r, border_radius=2)
             f = clamp(n.hp / max(1, n.max_hp), 0, 1)
@@ -903,7 +914,7 @@ class WorldMixin:
                 blit_text(surf, f"rc{rc}", (x, y + vis_r + 9), 10,
                           DIM, mono=True, anchor="midtop")
         if n.kind not in ("ROOT", "MINION", "PLAYER", "REFSTORM"):
-            name_y = y + (half_h + 8 if art is not None else n.r + 22)
+            name_y = y + (half_h + 8 if art is not None else vis_r + 22)
             blit_text(surf, n.name, (x, name_y), 10, dim(col, 0.9),
                       anchor="midtop", shadow=1)
         self._draw_special_node_overlays(surf, b, n, x, y)
@@ -913,7 +924,7 @@ class WorldMixin:
     def _draw_special_node_overlays(self, surf, b, n, x, y):
         art = (new_bosses_ui.art_bounds(b, n)
                if n.kind in new_bosses_ui.NEW_BOSS_ART_KINDS else None)
-        vis_r = art[0] if art is not None else n.r
+        vis_r = art[0] if art is not None else new_boss_art.visual_radius(n)
         if n.data.get("bind_active"):
             bind_t = max(0.0, float(n.data.get("bind_t", 0.0) or 0.0))
             glow(surf, x, y, vis_r * 2.4, GREEN, 0.18)
@@ -924,7 +935,7 @@ class WorldMixin:
                       anchor="midbottom", mono=True, shadow=1)
         ts = float(getattr(b, "timestop_t", 0.0) or 0.0)
         if ts > 0.0 and n.hostile:
-            if n.data.get("boss") and ts <= 1.5:
+            if n.data.get("boss") and ts <= float(getattr(b, "timestop_boss_cutoff", 1.7)):
                 dashed_circle(surf, MAGENTA, x, y, vis_r + 10,
                               6, 4, 2, alpha=180)
                 blit_text(surf, "BOSS RESIST",
@@ -1122,7 +1133,7 @@ class WorldMixin:
 
     # ------------------------------------------------------------ UI
 
-    def draw_refcount(self, surf, n, rc, radius=None):
+    def draw_refcount(self, surf, n, rc, radius=None, ox=0, oy=0):
         """直接复用 DANGLING 的 refcount 环。"""
         if n.stun > 0:
             return
@@ -1133,10 +1144,10 @@ class WorldMixin:
                 a0 = i * math.tau / seg
                 a1 = a0 + math.tau / seg * 0.45
                 pygame.draw.line(surf, with_alpha(RED, 190),
-                                 (n.x + math.cos(a0) * r,
-                                  n.y + math.sin(a0) * r),
-                                 (n.x + math.cos(a1) * r,
-                                  n.y + math.sin(a1) * r), 1)
+                                 (n.x + ox + math.cos(a0) * r,
+                                  n.y + oy + math.sin(a0) * r),
+                                 (n.x + ox + math.cos(a1) * r,
+                                  n.y + oy + math.sin(a1) * r), 1)
             return
         show = min(rc, 8)
         for i in range(8):
@@ -1144,12 +1155,12 @@ class WorldMixin:
                 break
             a0 = -math.pi / 2 + i * math.tau / 8 + 0.07
             a1 = a0 + math.tau / 8 - 0.14
-            pts = [(n.x + math.cos(a0 + (a1 - a0) * k / 4) * r,
-                    n.y + math.sin(a0 + (a1 - a0) * k / 4) * r)
+            pts = [(n.x + ox + math.cos(a0 + (a1 - a0) * k / 4) * r,
+                    n.y + oy + math.sin(a0 + (a1 - a0) * k / 4) * r)
                    for k in range(5)]
             pygame.draw.lines(surf, CYAN, False, pts, 2)
         if rc > 8:
-            blit_text(surf, f"{rc}", (n.x + r + 8, n.y - 6), 10, CYAN, mono=True)
+            blit_text(surf, f"{rc}", (n.x + ox + r + 8, n.y + oy - 6), 10, CYAN, mono=True)
 
     # ------------------------------------------------------------ v0.6 运行时敌人
     def _enemy_aim_point(self, n, b, key):
@@ -1186,14 +1197,14 @@ class WorldMixin:
             self._overlay_short(surf, b, n, x, y, col)
         elif n.kind == "SPLITTER":
             gen = int(n.data.get("split_gen", 0) or 0)
-            blit_text(surf, "GEN%d" % gen, (x, y - n.r - 30), 10, col,
+            blit_text(surf, "GEN%d" % gen, (x, y - new_boss_art.visual_radius(n) - 30), 10, col,
                       anchor="midtop", mono=True)
         elif n.kind == "GATE":
             locks = enemy_art.v06_gate_locks(n, b)
             pct = (0, 30, 80)[locks]
             lcol = GOLD if locks else GREEN
             blit_text(surf, "LOCK %d/2  %d%%" % (locks, pct),
-                      (x, y - n.r - 30), 10, lcol,
+                      (x, y - new_boss_art.visual_radius(n) - 30), 10, lcol,
                       anchor="midtop", mono=True)
         elif n.kind == "LOH":
             self._overlay_loh(surf, b, n, x, y, col, ox, oy)
@@ -1333,7 +1344,7 @@ class WorldMixin:
     def _overlay_loh(self, surf, b, n, x, y, col, ox, oy):
         """大对象：PINNED、重弹方向线、全屏弹幕六灯预警。"""
         r = n.r
-        blit_text(surf, "PINNED", (x, y - r - 30), 11, col,
+        blit_text(surf, "PINNED", (x, y - new_boss_art.visual_radius(n) - 30), 11, col,
                   anchor="midtop", mono=True)
         wind = float(n.data.get("heavy_windup", 0.0) or 0.0)
         if wind <= 0.0:
@@ -1346,8 +1357,9 @@ class WorldMixin:
                                (int(x), int(y)), int(rad), 2)
             for i in range(6):
                 a = i * math.tau / 6.0 + self.t * 0.6
-                lx = x + math.cos(a) * (r * 1.12)
-                ly = y + math.sin(a) * (r * 0.96)
+                lamp = new_boss_art.visual_radius(n) + 5
+                lx = x + math.cos(a) * lamp
+                ly = y + math.sin(a) * lamp
                 pygame.draw.rect(surf, with_alpha(GOLD, 180 + int(75 * k)),
                                  (int(lx) - 3, int(ly) - 3, 6, 6))
         else:

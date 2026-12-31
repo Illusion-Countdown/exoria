@@ -10,6 +10,7 @@
 import math
 
 import pygame
+from . import item_art
 
 from memory_run.const import (
     WHITE, DIM, DIM2, CYAN, AMBER, GREEN, GOLD, PURPLE, RED,
@@ -79,7 +80,7 @@ def draw_price_pill(dst, center_x, bottom_y, price, can=True, label=None, width=
     line = GOLD if can else (72, 76, 84)
     pygame.draw.rect(dst, fill, r, border_radius=10)
     pygame.draw.rect(dst, line, r, 2 if can else 1, border_radius=10)
-    blit_text(dst, txt, r.center, 15, GOLD if can else DIM2, bold=True, mono=True, anchor="center")
+    blit_text(dst, txt, r.center, 17, GOLD if can else (196,162,167), bold=True, mono=True, anchor="center")
     return r
 
 
@@ -104,7 +105,7 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
     en = str(d.get("en") or card_key)
     desc = str(up_d.get("desc") if up_d.get("desc") else (d.get("desc") or ""))
 
-    scale = max(0.62, min(1.35, r.w / 220.0))
+    scale = max(0.62, min(1.92 if r.h >= 600 else 1.35, r.w / 220.0))
     radius = max(10, int(round(16 * scale)))
 
     # 外柔光与阴影
@@ -151,7 +152,12 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
                    (art_r.x + 3, art_r.bottom - 3 - cl), (art_r.right - 3 - cl, art_r.bottom - 3 - cl)):
         pygame.draw.rect(dst, dim(c, 0.55), (sx, sy, cl, 2))
     em_sz = max(32, min(int(art_r.h * 0.78), int(art_r.w * 0.62)))
-    card_art.draw_emblem(dst, card_key, art_r.centerx, art_r.centery, em_sz, c)
+    from memory_run.ui.showcase import illustration
+    art = illustration(card_key, art_r.size, dimmed)
+    if art is None:
+        card_art.draw_emblem(dst, card_key, art_r.centerx, art_r.centery, em_sz, c)
+    else:
+        dst.blit(art, art_r)
 
     # 卡名与英文副标
     name_y = art_r.bottom + max(12, int(round(18 * scale)))
@@ -185,7 +191,7 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
         draw_price_pill(dst, r.centerx, r.bottom - max(8, int(round(10 * scale))),
                         price, can=can_buy, width=min(r.w - 24, int(round(132 * scale))))
     if badge_text:
-        br = pygame.Rect(r.right - int(round(44 * scale)), r.y + int(round(12 * scale)),
+        br = pygame.Rect(r.right - int(round(44 * scale)), art_r.y + int(round(5 * scale)),
                          int(round(34 * scale)), int(round(26 * scale)))
         pygame.draw.rect(dst, GOLD, br, border_radius=8)
         blit_text(dst, str(badge_text), br.center, max(12, int(round(15 * scale))),
@@ -256,8 +262,10 @@ def draw_unified_plugin(dst, rect, plugin_id, name, desc="", *, rarity=0,
     ]
     pygame.draw.polygon(dst, dim(c, 0.32), hex_pts)
     pygame.draw.polygon(dst, mix(c, WHITE, 0.35), hex_pts, 2)
-    blit_text(dst, "P%d" % (rar + 1), (cx, cy), max(12, int(round(16 * scale))),
-              WHITE if not dimmed else DIM, bold=True, mono=True, anchor="center")
+    from .showcase import chip
+    if not chip(dst,plugin_id,cx,cy,chip_sz*.97,dimmed):
+        blit_text(dst, "P%d" % (rar + 1), (cx, cy), max(12, int(round(16 * scale))),
+                  WHITE if not dimmed else DIM, bold=True, mono=True, anchor="center")
 
     # 芯片名称与说明
     name_y = chip_r.bottom + pin_len + max(14, int(round(18 * scale)))
@@ -393,7 +401,7 @@ def draw_unified_item(dst, rect, icon_kind, name, tag_label, desc="", *,
     blit_text(dst, str(tag_label), (r.centerx, r.y + int(round(18 * scale))),
               max(9, int(round(11 * scale))), dim(c, 0.94), bold=True, mono=True, anchor="center")
 
-    # 中央六边形图标底座（预留未来道具贴图位）
+    # 中央六边形图标底座
     hex_r = max(30, min(int(r.w * 0.26), int(r.h * 0.18)))
     cx = r.centerx
     cy = r.y + int(round(36 * scale)) + hex_r + int(round(10 * scale))
@@ -404,7 +412,10 @@ def draw_unified_item(dst, rect, icon_kind, name, tag_label, desc="", *,
     ]
     pygame.draw.polygon(dst, mix((8, 12, 18), c, 0.22), hex_pts)
     pygame.draw.polygon(dst, c, hex_pts, 2)
-    _draw_item_icon(dst, icon_kind, cx, cy, hex_r * 0.68, c)
+    from .expedition_art import reward
+    if (not reward(dst,icon_kind,cx,cy,hex_r*1.62) and
+            not item_art.draw(dst, icon_kind, cx, cy, hex_r * 1.46, dimmed)):
+        _draw_item_icon(dst, icon_kind, cx, cy, hex_r * 0.68, c)
 
     # 道具名 + 实时数值预览 / 持有数
     name_y = int(cy + hex_r + max(16, int(round(20 * scale))))

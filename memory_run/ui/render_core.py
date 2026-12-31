@@ -19,6 +19,7 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
             pygame.draw.line(self.pixel_overlay, (0, 0, 0, 26),
                              (xx, 0), (xx, H), 1)
         self.bg = self._make_bg()
+        self._warm_board = None
         # 不透明离屏世界画布：仅低画质（band>=1）需要缩放时使用；满画质直绘 screen 零中转
         self.world = pygame.Surface((W, H))
         # 预分配三档低画质复用缓冲（零每帧 2K 内存分配 / 零 2K smoothscale）
@@ -111,6 +112,8 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
         for i in range(-8, 28):
             x = i * 96
             pygame.draw.line(s, (10, 19, 27), (x, 0), (x + 260, H), 1)
+        from .memory_board import etch
+        etch(s)
         # 战场有效区四隅柔和角标框，提升空间层次感
         ax, ay, ar, ab = PLAY.x, PLAY.y, PLAY.right, PLAY.bottom
         pygame.draw.rect(s, (22, 44, 58), PLAY, 1)
@@ -134,6 +137,13 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
     # ------------------------------------------------------------ 主绘制
 
     def draw(self, screen, b, mouse, dt=0.0):
+        warm = getattr(b.run,"girl_id",None) == "claude"
+        if self._warm_board != warm:
+            from .flight_deck import engrave
+            if self._warm_board is not None:
+                self.bg = self._make_bg()
+            engrave(self.bg, warm)
+            self._warm_board = warm
         self._ensure_converted()
         self.t += dt
         self.hand_rects = []
@@ -197,25 +207,26 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
                     255 * max(0.0, (1.45 - age) / 0.60))
                 # 与 TIMESTOP 同时存在时下移，避开中上方的时停文字。
                 gy = 470 if ts > 0.0 else 292
-                T.txt(screen, "FULL_GC", (W // 2, gy), 64, GREEN,
+                T.txt(screen, "FULL_GC", (W // 2, gy), 36, GREEN,
                       anchor="center", alpha=alpha, bloom=0.35)
                 count = int(getattr(fx, "full_gc_count", 0) or 0)
                 detail = ("LOW-REF GC ×%d" % count) if count else "CLEAN SWEEP"
-                T.txt(screen, detail, (W // 2, gy + 70), 18, CYAN,
+                T.txt(screen, detail, (W // 2, gy + 43), 18, CYAN,
                       anchor="center", mono=True, alpha=alpha)
         if ts > 0.0:
             screen.blit(self._timestop_layer, (0, 0))
-            T.txt(screen, "TIMESTOP %.1fs" % ts, (W // 2, 265), 50,
+            T.txt(screen, "TIMESTOP %.1fs" % ts, (W // 2, 265), 32,
                   (185, 240, 255), anchor="center", bloom=0.4)
             boss_alive = any(
                 n.alive and n.data.get("boss") for n in b.graph.nodes)
-            if boss_alive and ts <= 1.5:
-                sub = "BOSS RESIST · 1.5s"
+            cutoff = float(getattr(b,"timestop_boss_cutoff",1.7))
+            if boss_alive and ts <= cutoff:
+                sub = "BOSS RESIST · ACTIVE"
                 col = MAGENTA
             else:
-                sub = "ALL HOSTILES FROZEN"
+                sub = f"BOSS FROZEN · {ts-cutoff:.1f}s" if boss_alive else "ALL HOSTILES FROZEN"
                 col = CYAN
-            T.txt(screen, sub, (W // 2, 330), 16, col,
+            T.txt(screen, sub, (W // 2, 306), 16, col,
                   anchor="center", mono=True)
 
     def _battle_code(self, b):

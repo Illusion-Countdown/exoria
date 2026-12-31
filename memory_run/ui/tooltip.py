@@ -144,7 +144,7 @@ def resource_tooltip_data(kind, count=0, cap=0):
     return None
 
 
-def draw_tooltip(screen, mouse, data, max_width=620):
+def draw_tooltip(screen, mouse, data, max_width=620, avoid=None, below=False):
     """在鼠标旁绘制悬浮说明；自动避开屏幕右/下边缘。"""
     if not data:
         return None
@@ -178,6 +178,19 @@ def draw_tooltip(screen, mouse, data, max_width=620):
     if y < 18:
         y = 18
     rect = pygame.Rect(x, y, width, height)
+    if below and avoid is not None and avoid.bottom + height + 30 < H-175:
+        rect.midtop=(avoid.centerx,avoid.bottom+28)
+        rect.clamp_ip(pygame.Rect(18,18,W-36,H-36))
+        x,y=rect.topleft
+    elif avoid is not None:
+        # Prefer a stable side, independent of cursor jitter inside the item.
+        for left in (avoid.right+26, avoid.left-width-26):
+            if 18 <= left <= W-width-18:
+                rect.left = left
+                rect.centery = avoid.centery
+                rect.clamp_ip(pygame.Rect(18, 18, W-36, H-36))
+                x, y = rect.topleft
+                break
     # 很淡的阴影 + 暗色玻璃浮层
     shadow = rect.inflate(18, 18)
     R.draw_panel(screen, shadow, accent, fill=(2, 6, 12), alpha=95, radius=24, width=0)

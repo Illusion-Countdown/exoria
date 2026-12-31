@@ -58,18 +58,20 @@ def test_sockets():
     bus = EventBus(strict=True)
     m = DeepSeekFx(bus, fx, _Run("deepseek"))
     assert m.available and getattr(fx, "deepseek_fx", None) is m
-    # D 的 idle 第 0 帧：socket [53,266]，pivot [256,473]，参考高 455。
+    # D 的 idle 第 0 帧：枪口坐标按新图集验证。
     pos = m._socket("idle", 0, False, 139, (400.0, 500.0))
-    scale = 139.0 / 455.0
-    assert abs(pos[0] - (400.0 + (53 - 256) * scale)) < 0.05
-    assert abs(pos[1] - (500.0 + (266 - 473) * scale)) < 0.05
+    scale = 139.0 / 287.0
+    assert abs(pos[0] - (400.0 + (51 - 172) * scale)) < 0.05
+    assert abs(pos[1] - (500.0 + (240 - 303) * scale)) < 0.05
     # 向右镜像时横向偏移取反。
     right = m._socket("idle", 0, True, 139, (400.0, 500.0))
     assert abs((right[0] - 400.0) + (pos[0] - 400.0)) < 0.05
-    # shoot 指尖固定取第 2 帧。
+    # 各帧的枪口跟随后坐。
     finger = m._socket("shoot", 2, False, 139, (400.0, 500.0))
     assert finger is not None
-    assert m._socket("shoot", 0, False, 139, (400.0, 500.0)) is None
+    for i in range(4):
+        assert m._socket("shoot", i, False, 139, (400.0, 500.0)) is not None
+    assert m._socket("shoot", 0, False, 139, (400.0, 500.0)) != finger
     print("[ok] sockets/镜像/指尖取帧")
 
 

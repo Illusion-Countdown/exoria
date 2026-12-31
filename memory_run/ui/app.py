@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""《悬垂：内存远征》主循环与状态机。"""
+"""《EXORIA》主循环与状态机。"""
 import argparse
 import copy
 import math
@@ -63,7 +63,7 @@ from memory_run.ui.screens import (
     draw_shop, draw_level_select, draw_card_select,
 )
 
-TITLE = "悬垂：内存远征  DANGLING RUN"
+TITLE = "EXORIA"
 
 # BOSS_LEVEL_CODES / BOSS_FALLBACK_LEVEL 由 content.level_catalog 统一提供；
 # 保留本模块导入名 BOSS_LEVEL_CODES 供既有测试与调用方兼容。
@@ -1007,6 +1007,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
         ev = self._map_event(ev)
         if ev.type == pygame.QUIT:
             self.quit()
+        if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and not self.headless
+                and self.state not in ("boot", "battle") and hasattr(self, "_focus_display")):
+            target = self._focus_display
+            if (target.rect and target.rect.collidepoint(ev.pos)
+                    and self._pointer_sig[0] == self.state and target.kind not in ("disabled", "node", "grab", "preview")):
+                self.feel.click_ripple(ev.pos, target.color, .58)
         if self.state == "boot":
             self.ev_boot(ev)
             return
@@ -1249,15 +1255,20 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.girl_id = "claude" if "claude" in k else "deepseek"
 
     def ev_boot(self, ev):
-        """启动词标：Enter / 空格 / Esc / 左键跳过；不把本次输入交给标题。"""
-        skip = (ev.type == pygame.KEYDOWN
-                and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER,
-                               pygame.K_SPACE, pygame.K_ESCAPE))
-        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            skip = True
-        if skip and self.state == "boot":
+        """Advance one stage per press. Esc skips the entire sequence."""
+        key = ev.key if ev.type == pygame.KEYDOWN else None
+        if getattr(ev, "repeat", False):
+            return
+        click = ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
+        if key == pygame.K_ESCAPE:
             self.boot_t = startup_scene.BOOT_TOTAL
+        elif click or key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+            self.boot_t = startup_scene.next_stage(self.boot_t)
+        else:
+            return
+        if self.boot_t >= startup_scene.BOOT_TOTAL:
             self.state = "title"
+            self.maybe_open_first_run_welcome()
 
     STARTER_POOL = ("CUT", "STRIKE", "SHIELD", "SWEEP", "HEAL")
 
@@ -2126,6 +2137,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             if (self.state == "deck" or prev == "deck") and self.map_scene is not None:
                 anchor = getattr(self.map_scene, "prep_rect", None)
             self.window_fx.notify(self.state, self.screen, anchor_rect=anchor)
+        self.inactive_ui = []
         self.screen.fill((6, 8, 12))
         if self.state == "boot":
             startup_scene.draw(self.screen, self.boot_t)
@@ -2160,6 +2172,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 t=self.t,
                 mouse=self._mouse_pos(),
             )
+            if self.ui.get("confirm") is None:
+                self.inactive_ui.append((starter_draft_scene.confirm_rect(), "选满两张后出发"))
         elif self.state == "help":
             self.ui = draw_help(self.screen, mouse=self._mouse_pos())
         elif self.state == "level":
@@ -2254,11 +2268,13 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if self.state in ("map", "deck", "shop", "runtime_room"):
             self._draw_global_pause_button()
         self.manual_toast_rect = None
-        if (self.state not in ("boot", "manual", "codex")
+        if (self.state not in ("boot", "manual", "codex", "pause")
+                and self.guardian_prompt is None and self.codex_intro is None
+                and not (self.state == "shop" and self.shop_replace_item is not None)
                 and self.manual_toast_entry is not None
                 and self.manual_toast_age <= 5.5):
             self.manual_toast_rect = manual_ui.draw_unlock_toast(
-                self.screen, self.manual_toast_entry, self.t, self.manual_toast_age)
+                self.screen, self.manual_toast_entry, self.t, self.manual_toast_age, scene=self.state)
         if self.guardian_prompt is not None:
             layer = "runtime"
             if self.map_state is not None and isinstance(self.map_state.data, dict):
@@ -2288,9 +2304,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 ox, oy = self.feel.shake_offset()
                 if ox or oy:
                     self.screen.scroll(ox, oy)
-            self.feel.draw(self.screen)
+            if self.guardian_prompt is None and self.codex_intro is None:
+                self.feel.draw(self.screen)
         if hasattr(self, "window_fx"):
             self.window_fx.compose(self.screen)
+        from . import focus
+        focus.draw(self)
         self._present()
 
     def _feel_watch(self):
@@ -2542,7 +2561,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     if session.kind == "punishment" and session.phase == "choose":
                         audio.play("select" if session.choose_punishment(self.run, i) else "deny")
                     elif session.kind == "reward":
-                        audio.play("ui" if session.toggle_reward(i) else "deny")
+                        audio.play("select" if session.toggle_reward(i) else "deny")
                     elif session.kind == "event" and session.phase == "choose":
                         audio.play("ui" if session.choose(self.run, i) else "deny")
                     return
@@ -2677,6 +2696,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self._update_view()
 
     def quit(self):
+        pygame.mouse.set_visible(True)
         pygame.quit()
         sys.exit(0)
 

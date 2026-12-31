@@ -152,7 +152,7 @@ def _draw_diagram(screen, rect, kind, accent, t):
             blit_text(screen, lbl, (pos[0], pos[1] + 34), 13, col, anchor="center")
 
 
-def draw_unlock_toast(screen, entry, t, age, duration=5.5):
+def draw_unlock_toast(screen, entry, t, age, duration=5.5, scene=""):
     """右上角非阻塞新机制解锁提示条（类似原神新教程提示，点击或按 H 即可查阅）。"""
     if entry is None or age > duration:
         return None
@@ -164,6 +164,13 @@ def draw_unlock_toast(screen, entry, t, age, duration=5.5):
     w, h = 440, 84
     x = int(W - 44 - w + (1.0 - ease) * 120)
     y = 148
+    if scene in ("deck", "shop", "end", "battle"):
+        x = (W - w)//2
+        if scene == "deck":
+            x = 396
+        y = {"deck": 1284, "shop": 262, "end": H-153, "battle": H-244}[scene]
+        if scene == "battle":
+            x = W - w - 40
     rect = pygame.Rect(x, y, w, h)
     col = CAT_COLOR.get(entry.category, CYAN)
     panel(screen, rect, fill=(10, 18, 28), line=col, radius=14, width=2,
@@ -181,11 +188,11 @@ def draw_unlock_toast(screen, entry, t, age, duration=5.5):
 
 def draw_manual_panel(screen, store, t, selected_index=0, scroll=0, mouse=None):
     """绘制《系统教学手册》全屏窗口；未解锁的词条完全不显示。"""
-    ov = pygame.Surface((W, H), pygame.SRCALPHA)
-    ov.fill((6, 9, 14, 232))
-    screen.blit(ov, (0, 0))
+    from .signal_field import paint, flow
+    paint(screen)
+    flow(screen, t)
     frame = pygame.Rect(140, 96, W - 280, H - 192)
-    panel(screen, frame, fill=(10, 15, 22), line=dim(CYAN, 0.72), radius=24, width=2, alpha=250)
+    panel(screen, frame, fill=(10, 15, 22), line=dim(CYAN, 0.72), radius=24, width=2, alpha=189)
 
     # 抬头
     blit_text(screen, "SYSTEM MANUAL  //  渐进式教学手册",

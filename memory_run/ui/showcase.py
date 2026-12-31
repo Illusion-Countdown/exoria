@@ -1,0 +1,121 @@
+"""Expedition illustrations. Cache scaled surfaces and keep the vector fallback."""
+from functools import lru_cache
+from pathlib import Path
+import math
+
+import pygame
+
+ROOT = Path(__file__).resolve().parents[2] / "assets" / "showcase"
+SHEETS = {
+    "commands": "CUT STRIKE SHIELD SWEEP HEAL FULL_GC",
+    "fracture": "SLICE MARK_NULL CASCADE_ECHO COMPRESS MULTICAST OVERDRIVE",
+    "memory": "ECC LOSSY BITCRUSH DEFRAG REGEN AEGIS_BASH",
+    "protocol": "CORRODE STASIS_TRAP RECHARGE BIND OVERDUE TIMESTOP",
+}
+INDEX = {key: (name, i) for name, keys in SHEETS.items()
+         for i, key in enumerate(keys.split())}
+
+
+@lru_cache(4)
+def sheet(name):
+    try:
+        return pygame.image.load(str(ROOT / (name + ".png")))
+    except (OSError, pygame.error):
+        return None
+
+
+@lru_cache(96)
+def illustration(key, size, muted):
+    if key not in INDEX or min(size) < 2:
+        return None
+    name, index = INDEX[key]
+    atlas = sheet(name)
+    if atlas is None:
+        return None
+    w, h = atlas.get_size()
+    y = (0, round(h * .333), round(h * .648), h)
+    row, col = divmod(index, 2)
+    area = pygame.Rect(col * (w // 2), y[row], w // 2, y[row+1] - y[row])
+    area.inflate_ip(-14, -18)
+    ratio = size[0] / size[1]
+    crop = pygame.Rect(0, 0, min(area.w, round(area.h * ratio)),
+                       min(area.h, round(area.w / ratio)))
+    crop.center = area.center
+    art = pygame.Surface(size, pygame.SRCALPHA)
+    art.blit(pygame.transform.smoothscale(atlas.subsurface(crop), size), (0, 0))
+    mask = pygame.Surface(size, pygame.SRCALPHA)
+    v = 125 if muted else 255
+    pygame.draw.rect(mask, (v, v, v), mask.get_rect(), border_radius=max(4, size[0] // 20))
+    art.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return art
+
+
+@lru_cache(2)
+def stage(gid, w, h):
+    file = {"deepseek": "dive", "claude": "archive"}.get(gid)
+    if not file:
+        return None
+    try:
+        src = pygame.image.load(str(ROOT / (file + ".png")))
+    except (OSError, pygame.error):
+        return None
+    bg = pygame.Surface((w, h))
+    ink = (7, 15, 30)
+    bg.fill(ink)
+    bg.blit(pygame.transform.smoothscale(src, (h, h)), (w-h, 0))
+    tint = pygame.Surface((h, h), pygame.SRCALPHA)
+    for x in range(h // 3):
+        f = x * 3 / h
+        pygame.draw.line(tint, (*ink, round(255 * (1 - f*f*(3-2*f)))), (x, 0), (x, h))
+    bg.blit(tint, (w-h, 0))
+    tint.fill((0, 0, 0, 0))
+    for i in range(h // 2):
+        a = int(246 * (1 - math.exp(-((i / (.165*h)) ** 2))))
+        pygame.draw.line(tint, (*ink, a), (0, h//2+i), (h, h//2+i))
+    bg.blit(tint, (w-h, 0))
+    return bg
+
+
+def motes(dst, t, color):
+    for i in range(42):
+        x = 1250 + i * 463 % 1290
+        y = (i * 301 - t * (13 + i % 11)) % 1100
+        if 1710 < x < 2190 and 175 < y < 680:
+            continue
+        k = (1 + math.sin(i * 7 + t * 1.7)) * .5
+        if k > .18:
+            pygame.draw.rect(dst, tuple(int(c * k) for c in color),
+                             (x, y, 3 + i % 5, 3 + i % 5), 1)
+
+
+
+_CHIPS = (
+    "STATIC_INLINE INLINE_CACHE", "OPTIMIZER CACHE_WARMUP", "MEM_DEFRAG GC_RECLAIM",
+    "WRITE_THROUGH MEMORY_COMPRESS", "OFFLINE_SYNC RECEIPT WATCHDOG", "CRON_WRITE",
+    "LOW_MEM_GUARD", "DEBUG_VIEW", "UNATTENDED", "REDUNDANT_COPY DAEMON RING_BUFFER",
+    "PARITY_BIT", "COPY", "COMPOUND_INTEREST CLEAR_REBATE EVENT_DIVIDEND SHOP_MEMBER",
+    "FULL_POWER ZERO_COPY", "BRANCH_PREDICT L1_PREFETCH", "SPECULATIVE",
+)
+CHIP_INDEX = {"PLG_"+key: i for i, group in enumerate(_CHIPS) for key in group.split()}
+
+
+@lru_cache(96)
+def _chip_frame(i, size, muted):
+    src = sheet("silicon")
+    if src is None:
+        return None
+    w, h = src.get_width()//4, src.get_height()//4
+    y, x = divmod(i, 4)
+    area = src.subsurface((x*w+8, y*h+8, w-16, h-16))
+    icon = pygame.transform.smoothscale(area,(size,size)).convert()
+    if muted:
+        icon.fill((120,120,120),special_flags=pygame.BLEND_RGB_MULT)
+    return icon
+
+
+def chip(dst, key, x, y, size, muted=False):
+    icon = _chip_frame(CHIP_INDEX.get(str(key), 2), max(2,round(size)), muted)
+    if icon is None:
+        return False
+    dst.blit(icon,icon.get_rect(center=(x,y)),special_flags=pygame.BLEND_RGB_ADD)
+    return True

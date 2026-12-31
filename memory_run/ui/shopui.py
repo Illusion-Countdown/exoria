@@ -12,10 +12,12 @@
 import math
 
 import pygame
+from . import item_art
+from memory_run.ui import npc_art
 
 from memory_run.const import (
     W, H, WHITE, DIM, DIM2, CYAN, AMBER, GREEN, GOLD, PURPLE,
-    blit_text, dim, mix, glow, panel,
+    blit_text, dim, mix, glow, panel, text_w,
 )
 from memory_run.run.mapstate import MERGE_LIMIT, REVERT_LIMIT
 from memory_run.ui import item_cards
@@ -55,7 +57,7 @@ def _shelf_rects(area, count):
     n = max(4, min(8, int(count)))
     if n <= 4:
         cols, rows = 4, 1
-        cw, ch = 326, 468
+        cw, ch = 356, 510
         gap_x, gap_y = 44, 0
     elif n <= 6:
         cols, rows = 3, 2
@@ -91,7 +93,7 @@ def _shelf_rects(area, count):
 def _draw_npc_counter(screen, run, session, rect, mouse=None):
     """左侧独立商店 NPC 柜台展区（为未来商店老板立绘贴图预留完整舞台）。"""
     r = pygame.Rect(rect)
-    panel(screen, r, fill=(10, 12, 18), line=dim(GOLD, 0.56), radius=24, width=2, alpha=238)
+    panel(screen, r, fill=(10, 12, 18), line=dim(GOLD, 0.56), radius=24, width=2, alpha=218)
     pygame.draw.rect(screen, dim(GOLD, 0.85), (r.x + 28, r.y + 1, r.w - 56, 4), border_radius=2)
 
     npc = getattr(session, "npc", None) or {
@@ -106,7 +108,7 @@ def _draw_npc_counter(screen, run, session, rect, mouse=None):
     blit_text(screen, npc.get("concept", "商店主理"), (r.x + 30, r.y + 102), 18,
               GOLD)
 
-    # 预留 NPC 立绘大舞台（未来放入商店老板立绘 PNG 即直接居中显示于此框内）
+    # 店主立绘舞台
     stage = pygame.Rect(r.x + 28, r.y + 140, r.w - 56, 590)
     panel(screen, stage, fill=(8, 13, 21), line=dim(GOLD, 0.36), radius=20, width=1, alpha=235)
     # 舞台氛围光环 + 细网格装饰
@@ -114,21 +116,22 @@ def _draw_npc_counter(screen, run, session, rect, mouse=None):
     glow(screen, stage.centerx, stage.bottom - 70, 170, CYAN, 0.10)
     for gy in range(stage.y + 44, stage.bottom - 20, 48):
         pygame.draw.line(screen, (22, 30, 42), (stage.x + 18, gy), (stage.right - 18, gy), 1)
-    # 优雅几何店主柜台剪影占位（无外部贴图时的干净占位）
-    cx, cy = stage.centerx, stage.centery - 24
-    pygame.draw.circle(screen, dim(GOLD, 0.24), (cx, cy - 84), 56)
-    pygame.draw.circle(screen, dim(GOLD, 0.72), (cx, cy - 84), 56, 2)
-    shoulders = pygame.Rect(cx - 108, cy - 12, 216, 188)
-    pygame.draw.rect(screen, dim(GOLD, 0.18), shoulders, border_top_left_radius=90, border_top_right_radius=90,
-                     border_bottom_left_radius=24, border_bottom_right_radius=24)
-    pygame.draw.rect(screen, dim(GOLD, 0.65), shoulders, 2, border_top_left_radius=90, border_top_right_radius=90,
-                     border_bottom_left_radius=24, border_bottom_right_radius=24)
-    # 柜台横条与留白提示标
-    pygame.draw.line(screen, dim(GOLD, 0.75), (stage.x + 26, stage.bottom - 118),
-                     (stage.right - 26, stage.bottom - 118), 2)
-    blit_text(screen, "COUNTER STAGE · 店主立绘预留区",
-              (stage.centerx, stage.bottom - 72), 17, dim(GOLD, 0.88),
-              mono=True, anchor="center")
+    if not npc_art.draw(screen, npc.get("name"), stage.inflate(-32, -72).move(0, -18)):
+        # 优雅几何店主柜台剪影占位（无外部贴图时的干净占位）
+        cx, cy = stage.centerx, stage.centery - 24
+        pygame.draw.circle(screen, dim(GOLD, 0.24), (cx, cy - 84), 56)
+        pygame.draw.circle(screen, dim(GOLD, 0.72), (cx, cy - 84), 56, 2)
+        shoulders = pygame.Rect(cx - 108, cy - 12, 216, 188)
+        pygame.draw.rect(screen, dim(GOLD, 0.18), shoulders, border_top_left_radius=90, border_top_right_radius=90,
+                         border_bottom_left_radius=24, border_bottom_right_radius=24)
+        pygame.draw.rect(screen, dim(GOLD, 0.65), shoulders, 2, border_top_left_radius=90, border_top_right_radius=90,
+                         border_bottom_left_radius=24, border_bottom_right_radius=24)
+        # 柜台横条与留白提示标
+        pygame.draw.line(screen, dim(GOLD, 0.75), (stage.x + 26, stage.bottom - 118),
+                         (stage.right - 26, stage.bottom - 118), 2)
+        blit_text(screen, "COUNTER STAGE · 店主立绘预留区",
+                  (stage.centerx, stage.bottom - 72), 17, dim(GOLD, 0.88),
+                  mono=True, anchor="center")
     blit_text(screen, "交易累积或事件偶遇可永久扩充货架",
               (stage.centerx, stage.bottom - 38), 16, (176, 194, 210), anchor="center")
 
@@ -251,8 +254,13 @@ def _draw_shelf_item(screen, run, session, rect, item, hover=False):
 
 def draw_shop_v2(screen, run, session, replace_item=None,
                  sell_open=False, sell_page=0, tuning_open=False, mouse=None):
-    screen.fill((8, 9, 12))
-    draw_title_bg(screen, 0.7)
+    from .signal_field import paint
+    from . import expedition_art as art
+    bg = art.market()
+    if bg is None:
+        paint(screen, "market")
+    else:
+        screen.blit(bg,(0,0))
     if hasattr(session, "sync_slots"):
         session.sync_slots()
 
@@ -265,7 +273,9 @@ def draw_shop_v2(screen, run, session, replace_item=None,
 
     # 右侧主货架框架
     right_frame = pygame.Rect(646, 70, W - 704, H - 140)
-    panel(screen, right_frame, fill=(9, 11, 16), line=dim(GOLD, 0.56), radius=24, width=2, alpha=238)
+    panel(screen, right_frame, fill=(9, 11, 16), line=dim(GOLD, 0.56), radius=24, width=2, alpha=94)
+    panel(screen,pygame.Rect(right_frame.x+3,right_frame.y+4,right_frame.w-6,144),
+          fill=(6,14,26),line=None,radius=20,width=0,alpha=224)
     pygame.draw.rect(screen, dim(GOLD, 0.85),
                      (right_frame.x + 28, right_frame.y + 1, right_frame.w - 56, 4), border_radius=2)
 
@@ -282,8 +292,12 @@ def draw_shop_v2(screen, run, session, replace_item=None,
     # 右上角碎片余额与返回按钮
     blit_text(screen, "SHARDS", (right_frame.right - 290, right_frame.y + 34), 12,
               dim(GOLD, 0.78), mono=True, anchor="topright")
-    blit_text(screen, "◆ %d" % int(run.shards), (right_frame.right - 290, right_frame.y + 54), 38,
-              GOLD, bold=True, mono=True, anchor="topright")
+    balance = str(int(run.shards))
+    bx, by = right_frame.right - 290, right_frame.y + 54
+    icon_x = bx - text_w(balance, 38, bold=True, mono=True) - 23
+    if not item_art.draw(screen, "shard", icon_x, by + 22, 38):
+        balance = "◆ " + balance
+    blit_text(screen, balance, (bx, by), 38, GOLD, bold=True, mono=True, anchor="topright")
     back = _tbutton(screen, (right_frame.right - 256, right_frame.y + 44, 220, 56),
                     "返回  ESC", DIM, 18)
 
@@ -297,8 +311,10 @@ def draw_shop_v2(screen, run, session, replace_item=None,
         right_frame.w - 72, right_frame.h - 294,
     )
     rects = _shelf_rects(shelf_area, len(session.items))
+    art.rack(screen,shelf_area,rects,GOLD,len(session.items))
     item_rects = []
     hovered_tip = None
+    hovered_rect = None
     from memory_run.ui import ui_feel
     for i, item in enumerate(session.items):
         sr = rects[i]
@@ -312,6 +328,7 @@ def draw_shop_v2(screen, run, session, replace_item=None,
             ui_feel.FX.draw_sheen(screen, draw_r, ("shop_item", i), hov, radius=18)
         item_rects.append(sr if hit is not None else None)
         if hov and item is not None:
+            hovered_rect = draw_r
             kind = item.get("kind")
             if kind == "card":
                 hovered_tip = card_tooltip_data(item["key"])
@@ -368,7 +385,7 @@ def draw_shop_v2(screen, run, session, replace_item=None,
     }
 
     if hovered_tip is not None and bg_mouse is not None:
-        draw_tooltip(screen, bg_mouse, hovered_tip)
+        draw_tooltip(screen, bg_mouse, hovered_tip, avoid=hovered_rect, below=len(rects)<=4)
 
     if replace_item is not None:
         overlay = pygame.Surface((W, H), pygame.SRCALPHA)

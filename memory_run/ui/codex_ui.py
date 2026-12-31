@@ -72,28 +72,22 @@ def _draw_wrap(dst, s, pos, size, color, maxw, lh=None, bold=False):
 
 def title_entry_rect():
     """融入标题居室的「敌人图鉴」交互画框热区（沙发上方三联挂画，2K 逻辑坐标）。"""
-    return pygame.Rect(746, 316, 368, 174)
+    return pygame.Rect(746, 272, 368, 150)
 
 
 def draw_title_entry(screen, t, mouse=None):
     """在标题居室三联挂画处绘制融入环境的「敌人图鉴」交互图形（告别突兀顶栏方框）。"""
     rect = title_entry_rect()
     hover = bool(mouse is not None and rect.collidepoint(mouse))
-    accent = _CYAN if hover else _AMBER
-    cx = rect.centerx
-    if hover:
-        glow(screen, cx, rect.centery, 230, _CYAN, 0.14)
-        # 悬停时柔和光丝勾勒挂画区域
-        s = pygame.Surface((rect.w, rect.h - 24), pygame.SRCALPHA)
-        pygame.draw.rect(s, accent + (135,), s.get_rect(), 2, border_radius=12)
-        screen.blit(s, (rect.x, rect.y))
-    # 挂画正下方居中浮现与居室完全统一的简洁文字标识（零矩形框，与 DeepSeek 头饰留足呼吸感）
-    lbl_y = rect.bottom - 26
-    blit_text(screen, "敌人图鉴", (cx, lbl_y), 22,
-              _WHITE if hover else (228, 224, 212), bold=True, anchor="center", shadow=2)
-    if hover:
-        blit_text(screen, "查看已收录的林海敌人与首领档案", (cx, lbl_y + 24), 13,
-                  dim(accent, 0.92), anchor="center", shadow=1)
+    from . import title_scene
+    if hover or getattr(getattr(title_scene,"_STATE",None),"hints",False):
+        glow(screen,rect.centerx,rect.centery,215,_CYAN,.16)
+        label=pygame.Rect(rect.centerx-92,rect.bottom+4,184,43)
+        pygame.draw.rect(screen,(11,26,44),label,border_radius=12)
+        pygame.draw.rect(screen,_CYAN,label,2,border_radius=12)
+        blit_text(screen,"敌人图鉴",label.center,22,_WHITE,bold=True,anchor="center")
+    else:
+        pygame.draw.circle(screen,_AMBER,(rect.centerx,rect.bottom+3),4)
     return rect
 
 
@@ -156,8 +150,7 @@ def _draw_art_preview(surface, entry, rect, t):
         frame = refstorm_ui._art_frame("REFSTORM")
         if frame is None:
             return False
-        return _blit_fitted(canvas, frame[0], pygame.Rect(0, 0, w, h),
-                            int(w * 0.74), int(h * 0.74))
+        return _blit_fitted(surface,frame[0],rect,int(w*.96),int(h*.96))
     if key == "TWIN_CAT":
         from memory_run.ui import twin_cat_art
         both = []
@@ -186,7 +179,7 @@ def _draw_art_preview(surface, entry, rect, t):
         from memory_run.ui.boss_intro import BossIntroOverlay
         from memory_run.ui import new_bosses_art
         bid = "captcha_vault" if key == "CAPTCHA_BOSS" else "grok_rival"
-        sz = min(w - 36, h - 36, 360)
+        sz = min(w - 36, h - 36, 628)
         pic = (new_bosses_art.portrait(bid, max_width=sz, max_height=sz)
                if sz > 16 else None)
         if pic is None:
@@ -211,7 +204,10 @@ def _draw_art_preview(surface, entry, rect, t):
         surface.blit(canvas, rect.topleft)
         return True
     size = {"normal": 250, "elite": 310, "boss": 350}.get(entry.rank, 250)
-    size = min(size, int(h * 0.74))
+    if entry.rank in ("elite","boss"):
+        size = round(min(w,h)*.94)
+    else:
+        size = min(size,int(h*.78))
     if enemy_art.draw_preview(canvas, key, cx, cy, size):
         surface.blit(canvas, rect.topleft)
         return True
@@ -365,8 +361,12 @@ def _draw_collected_detail(screen, panel, entry, t):
                          (preview.x + k, preview.y),
                          (preview.x + k - 456, preview.bottom), 1)
     screen.set_clip(clip)
-    draw_entry_preview(screen, entry, preview.inflate(-28, -28), t)
-    blit_text(screen, "图集键 · %s" % entry.atlas_key,
+    glow(screen,*preview.center,236,rank_color,.20)
+    for radius in (188,206):
+        pygame.draw.circle(screen,dim(rank_color,.22),preview.center,radius,2)
+    T.corners(screen,preview.inflate(-12,-12),rank_color,26,2)
+    draw_entry_preview(screen, entry, preview.inflate(-16, -16), t)
+    blit_text(screen, "识别码 · %s" % entry.kind,
               (preview.x, preview.bottom + 24), 24, _AMBER_DIM, mono=True)
 
     tx = panel.x + 626
@@ -395,7 +395,9 @@ def draw_codex_panel(screen, store, t=0.0, selected=0, scroll=0, mouse=None):
     返回 ``back``、``rows``（目录下标 -> Rect，仅当前可见页）；
     记录不可用时不返回 ``rows``。
     """
-    screen.fill(_BG)
+    from .signal_field import paint, flow
+    paint(screen)
+    flow(screen, t)
     # 细网格与顶部暖光，保持与终端菜单同一视觉语言。
     for x in range(0, W + 1, 128):
         pygame.draw.line(screen, (10, 16, 24), (x, 0), (x, H), 1)
@@ -493,7 +495,7 @@ def draw_codex_intro(screen, entry, t=0.0, position=1, total=1):
     overlay = pygame.Surface((W, H), pygame.SRCALPHA)
     overlay.fill((3, 7, 13, 214))
     screen.blit(overlay, (0, 0))
-    panel_rect = pygame.Rect(460, 190, 1640, 1060)
+    panel_rect = pygame.Rect(350, 190, 1860, 1060)
     pulse = 0.04 + 0.012 * math.sin(t * 2.4)
     glow(screen, panel_rect.centerx, panel_rect.centery, 980, _AMBER, pulse)
     pygame.draw.rect(screen, (10, 16, 25), panel_rect, border_radius=22)
@@ -509,7 +511,7 @@ def draw_codex_intro(screen, entry, t=0.0, position=1, total=1):
     T.dotted(screen, (x0 + 56, y0 + 100), (panel_rect.right - 56, y0 + 100),
              T.UI_AMBER_X, 10, 4, 2)
 
-    preview = pygame.Rect(x0 + 58, y0 + 142, 520, 560)
+    preview = pygame.Rect(x0 + 58, y0 + 142, 712, 690)
     pygame.draw.rect(screen, _INK, preview, border_radius=18)
     pygame.draw.rect(screen, _BORDER, preview, 2, border_radius=18)
     clip = screen.get_clip()
@@ -519,6 +521,11 @@ def draw_codex_intro(screen, entry, t=0.0, position=1, total=1):
                          (preview.x + k, preview.y),
                          (preview.x + k - 560, preview.bottom), 1)
     screen.set_clip(clip)
+    tint=_rank_color(entry.rank)
+    glow(screen,*preview.center,330,tint,.22)
+    for rad in (250,295):
+        pygame.draw.circle(screen,dim(tint,.24),preview.center,rad,2)
+    T.corners(screen,preview.inflate(-16,-16),tint,34,3)
     draw_entry_preview(screen, entry, preview.inflate(-32, -32), t)
     rank = rank_label(entry)
     rank_color = _rank_color(entry.rank)
@@ -527,7 +534,7 @@ def draw_codex_intro(screen, entry, t=0.0, position=1, total=1):
     blit_text(screen, entry.kind, (preview.right, preview.bottom + 29), 25,
               _DIM, mono=True, anchor="topright")
 
-    tx = x0 + 650
+    tx = x0 + 832
     tw = panel_rect.right - 58 - tx
     blit_text(screen, entry.name, (tx - 4, y0 + 142), 62, _WHITE, bold=True)
     blit_text(screen, "敌人图鉴 · 首次遭遇介绍", (tx, y0 + 228), 29,

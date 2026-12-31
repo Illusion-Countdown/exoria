@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """战斗胜利后的独立结算界面：普通 / Boss 选牌 / 层守卫转层 / 终局。"""
 import pygame
+from . import item_art
 
 from memory_run.const import W, H, blit_text, text_w, get_font, panel, dim, mix, glow, GREEN
 from memory_run.core.cards import CARD_DEFS
@@ -40,18 +41,19 @@ def _draw_shard_crest(screen, cx, cy, col, amount_txt, sub_txt, detail_txt, perf
     pygame.draw.circle(ring, col + (92,), (190, 190), 124, 2)
     screen.blit(ring, (cx - 190, cy - 200))
     # 菱形古玉碎片晶体
-    r_out = 94
-    r_in = 58
-    pts_out = [(cx, cy - 10 - r_out), (cx + r_out * 0.72, cy - 10),
-               (cx, cy - 10 + r_out), (cx - r_out * 0.72, cy - 10)]
-    pts_in = [(cx, cy - 10 - r_in), (cx + r_in * 0.72, cy - 10),
-              (cx, cy - 10 + r_in), (cx - r_in * 0.72, cy - 10)]
-    c_surf = pygame.Surface((W, H), pygame.SRCALPHA)
-    pygame.draw.polygon(c_surf, mix((10, 22, 34), col, 0.30) + (210,), pts_out)
-    pygame.draw.polygon(c_surf, col + (220,), pts_out, 2)
-    pygame.draw.polygon(c_surf, mix(col, (255, 255, 255), 0.35) + (70,), pts_in)
-    pygame.draw.polygon(c_surf, col + (145,), pts_in, 1)
-    screen.blit(c_surf, (0, 0))
+    if not item_art.draw(screen, "shard", cx, cy - 10, 195):
+        r_out = 94
+        r_in = 58
+        pts_out = [(cx, cy - 10 - r_out), (cx + r_out * 0.72, cy - 10),
+                   (cx, cy - 10 + r_out), (cx - r_out * 0.72, cy - 10)]
+        pts_in = [(cx, cy - 10 - r_in), (cx + r_in * 0.72, cy - 10),
+                  (cx, cy - 10 + r_in), (cx - r_in * 0.72, cy - 10)]
+        c_surf = pygame.Surface((W, H), pygame.SRCALPHA)
+        pygame.draw.polygon(c_surf, mix((10, 22, 34), col, 0.30) + (210,), pts_out)
+        pygame.draw.polygon(c_surf, col + (220,), pts_out, 2)
+        pygame.draw.polygon(c_surf, mix(col, (255, 255, 255), 0.35) + (70,), pts_in)
+        pygame.draw.polygon(c_surf, col + (145,), pts_in, 1)
+        screen.blit(c_surf, (0, 0))
     blit_text(screen, amount_txt, (cx, cy - 10), 78, (248, 252, 255),
               bold=True, mono=True, anchor="center", shadow=3)
     blit_text(screen, sub_txt, (cx, cy + 126), 24, col, bold=True, anchor="center")
@@ -248,6 +250,7 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
         blit_text(screen, "请先选满 2 张牌", confirm.center, 22, (132, 158, 176),
                   anchor="center")
         ui["confirm"] = None
+        ui["_disabled"] = [(confirm, "请先选满奖励卡")]
     else:
         btn_col = amber if kind == "boss" else accent
         cs = pygame.Surface((bw, bh), pygame.SRCALPHA)

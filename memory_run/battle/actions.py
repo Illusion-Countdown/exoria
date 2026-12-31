@@ -136,7 +136,7 @@ class ActionsMixin:
         self.edge_drag = None
         self.stats["cards"] += 1
         self.run.stats["cards"] += 1
-        self.bus.emit(events.BATTLE_CARD_CAST, card=card,
+        self.bus.emit(events.BATTLE_CARD_CAST, card=card, target=target,
                       work=self.card_work(card), player=self.player_node)
         self.plugin_hook("BATTLE_CARD_CAST", {
             "card_key": card.key,
@@ -244,7 +244,8 @@ class ActionsMixin:
                     self.apply_damage(n, dmg * (1.0 - 0.25 * d / max(1.0, rad)),
                                       RED, source="overdrive")
             self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
-                          radius=rad, color=RED, dud=False)
+                          radius=rad, color=RED, dud=False,
+                          source="OVERDRIVE", upgraded=up)
             self.toast("过载倾泻%s：消耗 %d 层超频，轰击 %.0f 伤！" % (
                 "++" if up else "", stacks, dmg), 1.6)
             return True
@@ -264,7 +265,7 @@ class ActionsMixin:
                     self.apply_damage(n, dmg * (1.0 - 0.25 * d / max(1.0, rad)),
                                       GOLD, source="bitcrush")
             self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
-                          radius=rad, color=GOLD, dud=False)
+                          radius=rad, color=GOLD, dud=False, source="BITCRUSH", upgraded=up)
             self.toast("降采样冲击%s：画质 -18，6 秒内卡牌伤害 +%d%%" % (
                 "++" if up else "", int(round(self.bitcrush_bonus * 100))), 1.6)
             return True
@@ -312,7 +313,7 @@ class ActionsMixin:
                     n.data["corrode_slow_t"] = max(float(n.data.get("corrode_slow_t", 0.0)), slow_dur)
                     n.data["corrode_slow_mult"] = min(float(n.data.get("corrode_slow_mult", 1.0)), 0.60)
             self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
-                          radius=rad, color=BLUE, dud=False)
+                          radius=rad, color=BLUE, dud=False, source="AEGIS_BASH", upgraded=up)
             self.toast("壁垒震击%s：护盾 %.0f → 造成 %.0f 震荡重击！" % (
                 "++" if up else "", self.player_shield, dmg), 1.6)
             return True
@@ -430,7 +431,7 @@ class ActionsMixin:
             added = self.run.add_dead_cells(1)
             if added:
                 self.toast(f"有损坍爆（×{q_mult:.2f}）：永久毁掉 {added} 个空闲格")
-            self.bus.emit(events.BATTLE_LOSSY,
+            self.bus.emit(events.BATTLE_LOSSY, point=target, radius=rad, upgraded=up,
                           player=self.player_node, added=added)
             return True
         if key == "HEAL":
@@ -740,7 +741,8 @@ class ActionsMixin:
                 gain = cut * float(shield_per_cut)
                 self.player_shield = min(float(self.max_hp), float(self.player_shield) + gain)
                 self.player_shield_t = max(float(self.player_shield_t), 5.0)
-            self.bus.emit(events.BATTLE_SWEEP, point=point, count=cut)
+            self.bus.emit(events.BATTLE_SWEEP, point=point, count=cut,
+                          radius=rad, upgraded=limit > 3)
         return cut > 0
 
     def do_weaken_edge(self, e):

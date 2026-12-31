@@ -99,9 +99,9 @@ def txt(dst, s, pos, size=10, color=UI_AMBER, scale=SCALE, mono=None,
 
 def txt_px(dst, s, pos, size=9, color=UI_AMBER_M, scale=SCALE, mono=True,
            anchor="topleft", alpha=255, bloom=0.0, bold=False):
-    """点阵标签：只给装饰性英文/数字用。"""
+    """与正文一致，按最终像素尺寸绘制仪表标签。"""
     return txt(dst, s, pos, size, color, scale, mono, anchor, alpha,
-               bloom=bloom, bold=bold, crisp=False)
+               bloom=bloom, bold=bold, crisp=True)
 
 
 def txt_w(s, size=10, mono=None, scale=SCALE, bold=False, crisp=True):

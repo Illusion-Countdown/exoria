@@ -972,6 +972,9 @@ class EnemiesMixin:
             return
         slow = 0.7 if self.slow_t > 0 else 1.0
         for p in list(self.projectiles):
+            # REF 复活会立即清屏，旧快照中的剩余弹体不再结算。
+            if not self.projectiles:
+                break
             p.x += p.vx * dt * slow
             p.y += p.vy * dt * slow
             p.life -= dt

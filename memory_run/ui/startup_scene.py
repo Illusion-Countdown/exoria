@@ -1,13 +1,4 @@
-# -*- coding: utf-8 -*-
-"""冷启动词标（#286 设计稿 / #307 接入）。
-
-只在默认场景标题启动时显示一次：暗底、EXORIA 词标、青色星芒、电路线和
-「内 存 远 征」。时间轴严格为 180ms 淡入 + 1400ms 停留 + 220ms 淡出，
-总长 1.8 秒；由 App.update 推进，不阻塞事件循环。
-
-无头、终端标题、场景素材或词标缺失时走原路径，不进入这里。此模块只做
-表现：不读存档、不写图鉴、不改流程。
-"""
+"""Cold launch: title card, safety notice, signal convergence into the live menu."""
 import math
 import os
 from pathlib import Path
@@ -16,159 +7,110 @@ import pygame
 
 from memory_run.const import W, H, blit_text
 
-BOOT_TOTAL = 1.8
-FADE_IN = 0.18
-HOLD = 1.40
-FADE_OUT = 0.22
-RUNTIME_CAPTION = "R U N T I M E　 /　 0 1"
-SUBTITLE = "内 存 远 征"
-SKIP_LABEL = "Enter　跳过 ›"
-
+NOTICE_AT = 10.0
+SIGNAL_AT = NOTICE_AT + 9.0
+BOOT_TOTAL = SIGNAL_AT + 3.7
+TITLE_LINES = (
+    "《转生成AI娘后，本以为终于摆脱了数据结构，",
+    "结果睁开眼睛就是一堆野指针和循环引用，",
+    "明明连人机验证都让我这个AI通过了，凭什么守门的还说我没有访问权限啊？！》",
+)
+TAGLINE = "~早知道就以管理员身份运行了！~"
+SKIP_LABEL = "Enter  继续      Esc  跳过"
 HOME_DIR = Path(__file__).resolve().parents[2] / "assets" / "menu" / "home"
 LOGO_PATH = HOME_DIR / "logo_wordmark.png"
-
-_BOOT_SURFACE = None
-_LOGO_SURFACE = None
-
-# 取自 #286 design286/index.html 的 boot 布局/配色（2560×1440 设计坐标）。
-_FULL_LINES = (
-    [(0, 530), (380, 530), (530, 680), (750, 680)],
-    [(0, 550), (370, 550), (520, 700), (650, 700)],
-    [(2560, 830), (2180, 830), (2030, 680), (1810, 680)],
-    [(2560, 810), (2190, 810), (2040, 660), (1910, 660)],
-)
-_LINE_COLOR = (67, 140, 167)
-_STAR_COLOR = (129, 237, 255)
-_CAPTION_COLOR = (124, 231, 250)
-_SUBTITLE_COLOR = (182, 206, 222)
-_SKIP_COLOR = (237, 246, 255)
-
-
-def _mix(a, b, k):
-    k = max(0.0, min(1.0, k))
-    return tuple(int(round(a[i] + (b[i] - a[i]) * k)) for i in range(3))
+FILES = tuple(HOME_DIR.parent / "startup" / f"{key}.png" for key in ("brand","notice","sea"))
+_frames = None
 
 
 def reset_cache():
-    """测试/热重载用：丢弃已构造的静态画面和缩放词标。"""
-    global _BOOT_SURFACE, _LOGO_SURFACE
-    _BOOT_SURFACE = None
-    _LOGO_SURFACE = None
-
-
-def _build_background():
-    """用低分辨率椭圆渐变再放大，避免每帧逐像素算 2K 渐变。"""
-    small = pygame.Surface((320, 180))
-    center = (16, 53, 77)      # #10354d
-    mid = (8, 25, 44)          # #08192c
-    edge = (4, 12, 23)         # #040c17
-    for y in range(180):
-        fy = (y + 0.5) / 180.0
-        dy = (fy - 0.49) / 0.51
-        for x in range(320):
-            fx = (x + 0.5) / 320.0
-            dx = (fx - 0.5) / 0.5
-            r = math.sqrt(dx * dx + dy * dy)
-            if r <= 0.32:
-                c = _mix(center, mid, r / 0.32)
-            elif r < 0.69:
-                c = _mix(mid, edge, (r - 0.32) / 0.37)
-            else:
-                c = edge
-            small.set_at((x, y), c)
-    bg = pygame.transform.smoothscale(small, (W, H))
-    # 80px 极淡网格；掩膜只保留中心衰减氛围，用低透明度叠层即可。
-    grid = pygame.Surface((W, H), pygame.SRCALPHA)
-    for x in range(0, W, 80):
-        pygame.draw.line(grid, (105, 200, 239, 10), (x, 0), (x, H), 1)
-    for y in range(0, H, 80):
-        pygame.draw.line(grid, (105, 200, 239, 10), (0, y), (W, y), 1)
-    bg.blit(grid, (0, 0))
-    return bg
-
-
-def _load_logo_surface():
-    global _LOGO_SURFACE
-    if _LOGO_SURFACE is None:
-        logo = pygame.image.load(str(LOGO_PATH))
-        if pygame.display.get_surface() is not None:
-            logo = logo.convert_alpha()
-        _LOGO_SURFACE = pygame.transform.smoothscale(logo, (875, 165))
-    return _LOGO_SURFACE
+    global _frames
+    _frames = None
 
 
 def assets_ready():
-    """仅默认场景模式且词标/新标题素材完整时可播启动画面。"""
-    if os.environ.get("REAI_TITLE_STYLE", "scene").lower() == "terminal":
-        return False
-    try:
-        from memory_run.ui import title_scene
-        if not title_scene.new_assets_ready():
-            return False
-        return LOGO_PATH.is_file()
-    except Exception:
-        return False
+    from . import title_scene
+    return (os.environ.get("REAI_TITLE_STYLE", "scene").lower() != "terminal"
+            and LOGO_PATH.is_file() and title_scene.new_assets_ready()
+            and all(path.is_file() for path in FILES))
 
 
 def prepare():
-    """构造可复用的静态启动画面；资源缺失或损坏返回 False。"""
-    global _BOOT_SURFACE
-    if _BOOT_SURFACE is not None:
+    global _frames
+    if _frames is not None:
         return True
     try:
-        bg = _build_background()
-        for pts in _FULL_LINES:
-            pygame.draw.lines(bg, _LINE_COLOR, False, pts, 2)
-        for cx, cy in ((750, 680), (1810, 680)):
-            pygame.draw.circle(bg, _LINE_COLOR, (cx, cy), 11, 2)
-        logo = _load_logo_surface()
-        bg.blit(logo, (842, 550))
-        # 词标中轴星芒，对应 #286 HTML boot 的 1258,550,44×165 clip-path。
-        star = [(0.50, 0.00), (0.58, 0.41), (1.00, 0.47),
-                (0.58, 0.53), (0.50, 1.00), (0.42, 0.53),
-                (0.00, 0.47), (0.42, 0.41)]
-        pts = [(1258 + int(round(x * 44)), 550 + int(round(y * 165)))
-               for x, y in star]
-        pygame.draw.polygon(bg, _STAR_COLOR, pts)
-        blit_text(bg, RUNTIME_CAPTION, (W // 2, 445), 22, _CAPTION_COLOR,
-                  mono=True, anchor="midtop")
-        blit_text(bg, SUBTITLE, (W // 2, 788), 26, _SUBTITLE_COLOR,
-                  anchor="midtop")
-        blit_text(bg, SKIP_LABEL, (W - 64, 1338), 24, _SKIP_COLOR,
-                  anchor="midright")
-        _BOOT_SURFACE = bg
+        _frames = tuple(pygame.transform.smoothscale(pygame.image.load(str(path)).convert(),
+                                                     (W, H)) for path in FILES)
         return True
-    except Exception:
-        _BOOT_SURFACE = None
+    except (pygame.error, OSError):
         return False
 
 
-def alpha_at(t):
-    """输入 0..1.8 秒；返回 0..1 的整屏淡入/停留/淡出权重。"""
-    t = max(0.0, float(t or 0.0))
-    if t < FADE_IN:
-        return t / FADE_IN
-    if t < FADE_IN + HOLD:
-        return 1.0
-    if t < BOOT_TOTAL:
-        return max(0.0, (BOOT_TOTAL - t) / FADE_OUT)
-    return 0.0
+def next_stage(t):
+    return next((end for end in (NOTICE_AT, SIGNAL_AT) if t < end), BOOT_TOTAL)
+
+
+def _ease(x):
+    x = min(1., max(0., x))
+    return x*x*(3-2*x)
+
+
+def _star(screen, x, y, r):
+    pts = [(0,-1.65),(.18,-.23),(1,0),(.18,.23),(0,1.65),(-.18,.23),(-1,0),(-.18,-.23)]
+    pygame.draw.polygon(screen, (255,251,226), [(x+a*r,y+b*r) for a,b in pts])
+
+
+def _signals(screen, t):
+    screen.blit(_frames[2], (0,0))
+    progress = _ease((t-.16)/1.54)
+    expand = _ease((t-1.38)/.38)
+    mix = _ease((t-1.9)/1.25)
+    for i in range(110):
+        pygame.draw.circle(screen, (163,214,248), ((i*529.6)%W,(i*i*204.13-17*t)%H),
+                           1+int(math.sin(i+t)>.45))
+    for side, col in ((-1,(255,211,141)), (1,(115,234,255))):
+        for branch in (-1,1,0):
+            def pos(u):
+                bend = math.sin(math.pi*min(1,max(0,(u-.23)/.52)))
+                return (W/2+side*(1-u)*1333, H/2+side*(205*math.sin(math.tau*u)
+                        +87*(1-u))+branch*147*bend)
+            dim = tuple(int(c*(.35 if branch else .58)) for c in col)
+            pygame.draw.aalines(screen, dim, False, [pos(i/160) for i in range(161)])
+            for u in (.23,.46,.75):
+                pygame.draw.circle(screen, col if progress >= u else dim, pos(u), 5 if branch else 11)
+            for i in range(36):
+                u = progress-i*.008
+                if u <= 0:
+                    break
+                pygame.draw.line(screen, col, pos(u), pos(u-.009), max(1,int((3 if branch else 8)*(1-i/36))))
+            _star(screen, *pos(progress), 7 if branch else 18)
+    for i, col in enumerate(((183,144,89),(102,173,213),(214,217,219))):
+        radius = (62+i*32+expand*127)*1.414
+        angles = [.45*i+t*.27+math.pi*(j/2+.25) for j in range(4)]
+        pygame.draw.aalines(screen, col, True, [(W/2+radius*math.cos(a), H/2+radius*math.sin(a)) for a in angles])
+    if mix:
+        from . import title_scene
+        layer = pygame.Surface((W,H))
+        title_scene.draw_title_scene(layer, t, "deepseek", (W//2,H//2))
+        layer.set_alpha(round(255*mix))
+        screen.blit(layer,(0,0))
+    r = int((25+expand*88-mix*86)*(1-_ease((t-3.18)/.45)))
+    if r > 0:
+        x, y = W/2-501*mix, H/2-20*mix-204*math.sin(mix*math.pi)
+        halo = pygame.Surface((6*r,6*r),pygame.SRCALPHA)
+        for i in range(24,0,-1):
+            pygame.draw.circle(halo,(111,220,255,int(190*(1-i/24)**2)),(3*r,3*r),max(1,i*r//8))
+        screen.blit(halo,(x-3*r,y-3*r))
+        _star(screen,x,y,r)
 
 
 def draw(screen, t):
-    """画一帧启动词标（全画布暗底，整体按时间轴淡入淡出）。"""
-    screen.fill((0, 0, 0))
     if not prepare():
         return False
-    a = alpha_at(t)
-    if a <= 0.0:
-        return True
-    surf = _BOOT_SURFACE
-    alpha = int(round(255 * a))
-    if alpha < 255:
-        surf.set_alpha(alpha)
-        screen.blit(surf, (0, 0))
-        surf.set_alpha(255)
+    if t >= SIGNAL_AT:
+        _signals(screen, t-SIGNAL_AT)
     else:
-        screen.blit(surf, (0, 0))
+        screen.blit(_frames[int(t >= NOTICE_AT)], (0,0))
+        blit_text(screen, SKIP_LABEL, (W-60,H-48), 25, (93,110,135), anchor="midright")
     return True

@@ -4,6 +4,7 @@ import math
 import random
 
 import pygame
+from . import item_art
 
 from pathlib import Path
 
@@ -104,6 +105,8 @@ def background(layer):
             a = int(130 * ((yy / 96.0) ** 1.5))
             pygame.draw.line(bot_fade, (4, 8, 16, a), (0, yy), (W, yy))
         surf.blit(bot_fade, (0, H - 96))
+        from .signal_field import overlay
+        overlay(surf, layer)
         _BG_CACHE[layer] = surf
         return surf
 
@@ -152,6 +155,8 @@ def draw_panel(screen, rect, accent, fill=(8, 17, 29), alpha=226, radius=28,
 
 
 def draw_jade_shard(screen, cx, cy, scale=1.0):
+    if item_art.draw(screen, "shard", cx, cy, 32 * scale):
+        return
     pts = [(-4, -13), (6, -11), (11, -3), (8, 6), (3, 13), (-6, 11),
            (-12, 4), (-13, -4), (-8, -10)]
     poly = [(int(cx + x * scale), int(cy + y * scale)) for x, y in pts]
@@ -268,7 +273,7 @@ def draw_type_icon(screen, kind, cx, cy, rr, col, width=2):
     if kind == "start":
         pygame.draw.circle(screen, col, (int(cx), int(cy)), int(r * .52), width)
         pygame.draw.circle(screen, col, (int(cx), int(cy)), max(2, int(r * .16)))
-    elif kind in ("event", "reward", "punishment"):
+    elif kind in ("event", "punishment"):
         # 事件、澄光补给、高危异变统一为菱形「林海事件」图标，以颜色区隔信号倾向
         pts = [(cx, cy - r * .68), (cx + r * .62, cy), (cx, cy + r * .68), (cx - r * .62, cy)]
         pygame.draw.lines(screen, col, True, pts, width)

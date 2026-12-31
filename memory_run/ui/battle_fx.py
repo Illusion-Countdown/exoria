@@ -200,6 +200,8 @@ class BattleFx:
     def _card_cast(self, p):
         card, n, work = p["card"], p["player"], p["work"]
         # 左上角“上一次使用”的牌面：纯表现，不改战斗状态
+        if hasattr(getattr(self.fx, 'marks', None), 'emit'):
+            self.fx.marks.emit((n.x, n.y), self.girl_id == 'claude', card.color)
         self.fx.last_cast_card = card
         self.fx.last_cast_ms = pygame.time.get_ticks()
         self.fx.add_flash(0.04, card.color, 10)
@@ -209,6 +211,14 @@ class BattleFx:
                              AMBER, 11, 0.7)
         self.fx.add_ring(n.x, n.y, 8, 68, card.color, 0.30, 3)
         self.fx.add_parts(n.x, n.y, mix(card.color, WHITE, 0.35), 9, 210, 0.30, 2.2)
+        motion = getattr(self.fx, "card_motion", None)
+        radius = {"COMPRESS": 129, "TIMESTOP": 208, "FULL_GC": 284,
+                  "SHIELD": 124, "HEAL": 108, "REGEN": 112,
+                  "RECHARGE": 120}.get(card.key)
+        if radius and hasattr(motion, "cast"):
+            motion.cast(card.key, (n.x,n.y), radius, card.up)
+        if hasattr(motion, "cast"):
+            motion.from_target(card.key, p.get("target"), n, card.up)
         self._card_specific(card, n)
 
     def _card_specific(self, card, n):
@@ -261,7 +271,7 @@ class BattleFx:
             self.fx.add_flash(0.08, TEAL, 6)
             self.fx.add_ring(n.x, n.y, 10, 120, TEAL, 0.60, 3)
             self.fx.add_parts(n.x, n.y, TEAL, 16, 150, 0.60, 2.0)
-            self.fx.add_text(n.x, n.y - 78, "RECHARGE ×4", TEAL, 18, 1.0)
+            self.fx.add_text(n.x, n.y - 78, "RECHARGE ×5" if card.up else "RECHARGE ×4", TEAL, 18, 1.0)
         elif key == "BIND":
             self.fx.add_flash(0.09, PURPLE, 5)
             self.fx.add_ring(n.x, n.y, 8, 92, PURPLE, 0.55, 3)
@@ -302,9 +312,6 @@ class BattleFx:
             self.fx.add_ring(n.x, n.y, 8, 105, AMBER, 0.50, 3)
             self.fx.add_text(n.x, n.y - 74, "FORK WRITE ×3", AMBER, 17, 1.0)
         elif key == "OVERDRIVE":
-            self.fx.add_flash(0.12, RED, 5.5)
-            self.fx.add_shake(8.0, 5.0)
-            self.fx.add_ring(n.x, n.y, 12, 180, RED, 0.50, 4)
             self.fx.add_text(n.x, n.y - 84, "OVERDRIVE!", RED, 20, 1.05)
         elif key == "BITCRUSH":
             self.fx.add_glitch(0.24)
@@ -339,7 +346,11 @@ class BattleFx:
 
     def _edge_cut(self, p):
         e, dst = p["edge"], p["dst"]
-        self.fx.add_spark((e.src.x, e.src.y), (dst.x, dst.y), CYAN, 0.3, 3)
+        motion = getattr(self.fx, "card_motion", None)
+        if hasattr(motion, "cut") and hasattr(e,"points"):
+            motion.cut(e)
+        else:
+            self.fx.add_spark((e.src.x, e.src.y), (dst.x, dst.y), CYAN, 0.3, 3)
         hardlink_ui.cut_feedback(self.fx, e)
         self.fx.add_parts(dst.x, dst.y, CYAN, 6, 120, 0.35, 1.8)
         self.fx.add_flash(0.025, CYAN, 12)
@@ -386,7 +397,11 @@ class BattleFx:
 
     def _sweep(self, p):
         x, y = p["point"]
-        self.fx.add_ring(x, y, 10, 170, GREEN, 0.45, 4)
+        radius = p.get("radius", 170)
+        motion = getattr(self.fx, "card_motion", None)
+        if hasattr(motion, "cast"):
+            motion.cast("SWEEP", (x,y), radius, p.get("upgraded",False))
+        self.fx.add_ring(x, y, 10, radius, GREEN, 0.45, 3)
         self.fx.add_text(x, y - 20, f"SWEEP x{p['count']}", GREEN, 18, 1.0)
 
     def _alias(self, p):
@@ -441,6 +456,9 @@ class BattleFx:
                          AMBER, 15, 0.9)
 
     def _lossy(self, p):
+        motion = getattr(self.fx, "card_motion", None)
+        if hasattr(motion,"cast") and "point" in p:
+            motion.cast("LOSSY",p["point"],p["radius"],p["upgraded"])
         self.fx.add_shake(14, 3)
 
     def _explode(self, p):
@@ -448,6 +466,9 @@ class BattleFx:
         if p["dud"]:
             self.fx.add_ring(x, y, 10, rad, GREEN, 0.4, 3)
             return
+        motion = getattr(self.fx, "card_motion", None)
+        if p.get("source") in ("OVERDRIVE","BITCRUSH","AEGIS_BASH") and hasattr(motion, "cast"):
+            motion.cast(p["source"], (x,y), rad, p.get("upgraded",False))
         self.fx.add_ring(x, y, 10, rad, color, 0.55, 5)
         self.fx.add_parts(x, y, color, 28, 280, 0.7, 2.6)
         self.fx.add_flash(0.25, color, 3)
@@ -737,7 +758,8 @@ class BattleFx:
     def _write_hit(self, p):
         if p["hit"]:
             col = (255, 179, 65) if self.girl_id == "claude" else CYAN
-            self.fx.add_flash(0.022, col, 16)
+            if p.get("end") is not None and hasattr(getattr(self.fx, 'marks', None), 'emit'):
+                self.fx.marks.emit(p["end"], self.girl_id == "claude")
             self.fx.add_shake(2.4, 11)
             tgt = p.get("target") or p.get("node")
             if tgt is not None and hasattr(tgt, "x"):

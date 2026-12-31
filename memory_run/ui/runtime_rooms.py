@@ -5,6 +5,7 @@
 复用现有游戏美术资源（自机高清立绘 + enemy_art 真实敌人/进程图集 + tooltip 悬浮预览）。
 """
 import pygame
+from memory_run.ui import npc_art
 
 from memory_run.const import (
     W, H, WHITE, DIM, CYAN, AMBER, GREEN, GOLD, PURPLE, RED, MAGENTA,
@@ -333,11 +334,12 @@ def _button(screen, rect, label, color, enabled=True, selected=False, size=24, h
     return r
 
 
-def _stage_bg(screen, run, accent, t):
+def _stage_bg(screen, run, accent, t, content=None):
     layer = "runtime"
     if run is not None and getattr(run, "map", None) is not None:
         layer = str((getattr(run.map, "data", None) or {}).get("layer") or "runtime")
-    screen.blit(R.background(layer), (0, 0))
+    from .branch_art import district, setting
+    screen.blit(district(setting(content,accent==PUNISH_COLOR)) or R.background(layer),(0,0))
     veil = pygame.Surface((W, H), pygame.SRCALPHA)
     veil.fill((4, 8, 15, 110))
     screen.blit(veil, (0, 0))
@@ -368,39 +370,46 @@ def _header(screen, session, run, accent):
 
 
 def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choice_mode=False):
-    """保持对话与决策阶段一致的大型核心角色立绘（左自机 DeepSeek/Claude，右敌人/NPC）。"""
+    """人形角色以膝上近景入画，机械体沿用完整展示区。"""
     gid = str(getattr(run, "girl_id", "deepseek") or "deepseek")
     npc_name = _npc_name(session.content)
     npc_kind = _npc_enemy_kind(session.content)
     has_npc = bool(npc_kind or npc_name)
     if choice_mode:
         # 决策态：左右完整大立绘分列两侧，把舞台正中央优雅让给居中选项条！
-        left_cx = 365 if has_npc else 440
+        left_cx = 355 if has_npc else 440
         foot_y = 1230
         max_h = 840
         right_cx = 2195
         right_cy = 600
-        right_size = 310
+        right_size = 495
     else:
         left_cx = 560
         foot_y = 1096
-        max_h = 790
+        max_h = 861
         right_cx = 1960
-        right_cy = 565
-        right_size = 300
+        right_cy = 619
+        right_size = 650
 
+    top = 258 if choice_mode else 198
+    height = 1690 if choice_mode else 1570
     dialogue_ui.draw_pilot_stage(
-        screen, girl_id=gid, cx=left_cx, foot_y=foot_y,
-        max_h=max_h, active=(speaking_side in ("left", "both", "center")),
+        screen, girl_id=gid, cx=left_cx, foot_y=top+height, portrait_top=top,
+        max_h=height, active=(speaking_side in ("left", "both", "center")),
         with_whale=(not choice_mode), t=t,
     )
     if has_npc:
         if npc_name.lower() == "claude":
             dialogue_ui.draw_pilot_stage(
-                screen, girl_id="claude", cx=right_cx, foot_y=foot_y,
-                max_h=max_h - 20, active=(speaking_side in ("right", "both")),
+                screen, girl_id="claude", cx=right_cx, foot_y=top+height, portrait_top=top,
+                max_h=height, active=(speaking_side in ("right", "both")),
                 with_whale=False, t=t,
             )
+            plate_y = foot_y - 36
+        elif npc_art.draw(
+            screen, npc_name, pygame.Rect(right_cx - 310, foot_y - max_h, 620, max_h - 60),
+            active=speaking_side in ("right", "both"), portrait_top=top,
+        ):
             plate_y = foot_y - 36
         else:
             dialogue_ui.draw_enemy_showcase(
@@ -408,12 +417,13 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
                 size=right_size, accent=accent,
                 active=(speaking_side in ("right", "both")), t=t,
             )
-            plate_y = right_cy + 196
+            plate_y = right_cy + int(right_size*.63)
         if npc_name:
             # 去框化透明排版名牌（告别偷懒矩形框：柔和暗雾 + 大字主名 + 细光丝 + 概念副注）
             concept = _npc_concept(session.content)
             pw = max(280, int(text_w(npc_name, 25, bold=True)) + 64,
                      int(text_w(concept, 14)) + 56 if concept else 0)
+            plate_y = min(plate_y, 1190 if foot_y>1100 else 1045)
             ph = 76 if concept else 48
             mist = pygame.Surface((pw, ph), pygame.SRCALPHA)
             for mx in range(pw):
@@ -433,6 +443,10 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
             if concept:
                 blit_text(screen, concept, (right_cx, plate_y + 58), 14,
                           mix(accent, WHITE, 0.36), anchor="center", shadow=1)
+
+
+    if not choice_mode:
+        screen.blit(_v_gradient(W, 340, 0, 255), (0, H-340))
 
 
 def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
@@ -554,7 +568,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
         return reward_gallery.draw(screen, session, run, t,
                                    effects_text, _localize_log, mouse=mouse)
     accent = PUNISH_COLOR if session.kind == "punishment" else EVENT_COLOR
-    _stage_bg(screen, run, accent, t)
+    _stage_bg(screen, run, accent, t, session.content)
     _header(screen, session, run, accent)
 
     ui = {
@@ -607,7 +621,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
             ui["continue"] = box_ui["choices"][0][1]
         return ui
 
-    # ---- 阶段 2：AVG 视觉小说居中决策态（左右保留完整核心立绘 + 顶部无框渐变台词 + 正中紧凑选项条）
+    # ---- 阶段 2：AVG 视觉小说居中决策态（左右保留角色近景 + 顶部无框渐变台词 + 正中紧凑选项条）
     if session.phase == "choose":
         _draw_stage_characters(screen, session, run, accent, "both", t, choice_mode=True)
         # 正中紧凑横向决策条参数（顶部语境台词、提示与底部重看按钮沿同一中心轴对齐）
@@ -654,6 +668,8 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
                 mouse=mouse,
             )
             ui["options"].append(cr)
+            if errors:
+                ui.setdefault("_disabled", []).append((cr, errors[0]))
             for chip_rect, tip_data in chips:
                 ui["preview_chips"].append((chip_rect, tip_data))
                 if mouse is not None and chip_rect.collidepoint(mouse):
