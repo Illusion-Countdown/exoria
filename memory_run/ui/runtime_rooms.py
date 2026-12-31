@@ -69,7 +69,7 @@ def effect_text(eff):
     if kind == "work_cap":
         return "工作上限 +%d" % delta
     if kind == "write_power":
-        return "攻击力 ATK +%d" % delta
+        return "WRITE 伤害 +%d（同步 +ATK）" % delta
     if kind == "atk":
         return "攻击力 ATK %+d" % delta
     if kind == "crit_rate":

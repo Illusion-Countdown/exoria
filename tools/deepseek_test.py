@@ -30,6 +30,8 @@ def make_battle(girl_id="deepseek"):
         "edges": [],
     }
     run = RunState(level=level, deck_keys=[], girl_id=girl_id)
+    run.base_crit_rate = 0.0
+    run.crit_rate_bonus = -1.0
     battle = create_battle(run)
     battle.state = "playing"
     battle.intro_t = 0.0

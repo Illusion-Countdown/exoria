@@ -586,9 +586,11 @@ class RunState:
 
     def effective_crit_rate_raw(self, session=None):
         """原始有效暴击率（可超过 1.0，溢出部分 1:1 转化为额外暴击伤害）。"""
-        base = float(getattr(self, "base_crit_rate", GIRL_BASE_STATS["crit_rate"]) or 0.14)
-        bonus = float(getattr(self, "crit_rate_bonus", 0.0) or 0.0)
-        return max(0.0, self._plugin_stat_safe("crit_rate", base + bonus, session=session))
+        raw_base = getattr(self, "base_crit_rate", None)
+        base = float(GIRL_BASE_STATS["crit_rate"] if raw_base is None else raw_base)
+        raw_bonus = getattr(self, "crit_rate_bonus", None)
+        bonus = float(0.0 if raw_bonus is None else raw_bonus)
+        return self._plugin_stat_safe("crit_rate", base + bonus, session=session)
 
     def effective_crit_rate(self, session=None):
         return clamp(self.effective_crit_rate_raw(session=session), 0.0, 1.0)
