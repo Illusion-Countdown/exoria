@@ -1,0 +1,27 @@
+{
+  "schema": 2,
+  "code": "l2_15_rift_gauntlet",
+  "title": "L2-15",
+  "cn": "防火墙迷锁解密",
+  "zone": 4,
+  "danger": 8,
+  "boss": false,
+  "special_mode": "BEACON_PUZZLE",
+  "special_tier": 2,
+  "special_beacons": 6,
+  "special_traps": 2,
+  "intro": "非战斗高阶解密：避开红色 × 干扰陷阱与高速扫描幕，按 1→6 顺序点亮协议信标！",
+  "hint": "按序号依次踩亮金色信标即可破解迷锁，红色 × 节点会触发静电反击。",
+  "objective": {
+    "mode": "ANNIHILATE",
+    "core_targets": []
+  },
+  "nodes": [
+    {"id": "scope", "kind": "ROOT", "p": [0.5, 0.08], "name": "SCOPE"},
+    {"id": "hub_c", "kind": "PYLON", "p": [0.50, 0.22], "name": "LOCK.HUB", "hp": 100, "special_emitter": true}
+  ],
+  "edges": [
+    ["scope", "hub_c", "STRONG"]
+  ],
+  "extra_waves": []
+}

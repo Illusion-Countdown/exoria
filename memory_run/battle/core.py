@@ -103,6 +103,9 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         # 四大卡牌构筑流派运行时状态（断链回收 / 超频写入 / 画质压榨 / 契约控场）
         self.overclock_stacks = 0
         self.overclock_t = 0.0
+        self._crit_rng = type(self.run.rng)(int(self.run.seed) * 10007 + 31337)
+        self.battle_crit_count = 0
+        self.battle_max_hit = 0.0
         self.multicast_t = 0.0
         self.multicast_ratio = 0.55
         self.cascade_echo_t = 0.0
@@ -287,7 +290,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         room = self.room or {}
         code = str(room.get("code") or "")
         if (not code.startswith(("l1_", "l2_"))
-                or room.get("boss") or room.get("tutorial")):
+                or room.get("boss") or room.get("tutorial")
+                or room.get("special_mode")):
             return specs
         danger = max(1, int(room.get("danger", 1)))
         obj = getattr(self, "objective", None) or {}
@@ -349,7 +353,8 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         room = self.room or {}
         code = str(room.get("code") or "")
         if (not code.startswith(("l1_", "l2_"))
-                or room.get("boss") or room.get("tutorial")):
+                or room.get("boss") or room.get("tutorial")
+                or room.get("special_mode")):
             return
         danger = max(1, int(room.get("danger", 1)))
         if danger < 3:
@@ -408,6 +413,10 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
                              "CAPTCHA_BOSS", "GROK_BOSS")
                     and not spec.get("boss")):
                 base_hp = float(round(base_hp * self.enemy_hp_scale()))
+            elif (kind in ("GC_CORE", "REFSTORM", "AUDITOR", "KERNEL",
+                           "TWIN_A", "TWIN_B", "CAPTCHA_BOSS", "GROK_BOSS")
+                  or spec.get("boss")):
+                base_hp = float(round(base_hp * self.boss_hp_scale()))
             n.hp = n.max_hp = base_hp
             n.data.update({k: v for k, v in spec.items()
                            if k not in ("id", "kind", "p", "name", "hp")})
@@ -487,6 +496,13 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
             n.data["barrier_used"] = False
             n.born_anim = 0.45
             self._init_enemy_data(n)
+            if spec.get("special_emitter"):
+                n.hostile = False
+                n.targetable = False
+                n.immortal = True
+                n.collectible = False
+                n.r = ws(22)
+                n.data["special_emitter"] = True
             by_id[spec["id"]] = n
             g.add_node(n)
         # 玩家是一个真实节点（LINK 的起点、WRITE 的源）
@@ -615,7 +631,9 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         return self.graph.edge_at(x, y, ws(13) if tol is None else tol)
 
     def quality(self):
-        q = (self.run.quality(self.work_used) - self.quality_drain
+        cap = self.work_cap() if hasattr(self, "work_cap") else None
+        q = (self.run.quality(max(0.0, float(self.work_used)), work_cap=cap)
+             - self.quality_drain
              - self.quality_penalty
              - float(getattr(self, "bitcrush_q_pen", 0.0) or 0.0)
              - float(getattr(self, "_mutator_q_pen", 0.0) or 0.0))
@@ -630,14 +648,72 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         q = self.quality()
         return 0 if q >= 75 else (1 if q >= 50 else (2 if q >= 25 else 3))
 
+    def atk_scale(self):
+        """角色当前面板攻击相对初始攻击的倍率（0 成长严格 1.00×）。"""
+        if hasattr(self.run, "atk_scale"):
+            return float(self.run.atk_scale(session=getattr(self, "plugin_session", None)))
+        return 1.0
+
+    def protocol_amp(self):
+        """协议增幅（替代旧“肉鸽火力”）：由局内进度与 ++ 强化牌驱动，0 进度严格 1.00×。"""
+        if hasattr(self.run, "protocol_amp"):
+            return float(self.run.protocol_amp())
+        return 1.0
+
+    def battle_crit_rate(self, bonus=0.0):
+        """战斗内实时暴击率（角色面板 + 战后/商店/事件 + 插件 + 每层超频 +4% + 技能固有）。"""
+        base = (self.run.effective_crit_rate_raw(session=getattr(self, "plugin_session", None))
+                if hasattr(self.run, "effective_crit_rate_raw") else 0.14)
+        oc = int(getattr(self, "overclock_stacks", 0) or 0)
+        return max(0.0, float(base) + oc * 0.04 + float(bonus or 0.0))
+
+    def battle_crit_dmg(self, bonus=0.0, raw_crit_rate=None):
+        """战斗内实时暴击伤害倍率（含暴击率 >100% 溢出 1:1 转暴伤 + 降质冲击 +25%/40%）。"""
+        base = (self.run.effective_crit_dmg(session=getattr(self, "plugin_session", None))
+                if hasattr(self.run, "effective_crit_dmg") else 1.65)
+        extra = float(bonus or 0.0)
+        if float(getattr(self, "bitcrush_t", 0.0) or 0.0) > 0.0:
+            extra += 0.40 if float(getattr(self, "bitcrush_bonus", 0.25) or 0.25) >= 0.30 else 0.25
+        if raw_crit_rate is not None and raw_crit_rate > 1.0:
+            # 战中超频/技能把暴击率推过 100% 的额外部分也 1:1 转为暴伤
+            run_overflow = max(0.0, (self.run.effective_crit_rate_raw(
+                session=getattr(self, "plugin_session", None)) - 1.0)
+                if hasattr(self.run, "effective_crit_rate_raw") else 0.0)
+            extra += max(0.0, (raw_crit_rate - 1.0) - run_overflow)
+        return max(1.10, float(base) + extra)
+
+    def rogue_write_mult(self):
+        """兼容接口：返回统一面板攻击倍率 × 协议增幅（0 进度严格 1.00×）。"""
+        return min(5.5, self.atk_scale() * self.protocol_amp())
+
+    def rogue_card_mult(self):
+        """兼容接口：返回统一卡牌伤害乘区（面板 ATK 倍率 × 协议增幅，0 进度严格 1.00×）。"""
+        return min(6.5, self.atk_scale() * self.protocol_amp())
+
+    def boss_hp_scale(self):
+        """真实远征推进时大幅抬升 Boss 血量，让每场 Boss 战具备扎实耐打度与机制体验；0 进度单测房严格 1.0×。"""
+        rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
+        bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
+        if rooms == 0 and bosses == 0:
+            return 1.0
+        return min(22.0, 1.85 * (1.0 + 0.22 * rooms) * (1.0 + 0.65 * bosses))
+
+    def boss_damage_scale(self):
+        """真实远征推进时温和放大 Boss 伤害（上限 1.35×，避免秒杀）；0 进度单测房严格 1.0×。"""
+        rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
+        bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
+        if rooms == 0 and bosses == 0:
+            return 1.0
+        return min(1.35, 1.0 + 0.012 * rooms + 0.05 * bosses)
+
     def damage_mult(self):
         q = self.quality()
         m = 1.0 + self.deck.quality_bonus(q)
         if self.compress_t > 0:
             m += 0.45 if self.compress_up else 0.35
-        per = 0.02 if self.run.has("cascade_bonus") else 0.01
-        m += min(0.10, self.erase_streak * per)
-        return min(2.0, m)
+        per = 0.05 if self.run.has("cascade_bonus") else 0.04
+        m += min(0.40, self.erase_streak * per)
+        return min(4.0, m)
 
     def toast(self, msg, t=2.4):
         self.toast_msg = msg

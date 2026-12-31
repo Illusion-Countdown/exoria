@@ -476,9 +476,47 @@ class BattleFx:
             return
         if p.get("shielded") or mode == "shielded":
             self.fx.add_text(n.x, n.y - n.r - 14, "SHIELD", AMBER, 14, 0.6)
-        self.fx.add_text(n.x, n.y - n.r, f"-{int(dmg)}", color, 15, 0.6)
-        if mode != "alias":
-            self.fx.add_parts(n.x, n.y, color, 5, 110, 0.3, 1.6)
+        dmg_i = int(round(dmg))
+        is_crit = bool(p.get("crit", False))
+        if is_crit:
+            crit_col = (255, 224, 92) if dmg_i < 600 else (255, 196, 64)
+            slash_r = max(18.0, n.r + (28.0 if dmg_i >= 600 else 16.0))
+            # 十字金芒暴击斩痕
+            self.fx.add_spark((n.x - slash_r, n.y - slash_r * 0.72),
+                              (n.x + slash_r, n.y + slash_r * 0.72), crit_col, 0.24, 3)
+            self.fx.add_spark((n.x + slash_r * 0.85, n.y - slash_r * 0.85),
+                              (n.x - slash_r * 0.85, n.y + slash_r * 0.85), (255, 118, 84), 0.20, 2)
+            if dmg_i >= 600:
+                self.fx.add_text(n.x, n.y - n.r - 12, f"CRIT -{dmg_i}!!", crit_col, 34, 1.05, vy=-64, shake=4.2)
+                self.fx.add_ring(n.x, n.y, max(8.0, n.r), n.r + 68, crit_col, 0.36, 4)
+                self.fx.add_ring(n.x, n.y, max(6.0, n.r * 0.6), n.r + 42, (255, 118, 84), 0.28, 2)
+                self.fx.add_shake(6.2, 6.5)
+            elif dmg_i >= 200:
+                self.fx.add_text(n.x, n.y - n.r - 8, f"CRIT -{dmg_i}!", crit_col, 26, 0.88, vy=-56, shake=2.6)
+                self.fx.add_ring(n.x, n.y, max(6.0, n.r * 0.8), n.r + 44, crit_col, 0.28, 3)
+                self.fx.add_shake(3.4, 7.5)
+            else:
+                self.fx.add_text(n.x, n.y - n.r - 6, f"CRIT -{dmg_i}", crit_col, 20, 0.75, vy=-48, shake=1.4)
+                self.fx.add_ring(n.x, n.y, max(6.0, n.r * 0.7), n.r + 28, crit_col, 0.22, 2)
+            if mode != "alias":
+                self.fx.add_parts(n.x, n.y, crit_col,
+                                  16 if dmg_i >= 600 else (12 if dmg_i >= 200 else 8),
+                                  210 if dmg_i >= 600 else 155, 0.36,
+                                  2.5 if dmg_i >= 600 else 2.0)
+        else:
+            if dmg_i >= 600:
+                self.fx.add_text(n.x, n.y - n.r - 8, f"-{dmg_i}!!", GOLD, 28, 0.92, vy=-56, shake=3.0)
+                self.fx.add_ring(n.x, n.y, max(8.0, n.r), n.r + 52, GOLD, 0.32, 3)
+                self.fx.add_shake(4.5, 7.0)
+            elif dmg_i >= 200:
+                self.fx.add_text(n.x, n.y - n.r - 4, f"-{dmg_i}!", mix(color, GOLD, 0.50), 21, 0.76, vy=-48, shake=1.3)
+            else:
+                self.fx.add_text(n.x, n.y - n.r, f"-{dmg_i}", color, 15, 0.6)
+            if mode != "alias":
+                self.fx.add_parts(n.x, n.y, GOLD if dmg_i >= 600 else color,
+                                  10 if dmg_i >= 600 else 5,
+                                  165 if dmg_i >= 600 else 110, 0.32,
+                                  2.2 if dmg_i >= 600 else 1.6)
 
     def _node_killed(self, p):
         n = p["node"]

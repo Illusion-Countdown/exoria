@@ -25,7 +25,7 @@ KNOWN_TYPES = (
     "grant_set_piece", "uninstall_random_plugin", "rewind", "jump",
     "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
     "card_random_upgraded", "plugin_draft", "hand_limit", "copy_card",
-    "shop_slots", "ref",
+    "shop_slots", "ref", "atk", "crit_rate", "crit_dmg",
 )
 KNOWN_REQUIRES = (
     "shards_gte", "dead_lte", "max_hp_gte", "deck_size_gte",
@@ -34,7 +34,7 @@ KNOWN_REQUIRES = (
 _SIGNED_INT_TYPES = ("max_hp", "hp", "speed", "shards", "plugin_capacity",
                      "work_cap", "write_power", "memory_cells",
                      "backpack_capacity", "rewind", "jump", "hand_limit",
-                     "shop_slots", "ref")
+                     "shop_slots", "ref", "atk", "crit_rate", "crit_dmg")
 _COUNT_TYPES = ("card_random", "repair_dead", "lose_card", "necro", "remove_card",
                 "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
                 "card_random_upgraded", "copy_card")
@@ -603,6 +603,27 @@ def _ref_anchor(run, delta):
     return "获得 REF 免死锚点 +%d（当前 %d/%d）" % (added, after, REF_MAX)
 
 
+def _atk(run, delta):
+    delta = int(delta)
+    run.atk_bonus = max(-10.0, float(getattr(run, "atk_bonus", 0.0) or 0.0) + delta)
+    cur = run.effective_atk() if hasattr(run, "effective_atk") else (18.0 + run.atk_bonus)
+    return "算力攻击 ATK %+d（当前 %.0f）" % (delta, cur)
+
+
+def _crit_rate(run, delta):
+    delta = int(delta)
+    run.crit_rate_bonus = max(-0.5, float(getattr(run, "crit_rate_bonus", 0.0) or 0.0) + delta / 100.0)
+    cur = (run.effective_crit_rate() if hasattr(run, "effective_crit_rate") else 0.14) * 100.0
+    return "暴击率 %+d%%（当前 %.0f%%）" % (delta, cur)
+
+
+def _crit_dmg(run, delta):
+    delta = int(delta)
+    run.crit_dmg_bonus = max(-0.5, float(getattr(run, "crit_dmg_bonus", 0.0) or 0.0) + delta / 100.0)
+    cur = (run.effective_crit_dmg() if hasattr(run, "effective_crit_dmg") else 1.65) * 100.0
+    return "暴击伤害 %+d%%（当前 %.0f%%）" % (delta, cur)
+
+
 _APPLY = {
     "max_hp": lambda run, eff: _max_hp(run, int(eff.get("delta", 0)), bool(eff.get("heal_same", False))),
     "hp": lambda run, eff: _hp(run, int(eff.get("delta", 0))),
@@ -639,6 +660,9 @@ _APPLY = {
     "copy_card": lambda run, eff: _copy_card(run, eff.get("count", 1)),
     "shop_slots": lambda run, eff: _shop_slots(run, eff.get("delta", 1)),
     "ref": lambda run, eff: _ref_anchor(run, eff.get("delta", 1)),
+    "atk": lambda run, eff: _atk(run, eff.get("delta", 0)),
+    "crit_rate": lambda run, eff: _crit_rate(run, eff.get("delta", 0)),
+    "crit_dmg": lambda run, eff: _crit_dmg(run, eff.get("delta", 0)),
 }
 
 
@@ -917,6 +941,7 @@ def _snapshot(run):
     for name in ("hp", "max_hp", "speed", "shards", "plugins", "plugin_capacity",
                  "plugin_state", "work_regen", "plugin_base_grid",
                  "max_work_bonus", "write_power_bonus", "write_damage_pct",
+                 "atk_bonus", "crit_rate_bonus", "crit_dmg_bonus",
                  "backpack_capacity", "hand_limit_bonus",
                  "shop_slot_count", "refs"):
         if hasattr(run, name):
@@ -934,7 +959,8 @@ def _restore(run, snap):
     for name in ("deck", "stats", "last_room", "hp", "max_hp", "speed", "shards",
                  "plugins", "plugin_capacity", "plugin_state", "work_regen",
                  "plugin_base_grid", "max_work_bonus", "write_power_bonus",
-                 "write_damage_pct", "backpack_capacity", "hand_limit_bonus",
+                 "write_damage_pct", "atk_bonus", "crit_rate_bonus",
+                 "crit_dmg_bonus", "backpack_capacity", "hand_limit_bonus",
                  "shop_slot_count", "refs"):
         if name in snap:
             setattr(run, name, snap[name])

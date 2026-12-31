@@ -384,7 +384,9 @@ def test_unified_card_upgrades():
     assert len(b.deck.grid.dead) == 1
     assert abs(b.twin_praise_penalty - 5.0) < 1e-6
 
-    # STRIKE++ 95 伤（且在 TIMESTOP++ 冻结期间享受 +40% 暴击 = 133 伤）
+    # STRIKE++ 95 伤（且在 TIMESTOP++ 冻结期间享受 +40% = 133 非暴击基准伤）
+    b.run.base_crit_rate = 0.0
+    b.run.crit_rate_bonus = -1.0
     target = next(n for n in b.graph.hostiles() if n.alive)
     target.hp = target.max_hp = 500.0
     assert b.apply_card(Card("STRIKE", up=True), target) is True
@@ -431,20 +433,20 @@ def test_unified_card_upgrades():
 def test_map_position_enemy_scaling():
     by = {lv["code"]: lv for lv in load_levels()}
     b1 = _start(by["l1_01_c1l"])   # danger=1 -> 1.00x HP / 1.00x dmg
-    b5 = _start(by["l2_01_c1l"])   # danger=5 -> 1.28x HP / 1.14x dmg
-    b9 = _start(by["l2_08_c14l"])  # danger=9 -> 1.56x HP / 1.28x dmg
+    b5 = _start(by["l2_01_c1l"])   # danger=5 -> 3.24x HP / 1.20x dmg
+    b9 = _start(by["l2_08_c14l"])  # danger=9 -> 6.04x HP / 1.40x dmg
 
     assert abs(b1.enemy_hp_scale() - 1.00) < 1e-6
     assert abs(b1.enemy_damage_scale() - 1.00) < 1e-6
-    assert abs(b5.enemy_hp_scale() - 1.28) < 1e-6
-    assert abs(b5.enemy_damage_scale() - 1.14) < 1e-6
-    assert abs(b9.enemy_hp_scale() - 1.56) < 1e-6
-    assert abs(b9.enemy_damage_scale() - 1.28) < 1e-6
+    assert abs(b5.enemy_hp_scale() - 3.24) < 1e-6
+    assert abs(b5.enemy_damage_scale() - 1.20) < 1e-6
+    assert abs(b9.enemy_hp_scale() - 6.04) < 1e-6
+    assert abs(b9.enemy_damage_scale() - 1.40) < 1e-6
 
-    # l2_08_c14l 中 BRUTE 基础 140 HP * 1.56 = 218 HP；伤害 10 -> 12.8
+    # l2_08_c14l 中 BRUTE 基础 140 HP * 6.04 = 846 HP；伤害 10 -> 14.0
     brute = next(n for n in b9.graph.hostiles() if n.kind == "BRUTE")
-    assert brute.max_hp == round(140.0 * 1.56), brute.max_hp
-    assert abs(b9.enemy_out_damage(brute, 10.0) - 12.8) < 1e-6
+    assert brute.max_hp == round(140.0 * 6.04), brute.max_hp
+    assert abs(b9.enemy_out_damage(brute, 10.0) - 14.0) < 1e-6
     # Boss 房不受普通关地图缩放影响
     b_boss = _start(by["twin_cat_demo"])
     assert b_boss.enemy_hp_scale() == 1.0 and b_boss.enemy_damage_scale() == 1.0

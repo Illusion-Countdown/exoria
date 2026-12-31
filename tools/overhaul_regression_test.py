@@ -206,13 +206,13 @@ def test_round2_memory_regen_and_tuning():
     assert (app.run.deck.grid.w, app.run.deck.grid.h) == (5, 5)
     assert app.manual.is_unlocked("MEMORY_EXPANSION")
     click(app, app.ui[1].center)
-    assert app.run.max_hp == 98
+    assert app.run.max_hp == 104
     click(app, app.ui[2].center)
     assert app.run.work_regen < 9.0
     # 满 3 次购买后熟客自动扩容货架：4 -> 5 格
     assert app.run.shop_slot_count == 5 and len(sess.items) == 5
     click(app, app.ui[3].center)
-    assert app.run.write_power_bonus == 4.0
+    assert app.run.write_power_bonus == 6.0
     snap = mapsave.capture_run(app.run)
     r2 = RunState(seed=1, deck_keys=[])
     mapsave.restore_run(r2, snap)

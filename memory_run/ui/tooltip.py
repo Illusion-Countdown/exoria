@@ -6,7 +6,7 @@ from memory_run.const import W, H, blit_text, get_font, dim, mix
 from memory_run.core.cards import CARD_DEFS, RARITY_CN
 from memory_run.content.card_defs import (
     CARD_ARCHETYPES, CARD_UPGRADES, card_archetype_info, card_effective_work,
-    card_effective_uses, card_effective_desc,
+    card_effective_uses, card_effective_desc, card_skill_tag,
 )
 from memory_run.ui import redesign as R
 
@@ -43,6 +43,9 @@ def card_tooltip_data(card_or_key):
         RARITY_CN[min(len(RARITY_CN) - 1, max(0, rarity))],
         shape[0], shape[1], work, uses,
     )
+    skill_tag = card_skill_tag(key, upgraded=up)
+    if skill_tag:
+        body = "%s\n【%s】" % (body, skill_tag)
     return {
         "tag": "CARD  //  %s" % arch.get("en", "指令卡牌"),
         "title": str(d.get("cn") or key or "卡牌") + ("++" if up else ""),

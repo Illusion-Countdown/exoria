@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 from .deps import *
 from .objective import TIMED_MODES, CORE_MODES
+from memory_run.content.card_defs import SKILL_DAMAGE_SPECS
 
 class GcMixin:
-    def apply_damage(self, n, dmg, color=WHITE, source=None, nonlethal=False):
+    def apply_damage(self, n, dmg, color=WHITE, source=None, nonlethal=False,
+                     can_crit=None, crit_rate_bonus=0.0, crit_dmg_bonus=0.0):
         if n is None or not n.alive:
             return
         if n.kind == "ROOT":
@@ -62,7 +64,7 @@ class GcMixin:
             dmg *= max(0.2, 1.0 - (75.0 - q) * 0.04)
             shielded = True
         _SOURCE_ARCH = {
-            "mark_null": "gc", "cascade_arc": "gc", "full_gc": "gc",
+            "mark_null": "gc", "cascade_arc": "gc", "full_gc": "gc", "slice": "gc",
             "strike": "write", "overdrive": "write",
             "lossy": "quality", "bitcrush": "quality", "defrag": "quality",
             "overdue": "quality", "boom": "quality",
@@ -70,18 +72,45 @@ class GcMixin:
             "thorns": "control", "reflect": "control",
         }
         is_card_src = bool(self.plugin_card_context()) or source in _SOURCE_ARCH
+        if is_card_src and hasattr(self, "rogue_card_mult"):
+            dmg *= self.rogue_card_mult()
         if is_card_src and float(getattr(self, "bitcrush_t", 0.0) or 0.0) > 0.0:
             dmg *= 1.0 + float(getattr(self, "bitcrush_bonus", 0.25) or 0.25)
+        rift_mult = float(getattr(self, "mutator_dmg_mult", 1.0) or 1.0)
+        if rift_mult > 1.0:
+            dmg *= rift_mult
+        # 暴击判定：依据 SKILL_DAMAGE_SPECS 统一规则（直伤/爆发可暴击，DOT/反伤/环境/测试源不暴击）
+        spec = SKILL_DAMAGE_SPECS.get(source) if source else None
+        allow_crit = bool(spec.get("can_crit", False)) if can_crit is None and spec is not None else bool(can_crit)
+        is_crit = False
+        if allow_crit and dmg > 0.0 and n is not self.player_node:
+            spec_cr = float(spec.get("bonus_crit_rate", 0.0)) if spec else 0.0
+            spec_cd = float(spec.get("bonus_crit_dmg", 0.0)) if spec else 0.0
+            raw_cr = (self.battle_crit_rate(bonus=spec_cr + float(crit_rate_bonus or 0.0))
+                      if hasattr(self, "battle_crit_rate") else 0.0)
+            cr = clamp(raw_cr, 0.0, 1.0)
+            rng = getattr(self, "_crit_rng", None)
+            roll = rng.random() if rng is not None else 1.0
+            if cr >= 1.0 or roll < cr:
+                is_crit = True
+                cd = (self.battle_crit_dmg(bonus=spec_cd + float(crit_dmg_bonus or 0.0),
+                                           raw_crit_rate=raw_cr)
+                      if hasattr(self, "battle_crit_dmg") else 1.65)
+                dmg *= cd
+                self.battle_crit_count = int(getattr(self, "battle_crit_count", 0)) + 1
         if hasattr(self, "plugin_stat"):
             context = self.plugin_card_context()
             if "card_archetype" not in context and source in _SOURCE_ARCH:
                 context["card_archetype"] = _SOURCE_ARCH[source]
             context["enemy_kind"] = n.kind
+            context["crit"] = is_crit
             # 即时卡牌伤害有结算上下文；腐蚀/倒计时/析构等延迟卡牌伤害
             # 结算时上下文已结束，用来源标记继续吃 card_damage。
             if is_card_src:
                 dmg = self.plugin_stat("card_damage", dmg, context)
             dmg = self.plugin_stat("all_damage", dmg, context)
+        if dmg > float(getattr(self, "battle_max_hit", 0.0) or 0.0):
+            self.battle_max_hit = float(dmg)
         # 应用层：数值护盾先吸收伤害；旧敌人没有 shield_hp，不受影响。
         shield_hp = float(n.data.get("shield_hp", 0.0) or 0.0)
         if shield_hp > 0.0 and dmg > 0.0:
@@ -92,7 +121,8 @@ class GcMixin:
             self.bus.emit(events.BATTLE_SHIELD_ABSORB, node=n)
             if dmg <= 0.0:
                 self.bus.emit(events.BATTLE_DAMAGE, node=n, dmg=absorbed,
-                              color=color, mode="shielded", shielded=True)
+                              color=color, mode="shielded", shielded=True,
+                              crit=is_crit)
                 return
         if nonlethal:
             # DeepSeek 跟班的自动冲撞不致命：最高只打到 1 HP，不走击杀/分裂。
@@ -110,13 +140,15 @@ class GcMixin:
                 pool.hp = max(0.0, pool.hp - dmg)
                 n.hit_flash = 1.0
                 self.bus.emit(events.BATTLE_DAMAGE, node=n, dmg=dmg,
-                              color=color, mode="alias", shielded=shielded)
+                              color=color, mode="alias", shielded=shielded,
+                              crit=is_crit)
                 return
             pool.hp -= dmg
             pool.sync()
             n.hit_flash = 1.0
             self.bus.emit(events.BATTLE_DAMAGE, node=n, dmg=dmg,
-                          color=color, mode="alias", shielded=shielded)
+                          color=color, mode="alias", shielded=shielded,
+                          crit=is_crit)
             if pool.hp <= 0:
                 self.kill_pool(pool)
             return
@@ -128,7 +160,7 @@ class GcMixin:
             self.deepseek_action.append((n, before, n.hp))
         self.bus.emit(events.BATTLE_DAMAGE, node=n, dmg=dmg, color=color,
                       mode="shielded" if shielded else "normal",
-                      shielded=shielded)
+                      shielded=shielded, crit=is_crit)
         if getattr(self, "final_state", None) is not None:
             if self.final_damage_after(n, source=source):
                 return
@@ -173,11 +205,15 @@ class GcMixin:
             self.pending_explosions.append((x, y, ws(160), 26, "dtor"))
 
     def kill_node(self, n, source=None):
-        if n is None or not n.alive:
+        if n is None or not n.alive or n.data.get("_death_handled"):
             return
         if n is self.player_node:
             self.die("self")
             return
+        # 先标记已进入死亡结算并置 alive=False，彻底杜绝分裂爆裂触发反伤护盾/LINK 分摊
+        # 导致同一节点重入 kill_node 无限叠加分裂子体！
+        n.data["_death_handled"] = True
+        n.alive = False
         self.note_marked_damage_kill(n, source=source)
         if getattr(self, "final_state", None) is not None:
             self.final_on_node_killed(n, source=source)
@@ -340,6 +376,10 @@ class GcMixin:
         self.check_clear()
 
     def gc_erase(self, n):
+        if n is None or n.data.get("_death_handled"):
+            return
+        n.data["_death_handled"] = True
+        n.alive = False
         x, y, kind = n.x, n.y, n.kind
         count, max_depth = self.graph.subtree_stats(n)
         self.note_marked_damage_kill(n, source="gc")
@@ -377,6 +417,13 @@ class GcMixin:
             return
         if getattr(self, "twin_state", None) is not None \
                 and self.twin_state.active:
+            return
+        trial = getattr(self, "special_trial", None)
+        if trial is not None and trial.get("active"):
+            if trial.get("completed"):
+                trial["active"] = False
+                self.projectiles.clear()
+                self.objective_win()
             return
         objective = getattr(self, "objective", None) or {"mode": "ANNIHILATE"}
         mode = objective.get("mode", "ANNIHILATE")

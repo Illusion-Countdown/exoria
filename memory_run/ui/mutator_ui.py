@@ -6,7 +6,7 @@ import pygame
 
 from memory_run.battle.constants import PLAY
 from memory_run.const import (
-    W, WHITE, GREEN, GOLD, AMBER, RED, TEAL, CYAN,
+    W, WHITE, GREEN, GOLD, AMBER, RED, TEAL, CYAN, MAGENTA,
     blit_text, clamp, dim, glow, mix, with_alpha,
 )
 from memory_run.ui import theme as T
@@ -14,7 +14,11 @@ from memory_run.ui.render_common import dashed_circle
 
 
 def draw_world(surf, b, ox, oy, t):
-    """在引用边与节点下方绘制战场异象的世界交互区域/激光/中继。"""
+    """在引用边与节点下方绘制特殊试炼关卡（弹幕生存/信标解密）或战场异象的世界交互区域。"""
+    trial = getattr(b, "special_trial", None)
+    if trial and trial.get("active"):
+        _draw_special_trial_world(surf, trial, ox, oy, t)
+        return
     st = getattr(b, "mutator_state", None)
     if not st or not st.get("active"):
         return
@@ -29,6 +33,8 @@ def draw_world(surf, b, ox, oy, t):
         _draw_quality_storm(surf, st, ox, oy, t)
     elif kind == "LASER_SWEEP":
         _draw_laser_sweep(surf, st, ox, oy, t)
+    elif kind == "OVERLOAD_RIFT":
+        _draw_overload_rift(surf, st, ox, oy, t)
 
 
 def _draw_verify_beacon(surf, st, ox, oy, t):
@@ -155,8 +161,155 @@ def _draw_laser_sweep(surf, st, ox, oy, t):
                   bold=True, anchor="midleft", shadow=1)
 
 
+def _draw_overload_rift(surf, st, ox, oy, t):
+    cx, cy = st["x"] + ox, st["y"] + oy
+    r = max(20.0, float(st["r"]))
+    in_rift = float(st.get("progress", 0.0)) > 0.5
+    pulse = 0.5 + 0.5 * math.sin(t * 7.0)
+    col = GOLD if in_rift else MAGENTA
+    glow(surf, cx, cy, r * 1.65, col, 0.24 + 0.14 * pulse)
+    dashed_circle(surf, col, cx, cy, r, 10, 6, 3, 225)
+    # 旋转双弧裂隙环
+    rect = pygame.Rect(int(cx - r * 0.78), int(cy - r * 0.78),
+                       int(r * 1.56), int(r * 1.56))
+    for k in range(3):
+        a0 = t * 1.9 + k * (math.tau / 3.0)
+        pygame.draw.arc(surf, mix(col, WHITE, 0.45), rect, a0, a0 + 0.85, 3)
+    t_frac = clamp(float(st["t_left"]) / max(0.1, float(st["t_max"])), 0.0, 1.0)
+    orect = pygame.Rect(int(cx - r - 8), int(cy - r - 8), int((r + 8) * 2), int((r + 8) * 2))
+    pygame.draw.arc(surf, GOLD, orect, -math.pi / 2, -math.pi / 2 + t_frac * math.tau, 2)
+    lbl = "裂隙超载生效 · 全伤害 ×1.65!" if in_rift else "站入算力裂隙（伤害 ×1.65）"
+    blit_text(surf, lbl, (cx, cy - r - 18), 14, mix(col, WHITE, 0.35),
+              bold=True, anchor="midbottom", shadow=1)
+
+
+def _draw_special_trial_world(surf, trial, ox, oy, t):
+    pulse = 0.5 + 0.5 * math.sin(t * 6.5)
+    mode = trial.get("mode")
+    # 公共扫屏激光幕（带绿色安全缺口）
+    las = trial.get("laser")
+    if las is not None:
+        _draw_laser_sweep(surf, las, ox, oy, t)
+    if mode == "BULLET_DODGE":
+        # 弹幕发射塔装饰环
+        for ex, ey in trial.get("emitters", ()):
+            x, y = ex + ox, ey + oy
+            glow(surf, x, y, 56, CYAN, 0.22 + 0.12 * pulse)
+            dashed_circle(surf, CYAN, x, y, 36, 8, 5, 2, 180)
+            blit_text(surf, "EMITTER", (x, y - 46), 11, dim(CYAN, 0.85),
+                      bold=True, mono=True, anchor="midbottom", shadow=1)
+        # 绿色加速信标球
+        orb = trial.get("orb")
+        if orb is not None:
+            cx, cy = orb["x"] + ox, orb["y"] + oy
+            r = max(18.0, float(orb["r"]))
+            glow(surf, cx, cy, r * 1.9, GREEN, 0.30 + 0.18 * pulse)
+            pygame.draw.circle(surf, (10, 38, 28), (int(cx), int(cy)), int(r))
+            pygame.draw.circle(surf, GREEN, (int(cx), int(cy)), int(r), 3)
+            dashed_circle(surf, mix(GREEN, WHITE, 0.45), cx, cy, r + 9, 8, 5, 2, 200)
+            blit_text(surf, "-2.5s", (cx, cy - 2), 18, WHITE, bold=True, mono=True, anchor="center", shadow=1)
+            blit_text(surf, "触碰加速 + 回血", (cx, cy - r - 14), 12, GREEN, bold=True, anchor="midbottom", shadow=1)
+        return
+
+    if mode == "BEACON_PUZZLE":
+        beacons = trial.get("beacons", [])
+        nxt = int(trial.get("next_idx", 0))
+        # 1) 绘制序列指引虚线（已点亮为实心金线，下一段为脉动青线）
+        for i in range(len(beacons) - 1):
+            a, bn = beacons[i], beacons[i + 1]
+            p1 = (int(a["x"] + ox), int(a["y"] + oy))
+            p2 = (int(bn["x"] + ox), int(bn["y"] + oy))
+            if a["lit"] and bn["lit"]:
+                pygame.draw.line(surf, dim(GOLD, 0.45), p1, p2, 8)
+                pygame.draw.line(surf, GOLD, p1, p2, 3)
+            elif i == nxt - 1:
+                pygame.draw.line(surf, dim(CYAN, 0.7), p1, p2, 2)
+            else:
+                pygame.draw.line(surf, (38, 62, 82), p1, p2, 1)
+        # 2) 绘制干扰伪信标（红色 ×）
+        for tr in trial.get("traps", []):
+            tx, ty = tr["x"] + ox, tr["y"] + oy
+            r = max(16.0, float(tr["r"]))
+            glow(surf, tx, ty, r * 1.4, RED, 0.18 + 0.10 * pulse)
+            pygame.draw.circle(surf, (34, 10, 14), (int(tx), int(ty)), int(r))
+            pygame.draw.circle(surf, RED, (int(tx), int(ty)), int(r), 2)
+            s = int(r * 0.42)
+            pygame.draw.line(surf, RED, (int(tx - s), int(ty - s)), (int(tx + s), int(ty + s)), 3)
+            pygame.draw.line(surf, RED, (int(tx + s), int(ty - s)), (int(tx - s), int(ty + s)), 3)
+            blit_text(surf, "干扰陷阱", (tx, ty + r + 12), 11, RED, bold=True, anchor="midtop", shadow=1)
+        # 3) 绘制 numbered 协议信标
+        for b_item in beacons:
+            bx, by = b_item["x"] + ox, b_item["y"] + oy
+            r = max(20.0, float(b_item["r"]))
+            idx = b_item["idx"]
+            lit = bool(b_item["lit"])
+            is_next = (idx == nxt)
+            if lit:
+                col = GREEN
+                fill = (10, 42, 30)
+                glow(surf, bx, by, r * 1.4, GREEN, 0.22)
+            elif is_next:
+                col = GOLD
+                fill = (32, 28, 10)
+                glow(surf, bx, by, r * 2.0, GOLD, 0.34 + 0.18 * pulse)
+                dashed_circle(surf, GOLD, bx, by, r + 12 + 4 * pulse, 10, 6, 3, 230)
+            else:
+                col = dim(CYAN, 0.65)
+                fill = (10, 22, 34)
+            pygame.draw.circle(surf, fill, (int(bx), int(by)), int(r))
+            pygame.draw.circle(surf, col, (int(bx), int(by)), int(r), 3 if (is_next or lit) else 2)
+            center_txt = "✓" if lit else str(b_item["num"])
+            blit_text(surf, center_txt, (bx, by), 26 if is_next else 22,
+                      WHITE if (lit or is_next) else col, bold=True, mono=True, anchor="center", shadow=1)
+            if is_next:
+                blit_text(surf, "NEXT · 踩入校准", (bx, by - r - 18), 14, GOLD,
+                          bold=True, anchor="midbottom", shadow=1)
+
+
 def draw_hud(screen, b):
-    """左上记忆网格下方（或顶部空闲安全区）显示简洁的战场异象铭牌，绝不遮挡任务目标。"""
+    """左上记忆网格下方（或顶部空闲安全区）显示特殊试炼进度或战场异象铭牌。"""
+    trial = getattr(b, "special_trial", None)
+    if trial and trial.get("active") and getattr(b, "state", "") == "playing":
+        mode = trial.get("mode")
+        col = CYAN if mode == "BULLET_DODGE" else GOLD
+        rw, rh = 560, 68
+        rx = (W - rw) // 2
+        ry = 14
+        rect = pygame.Rect(rx, ry, rw, rh)
+        T.panel_block(screen, rect, (8, 14, 24, 226), col)
+        pygame.draw.rect(screen, col, (rect.x, rect.y, 5, rect.h))
+        if mode == "BULLET_DODGE":
+            left = max(0.0, float(trial.get("time_left", 0.0)))
+            tot = max(0.1, float(trial.get("time_total", 20.0)))
+            frac = clamp(1.0 - left / tot, 0.0, 1.0)
+            blit_text(screen, "非战斗试炼 · %s" % trial.get("cn", "弹幕生存"),
+                      (rect.x + 18, rect.y + 18), 15, mix(col, WHITE, 0.3), bold=True, anchor="midleft")
+            blit_text(screen, "剩余 %.1fs" % left,
+                      (rect.right - 16, rect.y + 18), 18, GOLD if left <= 5.0 else WHITE,
+                      bold=True, mono=True, anchor="midright")
+            bar = pygame.Rect(rect.x + 18, rect.y + 36, rect.w - 36, 9)
+            pygame.draw.rect(screen, (18, 34, 48), bar, border_radius=4)
+            if frac > 0:
+                pygame.draw.rect(screen, col, (bar.x, bar.y, max(6, int(bar.w * frac)), bar.h), border_radius=4)
+            blit_text(screen, "躲避弹幕坚持归零即胜 · 触碰绿球 -2.5s / 穿激光缺口 -2.0s",
+                      (rect.x + 18, rect.y + 56), 11, (176, 204, 222), anchor="midleft")
+        else:
+            beacons = trial.get("beacons", [])
+            done = int(trial.get("next_idx", 0))
+            total = max(1, len(beacons))
+            frac = clamp(done / float(total), 0.0, 1.0)
+            blit_text(screen, "非战斗解密 · %s" % trial.get("cn", "协议信标解密"),
+                      (rect.x + 18, rect.y + 18), 15, mix(col, WHITE, 0.3), bold=True, anchor="midleft")
+            blit_text(screen, "校准进度 %d / %d" % (done, total),
+                      (rect.right - 16, rect.y + 18), 18, GREEN if done >= total else GOLD,
+                      bold=True, mono=True, anchor="midright")
+            bar = pygame.Rect(rect.x + 18, rect.y + 36, rect.w - 36, 9)
+            pygame.draw.rect(screen, (18, 34, 48), bar, border_radius=4)
+            if frac > 0:
+                pygame.draw.rect(screen, GREEN, (bar.x, bar.y, max(6, int(bar.w * frac)), bar.h), border_radius=4)
+            blit_text(screen, "按 1→%d 顺序依次踩亮金色协议信标即通关（躲开扫描光与红 × 陷阱）" % total,
+                      (rect.x + 18, rect.y + 56), 11, (176, 204, 222), anchor="midleft")
+        return
     st = getattr(b, "mutator_state", None)
     if not st or getattr(b, "state", "") != "playing":
         return
