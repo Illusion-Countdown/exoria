@@ -114,4 +114,43 @@ def draw_cast(img,key,r,up,t):
             pg.draw.polygon(img,(255,108,44),[at(a-.032,d-20),at(a,d),at(a+.032,d-20),at(a,d-52)])
             arc((255,186,72),a+.06,.32,r,3)
             pg.draw.line(img,white,at(a,d-16),at(a,d+6),2)
-
+    elif key == "SHIELD":
+        # Faceted barrier locks around the caster.
+        for i in range(6):
+            a = tau*(i+.5)/6
+            d = r*(.72+.28*k)
+            pg.draw.lines(img,(98,169,255),False,
+                          [at(a-.49,d),at(a+.49,d)],5)
+            pg.draw.line(img,white,at(a,d*.85),at(a,d*.95),4)
+            if up:
+                arc((148,222,255),a-.32,.64,r+6,2)
+    elif key == "HEAL":
+        for i in range(8 if up else 6):
+            a = i*tau/(8 if up else 6)
+            x,y = at(a,r*(1.08-.47*k))
+            y -= round(38*t)
+            pg.draw.rect(img,(81,255,157),(x-4,y-13,8,26))
+            pg.draw.rect(img,white,(x-13,y-4,26,8))
+    elif key == "REGEN":
+        # Twin helices of buffered health rising by the player's sides.
+        for side in (-1,1):
+            for j in range(12):
+                phase = (j/12+t)%1
+                x = c+side*round(r*.8+19*sin(phase*tau*2-t*tau))
+                y = c+round((.5-phase)*r*2)
+                pg.draw.circle(img,(59,249,196),(x,y),round((8 if up else 6)*(1-phase))+1)
+    elif key == "RECHARGE":
+        for i in range(5 if up else 4):
+            a = i*tau/(5 if up else 4)-tau/4
+            for j in range(3):
+                d = r*(.82+.12*j-.32*k)
+                pg.draw.lines(img,white if j==0 else (49,222,245),False,
+                              [at(a-.16,d+12),at(a,d),at(a+.16,d+12)],5)
+    elif key == "LOSSY":
+        # Tiles of the damaged memory sector fragment at the blast point.
+        for i in range(26 if up else 18):
+            a = i*2.40
+            x,y = at(a,r*k*(.5+.5*(i%4)/3))
+            side = max(3,int((1-t)*(12+i%3*6)))
+            pg.draw.rect(img,(255,98,49) if i%3 else (255,213,96),
+                         (x-side//2,y-side//2,side,side),3)

@@ -103,7 +103,7 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def _node_radius(self, cid):
         kind = self.map.commits[cid].get("type")
-        base = max(16., (47 if kind in ("guardian","boss") else 33) * self.zoom)
+        base = max(16., (55 if kind in ("guardian","boss") else 41) * self.zoom)
         if cid == self.hover or cid == self.selected:
             return base * 1.22
         return max(12.0, base)
@@ -420,16 +420,18 @@ class MapSceneRedesign(_LegacyMapScene):
     # ------------------------------------------------------------ 绘制
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
-        dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-        c1 = (p0[0]+dx*.57,p0[1])
-        c2 = (p1[0]-dx*.57,p1[1])
+        # Sweep out of the port and ease back into the next one.
+        dx, dy = p1[0]-p0[0], p1[1]-p0[1]
+        bend = min(.74,.41+abs(dy)/max(1, abs(dx))*.16)
+        side = -1 if self._norm[a][1]+self._norm[b][1]<1 else 1
+        bow = side*.21*abs(dx)/(1+(dy/max(1,abs(dx)))**2)
         pts = []
-        for i in range(29):
-            t = i / 28.0
-            mt = 1 - t
-            x = (mt ** 3) * p0[0] + 3 * (mt ** 2) * t * c1[0] + 3 * mt * t * t * c2[0] + t ** 3 * p1[0]
-            y = (mt ** 3) * p0[1] + 3 * (mt ** 2) * t * c1[1] + 3 * mt * t * t * c2[1] + t ** 3 * p1[1]
-            pts.append((x, y))
+        for i in range(41):
+            t = i/40
+            u = 1-t
+            x = p0[0]+dx*(3*u*u*t*bend+3*u*t*t*(1-bend)+t*t*t)
+            y = p0[1]+dy*t*t*(3-2*t)+bow*4*u*t
+            pts.append((x,y))
         return pts
 
     def _draw_map(self, screen):
@@ -437,16 +439,35 @@ class MapSceneRedesign(_LegacyMapScene):
         primary, second = th["primary"], th["secondary"]
         from . import expedition_art as art
         view = self._view_rect()
-        screen.blit(art.grid_field(view.size,primary),view)
+        # The pad belongs to the node, so it follows camera pan and zoom.
+        for cid, commit in self.map.commits.items():
+            x,y = self._node_screen(cid)
+            if not view.inflate(360,360).collidepoint(x,y):
+                continue
+            kind = commit.get("type","battle")
+            major = kind in ("boss","guardian") or cid == self.map.head
+            r = round((55 if kind in ("boss","guardian") else 41)*self.zoom)
+            if kind in ("start","guardian") and view.collidepoint(x,y):
+                art.uplink(screen,x,y,self.t,self.map.data.get("layer")=="application",kind=="guardian")
+            art.landing(screen,x,y,max(15,r),R.TYPE_COLOR.get(kind,primary),major)
         links = list(self.map._links())
         reachable_set = set(self.map.reachable())
+        paths = {}
         # 底层 glow 边
         for idx, link in enumerate(links):
             a, b = link.get("from"), link.get("to")
             if a not in self._norm or b not in self._norm:
                 continue
             active = (a in self.map.cleared and b in self.map.cleared)
-            pts = self._curve(a, b, idx)
+            pts = paths[idx] = self._curve(a, b, idx)
+            if not view.inflate(180,180).clipline(pts[0],pts[-1]):
+                continue
+            # Low-intensity side strands separate at the fork and converge at the socket.
+            if self.zoom > .62:
+                for sign in (-1,1):
+                    strand = [(x+sign*12*math.sin(i*.157),y+sign*16*math.sin(i*.0785))
+                              for i,(x,y) in enumerate(pts)]
+                    pygame.draw.aalines(screen,dim(primary,.32),False,strand)
             if active:
                 pygame.draw.lines(screen, dim(second, .34), False, pts, max(4, int(8 * self.zoom)))
         for idx, link in enumerate(links):
@@ -455,7 +476,7 @@ class MapSceneRedesign(_LegacyMapScene):
                 continue
             active = (a in self.map.cleared and b in self.map.cleared)
             next_edge = (a == self.map.head and b in reachable_set)
-            pts = self._curve(a, b, idx)
+            pts = paths[idx]
             kind = link.get("kind")
             if active:
                 pygame.draw.aalines(screen, second, False, pts)
@@ -479,8 +500,9 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (255, 248, 224), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             elif next_edge:
-                width = max(3, round(3.8 * self.zoom))
-                pygame.draw.lines(screen, (9, 22, 36), False, pts, width + 4)
+                width = max(4, round(6 * self.zoom))
+                pygame.draw.lines(screen, dim(primary,.44), False, pts, width + 15)
+                pygame.draw.lines(screen, (9, 22, 36), False, pts, width + 10)
                 pygame.draw.lines(screen, primary, False, pts, width)
                 pygame.draw.aalines(screen, (207, 255, 250), False, pts)
                 if len(pts) >= 2:
@@ -495,8 +517,27 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (240, 252, 255), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             else:
-                col = dim(primary, .64 if kind == "path" else .48)
-                pygame.draw.lines(screen, col, False, pts, max(2, int(round(3 * self.zoom))))
+                col = dim(primary, .73 if kind == "path" else .53)
+                pygame.draw.lines(screen, dim(col,.54), False, pts, max(6,round(15*self.zoom)))
+                pygame.draw.lines(screen, (5, 21, 39), False, pts, max(4, round(11*self.zoom)))
+                pygame.draw.lines(screen, col, False, pts, max(2, round(4*self.zoom)))
+                pygame.draw.aalines(screen, col, False, pts)
+                if self.zoom >= .72 and math.dist(pts[0],pts[-1]) > 165*self.zoom:
+                    x0,y0 = pts[19]
+                    x1,y1 = pts[21]
+                    angle = math.atan2(y1-y0,x1-x0)
+                    px,py = pts[20]
+                    dx,dy = math.cos(angle)*9, math.sin(angle)*9
+                    pygame.draw.lines(screen, mix(col,primary,.48), False,
+                                      [(px-dx-dy,py-dy+dx),(px,py),(px-dx+dy,py-dy-dx)],3)
+        # Draw traced routes last at crossings. White focus is distinct from availability.
+        if self.hover is not None:
+            for idx, pts in paths.items():
+                link = links[idx]
+                if self.hover in (link.get("from"),link.get("to")):
+                    pygame.draw.lines(screen,(10,27,45),False,pts,11)
+                    pygame.draw.lines(screen,(198,236,255),False,pts,4)
+                    pygame.draw.aalines(screen,WHITE,False,pts)
         # 节点
         commit_order = sorted(self.map.commits, key=lambda c: (c==self.map.head, c==self.hover))
         if self.right_open:
@@ -521,11 +562,9 @@ class MapSceneRedesign(_LegacyMapScene):
                 pygame.draw.circle(screen, GOLD, (int(x), int(y)), int(rr + 8), 2)
             if active or kind in ("boss","guardian","shop"):
                 glow(screen, int(x), int(y), int(rr * 2.4), col, .46 if state != "head" else .58)
+            if cid == self.hover or state == "reachable":
+                glow(screen, int(x), int(y), int(rr*2.7), col, .55)
             art.node(screen,x,y,rr,col,kind,active,self.t,state=="head")
-            fill = mix((4, 9, 19), col, .12 if active else .045)
-            pygame.draw.circle(screen, fill, (int(x), int(y)), int(rr))
-            pygame.draw.circle(screen, dim(col, .98 if active else .74),
-                               (int(x), int(y)), int(rr), max(2, int(round(2.4 * self.zoom))))
             if state == "head":
                 pygame.draw.circle(screen, col, (int(x), int(y)), int(rr * 1.45),
                                    max(2, int(round(2 * self.zoom))))
@@ -533,7 +572,7 @@ class MapSceneRedesign(_LegacyMapScene):
                                 pygame.Rect(int(x - rr * 1.70), int(y - rr * 1.70),
                                             int(rr * 3.4), int(rr * 3.4)),
                                 -0.95, 3.35, max(2, int(round(2.4 * self.zoom))))
-            route_art.icon(screen, kind, x, y, rr * .97,
+            route_art.icon(screen, kind, x, y, rr * 1.04,
                              dim(col, 1.0 if active else .84), max(2, int(round(2 * self.zoom))))
             if state == "cleared":
                 bx, by = x + rr * .72, y + rr * .72
@@ -552,12 +591,14 @@ class MapSceneRedesign(_LegacyMapScene):
                 continue
             title = info.get("title") or str(cid)
             is_head = state == "head"
-            size = 24 if is_head else (19 if kind in ("shop", "boss", "guardian") else 17)
+            size = 24 if is_head else (21 if kind in ("shop", "boss", "guardian") else 19)
             size = max(13, int(round(size * min(1.0, max(.62, self.zoom)))))
-            col_txt = (245, 250, 255) if is_head else (dim(col, .98) if state in ("reachable", "cleared") else (190, 205, 218))
+            col_txt = (245, 250, 255) if is_head else (mix(col, WHITE, .42) if state in ("reachable", "cleared") else (190, 205, 218))
             if not view.collidepoint(x,y):
                 continue
-            ly = y + rr * (1.75 if is_head else 1.28) + 13
+            ly = y + rr * (2.35 if is_head or kind in ("boss","guardian") else 1.83) + 13
+            if state == "reachable" and y < self._node_screen(self.map.head)[1] - rr and y-rr*1.7-size > view.top:
+                ly = y-rr*1.65-size
             if ly + size + 10 > view.bottom:
                 ly = y - rr*1.75 - size - (42 if is_head else 18)
             tw = text_w(title, size, bold=is_head)

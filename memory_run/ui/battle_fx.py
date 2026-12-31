@@ -212,7 +212,9 @@ class BattleFx:
         self.fx.add_ring(n.x, n.y, 8, 68, card.color, 0.30, 3)
         self.fx.add_parts(n.x, n.y, mix(card.color, WHITE, 0.35), 9, 210, 0.30, 2.2)
         motion = getattr(self.fx, "card_motion", None)
-        radius = {"COMPRESS": 129, "TIMESTOP": 208, "FULL_GC": 284}.get(card.key)
+        radius = {"COMPRESS": 129, "TIMESTOP": 208, "FULL_GC": 284,
+                  "SHIELD": 124, "HEAL": 108, "REGEN": 112,
+                  "RECHARGE": 120}.get(card.key)
         if radius and hasattr(motion, "cast"):
             motion.cast(card.key, (n.x,n.y), radius, card.up)
         self._card_specific(card, n)
@@ -267,7 +269,7 @@ class BattleFx:
             self.fx.add_flash(0.08, TEAL, 6)
             self.fx.add_ring(n.x, n.y, 10, 120, TEAL, 0.60, 3)
             self.fx.add_parts(n.x, n.y, TEAL, 16, 150, 0.60, 2.0)
-            self.fx.add_text(n.x, n.y - 78, "RECHARGE ×4", TEAL, 18, 1.0)
+            self.fx.add_text(n.x, n.y - 78, "RECHARGE ×5" if card.up else "RECHARGE ×4", TEAL, 18, 1.0)
         elif key == "BIND":
             self.fx.add_flash(0.09, PURPLE, 5)
             self.fx.add_ring(n.x, n.y, 8, 92, PURPLE, 0.55, 3)
@@ -452,6 +454,9 @@ class BattleFx:
                          AMBER, 15, 0.9)
 
     def _lossy(self, p):
+        motion = getattr(self.fx, "card_motion", None)
+        if hasattr(motion,"cast") and "point" in p:
+            motion.cast("LOSSY",p["point"],p["radius"],p["upgraded"])
         self.fx.add_shake(14, 3)
 
     def _explode(self, p):

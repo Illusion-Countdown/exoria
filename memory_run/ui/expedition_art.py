@@ -20,38 +20,86 @@ def traces(dst, area, ink, count=5):
             D.circle(dst, ink, end, 4, 2)
 
 
-@lru_cache(4)
-def grid_field(size, color):
-    w, h = size
-    s = pg.Surface(size, pg.SRCALPHA)
-    for y in range(24,h,64):
-        for x in range(24,w,64):
-            D.line(s, (*color,32), (x-2,y), (x+2,y))
-            D.line(s, (*color,32), (x,y-2), (x,y+2))
-    for x in range(0,w,24):
-        for y, direction in ((0,1),(h-1,-1)):
-            D.line(s, (*color,85), (x,y), (x,y+direction*(10 if x%120==0 else 4)))
-    return s
+@lru_cache(48)
+def _projection(radius, color, major):
+    # Recessed contact pad and vertical light shafts, locked to world coordinates.
+    r = radius
+    c = 3*r
+    pad = pg.Surface((6*r,6*r),pg.SRCALPHA)
+    height = round(r*(1.94 if major else 1.25))
+    for i in range(height):
+        f = i/height
+        width = round(r*(.8+.4*f))
+        D.line(pad, (*color,round((17 if major else 9)+f*f*32)),
+               (c-width,c+i),(c+width,c+i))
+    for dx in (-.92,-.64,.64,.92):
+        D.line(pad, (*color,108),(c+dx*r,c),(c+dx*r*1.25,c+height),2)
+    for j in range(3):
+        w = round((2.4+j*.63)*r)
+        rect = pg.Rect(0,0,w,round(w*.38))
+        rect.center = (c,c+height)
+        D.ellipse(pad,(*color,158-j*49),rect,3 if j==0 else 2)
+    return pad
+
+
+def uplink(dst, x, y, t, application, exit_port):
+    """Feed data into the start socket and return it to the far server."""
+    w,h = dst.get_size()
+    ox,oy = (w*.91,h*.20) if exit_port else (w*.085,h*.79)
+    col = (255,185,101) if application else (52,223,255)
+    if abs(ox-x)>w*.28:
+        return
+    for strand in range(-4,5):
+        pts = []
+        for i in range(51):
+            f = i/50
+            sweep = sin(f*tau*.5)
+            px = ox+(x-ox)*f+strand*7*sweep+sin(f*tau)*35
+            py = oy+(y-oy)*f*f*(3-2*f)+strand*4*sweep
+            pts.append((px,py))
+        D.aalines(dst,dim(col,.68 if strand==0 else .34),False,pts)
+        if strand%3==0:
+            i = int((t*.42+strand*.23)%1*50)
+            px,py = pts[50-i if exit_port else i]
+            glow(dst,int(px),int(py),18,col,.7)
+            D.circle(dst,col,(px,py),3)
+
+
+def landing(dst,x,y,r,col,major):
+    pad = _projection(r,tuple(col),major)
+    dst.blit(pad,pad.get_rect(center=(x,y)))
+    if major:
+        glow(dst,int(x),int(y+1.9*r),int(2.7*r),col,.32)
+
+
+@lru_cache(128)
+def _socket(r, color, active, major):
+    # Two stacked, bevelled wafers and a raised ceramic face.
+    c = 2*r
+    tile = pg.Surface((4*r,4*r), pg.SRCALPHA)
+    ink = dim(color,.94 if active or major else .69)
+    def plate(scale, depth, fill, line):
+        points = [(c+round(x*r*scale), c+depth+round(y*r*scale))
+                  for x,y in [(-1,-.52),(-.51,-.97),(.51,-.97),(1,-.52),
+                              (1,.52),(.51,.97),(-.51,.97),(-1,.52)]]
+        D.polygon(tile,fill,points)
+        D.lines(tile,line,True,points,max(2,r//18))
+    plate(1.24,round(.33*r),(3,9,22),dim(ink,.44))
+    plate(1.24,round(.19*r),dim(ink,.29),ink)
+    plate(1.24,0,(14,33,56),dim(ink,.77))
+    plate(1.05,0,(5,13,31),ink)
+    for side in (-1,1):
+        for step in (-1,0,1):
+            x = c+round(side*1.26*r)
+            y = c+round(step*.30*r)
+            D.line(tile,ink,(x,y),(x+side*round(.16*r),y),max(2,r//11))
+    D.line(tile,color,(c-r//3,c-r),(c+r//3,c-r),max(2,r//11))
+    return tile
 
 
 def node(dst,x,y,r,color,kind,active,t,head):
-    major = kind in ("boss","guardian")
-    r = int(r)+6
-    ink = dim(color,.82 if active else .42)
-    if major:
-        p = [(x+cos(i*tau/6)*r*1.25, y+sin(i*tau/6)*r*1.25) for i in range(6)]
-        D.polygon(dst, (13,18,37), p)
-        D.lines(dst, ink, True, p, 2)
-    bounds = pg.Rect(0,0,2*r,2*r)
-    bounds.center = (x,y)
-    angle = t*.65 if head else 0
-    for i in range(4):
-        a = angle + i*tau/4
-        D.arc(dst,ink,bounds,a+.25,a+1.28,3 if active or major else 2)
-    if major or head:
-        for sign in (-1,1):
-            a = x + sign*(r+14)
-            D.lines(dst, color, False, [(a,y-6),(a+6*sign,y),(a,y+6)], 2)
+    tile = _socket(round(r),tuple(color),active,kind in ("boss","guardian"))
+    dst.blit(tile,tile.get_rect(center=(x,y)))
 
 
 def pilot(dst, rect, gid, accent):

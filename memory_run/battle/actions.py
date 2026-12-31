@@ -431,7 +431,7 @@ class ActionsMixin:
             added = self.run.add_dead_cells(1)
             if added:
                 self.toast(f"有损坍爆（×{q_mult:.2f}）：永久毁掉 {added} 个空闲格")
-            self.bus.emit(events.BATTLE_LOSSY,
+            self.bus.emit(events.BATTLE_LOSSY, point=target, radius=rad, upgraded=up,
                           player=self.player_node, added=added)
             return True
         if key == "HEAL":
