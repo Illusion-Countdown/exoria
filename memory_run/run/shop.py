@@ -132,16 +132,16 @@ class ShopSession:
          "desc": "永久扩充一行或一列内存格（上限 7×7），提高容牌与工作上限。"},
         {"key": "max_hp", "name": "进程生命扩容", "en": "HEAP GUARD",
          "base_price": 4, "step_price": 2, "limit": 5, "weight": 18,
-         "desc": "生命上限永久 +18，并立即回复 18 点生命。"},
+         "desc": "生命上限永久 +24，并立即回复 24 点生命。"},
         {"key": "work_cap", "name": "算力上限扩容", "en": "WORK CAP",
          "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
          "desc": "战斗工作内存上限永久 +3，连续出牌更充裕。"},
         {"key": "work_regen", "name": "总线恢复提速", "en": "BUS CLOCK",
          "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
-         "desc": "工作内存恢复速度永久 +18%（下限 2.0 秒/点）。"},
-        {"key": "write_power", "name": "写入总线超频", "en": "WRITE BUS",
-         "base_price": 5, "step_price": 2, "limit": 5, "weight": 12,
-         "desc": "右键 WRITE 基础伤害永久 +4，后期火力显著跃升。"},
+         "desc": "工作内存恢复速度永久 +20%（下限 1.6 秒/点）。"},
+        {"key": "write_power", "name": "算力核心强化", "en": "ATK & CRIT",
+         "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
+         "desc": "永久提升攻击力 ATK +6、暴击率 +4%、暴击伤害 +12%（同步放大普攻与全技能）。"},
         {"key": "speed", "name": "线程调度提速", "en": "SCHED SPEED",
          "base_price": 4, "step_price": 2, "limit": 4, "weight": 12,
          "desc": "基础移动速度永久 +16，走位躲弹更顺手。"},
@@ -625,21 +625,21 @@ class ShopSession:
                 else:
                     preview = "%d×%d → %d×%d" % (gw, gh, nw, nh)
             elif key == "max_hp":
-                preview = "上限 %d → %d" % (int(r.max_hp), int(r.max_hp) + 18)
+                preview = "上限 %d → %d" % (int(r.max_hp), int(r.max_hp) + 24)
             elif key == "work_cap":
                 cur_b = int(getattr(r, "max_work_bonus", 0) or 0)
                 preview = "WORK +%d → +%d" % (cur_b, cur_b + 3)
             elif key == "work_regen":
                 cur_reg = float(r.work_regen)
-                nxt_reg = max(2.0, cur_reg / 1.18)
-                if cur_reg <= 2.001:
+                nxt_reg = max(1.6, cur_reg / 1.20)
+                if cur_reg <= 1.601:
                     maxed = True
                     preview = "%.1fs（最快）" % cur_reg
                 else:
                     preview = "%.1fs → %.1fs" % (cur_reg, nxt_reg)
             elif key == "write_power":
-                cur_wp = 11.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0)
-                preview = "WRITE %.0f → %.0f" % (cur_wp, cur_wp + 4.0)
+                cur_atk = r.effective_atk() if hasattr(r, "effective_atk") else (18.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0))
+                preview = "ATK %.0f→%.0f · 暴击+4%%" % (cur_atk, cur_atk + 6.0)
             elif key == "speed":
                 preview = "移速 %.0f → %.0f" % (float(r.speed), float(r.speed) + 16.0)
             can = (not maxed) and (r.shards >= price)
@@ -709,18 +709,21 @@ class ShopSession:
                 return False, "内存网格已达上限 7×7"
             msg = "内存已扩容：%d×%d → %d×%d（+%d 格）" % (ow, oh, nw, nh, added)
         elif key == "max_hp":
-            r.max_hp = int(r.max_hp) + 18
-            r.hp = min(float(r.max_hp), float(r.hp) + 18.0)
-            msg = "生命上限 +18（当前 %.0f/%d）" % (r.hp, int(r.max_hp))
+            r.max_hp = int(r.max_hp) + 24
+            r.hp = min(float(r.max_hp), float(r.hp) + 24.0)
+            msg = "生命上限 +24（当前 %.0f/%d）" % (r.hp, int(r.max_hp))
         elif key == "work_cap":
             r.max_work_bonus = max(0, int(getattr(r, "max_work_bonus", 0) or 0) + 3)
             msg = "WORK 上限永久 +3（当前加成 +%d）" % int(r.max_work_bonus)
         elif key == "work_regen":
-            r.work_regen = max(2.0, float(r.work_regen) / 1.18)
-            msg = "WORK 恢复提速 +18%%（当前 %.2f 秒/点）" % float(r.work_regen)
+            r.work_regen = max(1.6, float(r.work_regen) / 1.20)
+            msg = "WORK 恢复提速 +20%%（当前 %.2f 秒/点）" % float(r.work_regen)
         elif key == "write_power":
-            r.write_power_bonus = float(getattr(r, "write_power_bonus", 0.0) or 0.0) + 4.0
-            msg = "WRITE 基础伤害 +4（当前加成 +%.0f）" % float(r.write_power_bonus)
+            r.write_power_bonus = float(getattr(r, "write_power_bonus", 0.0) or 0.0) + 6.0
+            r.crit_rate_bonus = float(getattr(r, "crit_rate_bonus", 0.0) or 0.0) + 0.04
+            r.crit_dmg_bonus = float(getattr(r, "crit_dmg_bonus", 0.0) or 0.0) + 0.12
+            msg = "算力核心强化：ATK +6 · 暴击率 +4%% · 暴伤 +12%%（当前 ATK %.0f）" % (
+                r.effective_atk() if hasattr(r, "effective_atk") else r.write_power_bonus)
         elif key == "speed":
             r.speed = float(r.speed) + 16.0
             msg = "基础移速 +16（当前 %.0f）" % float(r.speed)

@@ -116,18 +116,22 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
     applied = settlement.get("applied") or {}
     if kind == "boss":
         # 无框横向奖励摘要带（告别 3 个厚重嵌套小框）
+        atk_g = int(round(float(settlement.get("atk_add", 0.0) or 0.0)))
+        cr_g = int(round(float(settlement.get("crit_rate_add", 0.0) or 0.0) * 100))
+        cd_g = int(round(float(settlement.get("crit_dmg_add", 0.0) or 0.0) * 100))
         chips = [
             ("生命恢复", "+%d HP" % (settlement.get("heal_hp") or 0), th["green"]),
             ("碎片战利品", "+◆%d" % (settlement.get("shards") or 0), th["amber"]),
+            ("战后属性成长", "ATK+%d · 暴+%d%%/%d%%" % (atk_g, cr_g, cd_g), (255, 198, 96)),
             ("Boss 选牌", "任选 %d 张" % (settlement.get("card_pick") or 2), th["primary"]),
         ]
         cx = x + 18
         for idx_c, (label, value, col) in enumerate(chips):
             if idx_c > 0:
-                pygame.draw.line(screen, (46, 68, 86), (cx - 28, y + 218), (cx - 28, y + 278), 1)
+                pygame.draw.line(screen, (46, 68, 86), (cx - 24, y + 218), (cx - 24, y + 278), 1)
             blit_text(screen, label, (cx, y + 226), 15, (156, 184, 206), anchor="midleft")
-            blit_text(screen, value, (cx, y + 262), 28, col, bold=True, mono=True, anchor="midleft")
-            cx += 340
+            blit_text(screen, value, (cx, y + 262), 25 if idx_c == 2 else 28, col, bold=True, mono=True, anchor="midleft")
+            cx += 440 if idx_c == 2 else 310
         need_pick = int(settlement.get("card_pick") or 2)
         blit_text(screen, "从以下候选牌中任选 %d 张（已选 %d / %d · 选中后进入仓库，可在整备界面拖入内存网格）" % (
             need_pick, len(picked), need_pick),
@@ -168,11 +172,18 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
         blit_text(screen, "%d / %d HP" % (int(run.hp), int(run.max_hp)),
                   (rx, y + 458), 40, th["green"], bold=True, mono=True, anchor="midleft")
         if g_shards > 0:
-            blit_text(screen, "跨层远征补给", (rx, y + 528), 17, (158, 186, 208), anchor="midleft")
+            blit_text(screen, "跨层远征补给", (rx, y + 516), 17, (158, 186, 208), anchor="midleft")
             blit_text(screen, "+◆%d 碎片" % g_shards,
-                      (rx, y + 572), 34, amber, bold=True, mono=True, anchor="midleft")
+                      (rx, y + 556), 32, amber, bold=True, mono=True, anchor="midleft")
+        atk_g = int(round(float(settlement.get("atk_add", 0.0) or 0.0)))
+        cr_g = int(round(float(settlement.get("crit_rate_add", 0.0) or 0.0) * 100))
+        cd_g = int(round(float(settlement.get("crit_dmg_add", 0.0) or 0.0) * 100))
+        if atk_g > 0 or cr_g > 0 or cd_g > 0:
+            blit_text(screen, "跨层面板突破（永久）", (rx, y + 616), 17, (158, 186, 208), anchor="midleft")
+            blit_text(screen, "ATK +%d  ·  暴击 +%d%%  ·  暴伤 +%d%%" % (atk_g, cr_g, cd_g),
+                      (rx, y + 654), 25, (255, 208, 102), bold=True, mono=True, anchor="midleft")
         blit_text(screen, "即将踏入第二层（应用层）  ·  牌组、插件与碎片全部保留",
-                  (x + w // 2, y + 738), 21, (186, 210, 228), anchor="center")
+                  (x + w // 2, y + 748), 21, (186, 210, 228), anchor="center")
         confirm_text = "进入第二层"
         confirm_y = y + h - 104
     elif kind == "guardian_final":
@@ -192,12 +203,23 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
         )
         # 右侧去框化明细列表（细底线 + 左侧光点，告别 4 个沉重方框）
         rows = []
+        atk_g = int(round(float(settlement.get("atk_add", 0.0) or 0.0)))
+        cr_g = int(round(float(settlement.get("crit_rate_add", 0.0) or 0.0) * 100))
+        cd_g = int(round(float(settlement.get("crit_dmg_add", 0.0) or 0.0) * 100))
+        growth_parts = []
+        if atk_g > 0:
+            growth_parts.append("ATK +%d" % atk_g)
+        if cr_g > 0:
+            growth_parts.append("暴击率 +%d%%" % cr_g)
+        if cd_g > 0:
+            growth_parts.append("暴伤 +%d%%" % cd_g)
+        if growth_parts:
+            rows.append(("战后永久成长", "  ·  ".join(growth_parts), (255, 210, 102)))
         if perfect:
             rows.append(("本场 HP 损失", "0  ·  完美通关", th["amber"]))
             rows.append(("碎片加成", "+%d（基础碎片的 50%%）" % int(settlement.get("bonus_shards", 0)), th["amber"]))
             rep = int(applied.get("repair_dead", 0))
             rows.append(("免费修复坏死格", "已修复 %d 格" % rep if rep else "无坏死格（不折算）", th["green"]))
-            rows.append(("基础通关回血", "完美通关不回血", (165, 180, 195)))
         else:
             rows.append(("本场 HP 损失", "%.0f  ·  非完美" % float(settlement.get("hp_spent", 0.0)), (170, 195, 211)))
             heal = int(round(applied.get("heal_hp", 0)))

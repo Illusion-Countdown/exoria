@@ -27,10 +27,11 @@
       "id": "PLG_STATIC_INLINE", "name": "普攻狂化芯", "en": "WRITE OVERDRIVE", "rarity": 2, "price": 9,
       "archetype": "write",
       "origin": "并行晶核工坊 · 黄仁勋",
-      "desc": "右键普攻 WRITE 伤害 +50%，打出【超频直写】牌额外获 1 层【超频】（每场 6 次）；代价：卡牌伤害 −50%。",
+      "desc": "右键普攻 WRITE 伤害 +50%、暴击率 +12%，打出【超频直写】牌额外获 1 层【超频】（每场 6 次）；代价：卡牌伤害 −50%。",
       "triggers": [
         {"type": "passive", "effects": [
           {"type": "stat", "stat": "write_damage", "op": "mul", "value": 1.5},
+          {"type": "stat", "stat": "crit_rate", "op": "add", "value": 0.12},
           {"type": "stat", "stat": "card_damage", "op": "mul", "value": 0.5}
         ]},
         {"type": "battle", "on": "BATTLE_CARD_CAST", "when": {"card_archetype": {"eq": "write"}}, "uses": {"max": 6, "per": "battle"}, "effects": [
@@ -93,20 +94,27 @@
       "id": "PLG_CRON_WRITE", "name": "定时蓄力芯", "en": "TIMED CHARGE", "rarity": 2, "price": 9,
       "archetype": "write",
       "origin": "根目录时钟塔",
-      "desc": "战斗中每 10 秒获得 1 层【超频】与 1 层「下次普攻 WRITE 伤害 +12」（最多叠 2 层）。",
-      "triggers": [{"type": "time", "every_s": 10, "effects": [
-        {"type": "grant_overclock", "stacks": 1, "dur": 8.0},
-        {"type": "buff", "stat": "write_damage", "op": "add", "value": 12, "stack_max": 2, "consume_on": "BATTLE_WRITE_HIT"}
-      ]}]
+      "desc": "暴击伤害 +25%；战斗中每 10 秒获得 1 层【超频】与 1 层「下次普攻 WRITE 伤害 +12」（最多叠 2 层）。",
+      "triggers": [
+        {"type": "passive", "effects": [
+          {"type": "stat", "stat": "crit_dmg", "op": "add", "value": 0.25}
+        ]},
+        {"type": "time", "every_s": 10, "effects": [
+          {"type": "grant_overclock", "stacks": 1, "dur": 8.0},
+          {"type": "buff", "stat": "write_damage", "op": "add", "value": 12, "stack_max": 2, "consume_on": "BATTLE_WRITE_HIT"}
+        ]}
+      ]
     },
     {
       "id": "PLG_LOW_MEM_GUARD", "name": "低画质爆破芯", "en": "LOW-BIT BLAST", "rarity": 2, "price": 9,
       "archetype": "quality",
       "origin": "契约书阁 · 达里奥",
-      "desc": "画质低于 60% 时【降质爆发】牌伤害 +35%；画质首次低于 25% 时全场爆 40 伤并增 2 坏死格（每场 1 次）。",
+      "desc": "画质低于 60% 时【降质爆发】牌伤害 +35%、暴击率 +20%、暴伤 +35%；画质首次低于 25% 时全场爆 40 伤并增 2 坏死格（每场 1 次）。",
       "triggers": [
         {"type": "passive", "effects": [
-          {"type": "stat", "stat": "card_damage", "op": "mul", "value": 1.35, "filter": {"card_archetype": "quality"}, "when": {"quality": {"lt": 60}}}
+          {"type": "stat", "stat": "card_damage", "op": "mul", "value": 1.35, "filter": {"card_archetype": "quality"}, "when": {"quality": {"lt": 60}}},
+          {"type": "stat", "stat": "crit_rate", "op": "add", "value": 0.20, "when": {"quality": {"lt": 60}}},
+          {"type": "stat", "stat": "crit_dmg", "op": "add", "value": 0.35, "when": {"quality": {"lt": 60}}}
         ]},
         {"type": "condition", "when": {"quality": {"lt": 25}}, "uses": {"max": 1, "per": "battle"}, "effects": [
           {"type": "damage", "target": "all_hostiles", "amount": 40},
@@ -175,9 +183,12 @@
     {
       "id": "PLG_DAEMON", "name": "守护进程", "en": "DAEMON CORE", "rarity": 2, "price": 0, "synthesis_only": true,
       "origin": "根目录时钟塔 · 三芯共振",
-      "desc": "全伤 +60%、生命上限 +30%、全卡牌费用 −1（最低 0）；开战修 2 坏死格并获 18 护盾。由三枚套装芯片自动合成。",
+      "desc": "攻击力 ATK +12、暴击率 +15%、暴伤 +35%、全伤 +60%、生命上限 +30%、全卡牌费用 −1；开战修 2 坏死格并获 18 护盾。由三枚套装芯片自动合成。",
       "triggers": [
         {"type": "passive", "effects": [
+          {"type": "stat", "stat": "atk", "op": "add", "value": 12},
+          {"type": "stat", "stat": "crit_rate", "op": "add", "value": 0.15},
+          {"type": "stat", "stat": "crit_dmg", "op": "add", "value": 0.35},
           {"type": "stat", "stat": "all_damage", "op": "mul", "value": 1.6},
           {"type": "stat", "stat": "max_hp", "op": "mul", "value": 1.3},
           {"type": "stat", "stat": "card_work_cost", "op": "add", "value": -1}
@@ -229,8 +240,10 @@
     {
       "id": "PLG_FULL_POWER", "name": "全功率爆发芯", "en": "FULL POWER", "rarity": 2, "price": 9,
       "origin": "并行晶核工坊 · 黄仁勋",
-      "desc": "所有伤害 +50%；代价：战斗手牌上限 −1（最低 1）。",
+      "desc": "攻击力 ATK +8、暴击伤害 +20%、所有伤害 +50%；代价：战斗手牌上限 −1（最低 1）。",
       "triggers": [{"type": "passive", "effects": [
+        {"type": "stat", "stat": "atk", "op": "add", "value": 8},
+        {"type": "stat", "stat": "crit_dmg", "op": "add", "value": 0.20},
         {"type": "stat", "stat": "all_damage", "op": "mul", "value": 1.5},
         {"type": "stat", "stat": "hand_limit", "op": "add", "value": -1}
       ]}]
@@ -303,11 +316,16 @@
       "id": "PLG_ZERO_COPY", "name": "断链追雷芯", "en": "GC ARC CORE", "rarity": 1, "price": 7,
       "archetype": "gc",
       "origin": "容器温室 · 桑德",
-      "desc": "每打出【断链回收】牌时，对最近敌方挂 5 秒【悬垂】易伤并劈下 14 伤电弧（每场最多 8 次）。",
-      "triggers": [{"type": "battle", "on": "BATTLE_CARD_CAST", "when": {"card_archetype": {"eq": "gc"}}, "uses": {"max": 8, "per": "battle"}, "effects": [
-        {"type": "apply_dangling", "target": "nearest", "dur": 5.0, "bonus": 0.25, "burst": 40.0},
-        {"type": "damage", "target": "nearest", "amount": 14}
-      ]}]
+      "desc": "暴击率 +10%；每打出【断链回收】牌时，对最近敌方挂 5 秒【悬垂】易伤并劈下 14 伤电弧（每场最多 8 次）。",
+      "triggers": [
+        {"type": "passive", "effects": [
+          {"type": "stat", "stat": "crit_rate", "op": "add", "value": 0.10}
+        ]},
+        {"type": "battle", "on": "BATTLE_CARD_CAST", "when": {"card_archetype": {"eq": "gc"}}, "uses": {"max": 8, "per": "battle"}, "effects": [
+          {"type": "apply_dangling", "target": "nearest", "dur": 5.0, "bonus": 0.25, "burst": 40.0},
+          {"type": "damage", "target": "nearest", "amount": 14}
+        ]}
+      ]
     },
     {
       "id": "PLG_RING_BUFFER", "name": "蓄能护盾芯", "en": "CHARGE SHIELD", "rarity": 2, "price": 9,
@@ -329,10 +347,11 @@
       "id": "PLG_SPECULATIVE", "name": "闪避疾行芯", "en": "EVADE BOOST", "rarity": 2, "price": 9,
       "archetype": "control",
       "origin": "并行晶核工坊 · 黄仁勋",
-      "desc": "受击闪避 +15%、移速 +15%，打出【护盾控场】牌返还 0.6 算力（每场 6 次）；代价：生命上限 −10%。",
+      "desc": "受击闪避 +15%、暴击率 +12%、移速 +15%，打出【护盾控场】牌返还 0.6 算力（每场 6 次）；代价：生命上限 −10%。",
       "triggers": [
         {"type": "passive", "effects": [
           {"type": "stat", "stat": "dodge_chance", "op": "add", "value": 0.15},
+          {"type": "stat", "stat": "crit_rate", "op": "add", "value": 0.12},
           {"type": "stat", "stat": "speed", "op": "mul", "value": 1.15},
           {"type": "stat", "stat": "max_hp", "op": "mul", "value": 0.9}
         ]},

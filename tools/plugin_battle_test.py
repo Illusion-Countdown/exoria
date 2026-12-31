@@ -140,6 +140,8 @@ def test_seven_battle_hooks():
 def test_stat_queries_and_damage_scopes():
     data = _data_with_extra()
     run = _run(data)
+    run.base_crit_rate = 0.0
+    run.crit_rate_bonus = -1.0
     _install(run, "PLG_STATIC", "PLG_FULL", "PLG_TEST_WORK")
     b = _playing(run)
     assert b.hand_limit == 2 and len(b.hand.slots) == 2

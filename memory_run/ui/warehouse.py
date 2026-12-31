@@ -1174,64 +1174,101 @@ class WarehouseScene:
                   bold=True, mono=True, anchor="midleft")
         blit_text(screen, self.girl_id.upper(), (x + 28, y + 66), 30, (244, 250, 255),
                   bold=True, mono=True, anchor="midleft")
+        role_txt = str(self.run.girl.get("role", "协议执行者")) if isinstance(getattr(self.run, "girl", None), dict) else "协议执行者"
+        blit_text(screen, role_txt, (x + 28, y + 98), 13, (156, 186, 208), anchor="midleft")
         pygame.draw.circle(screen, theme["green"], (x + w - 82, y + 64), 5)
         blit_text(screen, "READY", (x + w - 68, y + 64), 12, theme["green"],
                   bold=True, mono=True, anchor="midleft")
 
-        # 全息角色立绘舞台
-        cx, foot_y = x + w // 2, y + 510
-        pygame.draw.ellipse(screen, dim(primary, .26), pygame.Rect(cx - 160, foot_y - 24, 320, 64), 2)
-        pygame.draw.ellipse(screen, dim(second, .22), pygame.Rect(cx - 116, foot_y - 14, 232, 40), 1)
+        # 全息角色立绘舞台（略微收高，给下方完整 6 维战斗面板留足清晰空间）
+        cx, foot_y = x + w // 2, y + 462
+        pygame.draw.ellipse(screen, dim(primary, .26), pygame.Rect(cx - 150, foot_y - 22, 300, 56), 2)
+        pygame.draw.ellipse(screen, dim(second, .22), pygame.Rect(cx - 108, foot_y - 12, 216, 36), 1)
         pet = self._pet_surface()
         if self.girl_id.lower() in ("deepseek", "dsh"):
-            target_w, target_h = 396, 396
+            target_w, target_h = 340, 340
         else:
-            target_w = 290
+            target_w = 256
             target_h = int(pet.get_height() * target_w / max(1, pet.get_width()))
         pkey = (self.girl_id.lower(), target_w, target_h)
         person = self._pet_scaled_cache.get(pkey)
         if person is None:
             person = pygame.transform.smoothscale(pet, (target_w, target_h))
             self._pet_scaled_cache[pkey] = person
-        glow(screen, cx, foot_y - 150, 195, primary, 0.16)
-        screen.blit(person, (cx - target_w // 2, foot_y - target_h + 18))
+        glow(screen, cx, foot_y - 135, 175, primary, 0.16)
+        screen.blit(person, (cx - target_w // 2, foot_y - target_h + 16))
 
-        # 精简核心战力面板（只展示内存栏未出现的 4 项核心战斗数值，零重复 + 清晰可视化）
+        # 完整角色战斗面板（HP + 2×3 六维属性：ATK / 暴击率 / 暴伤 / 协议增幅 / WORK / 机动手牌）
         r = self.run
-        sy = y + 586
-        pygame.draw.line(screen, (40, 68, 88), (x + 32, sy), (x + w - 32, sy), 1)
-        sy += 30
+        stats = r.combat_panel() if hasattr(r, "combat_panel") else {
+            "atk": 18.0, "base_atk": 18.0, "atk_bonus": 0.0, "atk_scale": 1.0,
+            "crit_rate": 0.14, "crit_rate_overflow": 0.0, "crit_dmg": 1.65,
+            "protocol_amp": 1.0, "total_power_mult": 1.0,
+            "speed": float(r.speed), "work_cap": 8, "work_regen": float(r.work_regen),
+            "hand_limit": 3, "up_cards": 0,
+        }
+        sy = y + 516
+        pygame.draw.line(screen, (40, 68, 88), (x + 28, sy), (x + w - 28, sy), 1)
+        sy += 22
+        blit_text(screen, "COMBAT PANEL  //  角色战斗面板", (x + 28, sy), 12, primary,
+                  bold=True, mono=True, anchor="midleft")
+        blit_text(screen, "综合战力 ×%.2f" % stats["total_power_mult"], (x + w - 28, sy), 13,
+                  (255, 218, 120), bold=True, mono=True, anchor="midright")
+        sy += 34
         # 1) 生命可视化进度条
         hp_ratio = max(0.0, min(1.0, float(r.hp) / max(1.0, float(r.max_hp))))
         hp_col = theme["green"] if hp_ratio > 0.45 else ((255, 205, 112) if hp_ratio > 0.25 else (255, 112, 112))
-        blit_text(screen, "生命完整度  HP", (x + 32, sy), 14, (162, 188, 208), anchor="midleft")
-        blit_text(screen, "%.0f / %d" % (r.hp, int(r.max_hp)), (x + w - 32, sy), 24,
+        blit_text(screen, "生命完整度  HP", (x + 28, sy), 14, (162, 188, 208), anchor="midleft")
+        blit_text(screen, "%.0f / %d" % (r.hp, int(r.max_hp)), (x + w - 28, sy), 23,
                   hp_col, bold=True, mono=True, anchor="midright")
-        hbar = pygame.Rect(x + 32, sy + 24, w - 64, 12)
+        hbar = pygame.Rect(x + 28, sy + 20, w - 56, 11)
         pygame.draw.rect(screen, (16, 32, 46), hbar, border_radius=6)
         if hp_ratio > 0:
             pygame.draw.rect(screen, hp_col, (hbar.x, hbar.y, max(8, int(hbar.w * hp_ratio)), hbar.h),
                              border_radius=6)
 
-        # 2) 三项核心战力大字指标（无嵌套厚框，采用清爽竖向色条指标）
-        wp = 11.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0)
-        wp_pct = float(getattr(r, "write_damage_pct", 0.0) or 0.0)
-        wp_eff = wp * (1.0 + wp_pct / 100.0)
-        hand_lim = min(5, 3 + min(2, int(getattr(r, "backpack_capacity", 0) or 0) // 2)
-                       + int(getattr(r, "hand_limit_bonus", 0) or 0))
-        pillars = [
-            ("WRITE 火力", "%.0f" % wp_eff, "右键基础攻击", (255, 214, 112)),
-            ("移动 / 手牌", "%.0f · %d张" % (float(r.speed), hand_lim), "机动与槽位上限", (196, 173, 255)),
-            ("工作回充", "%.1fs/点" % float(r.work_regen), "战斗自然恢复", primary),
+        # 2) 2×3 角色战斗面板指标（清晰直观展示攻击力 / 暴击 / 暴伤 / 协议增幅 / 算力 / 机动）
+        cr_pct = int(round(stats["crit_rate"] * 100))
+        cd_pct = int(round(stats["crit_dmg"] * 100))
+        cr_sub = ("溢出 +%d%% 转暴伤" % int(round(stats["crit_rate_overflow"] * 100))
+                  if stats["crit_rate_overflow"] > 0.005 else "直伤/爆发可暴击")
+        cells = [
+            ("算力攻击 ATK", "%.0f" % stats["atk"],
+             "基础 %.0f  +%.0f" % (stats["base_atk"], stats["atk_bonus"]), (255, 214, 112)),
+            ("协议增幅 AMP", "×%.2f" % stats["protocol_amp"],
+             "++ 强化牌 %d 张" % stats["up_cards"], (126, 232, 255)),
+            ("暴击率 CRIT", "%d%%" % cr_pct, cr_sub, (255, 146, 108)),
+            ("暴击伤害 CDMG", "%d%%" % cd_pct, "暴击触发倍率", (255, 206, 88)),
+            ("算力 / 回充", "%d · %.1fs" % (stats["work_cap"], stats["work_regen"]),
+             "工作上限与回复", primary),
+            ("移速 / 手牌", "%.0f · %d槽" % (stats["speed"], stats["hand_limit"]),
+             "机动与手牌上限", (196, 173, 255)),
         ]
-        py = sy + 68
-        for title, val, sub, col in pillars:
-            # 极淡左侧色条 + 大字数值，零方框堆叠
-            pygame.draw.rect(screen, col, (x + 32, py + 6, 4, 52), border_radius=2)
-            blit_text(screen, title, (x + 50, py + 18), 15, (170, 196, 216), anchor="midleft")
-            blit_text(screen, sub, (x + 50, py + 44), 12, (118, 144, 166), anchor="midleft")
-            blit_text(screen, val, (x + w - 32, py + 32), 26, col, bold=True, mono=True, anchor="midright")
-            py += 86
+        gx0 = x + 28
+        gy0 = sy + 52
+        col_gap = 16
+        row_gap = 16
+        cw = (w - 56 - col_gap) // 2
+        ch = 112
+        for idx_s, (title, val, sub, col) in enumerate(cells):
+            rr = idx_s // 2
+            cc = idx_s % 2
+            bx = gx0 + cc * (cw + col_gap)
+            by = gy0 + rr * (ch + row_gap)
+            box = pygame.Rect(bx, by, cw, ch)
+            bsurf = pygame.Surface((cw, ch), pygame.SRCALPHA)
+            pygame.draw.rect(bsurf, (11, 22, 34, 176), bsurf.get_rect(), border_radius=14)
+            pygame.draw.rect(bsurf, dim(col, 0.45) + (115,), bsurf.get_rect(), 1, border_radius=14)
+            pygame.draw.rect(bsurf, col + (225,), (0, 14, 4, ch - 28), border_radius=2)
+            screen.blit(bsurf, box.topleft)
+            blit_text(screen, title, (bx + 16, by + 22), 13, (164, 192, 212), anchor="midleft")
+            blit_text(screen, val, (bx + 16, by + 58), 26, col, bold=True, mono=True, anchor="midleft")
+            blit_text(screen, sub, (bx + 16, by + 91), 12, (124, 152, 174), anchor="midleft")
+
+        # 底部提示：说明暴击与倍率规则
+        note_y = gy0 + 3 * (ch + row_gap) + 8
+        blit_text(screen, "战后自动成长 ATK/暴击 · 悬停卡牌查看倍率与暴击规则",
+                  (x + w // 2, min(y + h - 22, note_y)), 12, (132, 162, 184), anchor="center")
 
         # 左下角返回入口（与地图左下角「整备」按钮同位，呈栈式弹出/弹掉关系）+ 右上角快捷 × 关闭钮
         m = self._cur_mouse()

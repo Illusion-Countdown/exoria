@@ -17,8 +17,9 @@ import math
 import random
 
 from memory_run import events
-from memory_run.battle.constants import PLAY, ws
-from memory_run.const import CYAN, GREEN, GOLD, AMBER, RED, TEAL, clamp, seg_intersect, vdist
+from memory_run.battle.constants import PLAY, ws, wf
+from memory_run.battle.entities import Projectile
+from memory_run.const import CYAN, GREEN, GOLD, AMBER, RED, TEAL, MAGENTA, clamp, seg_intersect, vdist
 
 
 MUTATOR_META = {
@@ -52,6 +53,12 @@ MUTATOR_META = {
         "color": RED,
         "hint": "沿绿色安全缺口穿行或冲刺，成功穿越奖超频与算力",
     },
+    "OVERLOAD_RIFT": {
+        "cn": "算力裂隙",
+        "en": "DAMAGE RIFT",
+        "color": MAGENTA,
+        "hint": "站入紫金裂隙内：全伤害 ×1.65 且极速回算力！",
+    },
 }
 
 MUTATOR_KEYS = tuple(MUTATOR_META.keys())
@@ -62,10 +69,17 @@ class RoomMutatorMixin:
 
     def init_room_mutator(self):
         self.mutator_state = None
+        self.special_trial = None
         self._mutator_q_pen = 0.0
+        self.mutator_dmg_mult = 1.0
         room = self.room or {}
         code = str(room.get("code") or "")
         if room.get("boss") or room.get("tutorial"):
+            return
+        # 非战斗特殊玩法关卡（弹幕生存 / 协议信标解密）独立接管房间逻辑，不叠加常规异象
+        special_mode = str(room.get("special_mode") or "").strip().upper()
+        if special_mode in ("BULLET_DODGE", "BEACON_PUZZLE"):
+            self._init_special_trial(special_mode, room)
             return
         if not code.startswith(("l1_", "l2_")):
             return
@@ -122,11 +136,19 @@ class RoomMutatorMixin:
         }
 
     def update_room_mutator(self, dt):
+        trial = getattr(self, "special_trial", None)
+        if trial and trial.get("active"):
+            if self.state == "playing":
+                self._tick_special_trial(trial, dt)
+            return
         st = getattr(self, "mutator_state", None)
         if not st or self.state != "playing":
             self._mutator_q_pen = 0.0
+            self.mutator_dmg_mult = 1.0
             return
         kind = st["kind"]
+        if kind != "OVERLOAD_RIFT":
+            self.mutator_dmg_mult = 1.0
         if kind == "VERIFY_BEACON":
             self._tick_verify_beacon(st, dt)
         elif kind == "CACHE_RELAY":
@@ -137,6 +159,8 @@ class RoomMutatorMixin:
             self._tick_quality_storm(st, dt)
         elif kind == "LASER_SWEEP":
             self._tick_laser_sweep(st, dt)
+        elif kind == "OVERLOAD_RIFT":
+            self._tick_overload_rift(st, dt)
 
     def _pick_arena_point(self, rng, pad_x=220, pad_y=160):
         px = PLAY.x + ws(pad_x) + rng.random() * max(40.0, PLAY.w - ws(pad_x * 2))
@@ -391,3 +415,324 @@ class RoomMutatorMixin:
             st["active"] = False
             st["phase"] = "idle"
             st["timer"] = 7.5
+
+    # ------------------------------------------------------------ 6. 算力裂隙（伤害翻倍）
+    def _tick_overload_rift(self, st, dt):
+        if not st["active"]:
+            self.mutator_dmg_mult = 1.0
+            st["timer"] -= dt
+            if st["timer"] <= 0.0:
+                x, y = self._pick_arena_point(st["rng"], 240, 175)
+                st["x"], st["y"] = x, y
+                st["r"] = ws(132)
+                st["active"] = True
+                st["phase"] = "active"
+                st["t_max"] = 7.0
+                st["t_left"] = 7.0
+                st["progress"] = 0.0
+                st["triggers"] += 1
+                self.toast("算力裂隙开启！站入紫金裂隙全伤害 ×1.65！", 2.0)
+            return
+        st["t_left"] -= dt
+        in_rift = vdist(self.player_node.x, self.player_node.y, st["x"], st["y"]) <= st["r"]
+        st["progress"] = 1.0 if in_rift else 0.0
+        if in_rift:
+            self.mutator_dmg_mult = 1.65
+            self.work_used = max(0.0, self.work_used - dt * 1.2)
+        else:
+            self.mutator_dmg_mult = 1.0
+        if st["t_left"] <= 0.0:
+            st["active"] = False
+            st["phase"] = "idle"
+            st["timer"] = 6.5
+            self.mutator_dmg_mult = 1.0
+
+    # ============================================================ 非战斗特殊试炼关卡
+    def _init_special_trial(self, mode, room):
+        code = str(room.get("code") or mode)
+        rng = random.Random("trial:%s:%s" % (getattr(self.run, "seed", 0), code))
+        tier = max(1, int(room.get("special_tier", 1) or 1))
+        emitters = [
+            (n.x, n.y) for n in self.graph.nodes
+            if n.alive and n.data.get("special_emitter")
+        ]
+        if not emitters:
+            emitters = [(PLAY.centerx, PLAY.y + PLAY.h * 0.34)]
+
+        if mode == "BULLET_DODGE":
+            dur = float(room.get("special_duration", 20.0 if tier == 1 else 26.0))
+            self.special_trial = {
+                "mode": "BULLET_DODGE",
+                "cn": room.get("cn") or "弹幕生存试炼",
+                "active": True,
+                "completed": False,
+                "tier": tier,
+                "rng": rng,
+                "time_total": dur,
+                "time_left": dur,
+                "emitters": emitters,
+                "wave_t": 0.9,
+                "pattern_idx": 0,
+                "pattern_t": 0.0,
+                "angle": 0.0,
+                "orb": None,
+                "orb_cd": 2.4,
+                "orbs_collected": 0,
+                "laser": None,
+                "laser_cd": 4.2 if tier == 1 else 3.2,
+                "hit_cd": 0.0,
+            }
+            return
+
+        # BEACON_PUZZLE: 顺序协议信标小解密
+        count = max(3, int(room.get("special_beacons", 5 if tier == 1 else 6)))
+        trap_n = max(0, int(room.get("special_traps", 0 if tier == 1 else 2)))
+        px0 = PLAY.centerx
+        py0 = PLAY.bottom - ws(120)
+        placed = []
+
+        def _pick_spaced(min_d):
+            for _ in range(120):
+                bx = PLAY.x + ws(200) + rng.random() * max(80.0, PLAY.w - ws(400))
+                by = PLAY.y + ws(150) + rng.random() * max(80.0, PLAY.h - ws(320))
+                if vdist(bx, by, px0, py0) < ws(150):
+                    continue
+                if all(vdist(bx, by, ox, oy) >= min_d for ox, oy in placed):
+                    placed.append((bx, by))
+                    return bx, by
+            bx = PLAY.x + ws(240) + (len(placed) % 3) * ws(360)
+            by = PLAY.y + ws(200) + (len(placed) // 3) * ws(240)
+            placed.append((bx, by))
+            return bx, by
+
+        beacons = []
+        for idx in range(count):
+            bx, by = _pick_spaced(ws(210))
+            beacons.append({
+                "idx": idx, "num": idx + 1, "x": bx, "y": by,
+                "r": ws(54), "lit": False,
+            })
+        traps = []
+        for _ in range(trap_n):
+            tx, ty = _pick_spaced(ws(175))
+            traps.append({"x": tx, "y": ty, "r": ws(40), "cd": 0.0})
+
+        self.special_trial = {
+            "mode": "BEACON_PUZZLE",
+            "cn": room.get("cn") or "协议信标解密",
+            "active": True,
+            "completed": False,
+            "tier": tier,
+            "rng": rng,
+            "beacons": beacons,
+            "traps": traps,
+            "next_idx": 0,
+            "preview_t": 1.3,
+            "wrong_cd": 0.0,
+            "laser": None,
+            "laser_cd": 4.6 if tier == 1 else 3.4,
+            "hit_cd": 0.0,
+        }
+
+    def _spawn_trial_laser(self, trial):
+        rng = trial["rng"]
+        axis = rng.choice(("h", "v"))
+        direction = rng.choice((1.0, -1.0))
+        if axis == "h":
+            pos = PLAY.y + 12 if direction > 0 else PLAY.bottom - 12
+            gap_c = PLAY.x + PLAY.w * rng.uniform(0.24, 0.76)
+            gap_h = ws(118 if trial["tier"] == 1 else 102)
+            spd = wf(215.0 if trial["tier"] == 1 else 265.0)
+        else:
+            pos = PLAY.x + 12 if direction > 0 else PLAY.right - 12
+            gap_c = PLAY.y + PLAY.h * rng.uniform(0.26, 0.74)
+            gap_h = ws(110 if trial["tier"] == 1 else 96)
+            spd = wf(265.0 if trial["tier"] == 1 else 325.0)
+        trial["laser"] = {
+            "axis": axis, "dir": direction, "pos": pos,
+            "gap_center": gap_c, "gap_half": gap_h, "speed": spd,
+            "phase": "warn", "t_left": 1.15, "rewarded": False,
+        }
+
+    def _tick_trial_laser(self, trial, dt, trim_time=False):
+        if trial["hit_cd"] > 0.0:
+            trial["hit_cd"] = max(0.0, trial["hit_cd"] - dt)
+        las = trial.get("laser")
+        if las is None:
+            trial["laser_cd"] -= dt
+            if trial["laser_cd"] <= 0.0:
+                self._spawn_trial_laser(trial)
+            return
+        if las["phase"] == "warn":
+            las["t_left"] -= dt
+            if las["t_left"] <= 0.0:
+                las["phase"] = "sweep"
+                las["t_left"] = 6.5
+            return
+        prev_pos = las["pos"]
+        las["pos"] += las["dir"] * las["speed"] * dt
+        px, py = self.player_node.x, self.player_node.y
+        if las["axis"] == "h":
+            dist = abs(py - las["pos"])
+            in_gap = abs(px - las["gap_center"]) <= las["gap_half"]
+            crossed = ((prev_pos - py) * (las["pos"] - py) <= 0.0)
+            oob = (las["pos"] > PLAY.bottom + 24 if las["dir"] > 0 else las["pos"] < PLAY.y - 24)
+        else:
+            dist = abs(px - las["pos"])
+            in_gap = abs(py - las["gap_center"]) <= las["gap_half"]
+            crossed = ((prev_pos - px) * (las["pos"] - px) <= 0.0)
+            oob = (las["pos"] > PLAY.right + 24 if las["dir"] > 0 else las["pos"] < PLAY.x - 24)
+        if dist <= ws(15):
+            if in_gap:
+                if not las["rewarded"]:
+                    las["rewarded"] = True
+                    if trim_time:
+                        trial["time_left"] = max(0.0, trial["time_left"] - 2.0)
+                        self.toast("完美穿缝！剩余时间 -2.0s", 1.4)
+                    else:
+                        self.work_used = max(0.0, self.work_used - 1.5)
+                        self.toast("穿越扫描幕！算力 +1.5", 1.2)
+            elif trial["hit_cd"] <= 0.0 and getattr(self, "dash_t", 0.0) <= 0.0:
+                trial["hit_cd"] = 0.85
+                self.damage_player(7.0 if trial["tier"] == 1 else 9.0)
+        elif crossed and in_gap and not las["rewarded"]:
+            las["rewarded"] = True
+            if trim_time:
+                trial["time_left"] = max(0.0, trial["time_left"] - 2.0)
+                self.toast("完美穿缝！剩余时间 -2.0s", 1.4)
+        las["t_left"] -= dt
+        if oob or las["t_left"] <= 0.0:
+            trial["laser"] = None
+            trial["laser_cd"] = 3.6 if trial["tier"] == 1 else 2.6
+
+    def _tick_special_trial(self, trial, dt):
+        mode = trial["mode"]
+        if mode == "BULLET_DODGE":
+            trial["time_left"] = max(0.0, float(trial["time_left"]) - dt)
+            self._tick_trial_laser(trial, dt, trim_time=True)
+            # 1) 发射可读节奏弹幕
+            trial["pattern_t"] += dt
+            if trial["pattern_t"] >= 6.0:
+                trial["pattern_t"] = 0.0
+                trial["pattern_idx"] = (trial["pattern_idx"] + 1) % (3 if trial["tier"] == 1 else 4)
+            trial["wave_t"] -= dt
+            if trial["wave_t"] <= 0.0 and trial["time_left"] > 0.3:
+                pat = trial["pattern_idx"]
+                dmg = 6.0 if trial["tier"] == 1 else 8.0
+                spd = wf(225.0 if trial["tier"] == 1 else 270.0)
+                if pat == 0:
+                    # 慢速旋转螺旋臂
+                    trial["angle"] = (trial["angle"] + 0.38) % math.tau
+                    arms = 5 if trial["tier"] == 1 else 7
+                    for ex, ey in trial["emitters"]:
+                        for k in range(arms):
+                            ang = trial["angle"] + k * (math.tau / arms)
+                            self.projectiles.append(Projectile(
+                                ex, ey, math.cos(ang) * spd, math.sin(ang) * spd,
+                                ws(6), dmg, CYAN))
+                    trial["wave_t"] = 0.72 if trial["tier"] == 1 else 0.58
+                elif pat == 1:
+                    # 双安全缺口大环
+                    trial["angle"] = (trial["angle"] + 0.45) % math.tau
+                    n_bul = 14 if trial["tier"] == 1 else 16
+                    for ex, ey in trial["emitters"]:
+                        for k in range(n_bul):
+                            if k in (0, 1, n_bul // 2, n_bul // 2 + 1):
+                                continue
+                            ang = trial["angle"] + k * (math.tau / n_bul)
+                            self.projectiles.append(Projectile(
+                                ex, ey, math.cos(ang) * (spd * 0.92), math.sin(ang) * (spd * 0.92),
+                                ws(7), dmg, MAGENTA))
+                    trial["wave_t"] = 1.25 if trial["tier"] == 1 else 1.05
+                elif pat == 2:
+                    # 朝向玩家的宽松三向扇弹
+                    for ex, ey in trial["emitters"]:
+                        ang0 = math.atan2(self.player_node.y - ey, self.player_node.x - ex)
+                        spread = (-1, 0, 1) if trial["tier"] == 1 else (-2, -1, 0, 1, 2)
+                        for s in spread:
+                            ang = ang0 + s * 0.24
+                            self.projectiles.append(Projectile(
+                                ex, ey, math.cos(ang) * (spd * 1.12), math.sin(ang) * (spd * 1.12),
+                                ws(6), dmg, AMBER))
+                    trial["wave_t"] = 0.95 if trial["tier"] == 1 else 0.80
+                else:
+                    # 二层专属：双发射塔交叉花瓣弹幕
+                    trial["angle"] = (trial["angle"] + 0.30) % math.tau
+                    for idx_e, (ex, ey) in enumerate(trial["emitters"]):
+                        sign = 1.0 if idx_e % 2 == 0 else -1.0
+                        for k in range(6):
+                            ang = sign * trial["angle"] + k * (math.tau / 6.0)
+                            self.projectiles.append(Projectile(
+                                ex, ey, math.cos(ang) * spd, math.sin(ang) * spd,
+                                ws(6), dmg, GOLD))
+                    trial["wave_t"] = 0.62
+            # 2) 绿色校验加速球（触碰减 2.5s 并小幅回血）
+            orb = trial.get("orb")
+            if orb is None:
+                trial["orb_cd"] -= dt
+                if trial["orb_cd"] <= 0.0 and trial["time_left"] > 1.5:
+                    ox, oy = self._pick_arena_point(trial["rng"], 220, 160)
+                    trial["orb"] = {"x": ox, "y": oy, "r": ws(42), "t_left": 6.5}
+            else:
+                orb["t_left"] -= dt
+                if vdist(self.player_node.x, self.player_node.y, orb["x"], orb["y"]) <= orb["r"] + self.player_node.r:
+                    trial["time_left"] = max(0.0, trial["time_left"] - 2.5)
+                    trial["orbs_collected"] += 1
+                    self.hp = min(float(self.max_hp), float(self.hp) + 5.0)
+                    self.run.hp = max(0.0, self.hp)
+                    self.bus.emit(events.BATTLE_EXPLODE, x=orb["x"], y=orb["y"],
+                                  radius=ws(95), color=GREEN, dud=True)
+                    self.toast("拾取加速信标！倒计时 -2.5s · 生命 +5", 1.5)
+                    trial["orb"] = None
+                    trial["orb_cd"] = 3.2
+                elif orb["t_left"] <= 0.0:
+                    trial["orb"] = None
+                    trial["orb_cd"] = 2.0
+            if trial["time_left"] <= 0.0 and not trial["completed"]:
+                trial["completed"] = True
+                self.projectiles.clear()
+                self.toast("弹幕试炼通过！防火墙校验完成！", 2.0)
+                self.check_clear()
+            return
+
+        if mode == "BEACON_PUZZLE":
+            if trial["preview_t"] > 0.0:
+                trial["preview_t"] = max(0.0, trial["preview_t"] - dt)
+            if trial["wrong_cd"] > 0.0:
+                trial["wrong_cd"] = max(0.0, trial["wrong_cd"] - dt)
+            self._tick_trial_laser(trial, dt, trim_time=False)
+            px, py = self.player_node.x, self.player_node.y
+            pr = self.player_node.r
+            # 干扰陷阱判定（仅二层解密房）
+            for trap in trial["traps"]:
+                if trap["cd"] > 0.0:
+                    trap["cd"] = max(0.0, trap["cd"] - dt)
+                elif vdist(px, py, trap["x"], trap["y"]) <= trap["r"] + pr * 0.65:
+                    trap["cd"] = 1.2
+                    if getattr(self, "dash_t", 0.0) <= 0.0:
+                        self.damage_player(7.0)
+                        self.toast("触碰干扰伪信标！注意避开红色 × 节点", 1.4)
+            beacons = trial["beacons"]
+            nxt = int(trial["next_idx"])
+            if nxt < len(beacons):
+                target_b = beacons[nxt]
+                if vdist(px, py, target_b["x"], target_b["y"]) <= target_b["r"] + pr * 0.8:
+                    target_b["lit"] = True
+                    trial["next_idx"] = nxt + 1
+                    self.work_used = max(0.0, self.work_used - 1.0)
+                    self.bus.emit(events.BATTLE_EXPLODE, x=target_b["x"], y=target_b["y"],
+                                  radius=ws(105), color=GREEN, dud=True)
+                    if trial["next_idx"] >= len(beacons):
+                        trial["completed"] = True
+                        self.toast("全部协议信标校准完成！解密通关！", 2.0)
+                        self.check_clear()
+                    else:
+                        self.toast("信标 %d/%d 已校准！前往下一节点 %d" % (
+                            trial["next_idx"], len(beacons), trial["next_idx"] + 1), 1.5)
+                elif trial["wrong_cd"] <= 0.0:
+                    # 若误踩靠后的未亮信标，给予明确序号提示（不暴力清空进度）
+                    for other in beacons[nxt + 1:]:
+                        if not other["lit"] and vdist(px, py, other["x"], other["y"]) <= other["r"] * 0.85:
+                            trial["wrong_cd"] = 1.1
+                            self.toast("顺序错误！请先点亮序号 %d 号信标" % (nxt + 1), 1.4)
+                            break

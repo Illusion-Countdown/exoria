@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""战场随机度、5 类普通关特殊玩法（战场异象）与低画质渲染性能回归。"""
+"""战场随机度、6 类普通关特殊玩法（战场异象）、特殊玩法正式关与肉鸽倍率成长回归。"""
 import copy
 import os
 import sys
@@ -16,7 +16,8 @@ pygame.init()
 SCREEN = pygame.display.set_mode((2560, 1440))
 
 from memory_run.battle.room_mutators import MUTATOR_KEYS  # noqa: E402
-from memory_run.content.level_schema import load_levels  # noqa: E402
+from memory_run.content.expanded_maps import LAYERS  # noqa: E402
+from memory_run.content.level_schema import load_levels, validate_level  # noqa: E402
 from memory_run.run.runstate import RunState  # noqa: E402
 from memory_run.ui.battle_factory import create_battle  # noqa: E402
 from memory_run.ui.render_core import BattleRenderer  # noqa: E402
@@ -53,9 +54,10 @@ def test_randomness_across_seeds():
     print("[ok] 战斗关跨种子高随机度 + 入门关保持纯净")
 
 
-def test_all_five_mutators():
+def test_all_six_mutators():
     base_lvl = copy.deepcopy(LEVELS["l1_06_c8l"])
     renderer = BattleRenderer()
+    assert len(MUTATOR_KEYS) == 6 and "OVERLOAD_RIFT" in MUTATOR_KEYS
     for mkind in MUTATOR_KEYS:
         lv = copy.deepcopy(base_lvl)
         lv["mutator"] = mkind
@@ -112,11 +114,23 @@ def test_all_five_mutators():
             b.work_used = 2.0
             b.update(1 / 60, _inp())
             assert st["rewarded"] is True and b.overclock_stacks >= 1
+        elif mkind == "OVERLOAD_RIFT":
+            # 站在算力裂隙内：全伤害 ×2.0 且快速恢复工作内存
+            b.player_node.x, b.player_node.y = st["x"], st["y"]
+            b.work_used = 4.0
+            for _ in range(25):
+                b.update(1 / 60, _inp())
+            assert st["progress"] == 1.0 and b.mutator_dmg_mult >= 1.64
+            assert b.work_used < 3.5
+            # 离开裂隙恢复 1.0 倍率
+            b.player_node.x, b.player_node.y = 100.0, 100.0
+            b.update(1 / 60, _inp())
+            assert b.mutator_dmg_mult == 1.0
 
         # 确认渲染器可无报错绘制世界层 + HUD
         st["active"] = True
         renderer.draw(SCREEN, b, (900, 600), 1 / 60)
-    print("[ok] 全部 5 类战场异象（校验圈/中继炸弹/超频潮/画质绿洲/缺口激光）机制与渲染通过")
+    print("[ok] 全部 6 类战场异象（含算力裂隙 ×2.0）机制与渲染通过")
 
 
 def test_low_quality_render_fast():
@@ -144,10 +158,207 @@ def test_low_quality_render_fast():
     print("[ok] 各画质档渲染耗时稳定: %s" % {k: round(v, 1) for k, v in timings.items()})
 
 
+def test_splitter_thorns_no_reentrant_clone():
+    """复现并回归：玩家带反伤护盾近身击杀 SPLITTER 时，绝不能重入 kill_node 无限叠加分裂体。"""
+    lv = LEVELS["l1_09_c13l"]
+    b = create_battle(RunState(seed=7, level=lv, deck_keys=["SHIELD", "STRIKE", "CUT"]))
+    b.state = "playing"
+    b.intro_t = 0.0
+    sp = next(n for n in b.graph.hostiles() if n.kind == "SPLITTER")
+    # 贴脸 + 开高额反伤护盾，触发分裂爆裂反伤
+    b.player_node.x, b.player_node.y = sp.x + 10.0, sp.y
+    b.player_shield = 120.0
+    b.player_shield_t = 8.0
+    b.shield_thorns = 28.0
+    b.apply_damage(sp, 9999.0, source="strike")
+    gen1 = [n for n in b.graph.hostiles() if n.alive and n.kind == "SPLITTER"]
+    assert len(gen1) == 2 and all(n.data.get("split_gen") == 1 for n in gen1), len(gen1)
+    # 贴脸再杀 1 代子体：全树最多只剩 1 个 1 代 + 2 个 2 代 = 3 个
+    c1 = gen1[0]
+    b.player_node.x, b.player_node.y = c1.x + 8.0, c1.y
+    b.player_shield = 120.0
+    b.shield_thorns = 28.0
+    b.apply_damage(c1, 9999.0, source="strike")
+    alive_sp = [n for n in b.graph.hostiles() if n.alive and n.kind == "SPLITTER"]
+    assert len(alive_sp) == 3, len(alive_sp)
+    print("[ok] SPLITTER 反伤护盾/重入死亡绝不重复分裂叠加")
+
+
+def test_quality_formula_and_nonnegative_work():
+    """验证网格满载/坏死重叠时 free_count 永不为负，且正常出牌不会无故掉到 0% 画质暴毙。"""
+    lv = LEVELS["l1_05_c7l"]
+    # 塞满 5×4=20 格网格（10 张 1×2 卡）+ 重叠坏死格
+    run = RunState(seed=11, level=lv, deck_keys=["CUT"] * 10)
+    assert run.deck.grid.free_count() == 0
+    # 故意往已占格里加坏死格（模拟压缩/异常边界）：free_count 绝不能变负数
+    run.deck.grid.dead.add((0, 0))
+    run.deck.grid.dead.add((0, 1))
+    assert run.deck.grid.free_count() >= 0
+    b = create_battle(run)
+    b.state = "playing"
+    b.intro_t = 0.0
+    # 满载健康牌组打出 4 费牌（半管 WORK）后，画质仍保持在安全区间，绝不掉成 0%
+    b.deck.grid.dead.clear()
+    b.work_used = 4.0
+    assert b.quality() >= 50.0, b.quality()
+    # 就算花满 8/8 WORK，也不应凭空 0% 归零暴毙
+    b.work_used = float(b.work_cap())
+    assert b.quality() >= 35.0, b.quality()
+    # 负 work_used 自动归零
+    b.work_used = -3.0
+    b.update_work(0.1)
+    assert b.work_used == 0.0
+    print("[ok] 画质公式重平衡 + free_count/work_used 永不为负通过")
+
+
+def test_special_gameplay_levels_and_roguelike_scaling():
+    """验证 4 个非战斗特殊玩法正式关（弹幕生存/信标解密）、地图接入、Boss 血量成长及新数值体系。"""
+    special_specs = (
+        ("l1_14_laser_corridor", "BULLET_DODGE", 1),
+        ("l1_15_relay_chain", "BEACON_PUZZLE", 1),
+        ("l2_14_bullet_mirror", "BULLET_DODGE", 2),
+        ("l2_15_rift_gauntlet", "BEACON_PUZZLE", 2),
+    )
+    all_map_codes = set()
+    for layer in LAYERS.values():
+        for seg_codes in layer.get("segment_levels", {}).values():
+            all_map_codes.update(seg_codes)
+    renderer = BattleRenderer()
+    for code, expected_mode, expected_tier in special_specs:
+        assert code in LEVELS, code
+        assert code in all_map_codes, f"{code} not registered in expanded_maps"
+        errs = validate_level(LEVELS[code])
+        assert not errs, (code, errs)
+        b = create_battle(RunState(seed=19, level=LEVELS[code], deck_keys=["CUT", "STRIKE", "SHIELD"]))
+        trial = getattr(b, "special_trial", None)
+        assert trial is not None and trial["mode"] == expected_mode and trial["tier"] == expected_tier
+        assert len(b.graph.hostiles()) == 0, f"非战斗特殊关不应包含敌对怪: {code}"
+        b.state = "playing"
+        b.intro_t = 0.0
+        b.update(1 / 60, _inp())
+        assert b.state == "playing", f"特殊试炼不应在开局因 0 敌怪自动判胜: {code}"
+        renderer.draw(SCREEN, b, (900, 600), 1 / 60)
+
+        if expected_mode == "BULLET_DODGE":
+            # 推进若干帧验证弹幕发射、绿球拾取缩减时间，以及倒计时归零自动通关
+            for _ in range(90):
+                b.update(1 / 60, _inp())
+            assert len(b.projectiles) > 0, code
+            # 刷出绿球并踩上去缩短 2.5s
+            trial["orb"] = {"x": b.player_node.x, "y": b.player_node.y, "r": 50.0, "t_left": 5.0}
+            t_before = trial["time_left"]
+            b.update(1 / 60, _inp())
+            assert trial["time_left"] <= t_before - 2.4 and trial["orbs_collected"] == 1
+            # 倒计时归零 → 立即通关
+            trial["time_left"] = 0.01
+            b.update(0.05, _inp())
+            assert b.state == "clear", (code, b.state)
+        else:
+            # BEACON_PUZZLE：按顺序点亮全部信标即可通关；先踩最后一个不应误过关
+            beacons = trial["beacons"]
+            last_b = beacons[-1]
+            b.player_node.x, b.player_node.y = last_b["x"], last_b["y"]
+            b.update(1 / 60, _inp())
+            assert trial["next_idx"] == 0 and b.state == "playing"
+            for bk in beacons:
+                b.player_node.x, b.player_node.y = bk["x"], bk["y"]
+                b.update(1 / 60, _inp())
+            assert trial["completed"] is True and b.state == "clear", (code, b.state)
+
+    # 验证双子猫在真实远征进度下正确吃 boss_hp_scale（不再被硬编码 520 覆盖）
+    prog_run = RunState(seed=9, level=LEVELS["twin_cat_demo"], deck_keys=["CUT", "STRIKE"])
+    prog_run.rooms_cleared = 8
+    prog_run.bosses_cleared = 2
+    b_twin = create_battle(prog_run)
+    assert b_twin.twin_state.flash.max_hp >= 4000.0, b_twin.twin_state.flash.max_hp
+
+    # 新数值体系：角色面板 + 战后成长 + 暴击判定 + 暴击特效 + 整备面板渲染
+    from memory_run.run import battle_rewards as BR
+    from memory_run.run import event_effects as EE
+    from memory_run.ui.warehouse import WarehouseScene
+
+    r_ds = RunState(seed=5, girl_id="deepseek", level=LEVELS["l1_01_c1l"], deck_keys=["CUT", "STRIKE"])
+    r_cl = RunState(seed=5, girl_id="claude", level=LEVELS["l1_01_c1l"], deck_keys=["CUT", "STRIKE"])
+    assert r_ds.base_atk == 18.0 and r_ds.base_crit_dmg == 1.75
+    assert r_cl.base_atk == 20.0 and r_cl.base_crit_rate == 0.18
+
+    # 早期两位数未暴击基准
+    early_run = RunState(seed=5, level=LEVELS["l1_01_c1l"], deck_keys=["CUT", "STRIKE"])
+    b_early = create_battle(early_run)
+    target_e = b_early.graph.hostiles()[0]
+    target_e.hp = target_e.max_hp = 5000.0
+    b_early.apply_damage(target_e, 54.0, source="strike", can_crit=False)
+    early_strike = 5000.0 - target_e.hp
+    assert 35.0 <= early_strike <= 85.0, early_strike
+    assert b_early.atk_scale() == 1.0 and b_early.protocol_amp() == 1.0
+
+    # 不可暴击技能（如 CORRODE / test）即便 100% 暴击率也绝不触发暴击
+    early_run.crit_rate_bonus = 1.0
+    hp_c0 = target_e.hp
+    b_early.apply_damage(target_e, 20.0, source="corrode")
+    assert abs((hp_c0 - target_e.hp) - 20.0) < 1e-6 and b_early.battle_crit_count == 0
+    # 可暴击技能（strike）满暴击时必暴击，且超过 100% 的暴击率溢出转为暴伤
+    hp_c1 = target_e.hp
+    b_early.apply_damage(target_e, 50.0, source="strike")
+    assert b_early.battle_crit_count == 1
+    assert (hp_c1 - target_e.hp) > 85.0
+
+    # 战后永久成长 + 事件 atk/crit_rate/crit_dmg 生效
+    late_run = RunState(seed=5, level=LEVELS["l2_08_c14l"],
+                        deck_keys=["CUT", "STRIKE", "LOSSY", "SWEEP", "SHIELD"])
+    for _ in range(10):
+        BR.apply_settlement(late_run, BR.make_settlement("ANNIHILATE", "battle", hp_spent=0.0))
+    for _ in range(2):
+        BR.apply_settlement(late_run, BR.make_settlement("ANNIHILATE", "boss", hp_spent=5.0))
+    BR.apply_settlement(late_run, BR.make_settlement("ANNIHILATE", "guardian", hp_spent=10.0, layer_index=0))
+    log, errs = EE.apply_effects(late_run, [
+        {"type": "atk", "delta": 6},
+        {"type": "crit_rate", "delta": 10},
+        {"type": "crit_dmg", "delta": 20},
+    ])
+    assert not errs and len(log) == 3, (log, errs)
+    late_run.rooms_cleared = 14
+    late_run.bosses_cleared = 3
+    late_run.write_power_bonus = 12.0
+    for c in late_run.deck.cards[:4]:
+        c.up = True
+    # 整备面板可无报错绘制全新 6 维角色战斗面板
+    wh = WarehouseScene(late_run, girl_id="deepseek")
+    wh.draw(SCREEN, 0.5, (1280, 720))
+
+    b_late = create_battle(late_run)
+    b_late.overclock_stacks = 5
+    b_late.mutator_dmg_mult = 1.65
+    target_l = b_late.graph.hostiles()[0]
+    target_l.hp = target_l.max_hp = 99999.0
+    # 实测非暴击与暴击伤害（不人为堆超额溢出暴击率）
+    b_late.apply_damage(target_l, 68.0, source="strike", can_crit=False)
+    late_strike_nocrit = 99999.0 - target_l.hp
+    hp_a = target_l.hp
+    b_late.apply_damage(target_l, 68.0, source="strike", can_crit=True, crit_rate_bonus=0.45)
+    late_strike = hp_a - target_l.hp
+    hp_mid = target_l.hp
+    b_late.apply_damage(target_l, 155.0, source="lossy", can_crit=True, crit_rate_bonus=0.45)
+    late_lossy = hp_mid - target_l.hp
+    renderer.draw(SCREEN, b_late, (900, 600), 1 / 60)
+    assert 350.0 <= late_strike_nocrit <= 900.0, late_strike_nocrit
+    assert 700.0 <= late_strike <= 2400.0, f"expected balanced late crit strike, got {late_strike}"
+    assert 1500.0 <= late_lossy <= 5500.0, f"expected balanced late crit lossy, got {late_lossy}"
+    print("[ok] 4 个特殊玩法正式关 + 新数值/暴击/战后成长/整备面板验证通过 "
+          "(早期STRIKE=%.0f → 后期非暴=%.0f / 暴击STRIKE=%.0f / 暴击LOSSY=%.0f, ATK=%.0f, CRIT=%.0f%%/%.0f%%)"
+          % (early_strike, late_strike_nocrit, late_strike, late_lossy,
+             late_run.effective_atk(),
+             late_run.effective_crit_rate() * 100.0,
+             late_run.effective_crit_dmg() * 100.0))
+
+
 def main():
     test_randomness_across_seeds()
-    test_all_five_mutators()
+    test_all_six_mutators()
     test_low_quality_render_fast()
+    test_splitter_thorns_no_reentrant_clone()
+    test_quality_formula_and_nonnegative_work()
+    test_special_gameplay_levels_and_roguelike_scaling()
     print("MUTATOR AND PERF OK")
     return 0
 

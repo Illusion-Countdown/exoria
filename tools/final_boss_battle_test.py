@@ -194,12 +194,36 @@ def test_p1_all_marked_echo_kinds_no_crash():
         assert b.final_state.phase in (FINAL_PHASE_MARK, FINAL_PHASE_SWEEP), (kind, b.final_state.phase)
 
 
+def test_p3_defeat_with_alive_marks_clears_battle():
+    """回归：三阶段击杀梁文峰时，即使场上仍有存活信标与小怪，也会立刻清场并判定战斗胜利。"""
+    b = make_battle()
+    b.state = "playing"
+    b.intro_t = 0.0
+    b.final_enter_p2()
+    b.final_enter_p3()
+    boss = b.final_boss
+    top = b.final_marks["top"]
+    # 只击破回血信标解除锁血，保留其余 3 个存活信标
+    b.apply_damage(top, 99999, source="test")
+    assert not top.alive
+    alive_before = [m for m in b.final_marks.values() if m.alive]
+    assert len(alive_before) == 3
+    # 击杀梁文峰三阶段
+    b.apply_damage(boss, 99999, source="test")
+    assert not boss.alive
+    assert not b.final_state.active
+    assert not any(m.alive for m in b.final_marks.values()), "残留信标必须随三阶段死亡清除"
+    assert not any(n.alive and n.hostile for n in b.graph.nodes)
+    assert b.state == "clear", f"expected clear, got {b.state}"
+
+
 def main():
     test_p1_mark_room_and_transition()
     test_p2_links_address_cut_and_p3_transition()
     test_p3_marks_lock_cut_reconnect_and_weak()
     test_p3_all_skill_states_and_pull_cut()
     test_p1_all_marked_echo_kinds_no_crash()
+    test_p3_defeat_with_alive_marks_clears_battle()
     print("FINAL BOSS BATTLE OK")
 
 

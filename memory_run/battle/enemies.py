@@ -18,7 +18,7 @@ class EnemiesMixin:
         y = clamp(parent.y + self.run.rng.uniform(60, 120) * WORLD_SCALE,
                   PLAY.y + ws(30), PLAY.bottom - ws(30))
         e = Node("SENTINEL", x, y, "REINFORCE.ELITE",
-                 hp=50 + danger * 6, r=ws(20))
+                 hp=round((50 + danger * 6) * self.enemy_hp_scale()), r=ws(20))
         e.hostile = True
         e.targetable = True
         e.timers["atk"] = self.run.rng.uniform(0.8, 2.0)
@@ -39,24 +39,32 @@ class EnemiesMixin:
             self.spawn_wave()
 
     def enemy_hp_scale(self):
-        """普通战斗按地图深度（danger 1..9）平滑提升敌人 HP（+7%/级，1.00×→1.56×；Boss 房独立）。"""
+        """普通战斗按地图深度（danger 1..9）与局内推进大幅抬升敌人 HP，保证全流程具备扎实难度。"""
         room = getattr(self, "room", None) or {}
         if room.get("boss"):
             return 1.0
         if "hp_scale" in room and room["hp_scale"] is not None:
             return max(0.5, float(room["hp_scale"]))
         rank = max(1, int(room.get("danger", 1)))
-        return 1.0 + max(0, rank - 1) * 0.07
+        depth_mult = 1.0 + max(0, rank - 1) * 0.42 + max(0, rank - 3) * 0.28
+        rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
+        bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
+        prog_mult = (1.0 + 0.11 * rooms) * (1.0 + 0.42 * bosses)
+        return min(16.0, depth_mult * prog_mult)
 
     def enemy_damage_scale(self):
-        """普通战斗按地图深度（danger 1..9）平滑提升敌人伤害（+3.5%/级，上限 1.30×；对齐玩家血量成长）。"""
+        """普通战斗按地图深度（danger 1..9）与局内推进温和抬升敌人伤害（上限 1.55×），有压力但不过度暴毙。"""
         room = getattr(self, "room", None) or {}
         if room.get("boss"):
             return 1.0
         if "damage_scale" in room and room["damage_scale"] is not None:
             return max(0.5, float(room["damage_scale"]))
         rank = max(1, int(room.get("danger", 1)))
-        return min(1.30, 1.0 + max(0, rank - 1) * 0.035)
+        depth_dmg = 1.0 + max(0, rank - 1) * 0.05
+        rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
+        bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
+        prog_dmg = 1.0 + 0.012 * rooms + 0.05 * bosses
+        return min(1.55, depth_dmg * prog_dmg)
 
     def _make_wave_node(self, spec, by_id):
         kind = spec["kind"]
@@ -650,6 +658,10 @@ class EnemiesMixin:
             self._end_contract("source_dead")
         if n.kind != "SPLITTER":
             return
+        # 幂等保护：每个分裂体最多只能分裂一次，绝不因重入伤害叠加子体。
+        if n.data.get("_split_done"):
+            return
+        n.data["_split_done"] = True
         gen = int(n.data.get("split_gen", 0))
         tree_id = n.data.get("split_tree_id") or n.uid
         sources = [e.src for e in self.graph.incoming(n, STRONG)
@@ -671,6 +683,14 @@ class EnemiesMixin:
             "parent_y": parent_y,
         })
         if gen >= 2:
+            return
+        # 安全上限：一棵深度 2 的二叉树同一时间最多 4 个存活子体
+        live_in_tree = sum(
+            1 for x in self.graph.nodes
+            if x.alive and x is not n and x.kind == "SPLITTER"
+            and x.data.get("split_tree_id") == tree_id
+        )
+        if live_in_tree >= 4:
             return
         # 分裂爆裂：只对玩家结算，避免递归触发其他死亡（冲刺无敌帧可躲）
         rad = ws(150)
@@ -776,12 +796,14 @@ class EnemiesMixin:
         n.timers["atk"] = n.timers.get("atk", 0.0) - dt
         if n.timers["atk"] > 0:
             return
-        n.timers["atk"] = period * self.run.rng.uniform(0.85, 1.15)
         rank = int(self.room.get("danger", 1))
-        shots = 1 + (1 if rank >= 4 else 0) + (1 if rank >= 8 else 0)
+        shots = 1 + (1 if rank >= 3 else 0) + (1 if rank >= 7 else 0)
         if self.room.get("boss"):
             shots = max(shots, 2)
-        n.timers["atk"] *= max(0.74, 1.0 - 0.03 * rank)
+        n.timers["atk"] = max(
+            0.42,
+            period * self.run.rng.uniform(0.85, 1.15) * max(0.64, 1.0 - 0.045 * rank),
+        )
         if n.data.get("weak_mark"):
             dmg *= 0.65
         if n.data.get("enrage_t", 0.0) > 0:
@@ -789,7 +811,9 @@ class EnemiesMixin:
         if not n.data.get("boss"):
             dmg *= self.enemy_damage_scale()
         ang0 = math.atan2(self.player_node.y - n.y, self.player_node.x - n.x)
-        sp = wf(speed) * (0.65 if self.slow_t > 0 else 1.0) * 1.06
+        sp = wf(speed) * (0.65 if self.slow_t > 0 else 1.0) * (
+            1.06 + min(0.22, max(0, rank - 1) * 0.028)
+        )
         for i in range(shots):
             ang = ang0 + (i - (shots - 1) / 2) * 0.14
             p = Projectile(n.x, n.y, math.cos(ang) * sp,
@@ -832,7 +856,7 @@ class EnemiesMixin:
         y = clamp(parent.y + math.sin(ang) * spawn_r,
                   PLAY.y + margin, PLAY.bottom - margin)
         m = Node("MINION", x, y, "SPAWN.{}".format(len(alive) + 1))
-        m.hp = m.max_hp = 22.0 + self.run.bosses_cleared * 8
+        m.hp = m.max_hp = float(round((26.0 + self.run.bosses_cleared * 10) * self.enemy_hp_scale()))
         m.r = ws(20)
         m.timers["atk"] = 1.8
         self.graph.add_node(m)

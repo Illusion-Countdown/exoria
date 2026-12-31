@@ -306,7 +306,8 @@ class FinalBossMixin:
         boss.immortal = True
         boss.collectible = False
         boss.name = "梁文峰"
-        boss.hp = boss.max_hp = float(cfg["boss"]["hp"])
+        b_scale = self.boss_hp_scale() if hasattr(self, "boss_hp_scale") else 1.0
+        boss.hp = boss.max_hp = float(round(float(cfg["boss"]["hp"]) * b_scale))
         boss.r = ws(cfg["boss"]["radius_design"])
         boss.x, boss.y = self.final_pos(cfg["boss"]["p"])
         boss.data.update({
@@ -389,8 +390,9 @@ class FinalBossMixin:
         self.final_pull_edge = None
         boss.data.pop("final_warning", None)
         self.final_state.warning = {}
+        mark_scale = min(4.5, self.boss_hp_scale()) if hasattr(self, "boss_hp_scale") else 1.0
         for slot, mark in self.final_marks.items():
-            mark.hp = mark.max_hp = float(FINAL_MARK_MAX_HP[mark.data["final_role"]])
+            mark.hp = mark.max_hp = float(round(float(FINAL_MARK_MAX_HP[mark.data["final_role"]]) * mark_scale))
             mark.hostile = True
             mark.targetable = True
             mark.immortal = True
@@ -577,6 +579,43 @@ class FinalBossMixin:
             return dmg
         return dmg
 
+    def final_cleanup_after_defeat(self):
+        """梁文峰三阶段死亡后立刻清除所有存活信标、召唤小怪、危险区与弹幕，确保战斗正常胜利结算。"""
+        self.final_hazards = []
+        self.final_mark_collisions = []
+        self.final_reserved = None
+        if self.final_pull_edge is not None:
+            self.graph.remove_edge(self.final_pull_edge)
+            self.final_pull_edge = None
+        if self.final_player_edge is not None:
+            self.graph.remove_edge(self.final_player_edge)
+            self.final_player_edge = None
+        self.projectiles = []
+        for slot, mark in list(self.final_marks.items()):
+            if mark.alive:
+                mark.hp = 0.0
+                mark.alive = False
+                mark.hostile = False
+                mark.targetable = False
+                mark.data["final_hp"] = 0.0
+                mark.data["final_destroyed"] = True
+                mark.data["linked"] = False
+                mark.data["final_linked"] = False
+                self.graph.remove_node(mark)
+            if slot in self.final_state.marks:
+                self.final_state.marks[slot].hp = 0.0
+                self.final_state.marks[slot].alive = False
+                self.final_state.marks[slot].linked = False
+        for node in list(self.graph.nodes):
+            if node is self.final_boss or node is self.player_node or node.kind == "ROOT":
+                continue
+            if node.alive and node.hostile:
+                node.hp = 0.0
+                node.alive = False
+                node.hostile = False
+                self.graph.remove_node(node)
+        self.final_sync_ui_state()
+
     def final_damage_after(self, n, source=None):
         """在 hp 扣除后调用；返回 True 表示已接管死亡（不调用普通 kill_node）。"""
         if not getattr(self, "final_state", None) or not self.final_state.active:
@@ -595,8 +634,10 @@ class FinalBossMixin:
             if phase == FINAL_PHASE_COMPACT:
                 n.hp = 0.0
                 self.final_state.active = False
+                self.final_cleanup_after_defeat()
                 self.bus.emit(events.BATTLE_FINAL_BOSS_DEFEATED, node=n)
                 self.kill_node(n, source=source or "final")
+                self.check_clear()
                 return True
         return False
 

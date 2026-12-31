@@ -1,0 +1,26 @@
+{
+  "schema": 2,
+  "code": "l1_14_laser_corridor",
+  "title": "L1-14",
+  "cn": "防火墙弹幕试炼",
+  "zone": 2,
+  "danger": 4,
+  "boss": false,
+  "special_mode": "BULLET_DODGE",
+  "special_tier": 1,
+  "special_duration": 20.0,
+  "intro": "非战斗试炼：无需击杀敌人！在 20 秒内躲避节奏弹幕与扫频红光幕即可通关！",
+  "hint": "触碰绿色加速球可缩短 2.5s 并回血，穿过激光绿色缺口再减 2.0s！",
+  "objective": {
+    "mode": "ANNIHILATE",
+    "core_targets": []
+  },
+  "nodes": [
+    {"id": "scope", "kind": "ROOT", "p": [0.5, 0.08], "name": "SCOPE"},
+    {"id": "emit_c", "kind": "PYLON", "p": [0.50, 0.34], "name": "FIREWALL.CORE", "hp": 100, "special_emitter": true}
+  ],
+  "edges": [
+    ["scope", "emit_c", "STRONG"]
+  ],
+  "extra_waves": []
+}

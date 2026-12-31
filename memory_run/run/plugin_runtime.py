@@ -38,6 +38,7 @@ STAT_KEYS = (
     "write_damage", "card_damage", "all_damage", "max_hp", "speed",
     "hand_limit", "memory_capacity", "card_work_cost", "card_uses",
     "shop_price", "merge_cost", "revert_cost", "dodge_chance",
+    "atk", "crit_rate", "crit_dmg",
 )
 CONDITION_KEYS = (
     "hp_pct", "hp", "quality", "dead_cells", "shards", "gop", "hand_size",
