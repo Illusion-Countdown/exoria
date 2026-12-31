@@ -108,6 +108,31 @@ def draw_enemy_showcase(screen, kind, cx, cy, size=290, accent=AMBER, active=Tru
             drawn = bool(enemy_art.draw_preview(screen, art_kind, int(cx), int(cy + bob), int(size * 0.86)))
         except Exception:
             drawn = False
+    if not drawn and art_kind in ("LEAK", "POPUP"):
+        x, y = int(cx), int(cy + bob)
+        ink = (10, 18, 28)
+        if art_kind == "LEAK":
+            for i in range(3):
+                for j in range(3):
+                    if i + j >= 4:
+                        continue
+                    cell = pygame.Rect(x - 95 + 65*i, y - 95 + 65*j, 55, 55)
+                    pygame.draw.rect(screen, dim(ring_col, .35), cell, border_radius=8)
+                    pygame.draw.rect(screen, ring_col, cell, 3, border_radius=8)
+            for dx, dy, side in [(39, 42, 27), (85, 60, 20), (52, 94, 15), (85, 114, 10)]:
+                pygame.draw.rect(screen, ring_col, (x+dx, y+dy, side, side))
+        else:
+            for offset in (-36, 0, 36):
+                r = pygame.Rect(x-86+offset, y-66+offset, 172, 132)
+                pygame.draw.rect(screen, ink, r, border_radius=9)
+                pygame.draw.rect(screen, ring_col, r, 4, border_radius=9)
+                pygame.draw.line(screen, ring_col, (r.x, r.y+28), (r.right, r.y+28), 3)
+                for k in (14, 28, 42):
+                    pygame.draw.circle(screen, ring_col, (r.x+k, r.y+14), 4)
+            for k in (-1, 1):
+                pygame.draw.line(screen, ring_col, (r.centerx-23, r.centery+14-k*23),
+                                 (r.centerx+23, r.centery+14+k*23), 9)
+        return
     if not drawn:
         # 未知/抽象系统实体时用精致终端节点芯片占位
         box = pygame.Rect(int(cx - 72), int(cy + bob - 72), 144, 144)

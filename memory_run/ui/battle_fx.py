@@ -200,6 +200,8 @@ class BattleFx:
     def _card_cast(self, p):
         card, n, work = p["card"], p["player"], p["work"]
         # 左上角“上一次使用”的牌面：纯表现，不改战斗状态
+        if hasattr(getattr(self.fx, 'marks', None), 'emit'):
+            self.fx.marks.emit((n.x, n.y), self.girl_id == 'claude', card.color)
         self.fx.last_cast_card = card
         self.fx.last_cast_ms = pygame.time.get_ticks()
         self.fx.add_flash(0.04, card.color, 10)
@@ -699,7 +701,8 @@ class BattleFx:
     def _write_hit(self, p):
         if p["hit"]:
             col = (255, 179, 65) if self.girl_id == "claude" else CYAN
-            self.fx.add_flash(0.022, col, 16)
+            if p.get("end") is not None and hasattr(getattr(self.fx, 'marks', None), 'emit'):
+                self.fx.marks.emit(p["end"], self.girl_id == "claude")
             self.fx.add_shake(2.4, 11)
             tgt = p.get("target") or p.get("node")
             if tgt is not None and hasattr(tgt, "x"):

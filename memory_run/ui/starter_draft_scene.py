@@ -19,6 +19,10 @@ def _fading_line(screen, x, y, w, col, peak=160):
     screen.blit(s, (int(x), int(y)))
 
 
+def confirm_rect():
+    return pygame.Rect(W-220-440, H-159, 440, 78)
+
+
 def draw_starter_draft(screen, choices, picked, t=0.0, mouse=None, layer="runtime"):
     """绘制奖励风格的初始 3 选 2 选牌界面；返回 {'cards': {i: Rect}, 'confirm': Rect|None, 'back': Rect}。"""
     choices = list(choices or [])[:3]
@@ -48,10 +52,10 @@ def draw_starter_draft(screen, choices, picked, t=0.0, mouse=None, layer="runtim
     _fading_line(screen, x, y + 184, w, primary, peak=170)
 
     # 中央 3 张大号竖版实体卡牌（悬浮抬升 + 玻璃斜向流光 + 选中编号徽标）
-    cw, ch, gap = 368, 506, 78
+    cw, ch, gap = 466, 654, 86
     total_w = len(choices) * cw + max(0, len(choices) - 1) * gap
     start_x = (W - total_w) // 2
-    cy = 428
+    cy = 400
     card_rects = {}
     hovered_key = None
     for i, key in enumerate(choices):
@@ -62,6 +66,7 @@ def draw_starter_draft(screen, choices, picked, t=0.0, mouse=None, layer="runtim
         hov = mouse is not None and cr.collidepoint(mouse)
         if hov:
             hovered_key = key
+            hovered_rect = cr
         lift = ui_feel.FX.spring(("starter_card", i), hov or selected, speed=18.0)
         draw_r = cr.move(0, -int(round(18 * lift))) if lift > 0.01 else cr
         if selected:
@@ -76,10 +81,17 @@ def draw_starter_draft(screen, choices, picked, t=0.0, mouse=None, layer="runtim
         ui_feel.FX.draw_sheen(screen, draw_r, ("starter_card", i), hov, radius=18)
         # 底部按键提示
         blit_text(screen, "[%d]  %s" % (i + 1, "已选择 · 点击取消" if selected else "点击选择"),
-                  (draw_r.centerx, draw_r.bottom + 34), 17,
+                  (draw_r.centerx, draw_r.bottom + 42), 23,
                   amber if selected else ((220, 238, 250) if hov else (142, 168, 190)),
                   bold=selected or hov, anchor="center")
 
+    for j in range(2):
+        cx, cy = W // 2 - 35 + 70*j, 1190
+        points = [(cx, cy-19), (cx+19, cy), (cx, cy+19), (cx-19, cy)]
+        filled = j < len(picked)
+        if filled:
+            glow(screen, cx, cy, 54, amber, .4)
+        pygame.draw.polygon(screen, amber if filled else dim(primary, .55), points, 0 if filled else 2)
     # 底部操作条（左下返回入口 + 右下确认出发）
     btn_y = H - 156
     back_r = pygame.Rect(x, btn_y, 260, 72)
@@ -93,7 +105,7 @@ def draw_starter_draft(screen, choices, picked, t=0.0, mouse=None, layer="runtim
               WHITE if bhov else (188, 210, 228), bold=True, anchor="center")
 
     confirm_w, confirm_h = 440, 78
-    confirm_r = pygame.Rect(x + w - confirm_w, btn_y - 3, confirm_w, confirm_h)
+    confirm_r = confirm_rect()
     ready = len(picked) == 2
     chov = mouse is not None and confirm_r.collidepoint(mouse)
     cs = pygame.Surface((confirm_w, confirm_h), pygame.SRCALPHA)
@@ -120,6 +132,6 @@ def draw_starter_draft(screen, choices, picked, t=0.0, mouse=None, layer="runtim
     if hovered_key and mouse is not None:
         tip = card_tooltip_data(hovered_key)
         if tip:
-            draw_tooltip(screen, mouse, tip)
+            draw_tooltip(screen, mouse, tip, avoid=hovered_rect)
 
     return {"cards": card_rects, "confirm": confirm_out, "back": back_r}

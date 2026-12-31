@@ -164,8 +164,8 @@ def draw_hud(screen, b):
     # 放在顶部中央偏右空位（或无 objective 时置中，有 objective 时放其正下方不重叠）
     has_obj = bool(getattr(b, "objective_state", None)
                    and str(b.objective_state.get("mode", "ANNIHILATE")).upper() != "ANNIHILATE")
-    rx = 620 if not has_obj else 45
-    ry = 14 if not has_obj else 544
+    rx = 620 if not has_obj else 41
+    ry = 14 if not has_obj else 604
     rw = 456 if not has_obj else 388
     rh = 54
     rect = pygame.Rect(rx, ry, rw, rh)

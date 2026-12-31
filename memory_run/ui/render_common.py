@@ -12,6 +12,7 @@ from memory_run.core.model import STRONG, WEAK, DANGLING
 from memory_run.core.cards import CARD_DEFS, SHAPE_NAMES, RARITY_CN
 from memory_run.content import GIRLS
 from memory_run.ui.fx import ScreenPost, draw_rings, draw_sparks, draw_floaters
+from memory_run.ui.pilot_rim import draw_rim
 from memory_run.ui import deepseek_art
 from memory_run.ui import claude_art
 
@@ -296,7 +297,7 @@ def draw_girl(screen, cx, cy, scale=1.0, color=CYAN, hair=(58, 178, 220),
               mood=0, t=0.0, portrait=False, alpha=255, gid="deepseek",
               facing="down", moving=False, pose=None, pose_t=None, once=None,
               weapon=None, weapon_angle=0.0, weapon_anchor="hand",
-              weapon_offset=(0.0, 0.0), info=None):
+              weapon_offset=(0.0, 0.0), info=None, rim=False):
     """AI 娘：aboutme-pets 的桌宠立绘 / 动作帧，或 DeepSeek / Claude 的新图集。
 
     portrait=True 用 avatar 大图（标题、选人）；
@@ -334,7 +335,7 @@ def draw_girl(screen, cx, cy, scale=1.0, color=CYAN, hair=(58, 178, 220),
 
     # 战斗里的朝向与动作
     derived = pose is None          # 没显式指定时按朝向/移动推导
-    flip = (facing == "right")
+    flip = facing == "right" or (gid == "deepseek" and pose == "shoot" and facing.endswith("_right"))
     if derived:
         if facing in ("left", "right"):
             pose = "side"
@@ -375,10 +376,10 @@ def draw_girl(screen, cx, cy, scale=1.0, color=CYAN, hair=(58, 178, 220),
     pos = None
     if gid == "deepseek":
         # 多行动作图集：按 frames.json 的 rect/pivot 取帧，向右时镜像并翻转 pivot。
-        ds_idx = deepseek_art.frame_index(pose, t_anim, fps=fps,
+        ds_idx = deepseek_art.frame_index(pose, t_anim,
                                           once=one_shot)
         ds_frame = deepseek_art.frame_for(pose, t_anim, h, flip=flip,
-                                          fps=fps, once=one_shot)
+                                          once=one_shot)
         if ds_frame is not None:
             frame, pivot = ds_frame
             pos = (int(round(foot[0] - pivot[0])),
@@ -405,6 +406,8 @@ def draw_girl(screen, cx, cy, scale=1.0, color=CYAN, hair=(58, 178, 220),
     if weapon is not None and weapon_anchor == "back":
         draw_weapon(screen, weapon, 0.0, weapon_offset, cx, cy, s, flip,
                     rotate=False)
+    if rim and alpha >= 255:
+        draw_rim(screen, frame, pos)
     if alpha < 255:
         tmp = frame.copy()
         tmp.set_alpha(int(alpha))

@@ -5,6 +5,7 @@
 复用现有游戏美术资源（自机高清立绘 + enemy_art 真实敌人/进程图集 + tooltip 悬浮预览）。
 """
 import pygame
+from memory_run.ui import npc_art
 
 from memory_run.const import (
     W, H, WHITE, DIM, CYAN, AMBER, GREEN, GOLD, PURPLE, RED, MAGENTA,
@@ -327,11 +328,12 @@ def _button(screen, rect, label, color, enabled=True, selected=False, size=24, h
     return r
 
 
-def _stage_bg(screen, run, accent, t):
+def _stage_bg(screen, run, accent, t, content=None):
     layer = "runtime"
     if run is not None and getattr(run, "map", None) is not None:
         layer = str((getattr(run.map, "data", None) or {}).get("layer") or "runtime")
-    screen.blit(R.background(layer), (0, 0))
+    from .branch_art import district, setting
+    screen.blit(district(setting(content,accent==PUNISH_COLOR)) or R.background(layer),(0,0))
     veil = pygame.Surface((W, H), pygame.SRCALPHA)
     veil.fill((4, 8, 15, 110))
     screen.blit(veil, (0, 0))
@@ -374,14 +376,14 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
         max_h = 840
         right_cx = 2195
         right_cy = 600
-        right_size = 310
+        right_size = 495
     else:
         left_cx = 560
         foot_y = 1096
-        max_h = 790
+        max_h = 861
         right_cx = 1960
-        right_cy = 565
-        right_size = 300
+        right_cy = 619
+        right_size = 650
 
     dialogue_ui.draw_pilot_stage(
         screen, girl_id=gid, cx=left_cx, foot_y=foot_y,
@@ -396,18 +398,24 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
                 with_whale=False, t=t,
             )
             plate_y = foot_y - 36
+        elif npc_art.draw(
+            screen, npc_name, pygame.Rect(right_cx - 310, foot_y - max_h, 620, max_h - 60),
+            active=speaking_side in ("right", "both"),
+        ):
+            plate_y = foot_y - 36
         else:
             dialogue_ui.draw_enemy_showcase(
                 screen, npc_kind, cx=right_cx, cy=right_cy,
                 size=right_size, accent=accent,
                 active=(speaking_side in ("right", "both")), t=t,
             )
-            plate_y = right_cy + 196
+            plate_y = right_cy + int(right_size*.63)
         if npc_name:
             # 去框化透明排版名牌（告别偷懒矩形框：柔和暗雾 + 大字主名 + 细光丝 + 概念副注）
             concept = _npc_concept(session.content)
             pw = max(280, int(text_w(npc_name, 25, bold=True)) + 64,
                      int(text_w(concept, 14)) + 56 if concept else 0)
+            plate_y = min(plate_y, 1190 if foot_y>1100 else 1045)
             ph = 76 if concept else 48
             mist = pygame.Surface((pw, ph), pygame.SRCALPHA)
             for mx in range(pw):
@@ -548,7 +556,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
         return reward_gallery.draw(screen, session, run, t,
                                    effects_text, _localize_log, mouse=mouse)
     accent = PUNISH_COLOR if session.kind == "punishment" else EVENT_COLOR
-    _stage_bg(screen, run, accent, t)
+    _stage_bg(screen, run, accent, t, session.content)
     _header(screen, session, run, accent)
 
     ui = {
@@ -648,6 +656,8 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
                 mouse=mouse,
             )
             ui["options"].append(cr)
+            if errors:
+                ui.setdefault("_disabled", []).append((cr, errors[0]))
             for chip_rect, tip_data in chips:
                 ui["preview_chips"].append((chip_rect, tip_data))
                 if mouse is not None and chip_rect.collidepoint(mouse):

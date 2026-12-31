@@ -6,7 +6,7 @@
 - 新精英 3 种（SPLITTER / GATE / LOH）优先用 ``v09/elites/elite.png``
   的 elite[0..8]；缺图、坏帧或索引不可用时回退 v06 的 elite[0..8]，
   再不行才交给几何占位。
-- 旧 7 种没有专属 v06 图，仍走 ``LEGACY_V06_ART`` 的临时占位；
+- 旧敌人缺图时走 ``LEGACY_V06_ART`` 的临时占位；
   旧金色 small 图集（fragment/null/deadlock/virus/wild）已退出战斗与预览。
 
 本模块只负责按矩形取帧、缩放、锚点与受击闪白，不推进战斗状态。
@@ -17,6 +17,7 @@ import pathlib
 from types import SimpleNamespace
 
 import pygame
+from . import combat_pose, new_boss_art
 
 # 旧敌人先用 v06 新图集占位（按旧金色形象的近似分组）：
 # 碎片 → SHORT、空指针 → MARKSMAN、死锁 → GATE、病毒 → BRUTE、Boss → LOH。
@@ -312,17 +313,73 @@ def _v06_blit(surf, frame, x, y, flash=0.0, angle=None):
 
 def draw_v06_legacy(surf, n, x, y):
     """给旧敌人换上 v06 新图；缺素材/不是旧敌人时返回 False。"""
+    if n.kind == 'GC_CORE':
+        size = new_boss_art.elite_size(n) or max(1, round(n.r * 2))
+        closed = n.data.get('pylons_up', n.data.get('invuln', True))
+        img = new_boss_art.gc_frame(bool(closed), size)
+        if img is not None:
+            _v06_blit(surf, img, x, y, float(getattr(n, 'hit_flash', 0) or 0))
+            return True
     clip = legacy_v06_clip(n)
     if clip is None:
         return False
     sheet_name, index = clip
-    size = max(16, int(round(float(n.r) * 2.0)))
-    frame = _v06_frame(sheet_name, index, size)
+    size = new_boss_art.elite_size(n) or max(16, int(round(float(n.r) * 2.0)))
+    frame = None
+    if n.kind in _LEGACY_SIGNALS:
+        cell = _LEGACY_SIGNALS.index(n.kind)
+        frame = _signal_frame(cell + 6 * _legacy_v06_warning(n), size, legacy=True)
+    if frame is None:
+        frame = _v06_frame(sheet_name, index, size)
     if frame is None:
         return False
     flash = float(getattr(n, "hit_flash", 0.0) or 0.0)
     _v06_blit(surf, frame, x, y, flash)
     return True
+
+
+_LEGACY_SIGNALS = ("MINION", "PYLON", "WARD", "CYCLER", "ALLOCATOR", "QUANTIZER")
+_LEGACY_BOXES = (
+    ((75, 81, 384, 380), (273, 273)),
+    ((620, 32, 296, 460), (768, 242)),
+    ((1069, 72, 392, 395), (1265, 247)),
+    ((40, 640, 446, 259), (265, 771)),
+    ((540, 579, 428, 353), (725, 704)),
+    ((1026, 574, 474, 387), (1265, 769)),
+)
+
+
+def _signal_frame(index, size, legacy=False):
+    """The signal creatures share their silhouettes across warning states."""
+    name = "legacy_signal" if legacy else "signal"
+    key = (name, index, size)
+    if key in _V06_FRAMES:
+        return _V06_FRAMES[key]
+    sheet = _v06_sheet(name)
+    if sheet is None or sheet.get_size() != ((1536, 1024) if legacy else (2172, 724)):
+        return None
+    # Crop boxes and data-core positions in atlas pixels.
+    boxes = _LEGACY_BOXES if legacy else (
+        ((48, 165, 456, 410), (336, 375)),
+        ((587, 138, 455, 431), (819, 389)),
+        ((1128, 118, 459, 478), (1357, 359)),
+        ((1699, 148, 409, 406), (1903, 356)),
+    )
+    box, core = boxes[index % len(boxes)]
+    target = pygame.Rect(box).fit((0, 0, size, size))
+    frame = pygame.transform.smoothscale(sheet.subsurface(box), target.size)
+    if index >= len(boxes):
+        # Expand the red bit into a white target before the existing hit flash.
+        x = round((core[0] - box[0]) * target.w / box[2])
+        y = round((core[1] - box[1]) * target.h / box[3])
+        r = max(2, round(size * .068))
+        step = max(1, round(size * .018))
+        for radius, color in ((r+2*step, (39, 16, 51)), (r+step, (255, 158, 54)),
+                              (r, (255, 255, 239))):
+            pygame.draw.rect(frame, color, (x-radius, y-radius, radius*2, radius*2),
+                             border_radius=step)
+    _V06_FRAMES[key] = frame
+    return frame
 
 
 def draw_v06_common(surf, n, x, y, angle=None):
@@ -336,7 +393,7 @@ def draw_v06_common(surf, n, x, y, angle=None):
         return False
     sheet_name, index = clip
     size = max(16, int(round(float(n.r) * 2.0)))
-    frame = _v06_frame(sheet_name, index, size)
+    frame = _signal_frame(index, size) or _v06_frame(sheet_name, index, size)
     if frame is None:
         return False
     flash = float(getattr(n, "hit_flash", 0.0) or 0.0)
@@ -354,8 +411,22 @@ def draw_v06_new_elite(surf, n, x, y, battle=None):
     if clip is None:
         return False
     size = max(16, int(round(float(n.r) * 2.0)))
+    if getattr(battle, "graph", None) is not None:
+        size = new_boss_art.elite_size(n) or size
     _sheet_name, index = clip
     frame = _v09_elite_frame(index, size)
+    if frame is not None and battle is not None:
+        group = {0: 3, 3: 4, 6: 5, 7: 5, 8: 5}.get(index)
+        mode = n.data.get("loh_mode") if group == 5 else None
+        remaining = (n.data.get("heavy_windup", 0) if group == 5
+                     else getattr(n, "timers", {}).get("atk", 0))
+        pose = combat_pose.cast(n, getattr(battle, "time", 0), group,
+                                remaining or 0, size, mode)
+        if pose:
+            img, px, py = pose
+            _v06_blit(surf, img, x + size / 2 - px, y + size / 2 - py,
+                      float(getattr(n, "hit_flash", 0.0) or 0.0))
+            return True
     if frame is not None:
         _v06_blit(surf, frame, x, y,
                   float(getattr(n, "hit_flash", 0.0) or 0.0))
@@ -380,7 +451,7 @@ def draw_preview(surf, kind, x, y, size, facing=None, gate_locks=2):
     让预览与战斗首帧一致；选关缩略图等未知初始状态时沿用双锁。
     """
     node = SimpleNamespace(
-        kind=kind, r=max(1.0, float(size) / 2.0), data={}, timers={},
+        kind=kind, preview_only=True, r=max(1.0, float(size) / 2.0), data={}, timers={},
         hit_flash=0.0,
     )
     if kind in LEGACY_V06_KINDS and draw_v06_legacy(surf, node, x, y):

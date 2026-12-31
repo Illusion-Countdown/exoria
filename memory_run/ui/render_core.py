@@ -19,6 +19,7 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
             pygame.draw.line(self.pixel_overlay, (0, 0, 0, 26),
                              (xx, 0), (xx, H), 1)
         self.bg = self._make_bg()
+        self._warm_board = None
         # 不透明离屏世界画布：仅低画质（band>=1）需要缩放时使用；满画质直绘 screen 零中转
         self.world = pygame.Surface((W, H))
         # 预分配三档低画质复用缓冲（零每帧 2K 内存分配 / 零 2K smoothscale）
@@ -111,6 +112,8 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
         for i in range(-8, 28):
             x = i * 96
             pygame.draw.line(s, (10, 19, 27), (x, 0), (x + 260, H), 1)
+        from .memory_board import etch
+        etch(s)
         # 战场有效区四隅柔和角标框，提升空间层次感
         ax, ay, ar, ab = PLAY.x, PLAY.y, PLAY.right, PLAY.bottom
         pygame.draw.rect(s, (22, 44, 58), PLAY, 1)
@@ -134,6 +137,13 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
     # ------------------------------------------------------------ 主绘制
 
     def draw(self, screen, b, mouse, dt=0.0):
+        warm = getattr(b.run,"girl_id",None) == "claude"
+        if self._warm_board != warm:
+            from .flight_deck import engrave
+            if self._warm_board is not None:
+                self.bg = self._make_bg()
+            engrave(self.bg, warm)
+            self._warm_board = warm
         self._ensure_converted()
         self.t += dt
         self.hand_rects = []

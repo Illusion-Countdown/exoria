@@ -18,6 +18,7 @@ from pathlib import Path
 import pygame
 
 from memory_run.const import GOLD, WHITE
+from .pilot_rim import draw_rim
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSET_DIR = ROOT / "assets" / "claude"
@@ -253,24 +254,26 @@ def _blit(screen, surf, pos, alpha=255):
 
 
 def draw_frame(screen, action, index, anchor, target_height, flip=False,
-               alpha=255):
+               alpha=255, rim=False):
     got = frame_surface(action, index, target_height, flip=flip)
     if got is None:
         return None
     surf, pivot = got
     pos = (int(round(anchor[0] - pivot[0])),
            int(round(anchor[1] - pivot[1])))
+    if rim and alpha >= 255:
+        draw_rim(screen, surf, pos)
     _blit(screen, surf, pos, alpha)
     return pygame.Rect(pos, surf.get_size())
 
 
 def draw_action(screen, action, anchor, t, target_height, flip=False,
-                loop=None, alpha=255):
+                loop=None, alpha=255, rim=False):
     if _spec(action) is None:
         return None
     idx = frame_index(action, t, loop=loop)
     return draw_frame(screen, action, idx, anchor, target_height,
-                      flip=flip, alpha=alpha)
+                      flip=flip, alpha=alpha, rim=rim)
 
 
 # ---------------------------------------------------------------- 战斗表现
@@ -324,7 +327,7 @@ def _action_is_active(b, action):
 
 
 def draw_actor(screen, b, x, y, scale, t=0.0, facing="down", moving=False,
-               alpha=255, pose=None, pose_t=0.0):
+               alpha=255, pose=None, pose_t=0.0, rim=False):
     """绘制 Claude 战斗本体；返回可用于点击的副本卡屏幕矩形（或 None）。
 
     ``pose`` / ``pose_t`` 沿用现有渲染层的倒地与受击约定；其余动作由
@@ -369,7 +372,7 @@ def draw_actor(screen, b, x, y, scale, t=0.0, facing="down", moving=False,
         k, at = IDLE, now
         flip = idle_flip
 
-    draw_action(screen, k, foot, at, h, flip=flip, alpha=alpha)
+    draw_action(screen, k, foot, at, h, flip=flip, alpha=alpha, rim=rim)
 
     # 金笔尖 / 攻击线 / spark：只跟随当前 write 帧的 origin。
     cancelled = getattr(b, "claude_fx_cancel", -9999.0) == start

@@ -3,6 +3,7 @@
 import math
 
 import pygame
+from . import branch_art as route_art
 
 from memory_run.const import (
     W, H, WHITE, DIM, DIM2, CYAN, AMBER, GREEN, GOLD, PURPLE,
@@ -38,6 +39,7 @@ class MapSceneRedesign(_LegacyMapScene):
     # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
     # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
     WORLD_SCALE = 1.42
+    VERTICAL_SCALE = .68
     HIDE_UNVISITED_EVENTS = True
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
@@ -95,12 +97,13 @@ class MapSceneRedesign(_LegacyMapScene):
         r = self._view_rect()
         nx, ny = self._norm.get(cid, (0.5, 0.5))
         span_x = r.w * 0.94 * self.zoom * self.WORLD_SCALE
-        span_y = r.h * 0.86 * self.zoom * self.WORLD_SCALE
+        span_y = r.h * self.VERTICAL_SCALE * self.zoom * self.WORLD_SCALE
         return (r.centerx + self.pan_x + (nx - 0.5) * span_x,
                 r.centery + self.pan_y + (ny - 0.5) * span_y)
 
     def _node_radius(self, cid):
-        base = 22.0 * self.zoom
+        kind = self.map.commits[cid].get("type")
+        base = max(16., (47 if kind in ("guardian","boss") else 33) * self.zoom)
         if cid == self.hover or cid == self.selected:
             return base * 1.22
         return max(12.0, base)
@@ -111,7 +114,7 @@ class MapSceneRedesign(_LegacyMapScene):
         r = self._view_rect()
         nx, ny = self._norm[cid]
         dx = (nx - 0.5) * r.w * 0.94 * self.zoom * self.WORLD_SCALE
-        dy = (ny - 0.5) * r.h * 0.86 * self.zoom * self.WORLD_SCALE
+        dy = (ny - 0.5) * r.h * self.VERTICAL_SCALE * self.zoom * self.WORLD_SCALE
         self.pan_x = (r.left + r.w * 0.24) - (r.centerx + dx)
         self.pan_y = r.centery - (r.centery + dy)
         self._clamp_pan()
@@ -130,6 +133,9 @@ class MapSceneRedesign(_LegacyMapScene):
     def _node_at(self, pos):
         if not self._view_rect().collidepoint(pos):
             return None
+        if ((self.left_open and self._left_panel_rect.collidepoint(pos)) or
+                (self.right_open and self._right_panel_rect.collidepoint(pos))):
+            return None
         best, best_d = None, None
         for cid in self.map.commits:
             x, y = self._node_screen(cid)
@@ -145,17 +151,17 @@ class MapSceneRedesign(_LegacyMapScene):
             self.pan_x = self.pan_y = 0.0
             return
         span_x = r.w * 0.94 * self.zoom * self.WORLD_SCALE
-        span_y = r.h * 0.86 * self.zoom * self.WORLD_SCALE
+        span_y = r.h * self.VERTICAL_SCALE * self.zoom * self.WORLD_SCALE
         xs = [(nx - 0.5) * span_x for nx, _ in self._norm.values()]
         ys = [(ny - 0.5) * span_y for _, ny in self._norm.values()]
-        margin_x = max(70.0, r.w * 0.035)
-        margin_y = max(55.0, r.h * 0.04)
+        margin_x = max(202.0, r.w * 0.08)
+        margin_y = max(120.0, r.h * 0.09)
 
         def clamp_axis(values, center, view_start, view_end, margin, current):
             world_lo = center + min(values)
             world_hi = center + max(values)
             if world_hi - world_lo + 2 * margin <= view_end - view_start:
-                return 0.0
+                return (view_start+view_end-world_lo-world_hi)*.5
             lo = view_end - margin - world_hi
             hi = view_start + margin - world_lo
             return max(lo, min(hi, current))
@@ -237,7 +243,7 @@ class MapSceneRedesign(_LegacyMapScene):
         bw, bh = 196, 64
         # 左侧浮层展开时，整备按钮平滑避让到左浮层右侧，不被盖住。
         left_edge = int(round(r.x + 20 + (546 - (r.x + 20)) * WFX.ease_out_cubic(self._left_anim)))
-        return pygame.Rect(left_edge, int(r.bottom - bh - 18), bw, bh)
+        return pygame.Rect(left_edge, H - bh - 25, bw, bh)
 
     def _action_at(self, pos):
         for key, rect in self._action_rects.items():
@@ -415,12 +421,8 @@ class MapSceneRedesign(_LegacyMapScene):
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-        dist = max(1.0, math.hypot(dx, dy))
-        nx, ny = -dy / dist, dx / dist
-        sign = 1 if idx % 2 == 0 else -1
-        amp = min(44.0, max(10.0, dist * .16)) * sign * self.zoom
-        c1 = (p0[0] + dx * .28 + nx * amp, p0[1] + dy * .28 + ny * amp)
-        c2 = (p0[0] + dx * .72 - nx * amp * .72, p0[1] + dy * .72 - ny * amp * .72)
+        c1 = (p0[0]+dx*.57,p0[1])
+        c2 = (p1[0]-dx*.57,p1[1])
         pts = []
         for i in range(29):
             t = i / 28.0
@@ -433,6 +435,9 @@ class MapSceneRedesign(_LegacyMapScene):
     def _draw_map(self, screen):
         th = self._theme
         primary, second = th["primary"], th["secondary"]
+        from . import expedition_art as art
+        view = self._view_rect()
+        screen.blit(art.grid_field(view.size,primary),view)
         links = list(self.map._links())
         reachable_set = set(self.map.reachable())
         # 底层 glow 边
@@ -474,9 +479,10 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (255, 248, 224), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             elif next_edge:
-                pygame.draw.aalines(screen, primary, False, pts)
-                pygame.draw.lines(screen, dim(primary, 0.78), False, pts,
-                                  max(2, int(round(2.4 * self.zoom))))
+                width = max(3, round(3.8 * self.zoom))
+                pygame.draw.lines(screen, (9, 22, 36), False, pts, width + 4)
+                pygame.draw.lines(screen, primary, False, pts, width)
+                pygame.draw.aalines(screen, (207, 255, 250), False, pts)
                 if len(pts) >= 2:
                     frac = (float(getattr(self, "t", 0.0) or 0.0) * 0.58 + idx * 0.17) % 1.0
                     pos_f = frac * (len(pts) - 1)
@@ -489,10 +495,15 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (240, 252, 255), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             else:
-                col = dim(primary, .28 if kind == "path" else .20)
-                pygame.draw.lines(screen, col, False, pts, max(1, int(round(1.5 * self.zoom))))
+                col = dim(primary, .64 if kind == "path" else .48)
+                pygame.draw.lines(screen, col, False, pts, max(2, int(round(3 * self.zoom))))
         # 节点
-        commit_order = list(self.map.commits)
+        commit_order = sorted(self.map.commits, key=lambda c: (c==self.map.head, c==self.hover))
+        if self.right_open:
+            view.width=self._right_panel_rect.left-8-view.left
+        if self.left_open:
+            view.left=self._left_panel_rect.right+8
+            view.width=(self._right_panel_rect.left-8 if self.right_open else self._view_rect().right)-view.left
         for cid in commit_order:
             c = self.map.commits[cid]
             kind = c.get("type", "battle")
@@ -508,11 +519,12 @@ class MapSceneRedesign(_LegacyMapScene):
                 pulse_m = 0.65 + 0.35 * math.sin(float(getattr(self, "t", 0.0) or 0.0) * 3.8)
                 glow(screen, int(x), int(y), int(rr * 2.2), GOLD, 0.24 * pulse_m)
                 pygame.draw.circle(screen, GOLD, (int(x), int(y)), int(rr + 8), 2)
-            if active:
+            if active or kind in ("boss","guardian","shop"):
                 glow(screen, int(x), int(y), int(rr * 2.4), col, .46 if state != "head" else .58)
-            fill = mix((7, 14, 24), col, .30 if active else .18)
+            art.node(screen,x,y,rr,col,kind,active,self.t,state=="head")
+            fill = mix((4, 9, 19), col, .12 if active else .045)
             pygame.draw.circle(screen, fill, (int(x), int(y)), int(rr))
-            pygame.draw.circle(screen, dim(col, .86 if active else .52),
+            pygame.draw.circle(screen, dim(col, .98 if active else .74),
                                (int(x), int(y)), int(rr), max(2, int(round(2.4 * self.zoom))))
             if state == "head":
                 pygame.draw.circle(screen, col, (int(x), int(y)), int(rr * 1.45),
@@ -521,8 +533,8 @@ class MapSceneRedesign(_LegacyMapScene):
                                 pygame.Rect(int(x - rr * 1.70), int(y - rr * 1.70),
                                             int(rr * 3.4), int(rr * 3.4)),
                                 -0.95, 3.35, max(2, int(round(2.4 * self.zoom))))
-            R.draw_type_icon(screen, kind, x, y, rr * .56,
-                             dim(col, .98 if active else .62), max(2, int(round(2 * self.zoom))))
+            route_art.icon(screen, kind, x, y, rr * .97,
+                             dim(col, 1.0 if active else .84), max(2, int(round(2 * self.zoom))))
             if state == "cleared":
                 bx, by = x + rr * .72, y + rr * .72
                 br = max(6, int(8 * self.zoom))
@@ -543,8 +555,14 @@ class MapSceneRedesign(_LegacyMapScene):
             size = 24 if is_head else (19 if kind in ("shop", "boss", "guardian") else 17)
             size = max(13, int(round(size * min(1.0, max(.62, self.zoom)))))
             col_txt = (245, 250, 255) if is_head else (dim(col, .98) if state in ("reachable", "cleared") else (190, 205, 218))
-            ly = y + rr + 9 * self.zoom
+            if not view.collidepoint(x,y):
+                continue
+            ly = y + rr * (1.75 if is_head else 1.28) + 13
+            if ly + size + 10 > view.bottom:
+                ly = y - rr*1.75 - size - (42 if is_head else 18)
             tw = text_w(title, size, bold=is_head)
+            margin = tw/2 + 16
+            x = max(view.left+margin, min(view.right-margin,x))
             if is_head:
                 pr = pygame.Rect(int(x - tw / 2 - 11), int(ly - 4), int(tw + 22), size + 12)
                 panel(screen, pr, fill=(9, 20, 31), line=dim(col, .62), radius=10, width=1, alpha=228)
@@ -554,9 +572,10 @@ class MapSceneRedesign(_LegacyMapScene):
                 panel(screen, pr, fill=(4, 10, 18), line=None, radius=7, width=0, alpha=135)
             blit_text(screen, title, (x, ly), size, col_txt, bold=is_head, anchor="midtop", shadow=1)
             if is_head:
+                x = max(view.left+58,min(view.right-58,self._node_screen(cid)[0]))
                 badge = "当前 HEAD"
                 bw = text_w(badge, 13, mono=False)
-                by = y - rr * 1.72 - 26
+                by = max(view.top+4,y - rr * 1.72 - 30)
                 pr = pygame.Rect(int(x - bw / 2 - 10), int(by), int(bw + 20), 22)
                 panel(screen, pr, fill=(8, 22, 31), line=dim(col, .62), radius=11, width=1, alpha=235)
                 blit_text(screen, badge, (x, by + 11), 13, col, anchor="center")
@@ -632,7 +651,7 @@ class MapSceneRedesign(_LegacyMapScene):
         th = self._theme
         primary = th["primary"]
         x, y, w, h = 52, 152, 470, 1130
-        R.draw_panel(screen, pygame.Rect(x, y, w, h), primary, alpha=226, radius=30)
+        R.draw_panel(screen, pygame.Rect(x, y, w, h), primary, alpha=245, radius=30)
         blit_text(screen, "LEGEND  //  路线图例", (x + 34, y + 33), 13, primary,
                   bold=True, anchor="midleft")
         blit_text(screen, "图例与操作", (x + 34, y + 78), 33, (244, 249, 255),
@@ -654,7 +673,7 @@ class MapSceneRedesign(_LegacyMapScene):
             pr = pygame.Rect(x + 28, yy, 60, 34)
             panel(screen, pr, fill=mix((10, 22, 35), col, .20), line=mix((24, 40, 55), col, .56),
                   radius=17, width=1, alpha=255)
-            R.draw_type_icon(screen, kind, x + 58, yy + 17, 11, col, 2)
+            route_art.icon(screen, kind, x + 58, yy + 17, 19, col, 2)
             blit_text(screen, R.TYPE_CN.get(kind, kind), (x + 108, yy + 17), 22, (232, 241, 249),
                       bold=True, anchor="midleft")
             blit_text(screen, descs[kind], (x + 213, yy + 17), 15, (152, 174, 194), anchor="midleft")
@@ -674,7 +693,7 @@ class MapSceneRedesign(_LegacyMapScene):
             else:
                 pygame.draw.circle(screen, col, (sx + 6, yy), 6)
             blit_text(screen, name, (sx + 21, yy), 17, (190, 203, 218), anchor="midleft")
-            sx += 21 + int(text_w(name, 18)) + 24
+            sx += 21 + int(text_w(name, 17)) + 12
         yy += 52
         pygame.draw.line(screen, (42, 64, 82), (x + 32, yy), (x + w - 32, yy), 1)
         yy += 30
@@ -702,7 +721,10 @@ class MapSceneRedesign(_LegacyMapScene):
         info = node_preview_info(commit, revealed=(cid in self.map.cleared))
         kind = commit.get("type", "event")
         col = R.TYPE_COLOR.get(kind, primary)
-        R.draw_panel(screen, pygame.Rect(x, y, w, h), primary, alpha=228, radius=30)
+        R.draw_panel(screen, pygame.Rect(x, y, w, h), primary, alpha=246, radius=30)
+        art = route_art.vignette(kind)
+        if art:
+            screen.blit(art,(x+11,y+12))
         blit_text(screen, "NODE PREVIEW  //  " + str(kind).upper(), (x + 36, y + 33), 13,
                   primary, bold=True, anchor="midleft")
         # 收起箭头
@@ -715,9 +737,13 @@ class MapSceneRedesign(_LegacyMapScene):
         glow(screen, cx, cy, 90, col, .38)
         pygame.draw.circle(screen, (9, 20, 32), (cx, cy), rr)
         pygame.draw.circle(screen, dim(col, .86), (cx, cy), rr, 2)
-        R.draw_type_icon(screen, kind, cx, cy, rr * .60, col, 2)
+        route_art.header(screen,x,y,w,col)
+        route_art.icon(screen,kind,cx,cy,rr,col,2)
         title = info.get("title") or cid
-        blit_text(screen, title, (x + 144, y + 96), 36 if len(title) <= 11 else 31,
+        fs = 36
+        while fs>16 and text_w(title,fs,bold=True)>w-166:
+            fs -= 1
+        blit_text(screen, title, (x + 144, y + 96), fs,
                   (247, 251, 255), bold=True, anchor="midleft")
         sub_short = str(info.get("tag") or R.TYPE_CN.get(kind, "节点"))
         blit_text(screen, sub_short, (x + 145, y + 140), 15,
@@ -818,7 +844,7 @@ class MapSceneRedesign(_LegacyMapScene):
         # 动作按钮
         all_actions = self._preview_actions(cid)
         actions = [a for a in all_actions if a[0] != "enter"]
-        bottom_reserved = 126
+        bottom_reserved = 158
         cell_h, gap = 54, 12
         if actions:
             total_h = len(actions) * cell_h + (len(actions) - 1) * gap
@@ -830,6 +856,13 @@ class MapSceneRedesign(_LegacyMapScene):
                 panel(screen, r, fill=mix((10, 22, 34), btn_col, .26 if hover else .14),
                       line=dim(btn_col, .95), radius=15, width=2, alpha=240)
                 blit_text(screen, text, r.center, 18, WHITE if hover else btn_col, anchor="center")
+        free_bottom = yy_btn-16 if actions else y+h-150
+        if free_bottom - yy >= 140:
+            from .expedition_art import overview
+            height = min(294,free_bottom-yy-40)
+            blit_text(screen,"分支全貌   /   GIT TREE",(x+38,free_bottom-height-22),
+                      15,primary,bold=True,anchor="midleft")
+            overview(screen,pygame.Rect(x+38,free_bottom-height,w-76,height),self,cid)
         # 主按钮：确认进入（若可达）
         cta = None
         for key, text, btn_col in all_actions:
@@ -926,12 +959,13 @@ class MapSceneRedesign(_LegacyMapScene):
         self._right_anim = WFX.step_progress(self._right_anim, self.right_open, dt, instant=instant)
         self._action_rects = {}
         layer = str(self.map.data.get("layer") or "runtime")
-        screen.blit(R.background(layer), (0, 0))
+        screen.blit(route_art.scenery('branches',layer=='application') or R.background(layer),(0,0))
         old_clip = screen.get_clip()
         screen.set_clip(self._view_rect())
         self._draw_map(screen)
         screen.set_clip(old_clip)
         R.draw_hud(screen, self.run, self.map, layer)
+        route_art.route_bar(screen,self)
         if self._left_anim > 0.005:
             self._draw_panel_overlay(screen, self._left_panel_rect,
                                      self._draw_left_panel, self._left_anim, "midleft")
@@ -960,6 +994,9 @@ class MapSceneRedesign(_LegacyMapScene):
         screen.blit(line_s, (W // 2 - line_w // 2, ty_c + 20))
         self.prep_rect = self._calc_prep_rect()
         R.draw_prep_button(screen, self.prep_rect, self._theme)
+        from .expedition_art import overview
+        if not self.right_open:
+            overview(screen, pygame.Rect(W-508,H-110,396,94),self,self.map.head)
         # 底部操作提示：透明无框轻语
         hint = "拖动平移（空白处 / 中键）  ·  滚轮缩放  ·  F 聚焦当前  ·  点击节点展开详情"
         blit_text(screen, hint, (W // 2, H - 34), 15, (164, 192, 214),

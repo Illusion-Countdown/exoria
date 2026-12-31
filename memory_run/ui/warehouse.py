@@ -4,6 +4,7 @@ import math
 import os
 
 import pygame
+from . import item_art, expedition_art as art
 
 from memory_run.const import W, H, WHITE, dim, mix, blit_text, text_w, glow, get_font, panel
 from memory_run.core.cards import CARD_DEFS, RARITY_CN, Deck
@@ -653,45 +654,9 @@ class WarehouseScene:
         return pygame.Rect(self._grid_origin[0], self._grid_origin[1], ww, hh)
 
     def _card_tile(self, screen, rect, card):
-        d = CARD_DEFS.get(card.key, {})
-        col = tuple(d.get("color", (140, 190, 210))[:3])
-        is_up = bool(getattr(card, "up", False))
         merge_hint = self._can_merge(card, self.held)
-        idle_merge = (not is_up) and (self.held is None) and (card.key in getattr(self, "_mergeable_keys", ()))
-        name = (d.get("cn") or card.key) + ("++" if is_up else "")
-        en = (d.get("en") or card.key) + ("++" if is_up else "")
-        work = self._effective_work(card)
-        gold = (255, 214, 112)
-        fill = mix((8, 17, 27), gold if merge_hint else col, .26 if (is_up or merge_hint) else .18)
-        line = gold if (is_up or merge_hint or idle_merge) else mix((30, 50, 60), col, .64)
-        panel(screen, rect, fill=fill, line=line, radius=10,
-              width=3 if (is_up or merge_hint) else 2, alpha=252)
-        pygame.draw.line(screen, gold if (is_up or merge_hint) else col,
-                         (rect.x + 3, rect.y + 3), (rect.right - 3, rect.y + 3), 3)
-        cx = rect.centerx
-        if rect.w >= rect.h * 1.4:
-            blit_text(screen, en, (rect.x + 12, rect.y + 18), 10, dim(gold if is_up else col, .92),
-                      mono=True, anchor="midleft")
-            blit_text(screen, name, (rect.x + 12, rect.y + 40), 20 if is_up else 22,
-                      gold if is_up else (240, 249, 252), bold=True, anchor="midleft")
-            badge = "松手合++" if merge_hint else ("可合++" if idle_merge else ("W%d" % work))
-            blit_text(screen, badge, (rect.right - 12, rect.bottom - 14), 10,
-                      gold if (merge_hint or idle_merge) else col, bold=True, mono=True, anchor="midright")
-            return
-        if len(name) >= 4:
-            nm_size = 15 if rect.w >= 68 else 12
-        elif len(name) == 3:
-            nm_size = 17 if rect.w >= 68 else 14
-        else:
-            nm_size = 20 if rect.w >= 68 else 16
-        blit_text(screen, en, (cx, rect.y + max(16, rect.h * .17)), 9 if rect.h < 100 else 10,
-                  dim(gold if is_up else col, .88), mono=True, anchor="center")
-        blit_text(screen, name, (cx, (rect.y + rect.bottom) / 2 - 1), nm_size,
-                  gold if is_up else (242, 249, 252), bold=True, anchor="center")
-        if rect.h >= 106:
-            badge = "合++" if merge_hint else ("可合++" if idle_merge else ("W%d" % work))
-            blit_text(screen, badge, (cx, rect.bottom - 16), 10,
-                      gold if (merge_hint or idle_merge) else col, bold=True, mono=True, anchor="center")
+        idle_merge = (not card.up) and (self.held is None) and (card.key in getattr(self, "_mergeable_keys", ()))
+        draw_grid_tile(screen, rect, card, merge_hint, idle_merge)
 
     def _draw_memory(self, screen, theme):
         primary = theme["primary"]
@@ -870,20 +835,15 @@ class WarehouseScene:
             panel(screen, tr, fill=mix((9, 21, 33), col, .12), line=mix((26, 46, 62), col, .58),
                   radius=16, width=2, alpha=238)
             pygame.draw.line(screen, col, (ex + 3, ey + 14), (ex + 3, ey + th - 14), 3)
-            # 八角芯片徽记
-            cx, cy = ex + 32, ey + 34
-            rr = 14
-            pts = [(cx + math.cos(math.radians(22.5 + k * 45)) * rr,
-                    cy + math.sin(math.radians(22.5 + k * 45)) * rr) for k in range(8)]
-            pygame.draw.polygon(screen, mix((12, 31, 43), col, .28), pts)
-            pygame.draw.lines(screen, col, True, pts, 1)
-            pygame.draw.circle(screen, col, (int(cx), int(cy)), 3)
+            from .showcase import chip
+            if not chip(screen, item.get("id"), ex+32, ey+34, 47):
+                pygame.draw.circle(screen,col,(ex+32,ey+34),12,2)
             blit_text(screen, item.get("name") or item.get("id"), (ex + 56, ey + 28), 18,
                       (242, 249, 254), bold=True, anchor="midleft")
             pdesc = str(pdef.get("en") or pdef.get("id") or "")
             blit_text(screen, pdesc[:18], (ex + 56, ey + 50), 10, dim(col, .88), mono=True, anchor="midleft")
             desc = str(item.get("desc") or pdef.get("desc") or "")
-            dy_t = ey + 78
+            dy_t = ey + (78 if th >= 115 else 65)
             for line in _wrap(desc, get_font(12), tw - 28, 2 if th >= 115 else 1):
                 blit_text(screen, line, (ex + 16, dy_t), 12, (168, 190, 208), anchor="midleft")
                 dy_t += 20
@@ -940,6 +900,12 @@ class WarehouseScene:
                 pygame.draw.rect(s, (8, 17, 28, 118), s.get_rect(), border_radius=18)
                 pygame.draw.rect(s, (56, 86, 108, 120), s.get_rect(), 1, border_radius=18)
                 screen.blit(s, sr.topleft)
+                for ax,k in ((sr.left+16,1),(sr.right-16,-1)):
+                    for ay,l in ((sr.top+16,1),(sr.bottom-16,-1)):
+                        pygame.draw.lines(screen,dim(primary,.41),False,[(ax,ay+l*20),(ax,ay),(ax+k*20,ay)],2)
+                pygame.draw.circle(screen,dim(primary,.25),(sr.centerx,sr.centery-70),26,2)
+                for dx,dy in ((12,0),(0,12)):
+                    pygame.draw.line(screen,dim(primary,.56),(sr.centerx-dx,sr.centery-70-dy),(sr.centerx+dx,sr.centery-70+dy),2)
                 blit_text(screen, "空槽 %02d" % (i + 1), (sr.centerx, sr.centery - 10), 17,
                           (102, 128, 148), bold=True, anchor="center")
                 blit_text(screen, "可从网格拖入暂存", (sr.centerx, sr.centery + 18), 12,
@@ -973,6 +939,7 @@ class WarehouseScene:
         dy = gy + slot_h + 36
         pygame.draw.line(screen, (42, 68, 88), (x + 34, dy), (x + w - 34, dy), 1)
         dy += 24
+        self._bus_slots = art.bus(screen,pygame.Rect(x+34,y+h-166,w-68,150),[c for _,c in self._grid_card_rects],primary)
         if current is not None:
             d = CARD_DEFS.get(current.key, {})
             col = tuple(d.get("color", (170, 190, 220))[:3])
@@ -997,7 +964,8 @@ class WarehouseScene:
             blit_text(screen, meta, (tx + int(text_w(cur_name, 30, bold=True)) + 24, dy + 31),
                       15, gold if is_up else col, bold=True, anchor="midleft")
             desc = str(card_effective_desc(current) or "")
-            blit_text(screen, desc, (tx, dy + 78), 19, (216, 232, 244), anchor="midleft")
+            for j,row in enumerate(_wrap(desc,get_font(18),x+w-36-tx,2)):
+                blit_text(screen,row,(tx,dy+70+j*25),18,(216,232,244),anchor="midleft")
             can_cur_merge = (not is_up) and bool(self.mergeable_pairs(preferred_key=current.key))
             sub_hint = ("发现同名基础牌！互拖或点击左侧「免费合成 ++」即可升级。"
                         if can_cur_merge
@@ -1108,28 +1076,29 @@ class WarehouseScene:
             icx, icy = draw_r.centerx, draw_r.y + int(draw_r.h * 0.34)
             rad = min(28, max(20, cw // 5))
             glow(screen, icx, icy, rad + 18, col, 0.36 if hov else 0.24)
-            pygame.draw.circle(screen, mix((12, 24, 36), col, 0.28), (icx, icy), rad)
-            pygame.draw.circle(screen, col, (icx, icy), rad, 2)
-            if kind == "ref":
-                s = rad * 0.50
-                pts = [(icx, icy - s), (icx + s * 0.85, icy - s * 0.45), (icx + s * 0.7, icy + s * 0.45),
-                       (icx, icy + s), (icx - s * 0.7, icy + s * 0.45), (icx - s * 0.85, icy - s * 0.45)]
-                pygame.draw.lines(screen, col, True, pts, 3)
-                pygame.draw.circle(screen, col, (icx, icy), 3)
-            elif kind == "merge":
-                s = rad * 0.42
-                pygame.draw.line(screen, col, (icx - s, icy - s * 0.8), (icx + s * 0.2, icy), 3)
-                pygame.draw.line(screen, col, (icx - s, icy + s * 0.8), (icx + s * 0.2, icy), 3)
-                pygame.draw.line(screen, col, (icx + s * 0.2, icy), (icx + s, icy), 3)
-                pygame.draw.circle(screen, col, (int(icx - s), int(icy - s * 0.8)), 3)
-                pygame.draw.circle(screen, col, (int(icx - s), int(icy + s * 0.8)), 3)
-                pygame.draw.circle(screen, col, (int(icx + s), int(icy)), 3)
-            else:
-                s = int(rad * 0.48)
-                pygame.draw.arc(screen, col, pygame.Rect(icx - s, icy - s, s * 2, s * 2),
-                                math.radians(130), math.radians(420), 3)
-                pygame.draw.polygon(screen, col, [(icx + s - 1, icy - s + 2), (icx + s + 4, icy + 3),
-                                                  (icx + 2, icy - 1)])
+            if not item_art.draw(screen, kind, icx, icy, rad * 2):
+                pygame.draw.circle(screen, mix((12, 24, 36), col, 0.28), (icx, icy), rad)
+                pygame.draw.circle(screen, col, (icx, icy), rad, 2)
+                if kind == "ref":
+                    s = rad * 0.50
+                    pts = [(icx, icy - s), (icx + s * 0.85, icy - s * 0.45), (icx + s * 0.7, icy + s * 0.45),
+                           (icx, icy + s), (icx - s * 0.7, icy + s * 0.45), (icx - s * 0.85, icy - s * 0.45)]
+                    pygame.draw.lines(screen, col, True, pts, 3)
+                    pygame.draw.circle(screen, col, (icx, icy), 3)
+                elif kind == "merge":
+                    s = rad * 0.42
+                    pygame.draw.line(screen, col, (icx - s, icy - s * 0.8), (icx + s * 0.2, icy), 3)
+                    pygame.draw.line(screen, col, (icx - s, icy + s * 0.8), (icx + s * 0.2, icy), 3)
+                    pygame.draw.line(screen, col, (icx + s * 0.2, icy), (icx + s, icy), 3)
+                    pygame.draw.circle(screen, col, (int(icx - s), int(icy - s * 0.8)), 3)
+                    pygame.draw.circle(screen, col, (int(icx - s), int(icy + s * 0.8)), 3)
+                    pygame.draw.circle(screen, col, (int(icx + s), int(icy)), 3)
+                else:
+                    s = int(rad * 0.48)
+                    pygame.draw.arc(screen, col, pygame.Rect(icx - s, icy - s, s * 2, s * 2),
+                                    math.radians(130), math.radians(420), 3)
+                    pygame.draw.polygon(screen, col, [(icx + s - 1, icy - s + 2), (icx + s + 4, icy + 3),
+                                                      (icx + 2, icy - 1)])
             blit_text(screen, meta["title"], (draw_r.centerx, draw_r.y + int(draw_r.h * 0.67)),
                       19 if cw >= 115 else 15, (245, 250, 255), bold=True, mono=True, anchor="center")
             blit_text(screen, "回收 +◆%d" % meta["sell"],
@@ -1178,7 +1147,14 @@ class WarehouseScene:
         blit_text(screen, "READY", (x + w - 68, y + 64), 12, theme["green"],
                   bold=True, mono=True, anchor="midleft")
 
-        # 全息角色立绘舞台
+        if not art.pilot(screen,pygame.Rect(x+24,y+92,w-48,484),self.girl_id.lower(),primary):
+            self._draw_fallback(screen,theme)
+
+        self._draw_stats(screen,theme)
+
+    def _draw_fallback(self, screen, theme):
+        x,y,w,h = self._char_rect
+        primary,second = theme["primary"],theme["secondary"]
         cx, foot_y = x + w // 2, y + 510
         pygame.draw.ellipse(screen, dim(primary, .26), pygame.Rect(cx - 160, foot_y - 24, 320, 64), 2)
         pygame.draw.ellipse(screen, dim(second, .22), pygame.Rect(cx - 116, foot_y - 14, 232, 40), 1)
@@ -1196,6 +1172,9 @@ class WarehouseScene:
         glow(screen, cx, foot_y - 150, 195, primary, 0.16)
         screen.blit(person, (cx - target_w // 2, foot_y - target_h + 18))
 
+    def _draw_stats(self,screen,theme):
+        x,y,w,h = self._char_rect
+        primary,second = theme["primary"],theme["secondary"]
         # 精简核心战力面板（只展示内存栏未出现的 4 项核心战斗数值，零重复 + 清晰可视化）
         r = self.run
         sy = y + 586
@@ -1231,7 +1210,7 @@ class WarehouseScene:
             blit_text(screen, title, (x + 50, py + 18), 15, (170, 196, 216), anchor="midleft")
             blit_text(screen, sub, (x + 50, py + 44), 12, (118, 144, 166), anchor="midleft")
             blit_text(screen, val, (x + w - 32, py + 32), 26, col, bold=True, mono=True, anchor="midright")
-            py += 86
+            py += 110
 
         # 左下角返回入口（与地图左下角「整备」按钮同位，呈栈式弹出/弹掉关系）+ 右上角快捷 × 关闭钮
         m = self._cur_mouse()
@@ -1390,7 +1369,7 @@ class WarehouseScene:
                             tip = m
                         break
             if tip_data is None:
-                for cr, card in self._grid_card_rects:
+                for cr, card in self._grid_card_rects + self._bus_slots:
                     if cr.collidepoint(m):
                         tip_data = card_tooltip_data(card)
                         if tip_data:
@@ -1490,3 +1469,54 @@ class WarehouseScene:
         if tip is not None and tip_data is not None:
             self._last_tooltip = tip_data
             self._last_tooltip_rect = draw_tooltip(screen, tip, tip_data)
+
+
+def draw_grid_tile(screen, rect, card, merge_hint=False, idle_merge=False):
+    d = CARD_DEFS.get(card.key, {})
+    col = tuple(d.get("color", (140, 190, 210))[:3])
+    is_up = bool(getattr(card, "up", False))
+    name = (d.get("cn") or card.key) + ("++" if is_up else "")
+    en = (d.get("en") or card.key) + ("++" if is_up else "")
+    work = max(0, int(card_effective_work(card))-int(getattr(card,"work_discount",0) or 0))
+    gold = (255, 214, 112)
+    fill = mix((8, 17, 27), gold if merge_hint else col, .26 if (is_up or merge_hint) else .18)
+    line = gold if (is_up or merge_hint or idle_merge) else mix((30, 50, 60), col, .64)
+    panel(screen, rect, fill=fill, line=line, radius=10,
+          width=3 if (is_up or merge_hint) else 2, alpha=252)
+    stamp = art.chip(card.key,rect.inflate(-6,-6).size)
+    if stamp:
+        screen.blit(stamp,(rect.x+3,rect.y+3))
+    pygame.draw.line(screen, gold if (is_up or merge_hint) else col,
+                     (rect.x + 3, rect.y + 3), (rect.right - 3, rect.y + 3), 3)
+    cx = rect.centerx
+    if rect.h < 65 or rect.w < 65:
+        short = name.removesuffix("++")
+        size = min(15,max(10,(rect.w-5)//max(1,len(short))))
+        blit_text(screen,short,rect.center,size,gold if is_up else (242,249,252),bold=True,anchor="center",shadow=1)
+        if is_up:
+            blit_text(screen,"++",(rect.right-4,rect.bottom-3),12,gold,bold=True,anchor="bottomright",shadow=1)
+        return
+    if rect.w >= rect.h * 1.4:
+        blit_text(screen, en, (rect.x + 12, rect.y + 18), 10, dim(gold if is_up else col, .92),
+                  mono=True, anchor="midleft")
+        blit_text(screen, name, (rect.x + 12, rect.y + 40), 20 if is_up else 22,
+                  gold if is_up else (240, 249, 252), bold=True, anchor="midleft")
+        badge = "松手合++" if merge_hint else ("可合++" if idle_merge else ("W%d" % work))
+        blit_text(screen, badge, (rect.right - 12, rect.bottom - 14), 10,
+                  gold if (merge_hint or idle_merge) else col, bold=True, mono=True, anchor="midright")
+        return
+    if len(name) >= 4:
+        nm_size = 15 if rect.w >= 68 else 12
+    elif len(name) == 3:
+        nm_size = 17 if rect.w >= 68 else 14
+    else:
+        nm_size = 20 if rect.w >= 68 else 16
+    blit_text(screen, en, (cx, rect.y + max(16, rect.h * .17)), 9 if rect.h < 100 else 10,
+              dim(gold if is_up else col, .88), mono=True, anchor="center")
+    blit_text(screen, name, (cx, (rect.y + rect.bottom) / 2 - 1), nm_size,
+              gold if is_up else (242, 249, 252), bold=True, anchor="center")
+    if rect.h >= 106:
+        badge = "合++" if merge_hint else ("可合++" if idle_merge else ("W%d" % work))
+        blit_text(screen, badge, (cx, rect.bottom - 16), 10,
+                  gold if (merge_hint or idle_merge) else col, bold=True, mono=True, anchor="center")
+

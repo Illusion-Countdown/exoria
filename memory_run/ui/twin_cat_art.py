@@ -12,6 +12,7 @@ import pathlib
 import weakref
 
 import pygame
+from . import combat_pose
 
 from ..const import (
     W, H, CYAN, GOLD, MAGENTA, PURPLE, WHITE, DIM, DIM2, RED, AMBER,
@@ -523,7 +524,12 @@ def _draw_object_art(surf, b, n, st, x, y, t_now, downed):
         facing = -1 if st.flash_action_aim_x < n.x else 1
     else:
         facing = -1 if b.player_node.x < n.x else 1
-    if facing < 0:
+    pose = None
+    if n.kind == TWIN_FLASH:
+        pose = combat_pose.flash(n, st, getattr(b, "time", t_now), facing > 0, downed)
+    if pose is not None:
+        img, px, py = pose
+    elif facing < 0:
         if n.kind not in _LEFT_OBJECTS:
             _LEFT_OBJECTS[n.kind] = (pygame.transform.flip(img, True, False),
                                      img.get_width() - px, py)

@@ -110,12 +110,9 @@ class AppTutorialMixin:
         idx = max(0, min(len(lines) - 1, int(self.tutorial_line)))
         line = lines[idx]
         ov = pygame.Surface((W, H), pygame.SRCALPHA)
-        ov.fill((4, 8, 15, 168))
+        # 标题沙发上的角色直接担任讲解人。
+        ov.fill((4, 8, 15, 86))
         self.screen.blit(ov, (0, 0))
-        dialogue_ui.draw_pilot_stage(
-            self.screen, girl_id="deepseek", cx=560, foot_y=1140,
-            max_h=820, active=True, with_whale=True, t=self.t,
-        )
         is_last = (idx >= len(lines) - 1)
         choices = (
             [

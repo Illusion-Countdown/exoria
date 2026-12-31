@@ -140,6 +140,12 @@ class WindowZoomer:
             self._closing_surf = None
             self._anchor = None
             return
+        if key == "end":
+            self._stack = [key]
+            self._mode = "report"
+            self._progress = 0.0
+            self._bg = self._closing_surf = self._anchor = None
+            return
         # 栈回退判定：目标界面已在栈中（例如 商店 -> 整备 -> 返回商店，或 地图 -> 商店 -> 返回地图）
         if key in self._stack:
             idx = self._stack.index(key)
@@ -195,7 +201,7 @@ class WindowZoomer:
             self._progress = 1.0
             self._mode = "idle"
             return
-        dur = self.duration if self._mode == "open" else self.close_duration
+        dur = .32 if self._mode == "report" else self.duration if self._mode == "open" else self.close_duration
         self._progress = min(1.0, self._progress + max(0.0, float(dt)) / max(0.02, dur))
         if self._progress >= 1.0:
             self._mode = "idle"
@@ -209,6 +215,16 @@ class WindowZoomer:
     def compose(self, canvas):
         """将当前 canvas 与打开/关闭缩放动画合成。"""
         if not self.active:
+            return
+        if self._mode == "report":
+            # A short staggered reveal, without moving controls or retaining the last battle frame.
+            w,h=canvas.get_size()
+            for i in range(12):
+                right=w*(i+1)//12
+                top=int(h*ease_out_cubic(max(0,(self._progress-.014*i)/(1-.014*i))))
+                if top<h:
+                    canvas.fill((6,15,28),(w*i//12,top,right-w*i//12,h-top))
+                    pygame.draw.line(canvas,(46,114,138),(w*i//12,top),(right-1,top),2)
             return
         w, h = canvas.get_size()
         full = pygame.Rect(0, 0, w, h)

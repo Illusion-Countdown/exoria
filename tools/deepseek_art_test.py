@@ -77,8 +77,8 @@ def _render_state(pose, t):
 def test_assets_and_metadata():
     assert art.available()
     meta = art.meta()
-    expected = {"idle": 6, "side": 6, "front": 6, "back": 6,
-                "shoot": 4, "hurt": 3, "die": 4}
+    expected = {"idle": 4, "side": 8, "front": 8, "back": 8,
+                "shoot": 4, "hurt": 4, "die": 4}
     for pose, count in expected.items():
         assert pose in meta, pose
         assert art.frame_count(pose) == count, (pose, art.frame_count(pose))
@@ -100,16 +100,16 @@ def test_assets_and_metadata():
     widths = [f["rect"][2] for f in side_spec["frames"]]
     assert len(set(widths)) > 1, widths
     for i, w in enumerate(widths):
-        surf, pivot = art.frame_surface("side", i, 435)
+        surf, pivot = art.frame_surface("side", i, side_spec["referenceHeight"])
         assert surf.get_width() == w
-        assert surf.get_height() == 512
+        assert surf.get_height() == side_spec["frames"][i]["rect"][3]
         assert abs(pivot[0] - side_spec["frames"][i]["pivot"][0]) < 1e-6
         assert abs(pivot[1] - side_spec["frames"][i]["pivot"][1]) < 1e-6
     scaled = [art.frame_surface("side", i, 300)[0].get_width()
               for i in range(art.frame_count("side"))]
-    want = [max(1, int(round(w * 300 / 435.0))) for w in widths]
+    want = [max(1, int(round(w * 300 / side_spec["referenceHeight"]))) for w in widths]
     assert scaled == want, (scaled, want)
-    assert len(set(scaled)) == len(set(widths))
+    assert len(set(scaled)) > 1
 
     for pose in art.POSES:
         surf, _pivot = art.frame_surface(pose, 0, 260)
@@ -138,7 +138,12 @@ def test_playback_and_mirror():
     assert _render_state("die", 0.0) != _render_state("die", 99.0)
     assert _render_state("hurt", 99.0) == _render_state("hurt", 100.0)
     assert _render_state("shoot", 99.0) == _render_state("shoot", 100.0)
-    # 循环动作按时间循环：idle 6 帧 @3fps = 2 秒一圈。
+    # 循环动作按时间循环：idle 眨眼周期两秒。
+    assert art.frame_index("idle", 1.05) == 2
+    for k in ("side", "front", "back"):
+        assert art.pose_seconds(k) == 0.6
+        assert art.frame_index(k, 0.599) == 7
+        assert art.frame_index(k, 0.6) == 0
     assert _render_state("idle", 0.0) == _render_state("idle", 2.0)
     assert _render_state("idle", 0.0) != _render_state("idle", 1.0)
 

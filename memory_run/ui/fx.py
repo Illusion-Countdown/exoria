@@ -88,6 +88,8 @@ class FX(BattleClock):
         self.parts = []
         self.floaters = []
         self.rings = []
+        from .signature_fx import Marks
+        self.marks = Marks()
         self.sparks = []
         self.glitch = 0.0
         self.slowmo = 0.0
@@ -184,6 +186,7 @@ class FX(BattleClock):
             r.life -= dt
         self.rings = [r for r in self.rings if r.life > 0]
 
+        self.marks.update(dt)
         for s in self.sparks:
             s.life -= dt
         self.sparks = [s for s in self.sparks if s.life > 0]
@@ -347,6 +350,8 @@ def draw_rings(surf, fx, cam=(0, 0)):
 
 def draw_sparks(surf, fx, cam=(0, 0)):
     ox, oy = cam
+    if getattr(fx, 'marks', None):
+        fx.marks.draw(surf, cam)
     for s in fx.sparks:
         t = s.life / s.max_life
         a = int(255 * t)

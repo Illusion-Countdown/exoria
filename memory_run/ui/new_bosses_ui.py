@@ -6,6 +6,7 @@
 import math
 
 import pygame
+from . import new_boss_art
 
 from memory_run.const import (
     W, H, WHITE, CYAN, GREEN, RED, GOLD, AMBER, PURPLE,
@@ -61,25 +62,28 @@ def _draw_captcha_overlay(surf, b, ox, oy, t):
     bx, by = boss.x + ox, boss.y + oy
     r = max(24, int(round(boss.r)))
 
-    # 3x3 九宫格核心装饰
-    cell = max(8, int(r * 0.42))
-    gap = 3
-    total = cell * 3 + gap * 2
-    x0, y0 = int(bx - total // 2), int(by - total // 2)
-    col = GOLD if st.exposed_t > 0 else CYAN
-    for gy in range(3):
-        for gx in range(3):
-            lit = ((gx + gy + int(t * 4)) % 3 == 0)
-            c = WHITE if (st.exposed_t > 0 and lit) else (col if lit else dim(col, 0.45))
-            pygame.draw.rect(surf, c, (x0 + gx * (cell + gap), y0 + gy * (cell + gap), cell, cell),
-                             0 if lit else 1, border_radius=2)
+    if new_boss_art.available(b, boss):
+        r = new_boss_art.visual_radius(boss)
+    else:
+        # 3x3 九宫格核心装饰
+        cell = max(8, int(r * 0.42))
+        gap = 3
+        total = cell * 3 + gap * 2
+        x0, y0 = int(bx - total // 2), int(by - total // 2)
+        col = GOLD if st.exposed_t > 0 else CYAN
+        for gy in range(3):
+            for gx in range(3):
+                lit = ((gx + gy + int(t * 4)) % 3 == 0)
+                c = WHITE if (st.exposed_t > 0 and lit) else (col if lit else dim(col, 0.45))
+                pygame.draw.rect(surf, c, (x0 + gx * (cell + gap), y0 + gy * (cell + gap), cell, cell),
+                                 0 if lit else 1, border_radius=2)
     if st.exposed_t > 0:
         dashed_circle(surf, GOLD, bx, by, r + 16, 10, 5, 3, 230)
-        blit_text(surf, "验证通过 · 易伤 %.1fs" % st.exposed_t, (bx, by - r - 24),
+        blit_text(surf, "验证通过 · 易伤 %.1fs" % st.exposed_t, (bx, by - r - 31),
                   15, GOLD, bold=True, anchor="midbottom", shadow=1)
     else:
         pygame.draw.circle(surf, with_alpha(CYAN, 175), (int(bx), int(by)), r + 13, 3)
-        blit_text(surf, "协议屏障 75% 减伤", (bx, by - r - 22),
+        blit_text(surf, "协议屏障 75% 减伤", (bx, by - r - 31),
                   13, CYAN, bold=True, anchor="midbottom", shadow=1)
 
     # 伪造节点标记
@@ -127,26 +131,29 @@ def _draw_grok_overlay(surf, b, ox, oy, t):
     bx, by = boss.x + ox, boss.y + oy
     r = max(24, int(round(boss.r)))
 
-    # 标志性 X 交叉光环
-    arm = int(r * 0.72)
-    col = GOLD if st.overheat_t > 0 else (RED if st.phase2 else AMBER)
-    pygame.draw.line(surf, WHITE, (bx - arm, by - arm), (bx + arm, by + arm), 4)
-    pygame.draw.line(surf, col, (bx + arm, by - arm), (bx - arm, by + arm), 4)
+    if new_boss_art.available(b, boss):
+        r = new_boss_art.visual_radius(boss)
+    else:
+        # 标志性 X 交叉光环
+        arm = int(r * 0.72)
+        col = GOLD if st.overheat_t > 0 else (RED if st.phase2 else AMBER)
+        pygame.draw.line(surf, WHITE, (bx - arm, by - arm), (bx + arm, by + arm), 4)
+        pygame.draw.line(surf, col, (bx + arm, by - arm), (bx - arm, by + arm), 4)
 
     if st.overheat_t > 0:
         dashed_circle(surf, GOLD, bx, by, r + 16, 8, 5, 3, 235)
         blit_text(surf, "过热宕机 · 1.6× 易伤 %.1fs" % st.overheat_t,
-                  (bx, by - r - 24), 15, GOLD, bold=True, anchor="midbottom", shadow=1)
+                  (bx, by - r - 31), 15, GOLD, bold=True, anchor="midbottom", shadow=1)
     elif st.wager_active:
         frac = clamp(st.wager_t / max(0.01, st.wager_max_t), 0.0, 1.0)
         arc_r = pygame.Rect(int(bx - r - 14), int(by - r - 14), (r + 14) * 2, (r + 14) * 2)
         pygame.draw.arc(surf, RED, arc_r, -math.pi / 2, -math.pi / 2 + frac * math.tau, 4)
         blit_text(surf, "算力赌约 %.1fs · 剪链 %d/%d" % (st.wager_t, st.wager_cuts, st.wager_need),
-                  (bx, by - r - 26), 15, RED, bold=True, anchor="midbottom", shadow=1)
+                  (bx, by - r - 31), 15, RED, bold=True, anchor="midbottom", shadow=1)
     else:
         layers = len(b.grok_caches()) if hasattr(b, "grok_caches") else 0
         if layers > 0:
-            blit_text(surf, "X-超频 ×%d" % layers, (bx, by - r - 22),
+            blit_text(surf, "X-超频 ×%d" % layers, (bx, by - r - 31),
                       13, AMBER, bold=True, anchor="midbottom", shadow=1)
 
     # 浮游缓存标记
@@ -158,7 +165,7 @@ def _draw_grok_overlay(surf, b, ox, oy, t):
 
     # 毒舌台词气泡
     if st.taunt_t > 0 and st.taunt_line:
-        ty = by + r + 24
+        ty = by + r + 46
         blit_text(surf, st.taunt_line, (bx, ty), 15, (255, 226, 210),
                   bold=True, anchor="midtop", shadow=2)
 

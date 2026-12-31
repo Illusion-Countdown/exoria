@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """标题、奖励、模块、Boss 规则、暂停、帮助与结局界面。"""
 import math
+from functools import lru_cache
 import os
 
 import pygame
@@ -60,6 +61,8 @@ def draw_title_bg(screen, t):
         pygame.draw.line(screen, (12, 18, 25), (0, y), (W, y), 1)
     # 复用的引用图背景：节点缓慢漂移，边只连接近邻
     _draw_ref_graph_bg(screen, t)
+    from .signal_field import overlay
+    overlay(screen)
     # 漂浮内存块
     for i in range(24):
         x = (i * 164 + t * (14 + i % 5)) % (W + 96) - 48
@@ -1198,15 +1201,32 @@ def _end_fading_line(screen, x, y, w, col, peak=150):
     screen.blit(s, (int(x), int(y)))
 
 
+@lru_cache(1)
+def _report_plugins():
+    from memory_run.content.plugin_pool import load_plugins, PluginError
+    try:
+        return {p["id"]: p["name"] for p in load_plugins()}
+    except (PluginError, KeyError):
+        return {}
+
+
 def draw_end(screen, run, victory, t=0.0, mouse=None):
     """通透现代远征终局结算界面（去重框化 + 状态晶核 + 平衡双栏战绩与构筑回顾）。"""
     col = GREEN if victory else RED
     accent = (108, 240, 176) if victory else (255, 112, 112)
-    screen.fill((5, 9, 16))
+    from .signal_field import paint, flow
+    style = "cleared" if victory else "lost"
+    from .branch_art import district
+    bg = district(2 if victory else 3)
+    if bg:
+        screen.blit(bg,(0,0))
+    else:
+        paint(screen, style)
+    flow(screen, t, style)
     draw_endgraph(screen, t, col, alive=victory, seed=9)
     # 柔和暗幕与顶部氛围光
     veil = pygame.Surface((W, H), pygame.SRCALPHA)
-    veil.fill((6, 10, 18, 172))
+    veil.fill((6, 10, 18, 66))
     screen.blit(veil, (0, 0))
     glow(screen, 520, 260, 560, accent, 0.16)
     glow(screen, W - 520, H - 300, 520, CYAN if victory else (180, 62, 86), 0.10)
@@ -1288,7 +1308,7 @@ def draw_end(screen, run, victory, t=0.0, mouse=None):
     screen.blit(panel_s, (rx, stats_top + 16))
 
     g = run.deck.grid
-    max_grid_w, max_grid_h = 460, 340
+    max_grid_w, max_grid_h = 470, 382
     cell = max(32, min(72, min(max_grid_w // max(1, g.w), max_grid_h // max(1, g.h))))
     gap_g = 6
     gw_px = g.w * cell + (g.w - 1) * gap_g
@@ -1303,13 +1323,18 @@ def draw_end(screen, run, victory, t=0.0, mouse=None):
                 pygame.draw.rect(screen, dim(RED, 0.85), rr, 2, border_radius=8)
                 pygame.draw.line(screen, dim(RED, 0.75), (rr.x + 10, rr.y + 10), (rr.right - 10, rr.bottom - 10), 2)
                 pygame.draw.line(screen, dim(RED, 0.75), (rr.right - 10, rr.y + 10), (rr.x + 10, rr.bottom - 10), 2)
-            elif (r, c) in g.owner:
-                card_col = g.owner[(r, c)].color
-                pygame.draw.rect(screen, mix((12, 22, 34), card_col, 0.45), rr, border_radius=8)
-                pygame.draw.rect(screen, card_col, rr, 2, border_radius=8)
-            else:
+            elif (r, c) not in g.owner:
                 pygame.draw.rect(screen, (18, 28, 40), rr, border_radius=8)
                 pygame.draw.rect(screen, (42, 62, 82), rr, 1, border_radius=8)
+    from .warehouse import draw_grid_tile
+    from .showcase import chip
+    equipped = g.all_cards()
+    step = cell + gap_g
+    for card in equipped:
+        row, col = card.anchor
+        cw, ch = card.shape
+        tile = pygame.Rect(gx0 + col*step, gy0 + row*step, cw*step-gap_g, ch*step-gap_g)
+        draw_grid_tile(screen, tile, card)
     blit_text(screen, "内存网格 %d×%d  ·  空闲 %d  ·  坏死 %d" % (
         g.w, g.h, g.free_count(), len(g.dead)),
         (gx0, stats_top + 486), 16, (166, 194, 214), anchor="midleft")
@@ -1320,7 +1345,7 @@ def draw_end(screen, run, victory, t=0.0, mouse=None):
     plugins = list(getattr(run, "plugins", []) or [])
     cap = int(getattr(run, "plugin_capacity", 3) or 3)
     for idx_i, (ilab, ival, icol) in enumerate((
-        ("持有卡牌", "%d 张（++ %d）" % (len(run.deck.cards), up_n), CYAN),
+        (f"已装 {len(equipped)} 张  ·  仓库 {len(run.deck.vault)} 张", "%d 张（++ %d）" % (len(run.deck.cards), up_n), CYAN),
         ("已装插件", "%d / %d" % (len(plugins), cap), GOLD),
         ("剩余生命", "%d / %d" % (max(0, int(round(run.hp))), int(run.max_hp)), accent),
         ("画质基线", "%d%%" % int(round(run.quality(0.0))), GREEN if run.quality(0.0) >= 70 else AMBER),
@@ -1328,6 +1353,37 @@ def draw_end(screen, run, victory, t=0.0, mouse=None):
         iy = stats_top + 96 + idx_i * 98
         blit_text(screen, ilab, (ix, iy), 16, (152, 178, 200), anchor="midleft")
         blit_text(screen, ival, (ix, iy + 34), 28, icol, bold=True, mono=True, anchor="midleft")
+
+    # Match the vault and rack order in the loadout, separately from the active grid.
+    from .showcase import illustration
+    for bx, label, items, slots in (
+            (left_x,"已装插件",plugins,cap),
+            (rx,"备用卡牌",run.deck.vault,run.deck.vault_limit())):
+        by = stats_top + 578
+        blit_text(screen, f"{label}   {len(items)} / {slots}", (bx,by), 21,
+                  WHITE, bold=True, anchor="midleft",shadow=2)
+        rack = bx == left_x
+        count = max(1,len(items),slots)
+        width = (1054 - 12*(count-1))//count
+        for n in range(count):
+            box = pygame.Rect(bx+n*(width+12),by+30,width,148)
+            panel(screen,box,fill=(6,17,31),line=(45,73,94),radius=15,width=1,alpha=201)
+            if n >= len(items):
+                blit_text(screen, f"空槽 {n+1:02}",box.center,17,(148,171,194),anchor="center")
+                continue
+            item = items[n]
+            if rack:
+                chip(screen,item,box.centerx,box.y+54,94)
+                name = _report_plugins().get(item, str(item))
+                ink = GOLD
+            else:
+                art = illustration(item.key,(min(width-24,184),85),False)
+                if art:
+                    screen.blit(art,art.get_rect(center=(box.centerx,box.y+54)))
+                name = item.d["cn"] + ("++" if item.up else "")
+                ink = GOLD if item.up else item.color
+            blit_text(screen,name,(box.centerx,box.y+120),19,ink,bold=True,anchor="center")
+            pygame.draw.line(screen,ink,(box.x+22,box.y),(box.x+60,box.y),3)
 
     # 底部操作按钮（通透玻璃质感，无简陋实心方框）
     btn_y = y + h - 104

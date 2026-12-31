@@ -57,6 +57,10 @@ def draw_guardian_notice(screen, run, layer="runtime", guardian_title=""):
             R.draw_panel(screen, sr, primary if i < 4 else amber,
                          fill=mix((8, 22, 34), primary, .16), alpha=245, radius=14,
                          width=2)
+            if i < used:
+                from .showcase import chip
+                if chip(screen,run.plugins[i],*sr.center,60):
+                    continue
             # 小芯片图标
             cx, cy = sr.center
             pygame.draw.rect(screen, dim(primary, .82), (cx - 15, cy - 15, 30, 30), 2,

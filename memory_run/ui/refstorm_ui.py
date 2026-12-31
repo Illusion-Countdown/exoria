@@ -10,6 +10,7 @@ import math
 import pathlib
 
 import pygame
+from . import combat_pose
 
 from memory_run.battle.constants import ws
 from memory_run.ui import theme as T
@@ -420,7 +421,9 @@ def draw_boss(surf, b, n, x, y, hover, t):
         _draw_boss_placeholder(surf, b, n, x, y, hover, t)
         return
     flash = _float(getattr(n, "hit_flash", 0.0), 0.0)
-    _blit_art_frame(surf, frame, x, y, flash=flash)
+    group = 0 if exposed_remaining(n) > 0 else (2 if phase2(n) else 1)
+    pose = combat_pose.cast(n, getattr(b, "time", t), group, overflow_remaining(n))
+    _blit_art_frame(surf, pose or frame, x, y, flash=flash)
     if hover:
         pygame.draw.circle(surf, with_alpha(WHITE, 145),
                            (int(round(x)), int(round(y))),

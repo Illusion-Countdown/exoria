@@ -435,8 +435,10 @@ class DeepSeekFx:
         foot = view.get("foot")
         if not foot or height <= 0.0:
             return
-        # D 的约定：shoot 第 2 帧的指尖；B 的 shoot 动画向右时整体镜像。
-        anchor = self._socket("shoot", 2, view.get("facing") == "right",
+        # 根据当前帧追踪枪口，避免后坐力和斜向镜像时偏移。
+        pose = view.get("pose", "shoot")
+        anchor = self._socket(pose, view.get("index", 2),
+                              view.get("flip", view.get("facing") == "right"),
                               height, foot)
         if anchor is None:
             return

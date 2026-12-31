@@ -164,8 +164,21 @@ def is_once(pose):
     return pose in ONCE_POSES
 
 
+def _durations(pose):
+    spec = _spec(pose)
+    if spec:
+        times = spec.get("durationsMs")
+        if isinstance(times, list) and len(times) == len(spec["frames"]) and all(
+                isinstance(v, (int, float)) and v > 0 for v in times):
+            return times
+    return None
+
+
 def pose_seconds(pose):
     """一个完整动作的时长（秒）。shoot 用于决定出牌动作何时恢复。"""
+    times = _durations(pose)
+    if times:
+        return sum(times) / 1000.0
     n = frame_count(pose)
     fps = float(POSE_FPS.get(pose, DEFAULT_FPS)) or DEFAULT_FPS
     if pose == "shoot" and n <= 0:
@@ -178,6 +191,16 @@ def frame_index(pose, t, fps=None, once=None):
     n = frame_count(pose)
     if n <= 0:
         return 0
+    times = _durations(pose) if fps is None else None
+    if times:
+        elapsed = max(0.0, float(t)) * 1000
+        if not (is_once(pose) if once is None else once):
+            elapsed %= sum(times)
+        for i, duration in enumerate(times):
+            if elapsed < duration:
+                return i
+            elapsed -= duration
+        return n - 1
     fps = float(POSE_FPS.get(pose, DEFAULT_FPS) if fps is None else fps)
     if fps <= 0:
         fps = DEFAULT_FPS

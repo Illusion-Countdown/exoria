@@ -28,7 +28,7 @@ def category(kind):
     if kind in ("card_draft", "card", "card_random", "card_random_upgraded",
                 "upgrade_card", "copy_card", "remove_rarity_card", "remove_upgraded_card"):
         return "DECK", LILAC
-    if kind in ("memory_cells",):
+    if kind in ("memory_cells", "backpack_capacity"):
         return "MEMORY", MINT
     if kind in ("card_work_discount", "work_regen_pct", "work_cap", "speed", "hand_limit"):
         return "BOOST", BLUE
@@ -151,10 +151,25 @@ def badge(kind):
                 (c, mid, low)[i],
                 [(90, y + 51), (180, y), (270, y + 51), (250, y + 67), (180, y + 32), (110, y + 67)],
             )
-    elif label == "RESTORE":
-        for w, h in [(164, 60), (60, 164)]:
-            D.rect(s, c, (180 - w // 2, 180 - h // 2, w, h), border_radius=6)
-        crystal(ring(180, 180, 34, 4))
+    elif kind == "max_hp":
+        for x in (139, 221):
+            D.circle(s, c, (x, 150), 47)
+        D.polygon(s, c, [(98, 172), (180, 265), (262, 172), (180, 136)])
+        D.rect(s, DARK, (143, 166, 74, 19), border_radius=4)
+        D.rect(s, DARK, (170, 139, 19, 74), border_radius=4)
+    elif kind == "hp":
+        D.arc(s, c, (94, 94, 172, 172), .72, 2*pi+.12, 13)
+        D.polygon(s, c, [(238, 183), (273, 143), (284, 190)])
+        for w, h in ((92, 28), (28, 92)):
+            D.rect(s, WHITE, (180-w//2, 180-h//2, w, h), border_radius=5)
+    elif kind == "repair_dead":
+        for x in (103, 158, 213):
+            for y in (103, 158, 213):
+                if x == 213 and y == 213:
+                    continue
+                panel(s, (x, y, 44, 44), mid, cut=8)
+                panel(s, (x, y, 44, 44), c, 3, cut=8)
+        D.lines(s, WHITE, False, [(194, 234), (220, 258), (267, 199)], 13)
     else:
         for x, y in [(123, 196), (237, 196), (180, 146)]:
             crystal([(x, y - 74), (x + 40, y), (x, y + 74), (x - 40, y)])
@@ -164,7 +179,8 @@ def badge(kind):
 @lru_cache(maxsize=1)
 def backdrop():
     s = pygame.Surface((2560, 1440))
-    s.fill(DARK)
+    from .signal_field import paint
+    paint(s)
     glow(s, 560, 270, 1000, BLUE, 0.085)
     glow(s, 2130, 810, 1050, LILAC, 0.075)
     for x in range(0, 2560, 80):
@@ -249,8 +265,17 @@ def tile(s, r, num, name, details, kind, selected, t, hover=False):
     card = kind in CARD_DEFS
     center = y + (191 if card else 255)
     glow(s, cx, center, 214, c, 0.26 if selected else 0.12)
-    image = badge(kind)
-    s.blit(image, image.get_rect(center=(cx, center + int(4 * sin(t * 2 + num)))))
+    from . import expedition_art as art
+    art.traces(s,pygame.Rect(x+14,center-50,w-28,100),tint(c,.35))
+    bob = int(4 * sin(t * 2 + num))
+    if art.reward(s,kind,cx,center+bob,min(324,w-48)):
+        for j in range(4):
+            angle = pi*j/2 + t*.18
+            D.arc(s,tint(c,.52), (cx-167,center-167,334,334),angle,angle+.48,2)
+        D.ellipse(s,tint(c,.5),(cx-92,center+148,184,20),2)
+    else:
+        image=badge(kind)
+        s.blit(image,image.get_rect(center=(cx,center+bob)))
     if card:
         y -= 112
     D.line(s, tint(c, 0.35), (x + 40, y + 436), (r.right - 40, y + 436), 2)
@@ -261,6 +286,8 @@ def tile(s, r, num, name, details, kind, selected, t, hover=False):
         while size > 15 and (len(wrap(detail, w - 48, size)) - 1) * (size + 14) + top + 35 > r.bottom:
             size -= 1
         lines(s, detail, cx, top, w - 48, size, c if not i else SUB)
+    if selected and len(details)==1:
+        text(s,"已选中",cx,r.bottom-48,18,c,True)
     if selected:
         D.line(s, c, (cx - 64, r.bottom - 3), (cx + 64, r.bottom - 3), 6)
 
@@ -270,7 +297,9 @@ def draw(screen, session, run, t, describe, localize, mouse=None):
     p = getattr(session, "picker", None)
     group = p.group if p else None
     receipt = session.can_finish or (p and not group)
+    from .signal_field import flow
     screen.blit(backdrop(), (0, 0))
+    flow(screen, t)
     if p:
         ui["picker_page"] = (p.step, p.page)
     is_event = session.kind == "event"
@@ -331,6 +360,8 @@ def draw(screen, session, run, t, describe, localize, mouse=None):
             True,
         )
         ui[key] = r
+        if not enabled:
+            ui.setdefault("_disabled", []).append((r, "请先完成选择" if primary else "当前不可用"))
 
     if receipt:
         if p:

@@ -18,6 +18,16 @@ SPAWN_STAGGER = 0.035 # 多张同时入场时的错开间隔
 SPAWN_Y = H + 60      # 入场起点：屏幕下方
 
 
+def _actor_fade():
+    # 白色 RGB 保留原色，仅对角色周边的卡牌透明度做柔和过渡。
+    mask = pygame.Surface((244, 248), pygame.SRCALPHA)
+    mask.fill((255, 255, 255, 255))
+    for inset in range(40):
+        pygame.draw.rect(mask, (255, 255, 255, 255 - 6 * inset),
+                         mask.get_rect().inflate(-2*inset, -2*inset), border_radius=44)
+    return mask
+
+
 class HandMixin:
     def _slot_targets(self, b):
         """按手牌槽位自然顺序生成弧形扇面目标：( (idx, card), cx, cy, angle, scale, selected )。"""
@@ -70,31 +80,24 @@ class HandMixin:
         else:
             T.card_face(surf, rect, card, selected=selected, hover=hover,
                         text_scale=1.25)
-            if selected and need_work <= 0:
-                pygame.draw.line(surf, T.UI_CYAN, (rect.x + 8, rect.y + 1),
-                                 (rect.right - 8, rect.y + 1), 2)
-                T.txt_px(surf, "READY",
-                         (rect.right - 6, rect.y - 14), 9, T.UI_AMBER,
-                         anchor="midright", mono=True, bloom=0.3)
-            elif selected:
-                T.txt_px(surf, "SELECTED",
-                         (rect.right - 6, rect.y - 14), 9, T.UI_AMBER,
-                         anchor="midright", mono=True, bloom=0.3)
+            if selected or hover:
+                ink = T.UI_RED if need_work > 0 else (T.UI_CYAN if selected else T.UI_AMBER)
+                pygame.draw.rect(surf, ink, rect.inflate(6,6), 3, border_radius=13)
+                flag = pygame.Rect(rect.right-136,rect.top-26,132,26)
+                pygame.draw.rect(surf,(5,16,29,248),flag,border_radius=6)
+                pygame.draw.rect(surf,ink,flag,2,border_radius=6)
+                status = "缺 %d WORK" % int(need_work) if need_work>0 else ("已选中" if selected else "查看")
+                T.txt(surf,status,flag.center,15,ink,anchor="center")
             if need_work > 0:
                 veil = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-                veil.fill((6, 8, 12, 104))
+                veil.fill((6, 8, 12, 84))
                 surf.blit(veil, rect.topleft)
-                badge = pygame.Rect(rect.right - 104, rect.bottom - 30, 94, 22)
-                pygame.draw.rect(surf, (38, 14, 16, 232), badge, border_radius=4)
-                pygame.draw.rect(surf, T.UI_RED, badge, 1, border_radius=4)
-                T.txt(surf, "缺 %d WORK" % int(need_work), badge.center, 11,
-                      (255, 166, 154), anchor="center")
             # 槽位编号徽章（嵌在卡面左上缘，与右上 READY/SELECTED 绝不重叠）
             bx, by = rect.x + 18, rect.y - 14
             pygame.draw.rect(surf, (9, 8, 6, 235), (bx - 13, by - 11, 26, 22), border_radius=5)
             pygame.draw.rect(surf, T.UI_AMBER if selected else T.UI_AMBER_L,
                              (bx - 13, by - 11, 26, 22), 1, border_radius=5)
-            T.txt_px(surf, str(idx + 1), (bx, by), 10,
+            T.txt_px(surf, str(idx + 1), (bx, by), 14,
                      T.UI_WHITE if selected else T.UI_AMBER_M,
                      anchor="center", mono=True)
         if blocked:
@@ -140,7 +143,7 @@ class HandMixin:
             if hover and not selected:
                 ty -= HOVER_LIFT
                 tang *= 0.25
-                tscale = 1.04
+                tscale = 1.09
             key = getattr(card, "uid", None) if card is not None else None
             if key is None:
                 key = ("slot", idx)
@@ -182,6 +185,13 @@ class HandMixin:
         free_cap = b.work_cap() if hasattr(b, "work_cap") else (
             max(8, b.deck.grid.free_count()) + int(getattr(b.run, "max_work_bonus", 0) or 0))
         avail_work = max(0.0, float(free_cap) - float(getattr(b, "work_used", 0.0) or 0.0))
+        player = getattr(b, "player_node", None)
+        actor = None
+        if player is not None:
+            ox, oy = getattr(self, "cam_offset", (0, 0))
+            if not hasattr(self, "_actor_fade_mask"):
+                self._actor_fade_mask = _actor_fade()
+            actor = self._actor_fade_mask.get_rect(center=(player.x + ox, player.y + oy - 35))
         for idx, card, cx, top_y, angle, scale, selected, hover in ordered:
             is_blocked = idx in blocked
             lock_flash = 0.0
@@ -235,6 +245,11 @@ class HandMixin:
             bob = math.sin(now * 3.0) * 2.5 if (selected and need_work <= 0) else 0.0
             cy = top_y + CARD_H / 2.0 + bob
             dst_rect = rot_surf.get_rect(center=(int(round(cx)), int(round(cy))))
+            # 仅淡化遮住角色的卡，鼠标悬停时完整显示，不改缓存与点击范围。
+            if actor is not None and not hover and dst_rect.colliderect(actor):
+                rot_surf = rot_surf.copy()
+                rot_surf.blit(self._actor_fade_mask, (actor.x-dst_rect.x, actor.y-dst_rect.y),
+                              special_flags=pygame.BLEND_RGBA_MULT)
             screen.blit(rot_surf, dst_rect.topleft)
 
             hit_w = int(round(CARD_W * scale))

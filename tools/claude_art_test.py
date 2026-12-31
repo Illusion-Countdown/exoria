@@ -45,7 +45,7 @@ def _level():
 def test_assets_and_metadata():
     assert art.available()
     expected = {"idle": 4, "write": 4, "shoot": 4, "side": 8,
-                "front": 4, "back": 4, "hurt": 4, "die": 4,
+                "front": 8, "back": 8, "hurt": 4, "die": 4,
                 "reprise": 4, "copy": 4, "spark": 4, "pages": 4}
     assert set(art.meta()) == set(expected)
     for action, count in expected.items():
@@ -78,7 +78,7 @@ def test_assets_and_metadata():
     assert abs(art.action_seconds("pages") - 0.250) < 1e-6
     assert art.is_loop("idle") and art.is_loop("side")
     assert not art.is_loop("write") and not art.is_loop("reprise")
-    print("[ok] 12 个动作 / 40 角色帧 + 12 特效帧 / 帧内锚点")
+    print("[ok] 12 个动作 / 48 角色帧 + 12 特效帧 / 帧内锚点")
 
 
 def test_playback_and_mirror():

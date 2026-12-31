@@ -289,7 +289,7 @@ def _draw_pilot(screen, rect, girl, t):
 
 
 # ---------------------------------------------------------------- 主线剧情（无框渐变）
-def _draw_story(screen, rect):
+def _draw_story(screen, rect, name="DeepSeek"):
     s = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
     for lx in range(rect.w):
         f = 1.0 - (lx / float(max(1, rect.w - 1))) ** 1.8
@@ -304,6 +304,8 @@ def _draw_story(screen, rect):
     maxw = rect.w - L.sx(38)
     for i, para in enumerate(MAIN_STORY):
         color = mix(AMBER, WHITE, 0.30) if i == len(MAIN_STORY) - 1 else (232, 240, 248)
+        if name == "Claude":
+            para = para.replace("转生到 DeepSeek 身上的你，", "你与原生同伴 Claude ")
         used = draw_wrap(screen, para, (rect.x + L.sx(22), y),
                          L.ss(20), color, maxw, L.ss(31))
         y += used + L.sy(16)
@@ -339,19 +341,23 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
     """林海远征入口：去框化通透双栏布局（左：标题/简明主线/操作钮；右：开放自机档案；底：无框情报带）。"""
     girl = GIRL_BY_ID.get(girl_id, GIRLS[0])
 
-    draw_title_bg(screen, t)
-    shade = pygame.Surface((W, H), pygame.SRCALPHA)
-    shade.fill((4, 8, 15, 148))
-    screen.blit(shade, (0, 0))
+    from memory_run.ui import showcase
+    scene = showcase.stage(girl["id"], W, H)
+    accent = (106, 222, 255) if girl["id"] == "deepseek" else (255, 183, 102)
+    if scene is not None:
+        screen.blit(scene, (0, 0))
+        showcase.motes(screen, t, accent)
+    else:
+        draw_title_bg(screen, t)
 
     # ---- 左栏：x0=84, col_w=706
     x0 = L.sx(84)
     col_w = L.sx(706)
-    blit_text(screen, MODE_EYEBROW, (x0, L.sy(54)), L.ss(14), CYAN,
+    blit_text(screen, MODE_EYEBROW, (x0, L.sy(54)), L.ss(14), accent,
               bold=True, mono=True)
     blit_text(screen, MODE_TITLE, (x0 - L.sx(4), L.sy(80)), L.ss(86), WHITE,
               bold=True, shadow=4)
-    blit_text(screen, "第一层 · 运行时层", (x0, L.sy(196)), L.ss(32), CYAN,
+    blit_text(screen, "第一层 · 运行时层", (x0, L.sy(196)), L.ss(32), accent,
               bold=True)
     blit_text(screen, "内存群岛 · 分支浅层", (x0 + col_w, L.sy(206)), L.ss(16),
               (170, 210, 228), anchor="topright")
@@ -364,8 +370,8 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
               bold=True, anchor="midleft")
 
     # 精简无框主线简报
-    story_r = pygame.Rect(x0, L.sy(320), col_w, L.sy(254))
-    _draw_story(screen, story_r)
+    story_r = pygame.Rect(x0, L.sy(320), col_w, L.sy(276))
+    _draw_story(screen, story_r, girl["name"])
 
     # 行动按钮区
     buttons = {}
@@ -373,9 +379,17 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
     if placeholder:
         blit_text(screen, "当前使用占位地图", (x0, y - L.sy(18)),
                   L.ss(12), AMBER, mono=True)
-    buttons["enter"] = button(
-        screen, (x0, y, col_w, L.sy(96)),
-        "进入第一层", CYAN, "每次出发自动随机生成全新 Git 分支林海", size=L.ss(32))
+    launch = pygame.Rect(x0, y, col_w, L.sy(96))
+    buttons["enter"] = launch
+    pygame.draw.rect(screen, accent, launch, border_radius=14)
+    ink = (7, 20, 35)
+    blit_text(screen, "进入第一层", (x0+42, y+16), 42, ink, bold=True)
+    blit_text(screen, "每次出发自动生成全新 Git 分支林海", (x0+45, y+78), 22, ink)
+    blit_text(screen, "ENTER", (launch.right-130, launch.centery), 24, ink,
+              bold=True, mono=True, anchor="midright")
+    for dx in (0, 24):
+        px = launch.right - 86 + dx
+        pygame.draw.lines(screen, ink, False, [(px, y+47), (px+16, y+64), (px, y+81)], 5)
     y = buttons["enter"].bottom + L.sy(18)
 
     if has_save:
@@ -405,8 +419,26 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
     blit_text(screen, hint, (x0, hint_y), L.ss(14), DIM2, mono=True)
 
     # ---- 右栏：开放自机档案
-    _draw_pilot(screen, pygame.Rect(L.sx(826), L.sy(54), L.sx(1010),
-                                    L.sy(866)), girl, t)
+    if scene is None:
+        _draw_pilot(screen, pygame.Rect(L.sx(826), L.sy(54), L.sx(1010),
+                                        L.sy(866)), girl, t)
+    else:
+        kit = pilot_kit(girl)
+        x = 1260
+        blit_text(screen, "自机档案 // PILOT", (x, 872), 23, accent, bold=True)
+        blit_text(screen, "战斗特性 // KIT", (2420, 980), 21, accent, anchor="topright", bold=True)
+        title = blit_text(screen, girl["name"], (x-4, 902), 86, WHITE, bold=True, shadow=3)
+        blit_text(screen, kit["name"], (title.right+36, 952), 37, accent, bold=True)
+        blit_text(screen, kit["en"], (2420, 938), 24, WHITE, anchor="topright", mono=True)
+        pygame.draw.line(screen, dim(accent, .65), (x, 1026), (2420, 1026), 2)
+        y0 = 1051
+        for i, line in enumerate(kit["lines"]):
+            blit_text(screen, "0%d" % (i+1), (x, y0+3), 21, accent, mono=True)
+            y0 += draw_wrap(screen, line, (x+54, y0), 25, WHITE, 1116, 36) + 15
+        stats = GIRL_BASE_STATS
+        values = "HP  %d       移速  %d       内存格  5×4       工作回充  %gs/点" % (
+            stats["hp"], stats["speed"], stats["regen"])
+        blit_text(screen, values, (x, 1224), 23, accent, bold=True)
 
     # ---- 底部：无框情报轮播带
     _draw_intel(screen, pygame.Rect(x0, L.sy(948), L.sx(1752), L.sy(82)),

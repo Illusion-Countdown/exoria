@@ -166,6 +166,31 @@ class BossIntroOverlay:
         if boss_id in self._art_cache:
             return self._art_cache[boss_id]
         out = []
+        filename = {
+            "twin_cat": "bosses/intro_twin_cat.png",
+            "final": "bosses/intro_liang.png",
+            "refstorm": "bosses/intro_refstorm.png",
+            "captcha_vault": "enemies/new_bosses/captcha_boss_portrait.png",
+            "grok_rival": "enemies/new_bosses/grok_boss_portrait.png",
+        }.get(boss_id)
+        if filename:
+            try:
+                source = pygame.image.load(str(_ROOT / "assets" / filename)).convert_alpha()
+                size = source.get_rect().fit((0, 0, 1024, 1024)).size
+                portrait = pygame.transform.smoothscale(source, size)
+                if boss_id == "grok_rival":
+                    # 沿斜向柔化半身立绘的下边界，避免横向硬切。
+                    fade = pygame.Surface(size, pygame.SRCALPHA)
+                    fade.fill((255, 255, 255, 255))
+                    for y in range(200):
+                        pygame.draw.line(fade, (255, 255, 255, max(0, 255 - y*3)),
+                                         (0, size[1]-200+y), (size[0], size[1]-100+y))
+                    portrait.blit(fade, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+                out.append(portrait)
+                self._art_cache[boss_id] = out
+                return out
+            except (OSError, pygame.error):
+                pass  # Older packages can still use combat frames.
         try:
             if boss_id == "twin_cat":
                 for fname, target_h in (("pro.png", 960), ("flash.png", 920)):
@@ -182,13 +207,29 @@ class BossIntroOverlay:
                     crop = sheet.subsurface(pygame.Rect(0, 0, 336, 336)).copy()
                     out.append(pygame.transform.smoothscale(crop, (860, 860)))
             elif boss_id == "refstorm":
-                p = _ROOT / "assets" / "enemies" / "v08" / "refstorm" / "preview.png"
-                if p.exists():
-                    raw = pygame.image.load(str(p)).convert_alpha()
-                    target_h = 740
-                    tw = int(raw.get_width() * target_h / max(1, raw.get_height()))
-                    out.append(pygame.transform.smoothscale(raw, (tw, target_h)))
-            elif boss_id in ("captcha_vault", "grok_rival", "gc_core"):
+                from . import refstorm_ui
+                sheet = refstorm_ui._art_sheet()
+                entry = refstorm_ui._art_meta().get("frames", {}).get("REFSTORM")
+                if sheet is not None and entry:
+                    raw = sheet.subsurface(entry["rect"])
+                    size = raw.get_rect().fit((0, 0, 880, 880)).size
+                    out.append(pygame.transform.smoothscale(raw, size))
+            elif boss_id == "gc_core":
+                from .new_boss_art import gc_frame
+                core = gc_frame(True, 870)
+                if core is None:
+                    out.append(self._procedural_portrait(boss_id))
+                else:
+                    from .enemy_art import draw_preview
+                    group = pygame.Surface((1060, 1060), pygame.SRCALPHA)
+                    for point in ((200, 184), (985, 452), (332, 940)):
+                        pygame.draw.line(group, (106, 238, 203, 175), (530, 530), point, 7)
+                        pygame.draw.circle(group, (9, 26, 38, 226), point, 74)
+                        pygame.draw.circle(group, (106, 238, 203, 200), point, 74, 3)
+                        draw_preview(group, "PYLON", *point, 124)
+                    group.blit(core, (95, 95))
+                    out.append(group)
+            elif boss_id in ("captcha_vault", "grok_rival"):
                 out.append(self._procedural_portrait(boss_id))
         except Exception:
             out = []
@@ -290,7 +331,7 @@ class BossIntroOverlay:
                          (-40, top_y + skew), (W + 40, top_y - skew), 5)
         pygame.draw.line(band_s, c2 + (int(235 * vis),),
                          (-40, bot_y + skew), (W + 40, bot_y - skew), 5)
-        screen.blit(band_s, (0, 0))
+
 
         # 3. 守卫立绘从右侧高速滑向画面中右区域，并在停留期间缓慢前压
         portraits = self._load_portraits(self.boss_id)
@@ -298,8 +339,9 @@ class BossIntroOverlay:
         slide_offset = (1.0 - enter_k) * 1180.0 + exit_k * 960.0
         base_cx = int(W * 0.68 - drift + slide_offset) + shake_x
         base_cy = int(H * 0.50) + shake_y
-        glow(screen, base_cx, base_cy, 440, c1, 0.34 * vis)
-        glow(screen, base_cx + 90, base_cy - 40, 340, c2, 0.24 * vis)
+        from . import guardian_fx
+        guardian_fx.draw(band_s, self.boss_id, base_cx, base_cy, t, vis, c1, c2)
+        screen.blit(band_s, (0, 0))
 
         if len(portraits) >= 2:
             # 极其猫双子同框错位滑入
@@ -347,8 +389,8 @@ class BossIntroOverlay:
             for i, line in enumerate(prof["lines"]):
                 ly = cy + 68 + i * 52
                 pygame.draw.rect(screen, c1 if i == 0 else c2, (tx, ly - 12, 5, 26), border_radius=2)
-                blit_text(screen, line, (tx + 22, ly), 22, (236, 244, 252),
+                blit_text(screen, line, (tx + 22, ly), 26, (236, 244, 252),
                           anchor="midleft", shadow=2)
 
-            blit_text(screen, "点击或按 Space 跳过演出", (W - 76, H - 54), 16,
+            blit_text(screen, "点击或按 Space 跳过演出", (W - 76, H - 54), 22,
                       (182, 206, 224), anchor="midright", shadow=1)

@@ -1,0 +1,165 @@
+{
+  "captcha_boss_cast": {
+    "file": "captcha_boss_cast.png",
+    "kind": "CAPTCHA_BOSS",
+    "state": "cast",
+    "frames": 1,
+    "px": [
+      581,
+      582
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 51,
+    "max_edge_2k": 184
+  },
+  "captcha_boss_exposed": {
+    "file": "captcha_boss_exposed.png",
+    "kind": "CAPTCHA_BOSS",
+    "state": "exposed",
+    "frames": 1,
+    "px": [
+      544,
+      590
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 51,
+    "max_edge_2k": 184
+  },
+  "captcha_boss_idle": {
+    "file": "captcha_boss_idle.png",
+    "kind": "CAPTCHA_BOSS",
+    "state": "idle",
+    "frames": 1,
+    "px": [
+      582,
+      586
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 51,
+    "max_edge_2k": 184
+  },
+  "captcha_boss_portrait": {
+    "file": "captcha_boss_portrait.png",
+    "kind": "CAPTCHA_BOSS",
+    "state": "portrait",
+    "frames": 1,
+    "px": [
+      646,
+      610
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 51,
+    "max_edge_2k": null
+  },
+  "grok_boss_dash": {
+    "file": "grok_boss_dash.png",
+    "kind": "GROK_BOSS",
+    "state": "dash",
+    "frames": 1,
+    "px": [
+      635,
+      445
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 48,
+    "max_edge_2k": 210
+  },
+  "grok_boss_idle": {
+    "file": "grok_boss_idle.png",
+    "kind": "GROK_BOSS",
+    "state": "idle",
+    "frames": 1,
+    "px": [
+      522,
+      612
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 48,
+    "max_edge_2k": 184
+  },
+  "grok_boss_overheat": {
+    "file": "grok_boss_overheat.png",
+    "kind": "GROK_BOSS",
+    "state": "overheat",
+    "frames": 1,
+    "px": [
+      615,
+      614
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 48,
+    "max_edge_2k": 184
+  },
+  "grok_boss_portrait": {
+    "file": "grok_boss_portrait.png",
+    "kind": "GROK_BOSS",
+    "state": "portrait",
+    "frames": 1,
+    "px": [
+      646,
+      622
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 48,
+    "max_edge_2k": null
+  },
+  "grok_cache_idle": {
+    "file": "grok_cache_idle.png",
+    "kind": "GROK_CACHE",
+    "state": "idle",
+    "frames": 1,
+    "px": [
+      1146,
+      1185
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 24,
+    "max_edge_2k": 48
+  },
+  "gc_core": {
+    "file": "gc_core.png",
+    "kind": "GC_CORE",
+    "frames": 2,
+    "order": [
+      "closed",
+      "exposed"
+    ],
+    "cell": [
+      887,
+      887
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "radius_2k": 53,
+    "max_edge_2k": 198
+  }
+}

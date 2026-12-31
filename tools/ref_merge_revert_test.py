@@ -54,6 +54,19 @@ def test_ref_in_battle_revive_and_hard_death():
     print("[ok] REF 开局 1 枚：战中原地免死恢复 50% HP；归零后再倒下直接结束本局")
 
 
+def test_ref_revive_clears_simultaneous_hits():
+    from memory_run.battle.entities import Projectile
+    app = App(fullscreen=False, headless=True)
+    app.new_run(load_levels()[0], ["CUT", "STRIKE", "SHIELD"])
+    b = app.battle
+    b.state, b.intro_t, b.iframe, b.hp = "playing", 0.0, 0.0, 1.0
+    b.projectiles[:] = [Projectile(b.player_node.x, b.player_node.y, 0, 0,
+                                   6, 10, (255, 0, 0)) for _ in range(2)]
+    b.update_projectiles(1 / 60)
+    assert not b.projectiles and app.run.refs == 0
+    assert b.state == "playing" and b.hp >= 40 and b.iframe > 0
+
+
 def test_shop_scarce_ref_anchor():
     run = RunState(level=load_levels()[0], deck_keys=["CUT"], seed=7)
     run.shards = 25
@@ -187,6 +200,7 @@ def test_30_node_map_merge_revert_and_save():
 
 def main():
     test_ref_in_battle_revive_and_hard_death()
+    test_ref_revive_clears_simultaneous_hits()
     test_shop_scarce_ref_anchor()
     test_merge_effect_pool_conflict_and_battle_apply()
     test_30_node_map_merge_revert_and_save()
