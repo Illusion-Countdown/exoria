@@ -7,6 +7,7 @@ import pygame
 
 from memory_run.const import W, H, WHITE, GOLD, CYAN, MAGENTA, RED, blit_text, dim, mix, glow
 from memory_run.platform import audio
+from . import new_bosses_art
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -170,22 +171,12 @@ class BossIntroOverlay:
             "twin_cat": "bosses/intro_twin_cat.png",
             "final": "bosses/intro_liang.png",
             "refstorm": "bosses/intro_refstorm.png",
-            "captcha_vault": "enemies/new_bosses/captcha_boss_portrait.png",
-            "grok_rival": "enemies/new_bosses/grok_boss_portrait.png",
         }.get(boss_id)
         if filename:
             try:
                 source = pygame.image.load(str(_ROOT / "assets" / filename)).convert_alpha()
                 size = source.get_rect().fit((0, 0, 1024, 1024)).size
                 portrait = pygame.transform.smoothscale(source, size)
-                if boss_id == "grok_rival":
-                    # 沿斜向柔化半身立绘的下边界，避免横向硬切。
-                    fade = pygame.Surface(size, pygame.SRCALPHA)
-                    fade.fill((255, 255, 255, 255))
-                    for y in range(200):
-                        pygame.draw.line(fade, (255, 255, 255, max(0, 255 - y*3)),
-                                         (0, size[1]-200+y), (size[0], size[1]-100+y))
-                    portrait.blit(fade, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
                 out.append(portrait)
                 self._art_cache[boss_id] = out
                 return out
@@ -230,7 +221,8 @@ class BossIntroOverlay:
                     group.blit(core, (95, 95))
                     out.append(group)
             elif boss_id in ("captcha_vault", "grok_rival"):
-                out.append(self._procedural_portrait(boss_id))
+                pic = new_bosses_art.portrait(boss_id, target_height=740)
+                out.append(pic if pic is not None else self._procedural_portrait(boss_id))
         except Exception:
             out = []
         self._art_cache[boss_id] = out

@@ -6,7 +6,6 @@
 """
 import math
 import re
-from functools import lru_cache
 from types import SimpleNamespace
 
 import pygame
@@ -177,11 +176,16 @@ def _draw_art_preview(surface, entry, rect, t):
         surface.blit(canvas, rect.topleft)
         return True
     if key in ("CAPTCHA_BOSS", "GROK_BOSS"):
+        from memory_run.ui.boss_intro import BossIntroOverlay
+        from memory_run.ui import new_bosses_art
         bid = "captcha_vault" if key == "CAPTCHA_BOSS" else "grok_rival"
         sz = min(w - 36, h - 36, 628)
-        pic = _boss_plate(bid, max(1,sz))
-        if pic is not None and sz > 16:
-            canvas.blit(pic, pic.get_rect(center=(cx, cy)))
+        pic = (new_bosses_art.portrait(bid, max_width=sz, max_height=sz)
+               if sz > 16 else None)
+        if pic is None:
+            pic = BossIntroOverlay()._procedural_portrait(bid)
+        if (pic is not None and sz > 16
+                and _blit_fitted(canvas, pic, pygame.Rect(0, 0, w, h), sz, sz)):
             surface.blit(canvas, rect.topleft)
             return True
     if key == "RUNTIME_FINAL":
@@ -556,15 +560,3 @@ def draw_codex_intro(screen, entry, t=0.0, position=1, total=1):
     blit_text(screen, "确认后加入图鉴；重复遭遇不再提示",
               (x0 + 58, panel_rect.bottom - 108), 27, _DIM)
     return {"confirm": btn}
-
-
-@lru_cache(12)
-def _boss_plate(bid, edge):
-    from .new_boss_art import ROOT
-    file = "grok_boss_portrait.png" if bid=="grok_rival" else "captcha_boss_portrait.png"
-    try:
-        src = pygame.image.load(str(ROOT / file))
-    except (OSError, pygame.error):
-        from .boss_intro import BossIntroOverlay
-        src = BossIntroOverlay()._procedural_portrait(bid)
-    return pygame.transform.smoothscale(src, src.get_rect().fit((0,0,edge,edge)).size)

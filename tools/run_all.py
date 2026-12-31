@@ -28,6 +28,7 @@ TESTS = [
     "twin_cat_ui_test.py",
     "twin_cat_quality_ui_test.py",
     "new_bosses_test.py",
+    "new_bosses_art_test.py",
     "mutator_and_perf_test.py",
     "application_enemies_test.py",
     "application_ui_test.py",

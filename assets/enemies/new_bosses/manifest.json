@@ -142,24 +142,5 @@
     ],
     "radius_2k": 24,
     "max_edge_2k": 48
-  },
-  "gc_core": {
-    "file": "gc_core.png",
-    "kind": "GC_CORE",
-    "frames": 2,
-    "order": [
-      "closed",
-      "exposed"
-    ],
-    "cell": [
-      887,
-      887
-    ],
-    "pivot": [
-      0.5,
-      0.5
-    ],
-    "radius_2k": 53,
-    "max_edge_2k": 198
   }
 }
