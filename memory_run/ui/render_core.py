@@ -207,25 +207,26 @@ class BattleRenderer(WorldMixin, HudMixin, HandMixin, ClaudeUIMixin):
                     255 * max(0.0, (1.45 - age) / 0.60))
                 # 与 TIMESTOP 同时存在时下移，避开中上方的时停文字。
                 gy = 470 if ts > 0.0 else 292
-                T.txt(screen, "FULL_GC", (W // 2, gy), 64, GREEN,
+                T.txt(screen, "FULL_GC", (W // 2, gy), 36, GREEN,
                       anchor="center", alpha=alpha, bloom=0.35)
                 count = int(getattr(fx, "full_gc_count", 0) or 0)
                 detail = ("LOW-REF GC ×%d" % count) if count else "CLEAN SWEEP"
-                T.txt(screen, detail, (W // 2, gy + 70), 18, CYAN,
+                T.txt(screen, detail, (W // 2, gy + 43), 18, CYAN,
                       anchor="center", mono=True, alpha=alpha)
         if ts > 0.0:
             screen.blit(self._timestop_layer, (0, 0))
-            T.txt(screen, "TIMESTOP %.1fs" % ts, (W // 2, 265), 50,
+            T.txt(screen, "TIMESTOP %.1fs" % ts, (W // 2, 265), 32,
                   (185, 240, 255), anchor="center", bloom=0.4)
             boss_alive = any(
                 n.alive and n.data.get("boss") for n in b.graph.nodes)
-            if boss_alive and ts <= 1.5:
-                sub = "BOSS RESIST · 1.5s"
+            cutoff = float(getattr(b,"timestop_boss_cutoff",1.7))
+            if boss_alive and ts <= cutoff:
+                sub = "BOSS RESIST · ACTIVE"
                 col = MAGENTA
             else:
-                sub = "ALL HOSTILES FROZEN"
+                sub = f"BOSS FROZEN · {ts-cutoff:.1f}s" if boss_alive else "ALL HOSTILES FROZEN"
                 col = CYAN
-            T.txt(screen, sub, (W // 2, 330), 16, col,
+            T.txt(screen, sub, (W // 2, 306), 16, col,
                   anchor="center", mono=True)
 
     def _battle_code(self, b):

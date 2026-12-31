@@ -89,6 +89,8 @@ class FX(BattleClock):
         self.floaters = []
         self.rings = []
         from .signature_fx import Marks
+        from .card_motion import CardMotion
+        self.card_motion = CardMotion()
         self.marks = Marks()
         self.sparks = []
         self.glitch = 0.0
@@ -186,6 +188,7 @@ class FX(BattleClock):
             r.life -= dt
         self.rings = [r for r in self.rings if r.life > 0]
 
+        self.card_motion.update(dt)
         self.marks.update(dt)
         for s in self.sparks:
             s.life -= dt

@@ -244,7 +244,8 @@ class ActionsMixin:
                     self.apply_damage(n, dmg * (1.0 - 0.25 * d / max(1.0, rad)),
                                       RED, source="overdrive")
             self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
-                          radius=rad, color=RED, dud=False)
+                          radius=rad, color=RED, dud=False,
+                          source="OVERDRIVE", upgraded=up)
             self.toast("过载倾泻%s：消耗 %d 层超频，轰击 %.0f 伤！" % (
                 "++" if up else "", stacks, dmg), 1.6)
             return True
@@ -739,7 +740,8 @@ class ActionsMixin:
                 gain = cut * float(shield_per_cut)
                 self.player_shield = min(float(self.max_hp), float(self.player_shield) + gain)
                 self.player_shield_t = max(float(self.player_shield_t), 5.0)
-            self.bus.emit(events.BATTLE_SWEEP, point=point, count=cut)
+            self.bus.emit(events.BATTLE_SWEEP, point=point, count=cut,
+                          radius=rad, upgraded=limit > 3)
         return cut > 0
 
     def do_weaken_edge(self, e):

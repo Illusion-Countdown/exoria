@@ -211,6 +211,10 @@ class BattleFx:
                              AMBER, 11, 0.7)
         self.fx.add_ring(n.x, n.y, 8, 68, card.color, 0.30, 3)
         self.fx.add_parts(n.x, n.y, mix(card.color, WHITE, 0.35), 9, 210, 0.30, 2.2)
+        motion = getattr(self.fx, "card_motion", None)
+        radius = {"COMPRESS": 129, "TIMESTOP": 208, "FULL_GC": 284}.get(card.key)
+        if radius and hasattr(motion, "cast"):
+            motion.cast(card.key, (n.x,n.y), radius, card.up)
         self._card_specific(card, n)
 
     def _card_specific(self, card, n):
@@ -304,9 +308,6 @@ class BattleFx:
             self.fx.add_ring(n.x, n.y, 8, 105, AMBER, 0.50, 3)
             self.fx.add_text(n.x, n.y - 74, "FORK WRITE ×3", AMBER, 17, 1.0)
         elif key == "OVERDRIVE":
-            self.fx.add_flash(0.12, RED, 5.5)
-            self.fx.add_shake(8.0, 5.0)
-            self.fx.add_ring(n.x, n.y, 12, 180, RED, 0.50, 4)
             self.fx.add_text(n.x, n.y - 84, "OVERDRIVE!", RED, 20, 1.05)
         elif key == "BITCRUSH":
             self.fx.add_glitch(0.24)
@@ -341,7 +342,11 @@ class BattleFx:
 
     def _edge_cut(self, p):
         e, dst = p["edge"], p["dst"]
-        self.fx.add_spark((e.src.x, e.src.y), (dst.x, dst.y), CYAN, 0.3, 3)
+        motion = getattr(self.fx, "card_motion", None)
+        if hasattr(motion, "cut") and hasattr(e,"points"):
+            motion.cut(e)
+        else:
+            self.fx.add_spark((e.src.x, e.src.y), (dst.x, dst.y), CYAN, 0.3, 3)
         hardlink_ui.cut_feedback(self.fx, e)
         self.fx.add_parts(dst.x, dst.y, CYAN, 6, 120, 0.35, 1.8)
         self.fx.add_flash(0.025, CYAN, 12)
@@ -388,7 +393,11 @@ class BattleFx:
 
     def _sweep(self, p):
         x, y = p["point"]
-        self.fx.add_ring(x, y, 10, 170, GREEN, 0.45, 4)
+        radius = p.get("radius", 170)
+        motion = getattr(self.fx, "card_motion", None)
+        if hasattr(motion, "cast"):
+            motion.cast("SWEEP", (x,y), radius, p.get("upgraded",False))
+        self.fx.add_ring(x, y, 10, radius, GREEN, 0.45, 3)
         self.fx.add_text(x, y - 20, f"SWEEP x{p['count']}", GREEN, 18, 1.0)
 
     def _alias(self, p):
@@ -450,6 +459,9 @@ class BattleFx:
         if p["dud"]:
             self.fx.add_ring(x, y, 10, rad, GREEN, 0.4, 3)
             return
+        motion = getattr(self.fx, "card_motion", None)
+        if p.get("source") == "OVERDRIVE" and hasattr(motion, "cast"):
+            motion.cast("OVERDRIVE", (x,y), rad, p.get("upgraded",False))
         self.fx.add_ring(x, y, 10, rad, color, 0.55, 5)
         self.fx.add_parts(x, y, color, 28, 280, 0.7, 2.6)
         self.fx.add_flash(0.25, color, 3)

@@ -37,6 +37,9 @@ _AREA_RADII = {
 class WorldMixin:
     def draw_world(self, surf, b, cam, mouse):
         ox, oy = cam
+        motion = getattr(b.fx, "card_motion", None)
+        if motion is not None:
+            motion.draw(surf, cam)
         # 内存数据微粒：上升数据光丝 + 偶发亮点，提升战场空间质感
         for i in range(32):
             speed_y = 18 + (i % 6) * 7
@@ -927,7 +930,7 @@ class WorldMixin:
                       anchor="midbottom", mono=True, shadow=1)
         ts = float(getattr(b, "timestop_t", 0.0) or 0.0)
         if ts > 0.0 and n.hostile:
-            if n.data.get("boss") and ts <= 1.5:
+            if n.data.get("boss") and ts <= float(getattr(b, "timestop_boss_cutoff", 1.7)):
                 dashed_circle(surf, MAGENTA, x, y, vis_r + 10,
                               6, 4, 2, alpha=180)
                 blit_text(surf, "BOSS RESIST",
