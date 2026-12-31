@@ -12,6 +12,24 @@ class CardMotion:
     def cast(self, key, point, radius, upgraded=False):
         self.casts.append((0., (key, tuple(point), round(radius), upgraded)))
 
+    def from_target(self, key, target, player, upgraded):
+        from memory_run.battle.constants import ws
+        from memory_run.content.card_defs import STASIS_RADIUS, CORRODE_RADIUS
+        if key in ("ECC","DEFRAG","CASCADE_ECHO","MULTICAST"):
+            self.cast(key,(player.x,player.y),128,upgraded)
+        elif key in ("STASIS_TRAP","CORRODE") and target is not None:
+            radius = STASIS_RADIUS if key=="STASIS_TRAP" else CORRODE_RADIUS
+            self.cast(key,target[:2],ws(radius),upgraded)
+        elif key in ("STRIKE","BIND","MARK_NULL","OVERDUE") and target:
+            node = target[0] if isinstance(target,(tuple,list)) else target
+            if hasattr(node,"x"):
+                self.cast(key,(node.x,node.y),max(68,node.r+32),upgraded)
+        elif key=="SLICE" and target:
+            edges = target if isinstance(target,list) else [target]
+            for edge in edges[:3 if upgraded else 2]:
+                if hasattr(edge,"points") and not edge.alive:
+                    self.cast(key,edge.points(17)[8],70,upgraded)
+
     def cut(self, edge):
         self.cuts.append((0., tuple(edge.points(17))))
 
@@ -154,3 +172,66 @@ def draw_cast(img,key,r,up,t):
             side = max(3,int((1-t)*(12+i%3*6)))
             pg.draw.rect(img,(255,98,49) if i%3 else (255,213,96),
                          (x-side//2,y-side//2,side,side),3)
+    elif key in ("STASIS_TRAP","CORRODE"):
+        frost = key=="STASIS_TRAP"
+        col = (139,226,255) if frost else (203,115,250)
+        for i in range(12):
+            a = tau*i/12 + (.25 if frost else -.5)*k
+            arc(col,a,.37,r,4 if up else 3)
+            if frost:
+                pg.draw.lines(img,white,False,[at(a-.06,r),at(a,r*(.91-.12*k)),at(a+.06,r)],3)
+            else:
+                pg.draw.circle(img,col,at(a,r*(.5+.36*k)),5+i%4,3)
+    elif key in ("BITCRUSH","AEGIS_BASH"):
+        d = r*(.42+.58*k)
+        if key=="BITCRUSH":
+            for i in range(-6,7):
+                y = round(d*i/7)
+                x = round((d*d-y*y)**.5)
+                for sign in (-1,1):
+                    px = c+sign*x
+                    pg.draw.line(img,(255,196,75),(px,c+y),(px-sign*min(x,22+i%5*12),c+y),6 if up else 4)
+        else:
+            for scale in (1,.79):
+                pg.draw.lines(img,(89,182,255),True,[at(i*tau/6,d*scale) for i in range(6)],6 if up else 4)
+    elif key in ("MARK_NULL","STRIKE","BIND","OVERDUE"):
+        col = {"MARK_NULL":(72,244,255),"STRIKE":(255,182,52),
+               "BIND":(198,120,255),"OVERDUE":(255,102,68)}[key]
+        d = r*(1.13-.36*k)
+        for i in range(4):
+            a = i*tau/4
+            if key=="STRIKE":
+                pg.draw.line(img,col,at(a+.7,d),at(a+.7,d*.2),6 if up else 4)
+            elif key=="MARK_NULL":
+                pg.draw.lines(img,col,False,[at(a-.31,d),at(a,d*.73),at(a+.31,d)],4)
+            elif key=="BIND":
+                arc(col,a+k*2,1.19,d,5)
+                pg.draw.circle(img,white,at(a+k*2,d),6)
+            else:
+                for j in range(4):
+                    b = a+j*.36
+                    pg.draw.line(img,col,at(b,d),at(b,d*.77),4)
+                pg.draw.line(img,white,at(k*tau,d),at(k*tau,d*.50),4)
+    elif key in ("ECC","DEFRAG"):
+        for i in range(16):
+            a = tau*i/16
+            x,y = at(a,r*(1-.33*k))
+            if key=="DEFRAG":
+                x += round((c+(i%4-1.5)*42-x)*k)
+                y += round((c+(i//4-1.5)*42-y)*k)
+            pg.draw.rect(img,(83,246,183),(x-10,y-10,20,20),4 if up else 2)
+            if key=="ECC" and i%2==0:
+                pg.draw.line(img,white,(x-5,y),(x+5,y),3)
+                pg.draw.line(img,white,(x,y-5),(x,y+5),3)
+    elif key=="CASCADE_ECHO":
+        for i in range(3):
+            arc((77,255,218),0,tau,r*(.28+.7*((t+i/3)%1)),4 if up else 2)
+    elif key=="MULTICAST":
+        for i in range(3):
+            a = i*tau/3+k*.8
+            pg.draw.lines(img,(255,185,52),False,[at(a-.17,r*.75),at(a,r),at(a+.17,r*.75)],6)
+            pg.draw.line(img,white,at(a,r*.43),at(a,r*.87),3)
+    elif key=="SLICE":
+        for sign in (-1,1):
+            a = sign*.8
+            pg.draw.line(img,(141,255,236),at(a,r*k),at(a+tau/2,r*k),5)

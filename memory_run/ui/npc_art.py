@@ -68,7 +68,7 @@ def _fit(path, width, height):
 _HEIGHT = {"Qwen": 0.94, "GLM": 0.98, "GPT": 1.0, "Grok": 1.08, "MiniMax": 0.89}
 
 
-def draw(screen, name, stage, active=True):
+def draw(screen, name, stage, active=True, portrait_top=None):
     """Return False when the caller should use its original fallback."""
     ghost = name == "Gemini 残影"
     if ghost:
@@ -79,7 +79,12 @@ def draw(screen, name, stage, active=True):
     else:
         return False
     width = stage.w // len(paths)
+    close = portrait_top is not None and not ghost and not paths[0].name.startswith("mob_")
+    if close:
+        width = 1800
     height = round(stage.h * _HEIGHT.get(name, 1.0))
+    if close:
+        height = round(1640 * _HEIGHT.get(name,1.0))
     images = [_fit(path, width, height) for path in paths]
     if any(img is None for img in images):
         return False
@@ -94,5 +99,7 @@ def draw(screen, name, stage, active=True):
         rect = img.get_rect(center=center)
         if name in _HEIGHT:
             rect.bottom = stage.bottom
+        if close:
+            rect.midtop = (stage.centerx,portrait_top - (48 if name == "Grok" else 0))
         screen.blit(img, rect)
     return True

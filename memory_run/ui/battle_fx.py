@@ -217,6 +217,8 @@ class BattleFx:
                   "RECHARGE": 120}.get(card.key)
         if radius and hasattr(motion, "cast"):
             motion.cast(card.key, (n.x,n.y), radius, card.up)
+        if hasattr(motion, "cast"):
+            motion.from_target(card.key, p.get("target"), n, card.up)
         self._card_specific(card, n)
 
     def _card_specific(self, card, n):
@@ -465,8 +467,8 @@ class BattleFx:
             self.fx.add_ring(x, y, 10, rad, GREEN, 0.4, 3)
             return
         motion = getattr(self.fx, "card_motion", None)
-        if p.get("source") == "OVERDRIVE" and hasattr(motion, "cast"):
-            motion.cast("OVERDRIVE", (x,y), rad, p.get("upgraded",False))
+        if p.get("source") in ("OVERDRIVE","BITCRUSH","AEGIS_BASH") and hasattr(motion, "cast"):
+            motion.cast(p["source"], (x,y), rad, p.get("upgraded",False))
         self.fx.add_ring(x, y, 10, rad, color, 0.55, 5)
         self.fx.add_parts(x, y, color, 28, 280, 0.7, 2.6)
         self.fx.add_flash(0.25, color, 3)

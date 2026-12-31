@@ -136,7 +136,7 @@ class ActionsMixin:
         self.edge_drag = None
         self.stats["cards"] += 1
         self.run.stats["cards"] += 1
-        self.bus.emit(events.BATTLE_CARD_CAST, card=card,
+        self.bus.emit(events.BATTLE_CARD_CAST, card=card, target=target,
                       work=self.card_work(card), player=self.player_node)
         self.plugin_hook("BATTLE_CARD_CAST", {
             "card_key": card.key,
@@ -265,7 +265,7 @@ class ActionsMixin:
                     self.apply_damage(n, dmg * (1.0 - 0.25 * d / max(1.0, rad)),
                                       GOLD, source="bitcrush")
             self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
-                          radius=rad, color=GOLD, dud=False)
+                          radius=rad, color=GOLD, dud=False, source="BITCRUSH", upgraded=up)
             self.toast("降采样冲击%s：画质 -18，6 秒内卡牌伤害 +%d%%" % (
                 "++" if up else "", int(round(self.bitcrush_bonus * 100))), 1.6)
             return True
@@ -313,7 +313,7 @@ class ActionsMixin:
                     n.data["corrode_slow_t"] = max(float(n.data.get("corrode_slow_t", 0.0)), slow_dur)
                     n.data["corrode_slow_mult"] = min(float(n.data.get("corrode_slow_mult", 1.0)), 0.60)
             self.bus.emit(events.BATTLE_EXPLODE, x=target[0], y=target[1],
-                          radius=rad, color=BLUE, dud=False)
+                          radius=rad, color=BLUE, dud=False, source="AEGIS_BASH", upgraded=up)
             self.toast("壁垒震击%s：护盾 %.0f → 造成 %.0f 震荡重击！" % (
                 "++" if up else "", self.player_shield, dmg), 1.6)
             return True

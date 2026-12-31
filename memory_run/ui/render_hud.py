@@ -74,11 +74,16 @@ class HudMixin:
         objective_ui.draw_hud(screen, b)
         mutator_ui.draw_hud(screen, b)
         final_boss_ui.draw_hud(screen, b)
-        self.draw_memory(screen, b)
-        self.draw_status(screen, b)
+        trial = getattr(b,"special_trial",None)
+        if not trial:
+            self.draw_memory(screen, b)
+            self.draw_status(screen, b)
+        else:
+            self._left_hud_end = 164
         self.draw_hand(screen, b, mouse)
         self.draw_claude_ui(screen, b, mouse)
-        self.draw_hint(screen, b, mouse)
+        if not trial or (b.toast_t > 0 and b.toast_msg != b.room.get("hint")):
+            self.draw_hint(screen, b, mouse)
         self.draw_last_cast(screen, b)
         self.draw_banner(screen, b)
         # 低血量危险心跳边晕（<= 30% HP 时柔和红边脉冲提示，复用表面零分配）
@@ -109,7 +114,7 @@ class HudMixin:
             tr = pygame.Rect(W // 2 - tw // 2, 114, tw, 46)
             T.panel_block(screen, tr, (8, 22, 34, 228), T.UI_CYAN)
             blit_text(screen, tip, tr.center, 17, T.UI_WHITE, bold=True, anchor="center")
-        elif getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
+        elif not trial and getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
             gr = pygame.Rect(41, self._left_hud_end, 396, 158)
             if gr.bottom > 1130:
                 return
@@ -145,35 +150,36 @@ class HudMixin:
         T.txt(screen, caption, (45, 83), caption_size, (190,217,233))
 
         # 顶部中央统一简洁战术条：计时 + WAVE + P1 标记（去掉冗余的 STEP 01/37，与目标条不撞车）
-        mm = int(b.time // 60)
-        ss = int(b.time % 60)
-        has_obj = objective_ui.state_of(b) is not None
-        cx_mid = (W // 2 + 124) if has_obj else (W // 2)
-        screen.blit(plate(485,95,accent),(cx_mid-206,5))
-        T.txt(screen, f"{mm:02d}:{ss:02d}", (cx_mid - 108, 48), 30,
-              T.UI_AMBER_H, mono=True, bloom=0.35, anchor="center")
+        if not getattr(b,"special_trial",None):
+            mm = int(b.time // 60)
+            ss = int(b.time % 60)
+            has_obj = objective_ui.state_of(b) is not None
+            cx_mid = (W // 2 + 124) if has_obj else (W // 2)
+            screen.blit(plate(485,95,accent),(cx_mid-206,5))
+            T.txt(screen, f"{mm:02d}:{ss:02d}", (cx_mid - 108, 48), 30,
+                  T.UI_AMBER_H, mono=True, bloom=0.35, anchor="center")
 
-        # 波次与标记紧邻计时右侧，合并为一个轻盈整体
-        wave_total = b.wave_index + len(b.extra_waves)
-        if b.wave_wait > 0:
-            wtxt = "WAVE %d/%d · %.1fs" % (
-                b.wave_index + 1, max(wave_total, 1), b.wave_wait)
-            wcol = T.UI_AMBER
-        else:
-            wtxt = "WAVE %d/%d" % (b.wave_index, max(wave_total, 1))
-            wcol = T.UI_AMBER_M
-        sep_s = pygame.Surface((2, 42), pygame.SRCALPHA)
-        sep_s.fill((160, 138, 96, 86))
-        screen.blit(sep_s, (cx_mid - 26, 26))
-        T.txt_px(screen, wtxt, (cx_mid - 4, 34), 13, wcol, mono=True, anchor="midleft")
-        marked = sum(1 for n in b.graph.hostiles()
-                     if n.data.get("marked"))
-        if marked:
-            T.txt_px(screen, "BOSS P1 标记 ×%d" % marked,
-                     (cx_mid - 4, 66), 12, GOLD, mono=False, bloom=0.30, anchor="midleft")
-        elif b.erase_streak:
-            T.txt_px(screen, f"CASCADE ×{b.erase_streak}",
-                     (cx_mid - 4, 66), 12, T.UI_GREEN, mono=True, anchor="midleft")
+            # 波次与标记紧邻计时右侧，合并为一个轻盈整体
+            wave_total = b.wave_index + len(b.extra_waves)
+            if b.wave_wait > 0:
+                wtxt = "WAVE %d/%d · %.1fs" % (
+                    b.wave_index + 1, max(wave_total, 1), b.wave_wait)
+                wcol = T.UI_AMBER
+            else:
+                wtxt = "WAVE %d/%d" % (b.wave_index, max(wave_total, 1))
+                wcol = T.UI_AMBER_M
+            sep_s = pygame.Surface((2, 42), pygame.SRCALPHA)
+            sep_s.fill((160, 138, 96, 86))
+            screen.blit(sep_s, (cx_mid - 26, 26))
+            T.txt_px(screen, wtxt, (cx_mid - 4, 34), 13, wcol, mono=True, anchor="midleft")
+            marked = sum(1 for n in b.graph.hostiles()
+                         if n.data.get("marked"))
+            if marked:
+                T.txt_px(screen, "BOSS P1 标记 ×%d" % marked,
+                         (cx_mid - 4, 66), 12, GOLD, mono=False, bloom=0.30, anchor="midleft")
+            elif b.erase_streak:
+                T.txt_px(screen, f"CASCADE ×{b.erase_streak}",
+                         (cx_mid - 4, 66), 12, T.UI_GREEN, mono=True, anchor="midleft")
 
         # 右上：去重后只保留 HP / QUAL / REF（WORK 已在左侧 MEMORY_GRID 实时展示，不再重复）
         q = b.quality()

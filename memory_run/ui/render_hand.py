@@ -260,9 +260,13 @@ class HandMixin:
 
         n_slots = len(getattr(b.hand, "slots", []))
         key_hint = "/".join(str(i + 1) for i in range(max(1, n_slots)))
-        T.txt(screen, "%s 选牌   SHIFT 上一张   SPACE 下一张   G 弃牌   "
-                      "左键划线 CUT   右键 WRITE" % key_hint,
-              (W // 2, H - 38), 13, T.UI_AMBER_L, anchor="midtop")
+        if getattr(b,"special_trial",None):
+            T.txt(screen, "WASD 移动   ·   E 冲刺   ·   中键减速",
+                  (W // 2,H-44),15,T.UI_WHITE,anchor="midtop")
+        else:
+            T.txt(screen, "%s 选牌   SHIFT 上一张   SPACE 下一张   G 弃牌   "
+                          "左键划线 CUT   右键 WRITE" % key_hint,
+                  (W // 2, H - 38), 13, T.UI_AMBER_L, anchor="midtop")
         # FOCUS
         T.txt_px(screen, "FOCUS", (W - 381, H - 108), 13, T.UI_AMBER_L, mono=True)
         T.seg_bar(screen, W - 381, H - 83, 279, b.focus / max(1, b.focus_max),

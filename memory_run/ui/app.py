@@ -2561,7 +2561,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     if session.kind == "punishment" and session.phase == "choose":
                         audio.play("select" if session.choose_punishment(self.run, i) else "deny")
                     elif session.kind == "reward":
-                        audio.play("ui" if session.toggle_reward(i) else "deny")
+                        audio.play("select" if session.toggle_reward(i) else "deny")
                     elif session.kind == "event" and session.phase == "choose":
                         audio.play("ui" if session.choose(self.run, i) else "deny")
                     return

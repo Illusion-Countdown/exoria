@@ -141,7 +141,7 @@ def draw_enemy_showcase(screen, kind, cx, cy, size=290, accent=AMBER, active=Tru
 
 
 def draw_pilot_stage(screen, girl_id="deepseek", cx=560, foot_y=1140,
-                     max_h=820, active=True, with_whale=True, t=0.0):
+                     max_h=820, active=True, with_whale=True, t=0.0, portrait_top=None):
     """在对话舞台左侧绘制高清自机立绘（说话时亮起微抬，旁听时柔和压暗）。"""
     surf = load_pilot_portrait(girl_id, max_h=max_h)
     lift = -10 if active else 4
@@ -151,6 +151,8 @@ def draw_pilot_stage(screen, girl_id="deepseek", cx=560, foot_y=1140,
             surf = surf.copy()
             surf.fill((160, 170, 185, 255), special_flags=pygame.BLEND_RGBA_MULT)
         rect = surf.get_rect(midbottom=(int(cx), int(foot_y + lift + bob)))
+        if portrait_top is not None:
+            rect.top = portrait_top
         if active:
             glow(screen, int(cx), int(rect.centery), 320, CYAN if girl_id == "deepseek" else AMBER, 0.14)
         screen.blit(surf, rect.topleft)
@@ -158,7 +160,7 @@ def draw_pilot_stage(screen, girl_id="deepseek", cx=560, foot_y=1140,
         whale = load_whale_companion(176)
         if whale is not None:
             wbob = int(math.sin(t * 2.8 + 0.8) * 10)
-            wx = int(cx + 210)
+            wx = int(cx + (346 if portrait_top is not None else 210))
             wy = int(foot_y - max_h * 0.62 + wbob)
             screen.blit(whale, whale.get_rect(center=(wx, wy)).topleft)
 

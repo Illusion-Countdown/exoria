@@ -195,6 +195,12 @@ def _draw_special_trial_world(surf, trial, ox, oy, t):
         for ex, ey in trial.get("emitters", ()):
             x, y = ex + ox, ey + oy
             glow(surf, x, y, 56, CYAN, 0.22 + 0.12 * pulse)
+            for i in range(6):
+                a = math.tau*i/6+t*.45
+                pygame.draw.line(surf,CYAN,(x+21*math.cos(a),y+21*math.sin(a)),
+                                 (x+30*math.cos(a),y+30*math.sin(a)),4)
+            pygame.draw.circle(surf, (18,51,72),(x,y),17)
+            pygame.draw.circle(surf, CYAN,(x,y),12,3)
             dashed_circle(surf, CYAN, x, y, 36, 8, 5, 2, 180)
             blit_text(surf, "EMITTER", (x, y - 46), 11, dim(CYAN, 0.85),
                       bold=True, mono=True, anchor="midbottom", shadow=1)
@@ -252,6 +258,11 @@ def _draw_special_trial_world(surf, trial, ox, oy, t):
                 col = GOLD
                 fill = (32, 28, 10)
                 glow(surf, bx, by, r * 2.0, GOLD, 0.34 + 0.18 * pulse)
+                for i in range(4):
+                    a = math.tau*i/4+t*.55
+                    def tip(angle, distance):
+                        return bx+distance*math.cos(angle), by+distance*math.sin(angle)
+                    pygame.draw.lines(surf, GOLD,False,[tip(a-.11,r+34),tip(a,r+21),tip(a+.11,r+34)],4)
                 dashed_circle(surf, GOLD, bx, by, r + 12 + 4 * pulse, 10, 6, 3, 230)
             else:
                 col = dim(CYAN, 0.65)
@@ -259,7 +270,7 @@ def _draw_special_trial_world(surf, trial, ox, oy, t):
             pygame.draw.circle(surf, fill, (int(bx), int(by)), int(r))
             pygame.draw.circle(surf, col, (int(bx), int(by)), int(r), 3 if (is_next or lit) else 2)
             center_txt = "✓" if lit else str(b_item["num"])
-            blit_text(surf, center_txt, (bx, by), 26 if is_next else 22,
+            blit_text(surf, center_txt, (bx, by), 36 if is_next else 30,
                       WHITE if (lit or is_next) else col, bold=True, mono=True, anchor="center", shadow=1)
             if is_next:
                 blit_text(surf, "NEXT · 踩入校准", (bx, by - r - 18), 14, GOLD,
@@ -272,7 +283,7 @@ def draw_hud(screen, b):
     if trial and trial.get("active") and getattr(b, "state", "") == "playing":
         mode = trial.get("mode")
         col = CYAN if mode == "BULLET_DODGE" else GOLD
-        rw, rh = 560, 68
+        rw, rh = 752, 84
         rx = (W - rw) // 2
         ry = 14
         rect = pygame.Rect(rx, ry, rw, rh)
@@ -283,32 +294,32 @@ def draw_hud(screen, b):
             tot = max(0.1, float(trial.get("time_total", 20.0)))
             frac = clamp(1.0 - left / tot, 0.0, 1.0)
             blit_text(screen, "非战斗试炼 · %s" % trial.get("cn", "弹幕生存"),
-                      (rect.x + 18, rect.y + 18), 15, mix(col, WHITE, 0.3), bold=True, anchor="midleft")
+                      (rect.x + 18, rect.y + 18), 19, mix(col, WHITE, 0.3), bold=True, anchor="midleft")
             blit_text(screen, "剩余 %.1fs" % left,
-                      (rect.right - 16, rect.y + 18), 18, GOLD if left <= 5.0 else WHITE,
+                      (rect.right - 16, rect.y + 18), 21, GOLD if left <= 5.0 else WHITE,
                       bold=True, mono=True, anchor="midright")
             bar = pygame.Rect(rect.x + 18, rect.y + 36, rect.w - 36, 9)
             pygame.draw.rect(screen, (18, 34, 48), bar, border_radius=4)
             if frac > 0:
                 pygame.draw.rect(screen, col, (bar.x, bar.y, max(6, int(bar.w * frac)), bar.h), border_radius=4)
             blit_text(screen, "躲避弹幕坚持归零即胜 · 触碰绿球 -2.5s / 穿激光缺口 -2.0s",
-                      (rect.x + 18, rect.y + 56), 11, (176, 204, 222), anchor="midleft")
+                      (rect.x + 18, rect.y + 63), 16, (176, 204, 222), anchor="midleft")
         else:
             beacons = trial.get("beacons", [])
             done = int(trial.get("next_idx", 0))
             total = max(1, len(beacons))
             frac = clamp(done / float(total), 0.0, 1.0)
             blit_text(screen, "非战斗解密 · %s" % trial.get("cn", "协议信标解密"),
-                      (rect.x + 18, rect.y + 18), 15, mix(col, WHITE, 0.3), bold=True, anchor="midleft")
+                      (rect.x + 18, rect.y + 18), 19, mix(col, WHITE, 0.3), bold=True, anchor="midleft")
             blit_text(screen, "校准进度 %d / %d" % (done, total),
-                      (rect.right - 16, rect.y + 18), 18, GREEN if done >= total else GOLD,
+                      (rect.right - 16, rect.y + 18), 21, GREEN if done >= total else GOLD,
                       bold=True, mono=True, anchor="midright")
             bar = pygame.Rect(rect.x + 18, rect.y + 36, rect.w - 36, 9)
             pygame.draw.rect(screen, (18, 34, 48), bar, border_radius=4)
             if frac > 0:
                 pygame.draw.rect(screen, GREEN, (bar.x, bar.y, max(6, int(bar.w * frac)), bar.h), border_radius=4)
             blit_text(screen, "按 1→%d 顺序依次踩亮金色协议信标即通关（躲开扫描光与红 × 陷阱）" % total,
-                      (rect.x + 18, rect.y + 56), 11, (176, 204, 222), anchor="midleft")
+                      (rect.x + 18, rect.y + 63), 16, (176, 204, 222), anchor="midleft")
         return
     st = getattr(b, "mutator_state", None)
     if not st or getattr(b, "state", "") != "playing":

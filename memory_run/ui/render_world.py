@@ -64,7 +64,10 @@ class WorldMixin:
         # 引用边：弱引用先画，强引用压在上面
         edges = sorted([e for e in b.graph.edges if e.alive],
                        key=lambda e: 0 if e.kind != STRONG else 1)
+        puzzle = (getattr(b,"special_trial",None) or {}).get("mode") == "BEACON_PUZZLE"
         for e in edges:
+            if puzzle and e.dst.data.get("special_emitter"):
+                continue
             if not e.src.alive or not e.dst.alive:
                 continue
             if getattr(e, "split_chain", False):
@@ -83,6 +86,8 @@ class WorldMixin:
         # 节点
         for n in b.graph.nodes:
             if not n.alive or n is b.player_node:
+                continue
+            if puzzle and n.data.get("special_emitter"):
                 continue
             self.draw_node(surf, b, n, ox, oy, n is b.hover_node)
         twin_cat_art.draw_overlays(surf, b, ox, oy, self.t)

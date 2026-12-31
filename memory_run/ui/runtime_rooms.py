@@ -370,14 +370,14 @@ def _header(screen, session, run, accent):
 
 
 def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choice_mode=False):
-    """保持对话与决策阶段一致的大型核心角色立绘（左自机 DeepSeek/Claude，右敌人/NPC）。"""
+    """人形角色以膝上近景入画，机械体沿用完整展示区。"""
     gid = str(getattr(run, "girl_id", "deepseek") or "deepseek")
     npc_name = _npc_name(session.content)
     npc_kind = _npc_enemy_kind(session.content)
     has_npc = bool(npc_kind or npc_name)
     if choice_mode:
         # 决策态：左右完整大立绘分列两侧，把舞台正中央优雅让给居中选项条！
-        left_cx = 365 if has_npc else 440
+        left_cx = 355 if has_npc else 440
         foot_y = 1230
         max_h = 840
         right_cx = 2195
@@ -391,22 +391,24 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
         right_cy = 619
         right_size = 650
 
+    top = 258 if choice_mode else 198
+    height = 1690 if choice_mode else 1570
     dialogue_ui.draw_pilot_stage(
-        screen, girl_id=gid, cx=left_cx, foot_y=foot_y,
-        max_h=max_h, active=(speaking_side in ("left", "both", "center")),
+        screen, girl_id=gid, cx=left_cx, foot_y=top+height, portrait_top=top,
+        max_h=height, active=(speaking_side in ("left", "both", "center")),
         with_whale=(not choice_mode), t=t,
     )
     if has_npc:
         if npc_name.lower() == "claude":
             dialogue_ui.draw_pilot_stage(
-                screen, girl_id="claude", cx=right_cx, foot_y=foot_y,
-                max_h=max_h - 20, active=(speaking_side in ("right", "both")),
+                screen, girl_id="claude", cx=right_cx, foot_y=top+height, portrait_top=top,
+                max_h=height, active=(speaking_side in ("right", "both")),
                 with_whale=False, t=t,
             )
             plate_y = foot_y - 36
         elif npc_art.draw(
             screen, npc_name, pygame.Rect(right_cx - 310, foot_y - max_h, 620, max_h - 60),
-            active=speaking_side in ("right", "both"),
+            active=speaking_side in ("right", "both"), portrait_top=top,
         ):
             plate_y = foot_y - 36
         else:
@@ -441,6 +443,10 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
             if concept:
                 blit_text(screen, concept, (right_cx, plate_y + 58), 14,
                           mix(accent, WHITE, 0.36), anchor="center", shadow=1)
+
+
+    if not choice_mode:
+        screen.blit(_v_gradient(W, 340, 0, 255), (0, H-340))
 
 
 def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
@@ -615,7 +621,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
             ui["continue"] = box_ui["choices"][0][1]
         return ui
 
-    # ---- 阶段 2：AVG 视觉小说居中决策态（左右保留完整核心立绘 + 顶部无框渐变台词 + 正中紧凑选项条）
+    # ---- 阶段 2：AVG 视觉小说居中决策态（左右保留角色近景 + 顶部无框渐变台词 + 正中紧凑选项条）
     if session.phase == "choose":
         _draw_stage_characters(screen, session, run, accent, "both", t, choice_mode=True)
         # 正中紧凑横向决策条参数（顶部语境台词、提示与底部重看按钮沿同一中心轴对齐）
