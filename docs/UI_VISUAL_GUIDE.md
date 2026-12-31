@@ -21,3 +21,16 @@
 ## 新页面检查
 
 复用实际可点击区域。弹窗开启时只响应顶层内容。长说明避开当前卡面，消息避开分数和操作区。用 1920×1080 和 2560×1440 检查边角裁切、鼠标定位、禁用原因和键盘选中。检查失去焦点时系统指针是否恢复。
+
+## 实机预览
+
+[运行时层路线](previews/expedition/map.png) · [工坊对话](previews/expedition/forge.png) · [信标试炼](previews/expedition/l2_15_rift_gauntlet.png) · [反伤护盾](previews/expedition/SHIELDPlus.png)
+
+## 战斗演出事件
+
+渲染端兼容缺少新增字段的事件。所有位置均为世界坐标。
+
+- `BATTLE_CARD_CAST` 新增 `target`，按牌型传入节点、边、列表、坐标或空值。监听器即时提取绘制所需数据。
+- `BATTLE_SWEEP` 新增 `radius` 和 `upgraded`，用于匹配横扫范围与升级表现。
+- `BATTLE_EXPLODE` 在过载重炮、降质冲击和盾牌重击时提供 `source` 和 `upgraded`。
+- `BATTLE_LOSSY` 新增 `point`、`radius` 和 `upgraded`，用于在爆点绘制破碎效果。
