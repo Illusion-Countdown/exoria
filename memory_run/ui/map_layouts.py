@@ -136,12 +136,81 @@ def normalized_layout(map_data):
         ylo, yhi = min(ys), max(ys)
         yspan = max(1e-6, yhi - ylo)
         norm = {}
+        # 按列归组，既保留每张图独特的宏观大曲线，又把不同种子的线间距与起伏收敛到舒适平滑区间
+        by_rank = {}
         for c, rank, y in zip(commits, ranks, ys):
             t = (rank - lo) / float(span)
             vy = (y - ylo) / yspan if yhi > ylo else 0.5
             nx = 0.045 + 0.91 * t
-            ny = 0.07 + 0.86 * vy
-            norm[c.get("id")] = (max(0.02, min(0.98, nx)), max(0.05, min(0.95, ny)))
+            ny = 0.09 + 0.82 * vy
+            cid = c.get("id")
+            norm[cid] = (max(0.02, min(0.98, nx)), max(0.07, min(0.93, ny)))
+            by_rank.setdefault(rank, []).append((ny, cid))
+
+        if len(commits) == 30 and data.get("map_key"):
+            # 1) 稳定同列节点间距（避免窄图挤成一团、宽图拉成悬崖），同时保留 76% 宏观曲线走势
+            for rank, items in by_rank.items():
+                items.sort(key=lambda pair: (pair[0], str(pair[1])))
+                k = len(items)
+                if k == 1:
+                    orig_y, cid = items[0]
+                    cy = 0.5 + (orig_y - 0.5) * 0.76
+                    norm[cid] = (norm[cid][0], max(0.11, min(0.89, cy)))
+                    continue
+                orig_ys = [p[0] for p in items]
+                orig_span = orig_ys[-1] - orig_ys[0]
+                orig_mid = (orig_ys[0] + orig_ys[-1]) * 0.5
+                # 目标列宽：落在舒适区间 [min_span, max_span] 内，既保留原有宽窄层次又不过窄/过宽
+                min_span = min(0.54, 0.21 * (k - 1))
+                max_span = min(0.62, 0.29 * (k - 1))
+                target_span = max(min_span, min(max_span, orig_span * 0.82 + 0.06))
+                cy = 0.5 + (orig_mid - 0.5) * 0.72
+                half = target_span * 0.5
+                cy = max(0.09 + half, min(0.91 - half, cy))
+                for idx_i, (_, cid) in enumerate(items):
+                    frac = idx_i / float(k - 1) - 0.5
+                    ny = cy + frac * target_span
+                    norm[cid] = (norm[cid][0], max(0.08, min(0.92, ny)))
+
+            # 2) 两轮轻度沿边平滑，削平极端陡降，保持同列顺序与最小线缝
+            neighbors = {cid: [] for cid in norm}
+            for edge in data.get("links", []):
+                a, b = edge.get("from"), edge.get("to")
+                if a in norm and b in norm:
+                    neighbors[a].append(b)
+                    neighbors[b].append(a)
+            for _ in range(2):
+                updated = {}
+                for cid, (x, y) in norm.items():
+                    nb = neighbors.get(cid)
+                    if nb:
+                        avg_y = sum(norm[n][1] for n in nb) / float(len(nb))
+                        delta = (avg_y - y) * 0.22
+                        updated[cid] = (x, max(0.08, min(0.92, y + max(-0.06, min(0.06, delta)))))
+                    else:
+                        updated[cid] = (x, y)
+                # 保证同列节点不越序、不挤窄
+                for rank, items in by_rank.items():
+                    cids = [cid for _, cid in sorted(items, key=lambda pair: (pair[0], str(pair[1])))]
+                    if len(cids) < 2:
+                        continue
+                    min_gap = 0.17 if len(cids) <= 3 else 0.15
+                    ys_col = [updated[cid][1] for cid in cids]
+                    for i in range(1, len(ys_col)):
+                        if ys_col[i] - ys_col[i - 1] < min_gap:
+                            mid = (ys_col[i] + ys_col[i - 1]) * 0.5
+                            ys_col[i - 1] = mid - min_gap * 0.5
+                            ys_col[i] = mid + min_gap * 0.5
+                    # 边界回拉
+                    if ys_col[0] < 0.08:
+                        shift = 0.08 - ys_col[0]
+                        ys_col = [v + shift for v in ys_col]
+                    if ys_col[-1] > 0.92:
+                        shift = ys_col[-1] - 0.92
+                        ys_col = [v - shift for v in ys_col]
+                    for cid, ny in zip(cids, ys_col):
+                        updated[cid] = (updated[cid][0], max(0.08, min(0.92, ny)))
+                norm = updated
         return norm
     norm = {}
     for c, rank in zip(commits, ranks):

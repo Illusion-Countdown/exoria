@@ -38,9 +38,9 @@ def _interp(values, t):
 class MapSceneRedesign(_LegacyMapScene):
     # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
     # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
-    WORLD_SCALE = 1.42
-    VERTICAL_SCALE = 0.86
-    INITIAL_ZOOM = 0.82
+    WORLD_SCALE = 2.45
+    VERTICAL_SCALE = 0.70
+    INITIAL_ZOOM = 0.60
     HIDE_UNVISITED_EVENTS = True
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
@@ -186,7 +186,7 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def _zoom_at(self, pos, direction):
         old = float(getattr(self, "_target_zoom", self.zoom))
-        new = max(0.68, min(1.8, old * (1.12 ** int(direction))))
+        new = max(0.45, min(1.8, old * (1.12 ** int(direction))))
         if abs(new - old) < 1e-5:
             return
         self._target_zoom = new
@@ -422,12 +422,13 @@ class MapSceneRedesign(_LegacyMapScene):
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-        dist = max(1.0, math.hypot(dx, dy))
-        nx, ny = -dy / dist, dx / dist
-        sign = 1 if idx % 2 == 0 else -1
-        amp = min(44.0, max(10.0, dist * .16)) * sign * self.zoom
-        c1 = (p0[0] + dx * .28 + nx * amp, p0[1] + dy * .28 + ny * amp)
-        c2 = (p0[0] + dx * .72 - nx * amp * .72, p0[1] + dy * .72 - ny * amp * .72)
+        k = 0.45
+        # 近水平连线补一缕轻柔弧度，避免僵硬直线；斜向连线保持平滑水平切入切出 S 弯
+        flat = max(0.0, 1.0 - abs(dy) / max(1.0, abs(dx) * 0.30))
+        sign = -1.0 if idx % 2 == 0 else 1.0
+        bow = sign * flat * min(20.0, abs(dx) * 0.075) * self.zoom
+        c1 = (p0[0] + dx * k, p0[1] + bow)
+        c2 = (p1[0] - dx * k, p1[1] + bow)
         pts = []
         for i in range(41):
             t = i / 40.0
