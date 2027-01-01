@@ -429,13 +429,12 @@ class MapSceneRedesign(_LegacyMapScene):
             seed_i = int((self.map.data or {}).get("seed") or 0)
         except (TypeError, ValueError):
             seed_i = 0
-        # 回归 c6d77e6 弦向法线微摆公式：去掉水平切线强行拉平，避免出现鼓包式大 S 钩。
-        # dist 已是屏幕像素距，不再重复乘 self.zoom；叠加极轻的 seed 比例微扰（0.18~0.24）。
-        ratio = 0.18 + ((seed_i * 19 + idx * 11) % 7) / 6.0 * 0.06
+        # 温和克制的弦向法线微摆（0.09~0.13，上限 32px），避免过多蛇形弯绕，保持优美流畅弧感。
+        ratio = 0.09 + ((seed_i * 19 + idx * 11) % 7) / 6.0 * 0.04
         sign = 1.0 if idx % 2 == 0 else -1.0
-        amp = min(58.0, max(16.0, dist * ratio)) * sign
+        amp = min(32.0, max(10.0, dist * ratio)) * sign
         c1 = (p0[0] + dx * 0.28 + nx * amp, p0[1] + dy * 0.28 + ny * amp)
-        c2 = (p0[0] + dx * 0.72 - nx * amp * 0.72, p0[1] + dy * 0.72 - ny * amp * 0.72)
+        c2 = (p0[0] + dx * 0.72 - nx * amp * 0.65, p0[1] + dy * 0.72 - ny * amp * 0.65)
         pts = []
         for i in range(41):
             t = i / 40.0
@@ -528,16 +527,19 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (240, 252, 255), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             else:
-                col = dim(primary, 0.28 if kind == "path" else 0.20)
-                pygame.draw.aalines(screen, col, False, pts)
-                pygame.draw.lines(screen, col, False, pts, max(1, int(round(1.5 * self.zoom))))
+                col = dim(primary, 0.36 if kind == "path" else 0.26)
+                # 轻柔外晕让未经过弧线饱满立体，同时亮度克制不抢可达/已通关路线
+                pygame.draw.lines(screen, dim(primary, 0.14 if kind == "path" else 0.10),
+                                  False, pts, max(4, int(round(8 * self.zoom))))
+                pygame.draw.lines(screen, col, False, pts, max(2, int(round(2.4 * self.zoom))))
+                pygame.draw.aalines(screen, dim(primary, 0.44 if kind == "path" else 0.32), False, pts)
                 if self.zoom >= .72 and math.dist(pts[0], pts[-1]) > 165 * self.zoom:
                     x0, y0 = pts[19]
                     x1, y1 = pts[21]
                     angle = math.atan2(y1 - y0, x1 - x0)
                     px, py = pts[20]
                     dx, dy = math.cos(angle) * 8, math.sin(angle) * 8
-                    pygame.draw.lines(screen, dim(col, 0.85), False,
+                    pygame.draw.lines(screen, dim(col, 0.90), False,
                                       [(px - dx - dy, py - dy + dx), (px, py), (px - dx + dy, py - dy - dx)], 2)
         # Draw traced routes last at crossings. White focus is distinct from availability.
         if self.hover is not None:
