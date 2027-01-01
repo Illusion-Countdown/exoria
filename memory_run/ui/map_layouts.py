@@ -150,60 +150,62 @@ def normalized_layout(map_data):
             by_rank.setdefault(rank, []).append((ny, cid))
 
         if len(commits) == 30 and data.get("map_key"):
-            # 按 seed 引入柔和的宏观波浪扰动，提升不同种子的随机曲线层次，同时不破坏地形辨识度
+            # 按 seed 生成 2～3 段柔和蜿蜒波浪，配合左下起点 → 右上终点的斜向爬升主轴
             try:
                 seed_i = int(data.get("seed") or 0)
             except (TypeError, ValueError):
                 seed_i = 0
             phase = ((seed_i * 1.6180339) % 1.0) * 6.2831853
-            wave_amp = 0.028 + ((seed_i * 37) % 17) / 17.0 * 0.024
-            wave_freq = 1.15 + ((seed_i * 13) % 7) / 7.0 * 0.45
+            wave_amp = 0.055 + ((seed_i * 37) % 17) / 17.0 * 0.035
+            wave_freq = 2.0 + ((seed_i * 13) % 7) / 7.0 * 1.1
 
-            # 1) 稳定同列节点间距（避免窄图挤成一团、宽图拉成悬崖），同时保留 78% 宏观曲线走势
+            # 1) 稳定同列节点间距，同时沿对角线左下 → 右上布局并保留各图宏观地形起伏
             for rank, items in by_rank.items():
                 items.sort(key=lambda pair: (pair[0], str(pair[1])))
                 t_col = (rank - lo) / float(span)
-                # 两端收敛（起点与终点附近不乱晃），中段随 seed 产生平滑有机起伏
-                env = 4.0 * t_col * (1.0 - t_col)
+                diag_y = 0.80 - 0.58 * t_col
+                # 两端（起点、终点）收束锚定，中段展开平滑蜿蜒起伏
+                env = math.sin(t_col * 3.1415926)
                 seed_shift = math.sin(t_col * 3.1415926 * wave_freq + phase) * wave_amp * env
                 k = len(items)
                 if k == 1:
                     orig_y, cid = items[0]
-                    cy = 0.5 + (orig_y - 0.5) * 0.78 + seed_shift
+                    cy = diag_y + (orig_y - 0.5) * 0.44 + seed_shift
                     norm[cid] = (norm[cid][0], max(0.10, min(0.90, cy)))
                     continue
                 orig_ys = [p[0] for p in items]
                 orig_span = orig_ys[-1] - orig_ys[0]
                 orig_mid = (orig_ys[0] + orig_ys[-1]) * 0.5
-                # 目标列宽：落在舒适区间 [min_span, max_span] 内，既保留原有宽窄层次又不过窄/过宽
-                min_span = min(0.56, 0.22 * (k - 1))
-                max_span = min(0.66, 0.31 * (k - 1))
-                target_span = max(min_span, min(max_span, orig_span * 0.84 + 0.06))
-                cy = 0.5 + (orig_mid - 0.5) * 0.74 + seed_shift
+                min_span = min(0.50, 0.20 * (k - 1))
+                max_span = min(0.60, 0.28 * (k - 1))
+                target_span = max(min_span, min(max_span, orig_span * 0.78 + 0.05))
+                cy = diag_y + (orig_mid - 0.5) * 0.48 + seed_shift
                 half = target_span * 0.5
-                cy = max(0.09 + half, min(0.91 - half, cy))
+                cy = max(0.08 + half, min(0.92 - half, cy))
                 for idx_i, (_, cid) in enumerate(items):
                     frac = idx_i / float(k - 1) - 0.5
                     ny = cy + frac * target_span
                     norm[cid] = (norm[cid][0], max(0.08, min(0.92, ny)))
 
-            # 2) 两轮轻度沿边平滑，削平极端陡降，保持同列顺序与最小线缝
+            # 2) 一轮轻度沿边平滑，保持起点/终点锚定在左下与右上，保证同列顺序与最小线缝
             neighbors = {cid: [] for cid in norm}
             for edge in data.get("links", []):
                 a, b = edge.get("from"), edge.get("to")
                 if a in norm and b in norm:
                     neighbors[a].append(b)
                     neighbors[b].append(a)
-            for _ in range(2):
+            rank_of = {c.get("id"): int(c.get("rank", 0) or 0) for c in commits}
+            for _ in range(1):
                 updated = {}
                 for cid, (x, y) in norm.items():
+                    r_id = rank_of.get(cid)
                     nb = neighbors.get(cid)
-                    if nb:
-                        avg_y = sum(norm[n][1] for n in nb) / float(len(nb))
-                        delta = (avg_y - y) * 0.22
-                        updated[cid] = (x, max(0.08, min(0.92, y + max(-0.06, min(0.06, delta)))))
-                    else:
+                    if r_id in (lo, hi) or not nb:
                         updated[cid] = (x, y)
+                    else:
+                        avg_y = sum(norm[n][1] for n in nb) / float(len(nb))
+                        delta = (avg_y - y) * 0.18
+                        updated[cid] = (x, max(0.08, min(0.92, y + max(-0.045, min(0.045, delta)))))
                 # 保证同列节点不越序、不挤窄
                 for rank, items in by_rank.items():
                     cids = [cid for _, cid in sorted(items, key=lambda pair: (pair[0], str(pair[1])))]

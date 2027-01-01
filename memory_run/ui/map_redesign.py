@@ -116,8 +116,9 @@ class MapSceneRedesign(_LegacyMapScene):
         nx, ny = self._norm[cid]
         dx = (nx - 0.5) * r.w * 0.94 * self.zoom * self.WORLD_SCALE
         dy = (ny - 0.5) * r.h * self.VERTICAL_SCALE * self.zoom * self.WORLD_SCALE
-        self.pan_x = (r.left + r.w * 0.24) - (r.centerx + dx)
-        self.pan_y = r.centery - (r.centery + dy)
+        self.pan_x = (r.left + r.w * 0.14) - (r.centerx + dx)
+        target_y = r.top + r.h * max(0.24, min(0.78, ny))
+        self.pan_y = target_y - (r.centery + dy)
         self._clamp_pan()
 
     def _sync_head(self):
@@ -422,22 +423,22 @@ class MapSceneRedesign(_LegacyMapScene):
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-        # 按 seed 与边序号生成确定的柔和张力与拱弧微扰，曲线自然舒展且富有随机层次
+        dist = max(1.0, math.hypot(dx, dy))
+        nx, ny = -dy / dist, dx / dist
         try:
             seed_i = int((self.map.data or {}).get("seed") or 0)
         except (TypeError, ValueError):
             seed_i = 0
         h1 = ((seed_i * 31 + idx * 17 + 7) % 100) / 100.0
         h2 = ((seed_i * 53 + idx * 29 + 13) % 100) / 100.0
-        k1 = 0.42 + h1 * 0.14
-        k2 = 0.42 + h2 * 0.14
-        # 近水平连线补柔和拱弧，斜向连线以舒展水平切线切入切出
-        flat = max(0.0, 1.0 - abs(dy) / max(1.0, abs(dx) * 0.42))
+        k1 = 0.46 + h1 * 0.15
+        k2 = 0.46 + h2 * 0.15
+        # 兼具水平切入切出的 S 弯与柔和法向摆动，让斜向与近水平连线都更具蜿蜒流动感
         sign = -1.0 if ((idx + seed_i) % 2 == 0) else 1.0
-        bow_amp = (0.065 + h1 * 0.055) * abs(dx)
-        bow = sign * flat * min(38.0, bow_amp) * self.zoom
-        c1 = (p0[0] + dx * k1, p0[1] + bow)
-        c2 = (p1[0] - dx * k2, p1[1] + bow * 0.85)
+        sway = sign * min(44.0, dist * (0.085 + h1 * 0.065)) * self.zoom
+        slope_y = dy * 0.10
+        c1 = (p0[0] + dx * k1 + nx * sway, p0[1] + slope_y + ny * sway)
+        c2 = (p1[0] - dx * k2 - nx * sway * 0.72, p1[1] - slope_y - ny * sway * 0.72)
         pts = []
         for i in range(41):
             t = i / 40.0
@@ -530,19 +531,19 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (240, 252, 255), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             else:
-                col = dim(primary, .73 if kind == "path" else .53)
-                pygame.draw.lines(screen, dim(col,.54), False, pts, max(6,round(15*self.zoom)))
-                pygame.draw.lines(screen, (5, 21, 39), False, pts, max(4, round(11*self.zoom)))
-                pygame.draw.lines(screen, col, False, pts, max(2, round(4*self.zoom)))
-                pygame.draw.aalines(screen, col, False, pts)
+                col = dim(primary, 0.40 if kind == "path" else 0.28)
+                pygame.draw.lines(screen, dim(col, 0.34), False, pts, max(3, round(7 * self.zoom)))
+                pygame.draw.lines(screen, (6, 18, 32), False, pts, max(2, round(4.5 * self.zoom)))
+                pygame.draw.lines(screen, col, False, pts, max(1, round(2.2 * self.zoom)))
+                pygame.draw.aalines(screen, dim(col, 0.88), False, pts)
                 if self.zoom >= .72 and math.dist(pts[0],pts[-1]) > 165*self.zoom:
                     x0,y0 = pts[19]
                     x1,y1 = pts[21]
                     angle = math.atan2(y1-y0,x1-x0)
                     px,py = pts[20]
-                    dx,dy = math.cos(angle)*9, math.sin(angle)*9
-                    pygame.draw.lines(screen, mix(col,primary,.48), False,
-                                      [(px-dx-dy,py-dy+dx),(px,py),(px-dx+dy,py-dy-dx)],3)
+                    dx,dy = math.cos(angle)*8, math.sin(angle)*8
+                    pygame.draw.lines(screen, dim(col, 0.85), False,
+                                      [(px-dx-dy,py-dy+dx),(px,py),(px-dx+dy,py-dy-dx)],2)
         # Draw traced routes last at crossings. White focus is distinct from availability.
         if self.hover is not None:
             for idx, pts in paths.items():
