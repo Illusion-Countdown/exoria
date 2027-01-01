@@ -73,32 +73,27 @@ def landing(dst,x,y,r,col,major):
 
 
 @lru_cache(128)
-def _socket(r, color, active, major):
-    # Two stacked, bevelled wafers and a raised ceramic face.
+def _socket(r, color, active, kind):
+    """Distinct outlines at small zoom, without identical chip pins."""
     c = 2*r
-    tile = pg.Surface((4*r,4*r), pg.SRCALPHA)
-    ink = dim(color,.94 if active or major else .69)
-    def plate(scale, depth, fill, line):
-        points = [(c+round(x*r*scale), c+depth+round(y*r*scale))
-                  for x,y in [(-1,-.52),(-.51,-.97),(.51,-.97),(1,-.52),
-                              (1,.52),(.51,.97),(-.51,.97),(-1,.52)]]
-        D.polygon(tile,fill,points)
-        D.lines(tile,line,True,points,max(2,r//18))
-    plate(1.24,round(.33*r),(3,9,22),dim(ink,.44))
-    plate(1.24,round(.19*r),dim(ink,.29),ink)
-    plate(1.24,0,(14,33,56),dim(ink,.77))
-    plate(1.05,0,(5,13,31),ink)
-    for side in (-1,1):
-        for step in (-1,0,1):
-            x = c+round(side*1.26*r)
-            y = c+round(step*.30*r)
-            D.line(tile,ink,(x,y),(x+side*round(.16*r),y),max(2,r//11))
-    D.line(tile,color,(c-r//3,c-r),(c+r//3,c-r),max(2,r//11))
+    tile = pg.Surface((4*r, 4*r), pg.SRCALPHA)
+    ink = dim(color, .96 if active or kind in ("boss", "guardian") else .68)
+    sides, rotation = {"battle": (6, 0), "shop": (8, .5), "reward": (6, .5),
+                       "punishment": (4, 0), "boss": (8, 0), "guardian": (6, .5),
+                       "event": (4, .5)}.get(kind, (32, 0))
+    radius = r * (1.45 if sides == 4 else 1.26)
+    def rim(scale, fill, width=0):
+        points = [(round(c + radius*scale*cos(tau*(i+rotation)/sides)),
+                   round(c + radius*scale*sin(tau*(i+rotation)/sides))) for i in range(sides)]
+        D.polygon(tile, fill, points, width)
+    rim(1, (6, 16, 34))
+    rim(1, ink, max(2, r//17))
+    rim(.88, dim(ink,.45), max(1, r//26))
     return tile
 
 
 def node(dst,x,y,r,color,kind,active,t,head):
-    tile = _socket(round(r),tuple(color),active,kind in ("boss","guardian"))
+    tile = _socket(round(r), tuple(color), active, kind)
     dst.blit(tile,tile.get_rect(center=(x,y)))
 
 
@@ -134,7 +129,9 @@ def bus(dst,rect,cards,accent):
     if not cards:
         return slots
     shown=cards[:8]
-    cw=min(154,(w-14*(len(shown)-1))//len(shown))
+    extra = len(cards) - len(shown)
+    available = w - 126 if extra else w
+    cw = min(154, (available - 14 * (len(shown) - 1)) // len(shown))
     for i,card in enumerate(shown):
         box=pg.Rect(x+i*(cw+14),y+56,cw,80)
         slots.append((box,card))
@@ -143,16 +140,15 @@ def bus(dst,rect,cards,accent):
             dst.blit(image,box)
         D.rect(dst,dim(accent,.52),box,1,border_radius=6)
         D.line(dst,accent,(box.x+8,box.bottom),(box.x+25,box.bottom),3)
-    if len(cards)>8:
-        blit_text(dst,"+%d"%(len(cards)-8),(rect.right,y+96),19,accent,anchor="midright")
-
-
+    if extra:
+        box = pg.Rect(rect.right - 112, y + 56, 112, 80)
+        D.rect(dst, (12, 25, 42), box, border_radius=8)
+        blit_text(dst, "另有 %d 张" % extra, box.center, 17, accent, bold=True, anchor="center")
     return slots
 
 
-def rack(dst, area, rects, gold, count):
+def rack(dst, area, rects, gold):
     top=min(r.top for r in rects)
-    bottom=max(r.bottom for r in rects)
     if top-area.top>125:
         cy = top-92
         traces(dst,pg.Rect(area.x,cy-40,area.w,80),dim(gold,.32))
@@ -161,14 +157,8 @@ def rack(dst, area, rects, gold, count):
         glow(dst,r.centerx,r.centery,int(r.w*.84),gold,.085)
         D.line(dst,dim(gold,.52),(r.left+6,r.bottom+10),(r.right-6,r.bottom+10),2)
         D.line(dst,gold,(r.centerx-23,r.bottom+10),(r.centerx+23,r.bottom+10),4)
-    if area.bottom-bottom>115:
-        y=bottom+85
-        blit_text(dst,"货架容量",(area.centerx-156,y),18,(211,195,160),anchor="midright")
-        for i in range(8):
-            D.rect(dst,gold if i<count else (70,62,53),(area.centerx-128+33*i,y-5,25,10),border_radius=3)
-        blit_text(dst,"%02d / 08"%count,(area.centerx+154,y),18,gold,mono=True,anchor="midleft")
 
-    
+
 @lru_cache(1)
 def market():
     from .showcase import ROOT

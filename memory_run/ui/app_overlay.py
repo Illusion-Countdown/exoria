@@ -56,6 +56,7 @@ class AppOverlayMixin:
         src = from_state or self.state
         if src == "manual":
             return
+        self._cancel_drag(src)
         self.manual_from = src
         self.manual_toast_age = 99.0
         entries = self.manual.unlocked_entries()
@@ -303,11 +304,22 @@ class AppOverlayMixin:
         return False
 
     # ================================================================ 全场景暂停菜单
+    def _cancel_drag(self, src):
+        # An overlay can receive the release event instead of the battle.
+        if src == "deck" and self.editor is not None and self._deck_holding():
+            self.editor.key(pygame.K_ESCAPE)
+        if src == "battle":
+            self.card_press = None
+            if self.battle is not None:
+                self.battle.edge_drag = None
+                self.battle.slash = []
+
     def open_pause(self, from_state=None):
         """随时进入系统暂停菜单，记录来源界面以便无损恢复。"""
         src = from_state or self.state
         if src == "pause":
             return
+        self._cancel_drag(src)
         self.pause_from = src
         self.state = "pause"
 
@@ -374,7 +386,11 @@ class AppOverlayMixin:
                 self.open_codex("pause")
             elif k == "menu":
                 if self.map_state is not None and self.run is not None:
-                    self.save_map_session()
+                    if not self.save_map_session():
+                        self.notice = "保存失败，已保留当前远征。请检查存储空间或写入权限后重试。"
+                        self.notice_t = 5.0
+                        audio.play("deny")
+                        return
                     self.notice = "当前远征进度已自动保存"
                     self.notice_t = 2.6
                 self.guardian_prompt = None

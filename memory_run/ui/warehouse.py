@@ -209,9 +209,9 @@ class WarehouseScene:
             if not g.auto_place(card):
                 if card not in self.run.deck.vault:
                     self.run.deck.vault.append(card)
-        else:
-            if card not in self.run.deck.vault:
-                self.run.deck.vault.append(card)
+        elif card not in self.run.deck.vault:
+            card.rot = self._source_rot
+            self.run.deck.vault.insert(self._source_index, card)
 
     def auto_arrange(self):
         g = self.run.deck.grid
@@ -296,6 +296,8 @@ class WarehouseScene:
             return cat
         if hasattr(cat, "by_id") and isinstance(cat.by_id, dict):
             return cat.by_id
+        if isinstance(getattr(cat, "plugins", None), dict):
+            return cat.plugins
         if hasattr(cat, "plugins") and isinstance(cat.plugins, (list, tuple)):
             return {p["id"]: p for p in cat.plugins if isinstance(p, dict) and p.get("id")}
         return {}
@@ -319,7 +321,7 @@ class WarehouseScene:
             if pv is None:
                 self.run.plugin_vault = []
                 pv = self.run.plugin_vault
-            pv.append(pid)
+            pv.insert(hp["index"], pid)
         self.held_plugin = None
 
     def _pick_plugin_rack(self, pos):
@@ -376,6 +378,8 @@ class WarehouseScene:
         card = self._pick_vault(pos)
         if card is not None:
             if card in self.run.deck.vault:
+                self._source_index = self.run.deck.vault.index(card)
+                self._source_rot = card.rot
                 self.run.deck.vault.remove(card)
             self.held = card
             self._origin = "vault"
@@ -836,17 +840,20 @@ class WarehouseScene:
                   radius=16, width=2, alpha=238)
             pygame.draw.line(screen, col, (ex + 3, ey + 14), (ex + 3, ey + th - 14), 3)
             from .showcase import chip
-            if not chip(screen, item.get("id"), ex+32, ey+34, 47):
-                pygame.draw.circle(screen,col,(ex+32,ey+34),12,2)
-            blit_text(screen, item.get("name") or item.get("id"), (ex + 56, ey + 28), 18,
+            compact = cols == 3 and rows == 2
+            icon_y = ey + (23 if compact else 34)
+            if not chip(screen, item.get("id"), ex+32, icon_y, 34 if compact else 47):
+                pygame.draw.circle(screen,col,(ex+32,icon_y),12,2)
+            blit_text(screen, item.get("name") or item.get("id"), (ex + 56, ey + (16 if compact else 28)), 18,
                       (242, 249, 254), bold=True, anchor="midleft")
             pdesc = str(pdef.get("en") or pdef.get("id") or "")
-            blit_text(screen, pdesc[:18], (ex + 56, ey + 50), 10, dim(col, .88), mono=True, anchor="midleft")
+            blit_text(screen, pdesc[:18], (ex + 56, ey + (34 if compact else 50)), 10, dim(col, .88), mono=True, anchor="midleft")
             desc = str(item.get("desc") or pdef.get("desc") or "")
-            dy_t = ey + (78 if th >= 115 else 65)
-            for line in _wrap(desc, get_font(12), tw - 28, 2 if th >= 115 else 1):
+            dy_t = ey + (52 if compact else 68)
+            step = 16 if compact else 17
+            for line in _wrap(desc, get_font(12), tw - 28, max(1, (tr.bottom - dy_t + 7) // step)):
                 blit_text(screen, line, (ex + 16, dy_t), 12, (168, 190, 208), anchor="midleft")
-                dy_t += 20
+                dy_t += step
 
     def _draw_warehouse(self, screen, theme):
         primary = theme["primary"]
@@ -987,7 +994,11 @@ class WarehouseScene:
                   (x + 34, y + 26), 14, primary, bold=True, mono=True, anchor="midleft")
         blit_text(screen, "远征道具仓", (x + 34, y + 64), 26, (244, 250, 255),
                   bold=True, anchor="midleft")
-        blit_text(screen, "%d 件" % total, (x + 186, y + 66), 22,
+        stored = len(getattr(self.run, "plugin_vault", []) or [])
+        count_label = "%d 件" % total
+        if stored:
+            count_label += "  ·  暂存插件 %d" % stored
+        blit_text(screen, count_label, (x + 186, y + 66), 22,
                   primary if total > 0 else (126, 148, 166), bold=True, mono=True, anchor="midleft")
         summary = "REF %d/%d  ·  MERGE %d/%d  ·  REVERT %d/%d" % (
             counts["ref"], REF_MAX, counts["merge"], MERGE_LIMIT, counts["revert"], REVERT_LIMIT)
@@ -1050,15 +1061,15 @@ class WarehouseScene:
                 panel(screen, draw_r, fill=fill, line=line, radius=16, width=2 if hov else 1, alpha=238)
                 pygame.draw.rect(screen, col, (draw_r.x + 12, draw_r.y + 2, draw_r.w - 24, 4), border_radius=2)
                 icx, icy = draw_r.centerx, draw_r.y + int(draw_r.h * 0.34)
-                rad = min(26, max(18, cw // 5))
-                pts = [(icx + math.cos(math.radians(22.5 + k * 45)) * rad,
-                        icy + math.sin(math.radians(22.5 + k * 45)) * rad) for k in range(8)]
-                pygame.draw.polygon(screen, mix((12, 30, 42), col, 0.30), pts)
-                pygame.draw.lines(screen, col, True, pts, 2)
-                blit_text(screen, "插件", (icx, icy), 12, WHITE, bold=True, anchor="center")
-                pname = str(pitem.get("name") or pid)[:6]
-                blit_text(screen, pname, (draw_r.centerx, draw_r.y + int(draw_r.h * 0.67)),
-                          17 if cw >= 115 else 14, (245, 250, 255), bold=True, anchor="center")
+                from .showcase import chip
+                if not chip(screen, pid, icx, icy, min(74, cw - 8)):
+                    blit_text(screen, "插件", (icx, icy), 12, WHITE, bold=True, anchor="center")
+                size = 17 if cw >= 115 else 14
+                lines = _wrap(pitem["name"], get_font(size, bold=True), cw - 6, 3)
+                for j, line_text in enumerate(lines):
+                    cy = draw_r.y + round(draw_r.h * .65 + (j - (len(lines) - 1) / 2) * (size + 4))
+                    blit_text(screen, line_text, (draw_r.centerx, cy), size,
+                              (245, 250, 255), bold=True, anchor="center")
                 blit_text(screen, "回收 +◆%d" % sell, (draw_r.centerx, draw_r.bottom - 22),
                           14 if cw >= 115 else 12, (255, 214, 128) if hov else dim(col, 0.90),
                           bold=True, anchor="center")
@@ -1549,7 +1560,17 @@ def draw_grid_tile(screen, rect, card, merge_hint=False, idle_merge=False):
         nm_size = 17 if rect.w >= 68 else 14
     else:
         nm_size = 20 if rect.w >= 68 else 16
-    blit_text(screen, en, (cx, rect.y + max(16, rect.h * .17)), 9 if rect.h < 100 else 10,
+    en_size = 9 if rect.h < 100 else 10
+    if text_w(en, en_size, mono=True) > rect.w - 6:
+        en = en.split()[0].removesuffix("++")
+    while en and text_w(en, en_size, mono=True) > rect.w - 6:
+        en = en[:-1]
+    if is_up and text_w(name, nm_size, bold=True) > rect.w - 6:
+        name = name.removesuffix("++")
+        en = "++"
+    while nm_size > 10 and text_w(name, nm_size, bold=True) > rect.w - 6:
+        nm_size -= 1
+    blit_text(screen, en, (cx, rect.y + max(16, rect.h * .17)), en_size,
               dim(gold if is_up else col, .88), mono=True, anchor="center")
     blit_text(screen, name, (cx, (rect.y + rect.bottom) / 2 - 1), nm_size,
               gold if is_up else (242, 249, 252), bold=True, anchor="center")

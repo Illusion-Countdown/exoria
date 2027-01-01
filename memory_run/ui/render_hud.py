@@ -136,7 +136,12 @@ class HudMixin:
         screen.blit(plate(482,138,accent),(2051,4))
         r = b.room
         zone = b.run.zone_name
-        T.txt_px(screen, "> ZONE.%02d" % max(1, b.run.zone), (45, 7), 10,
+        layer = getattr(b, "expedition_layer", None)
+        label = "> ZONE.%02d" % max(1, b.run.zone)
+        if layer and b.run.zone == 0:
+            label = "> LAYER.%02d" % layer
+            zone = "运行时层" if layer == 1 else "应用层"
+        T.txt_px(screen, label, (45, 7), 10,
                  T.UI_AMBER_L, mono=True)
         T.txt(screen, zone, (45, 32), 18, accent, bloom=0.3)
         caption = (final_boss_ui.phase_caption(b)
@@ -539,10 +544,11 @@ class HudMixin:
     def draw_banner(self, screen, b):
         if b.banner_t > 0 and b.banner:
             a = int(255 * min(1.0, b.banner_t / 0.5))
-            # 房间开场提示：放在屏幕中下方安全区（避开顶部核心目标与 BOSS P1 标签）
+            twin = getattr(getattr(b, "twin_state", None), "active", False)
+            banner_y = 105 if twin else 132
             lines = wrap(b.banner, 13, 980)
             for i, line in enumerate(lines[:2]):
-                T.txt(screen, line, (W // 2, 132 + i * 30), 13, T.UI_WHITE,
+                T.txt(screen, line, (W // 2, banner_y + i * 30), 13, T.UI_WHITE,
                       anchor="midtop", alpha=a, bloom=0.30)
         outcome = None
         if b.state in ("clear", "dead"):

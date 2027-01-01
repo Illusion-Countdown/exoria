@@ -7,10 +7,10 @@ from memory_run.ui import application_ui
 # 2K 逻辑坐标：全局统一竖版实体卡牌比例（约 5:7），自然弧形弯曲并叠放交叉
 CARD_W, CARD_H = 188, 248
 SIDE_X = 162          # 基础相邻手牌水平中心距（< CARD_W 形成自然重叠交叉）
-BASE_Y = 1136         # 中心基准线（弧顶，底部留出舒适空间，不遮挡战场）
+BASE_Y = 1094         # 中心基准线（弧顶，底部留出舒适空间，不遮挡战场）
 LIFT = 44             # 选中卡上抬高度
 HOVER_LIFT = 20       # 悬停卡微抬高度
-ARC_DROP = 15.0       # 每偏离中心 1 格的二次弧线下沉像素
+ARC_DROP = 6.0       # 每偏离中心 1 格的二次弧线下沉像素
 FAN_DEG = 6.2         # 每偏离中心 1 格的倾角（度）
 SWAP_TIME = 0.20      # 换牌滑动时长（秒）
 SPAWN_TIME = 0.26     # 抽到新卡从下方飘入的时长
@@ -177,10 +177,10 @@ class HandMixin:
             e["sc"] = e["ssc"] + (e["tsc"] - e["ssc"]) * ease
             entries.append((idx, card, e["x"], e["y"], e["ang"], e["sc"], selected, hover))
 
-        # 叠放顺序：普通牌按从左到右交叠，悬停牌靠前，选中牌永远压在最顶层！
+        # 叠放顺序：普通牌按从左到右交叠，悬停优先于选中，点击区域与绘制顺序一致。
         ordered = sorted(
             entries,
-            key=lambda it: (2 if it[6] else (1 if it[7] else 0), it[0]),
+            key=lambda it: (2 if it[7] else (1 if it[6] else 0), it[0]),
         )
         free_cap = b.work_cap() if hasattr(b, "work_cap") else (
             max(8, b.deck.grid.free_count()) + int(getattr(b.run, "max_work_bonus", 0) or 0))
@@ -266,10 +266,10 @@ class HandMixin:
         else:
             T.txt(screen, "%s 选牌   SHIFT 上一张   SPACE 下一张   G 弃牌   "
                           "左键划线 CUT   右键 WRITE" % key_hint,
-                  (W // 2, H - 38), 13, T.UI_AMBER_L, anchor="midtop")
+                  (W // 2, H - 38), 13, (179, 202, 218), anchor="midtop")
         # FOCUS
         T.txt_px(screen, "FOCUS", (W - 381, H - 108), 13, T.UI_AMBER_L, mono=True)
         T.seg_bar(screen, W - 381, H - 83, 279, b.focus / max(1, b.focus_max),
                   PURPLE, segs=10, h=9)
         T.txt(screen, "中键减速  ·  E 冲刺", (W - 39, H - 38), 13,
-              T.UI_AMBER_X, anchor="topright", mono=True)
+              (179, 202, 218), anchor="topright", mono=True)

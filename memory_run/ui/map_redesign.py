@@ -420,18 +420,15 @@ class MapSceneRedesign(_LegacyMapScene):
     # ------------------------------------------------------------ 绘制
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
-        # Sweep out of the port and ease back into the next one.
-        dx, dy = p1[0]-p0[0], p1[1]-p0[1]
-        bend = min(.74,.41+abs(dy)/max(1, abs(dx))*.16)
-        side = -1 if self._norm[a][1]+self._norm[b][1]<1 else 1
-        bow = side*.21*abs(dx)/(1+(dy/max(1,abs(dx)))**2)
+        # Original symmetric cubic. Keep 41 samples for the animated route strands.
+        dx, dy = p1[0] - p0[0], p1[1] - p0[1]
         pts = []
         for i in range(41):
-            t = i/40
-            u = 1-t
-            x = p0[0]+dx*(3*u*u*t*bend+3*u*t*t*(1-bend)+t*t*t)
-            y = p0[1]+dy*t*t*(3-2*t)+bow*4*u*t
-            pts.append((x,y))
+            t = i / 40
+            u = 1 - t
+            x = p0[0] + dx * (3*u*u*t*.57 + 3*u*t*t*.43 + t**3)
+            y = p0[1] + dy * t*t*(3 - 2*t)
+            pts.append((x, y))
         return pts
 
     def _draw_map(self, screen):
@@ -463,11 +460,11 @@ class MapSceneRedesign(_LegacyMapScene):
             if not view.inflate(180,180).clipline(pts[0],pts[-1]):
                 continue
             # Low-intensity side strands separate at the fork and converge at the socket.
-            if self.zoom > .62:
+            if self.zoom > .88 and (active or a == self.map.head):
                 for sign in (-1,1):
                     strand = [(x+sign*12*math.sin(i*.157),y+sign*16*math.sin(i*.0785))
                               for i,(x,y) in enumerate(pts)]
-                    pygame.draw.aalines(screen,dim(primary,.32),False,strand)
+                    pygame.draw.aalines(screen,dim(primary,.24),False,strand)
             if active:
                 pygame.draw.lines(screen, dim(second, .34), False, pts, max(4, int(8 * self.zoom)))
         for idx, link in enumerate(links):
@@ -828,6 +825,9 @@ class MapSceneRedesign(_LegacyMapScene):
         facts = info.get("facts") or []
         tile_w = (w - 76 - 16) / 2.0
         for i, (lab, val) in enumerate(facts[:2]):
+            if lab == "关卡":
+                lab = "所在层"
+                val = "应用层" if self.map.data.get("layer") == "application" else "运行时层"
             tx = x + 38 + int(i * (tile_w + 16))
             pr = pygame.Rect(tx, yy, int(tile_w), 82)
             panel(screen, pr, fill=mix((10, 24, 38), col, .10), line=mix((24, 44, 60), col, .48),
@@ -836,34 +836,33 @@ class MapSceneRedesign(_LegacyMapScene):
             blit_text(screen, str(val), (tx + 18, yy + 54), 20, (231, 242, 251), bold=True, anchor="midleft")
         yy += 112 if facts else 0
         # 下一步
-        children = []
-        for link in self.map._links():
-            if link.get("from") != cid:
-                continue
-            target = link.get("to")
-            if target in self.map.commits:
-                tinfo = node_preview_info(self.map.commits[target],
-                                          revealed=(target in self.map.cleared))
-                if tinfo.get("title") not in children:
-                    children.append(tinfo.get("title"))
+        # Preserve distinct destinations even when unrevealed events share a name.
+        children = {link["to"] for link in self.map._links()
+                    if link.get("from") == cid and link.get("to") in self.map.commits}
         if children:
             pygame.draw.line(screen, (46, 70, 90), (x + 36, yy), (x + w - 36, yy), 1)
-            yy += 28
+            yy += 26
             blit_text(screen, "下一步  /  NEXT", (x + 38, yy), 14, primary, bold=True, anchor="midleft")
-            yy += 30
-            nx = x + 38
-            for name in children[:2]:
-                ctext = str(name)[:8]
-                tw = text_w(ctext, 18)
-                if nx + tw + 58 > x + w - 30:
-                    break
-                pr = pygame.Rect(nx, yy, int(tw + 58), 44)
-                panel(screen, pr, fill=mix((10, 23, 36), accent, .22), line=mix((24, 44, 60), accent, .62),
-                      radius=14, width=1, alpha=255)
-                R.draw_type_icon(screen, "event", nx + 23, yy + 22, 10, accent, 2)
-                blit_text(screen, ctext, (nx + 42, yy + 22), 18, (230, 240, 248), anchor="midleft")
-                nx += pr.w + 12
-            yy += 58
+            yy += 24
+            order = sorted(children, key=lambda k: (self._node_world(k)[1], k))
+            for num, target in enumerate(order, 1):
+                child = self.map.commits[target]
+                child_kind = child.get("type", "event")
+                name = node_preview_info(child, revealed=target in self.map.cleared)["title"]
+                color = R.TYPE_COLOR.get(child_kind, primary)
+                pr = pygame.Rect(x + 38, yy, w - 76, 37)
+                panel(screen, pr, fill=mix((10, 23, 36), color, .13), line=None,
+                      radius=9, width=0, alpha=235)
+                blit_text(screen, "%02d" % num, (pr.x + 13, pr.centery), 14,
+                          color, mono=True, anchor="midleft")
+                route_art.icon(screen, child_kind, pr.x + 57, pr.centery, 13, color)
+                size = 18
+                while size > 12 and text_w(name, size) > pr.w - 96:
+                    size -= 1
+                blit_text(screen, name, (pr.x + 80, pr.centery), size,
+                          (230, 240, 248), anchor="midleft")
+                yy += 42
+            yy += 10
         # 已通过 MERGE 合并连通的节点：直观展示本次抽中的合并效应与冲突
         outcome = self.map.merge_outcome(cid) if hasattr(self.map, "merge_outcome") else None
         if isinstance(outcome, dict):

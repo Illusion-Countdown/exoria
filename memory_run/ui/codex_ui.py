@@ -199,8 +199,7 @@ def _draw_art_preview(surface, entry, rect, t):
         return bool(ok)
     from memory_run.ui import application_ui, enemy_art
     if application_ui.is_app_kind(key):
-        node = SimpleNamespace(kind=key, r=min(96.0, h * 0.22), data={})
-        application_ui.draw_node(canvas, None, node, cx, cy, False, t)
+        application_ui.draw_preview(canvas, key, (cx, cy), min(w, h), t)
         surface.blit(canvas, rect.topleft)
         return True
     size = {"normal": 250, "elite": 310, "boss": 350}.get(entry.rank, 250)

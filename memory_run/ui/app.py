@@ -138,6 +138,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.safehouse = False
         self.shop_items = []
         self.shop_from = "deck"
+        self._shop_deck_context = "initial"
         self.shop_session = None
         self.shop_sessions = {}
         self.shop_replace_item = None
@@ -244,6 +245,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.run.begin_room()
         self._codex_clear_pending()
         self.battle = create_battle(self.run)
+        if self.map_state is not None and not getattr(self, "tutorial_mode", False):
+            self.battle.expedition_layer = self.map_layer_index + 1
         self.battle.allow_ref_revive = not bool(getattr(self, "tutorial_mode", False))
         self.state = "battle"
         self._finished_handled = False
@@ -1056,7 +1059,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ev_tutorial_stage(ev)
             return
         if (ev.type == pygame.KEYDOWN and ev.key == pygame.K_h
-                and self.state in ("title", "map", "battle", "deck", "shop", "runtime_room", "settlement", "pause")
+                and self.state in ("map", "battle", "deck", "shop", "runtime_room", "settlement", "pause")
                 and not self.headless):
             audio.play("ui")
             self.open_manual(self.state)
@@ -1599,10 +1602,18 @@ class App(AppOverlayMixin, AppTutorialMixin):
 
     def enter_shop(self, from_state="deck"):
         """整备/奖励路径打开商店；正式远征走 2×2 新库存，旧流程保留旧货架。"""
+        if from_state == "deck" and self.state == "deck":
+            if self.editor is not None and self._deck_holding():
+                self.editor.key(pygame.K_ESCAPE)
+            if self.prep_context == "shop":
+                self._leave_deck()
+                return
         is_formal = (self.map_state is not None and self.run is not None
                      and getattr(self.run, "map", None) is self.map_state)
         self.shop_replace_item = None
         self.shop_from = from_state
+        if from_state == "deck":
+            self._shop_deck_context = self.prep_context
         if is_formal:
             layer = self._formal_shop_layer()
             name = shop_name(layer, int(getattr(self.run, "seed", 0) or 0))
@@ -1657,6 +1668,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
     def _leave_shop(self):
         if self.shop_from == "map_shop":
             self._finish_map_shop()
+        elif self.shop_from == "deck" and self.prep_context != self._shop_deck_context:
+            self.open_prep(self._shop_deck_context)
         else:
             self.state = self.shop_from
 
@@ -1792,7 +1805,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             item = session.item_at(k)
             if item is None:
                 return True
-            if ShopSession.needs_plugin_replacement(item, self.run):
+            if (self.run.shards >= item.get("price", 0)
+                    and ShopSession.needs_plugin_replacement(item, self.run)):
                 self.shop_replace_item = item
                 audio.play("ui")
                 return True
@@ -2478,6 +2492,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     session.skip_dialogue()
                     audio.play("ui")
                     return
+                box = self.ui.get("dialogue_next")
+                if box is None or not box.collidepoint(ev.pos):
+                    return
                 session.advance_dialogue()
                 audio.play("ui")
                 return
@@ -2626,41 +2643,46 @@ class App(AppOverlayMixin, AppTutorialMixin):
         screen = self.screen
         screen.fill((7, 9, 13))
         draw_title_bg(screen, self.t)
-        panel(screen, pygame.Rect(W // 2 - L.sx(420), L.sy(190), L.sx(840),
+        offset = (H - L.sy(340)) // 2 - L.sy(190)
+        panel(screen, pygame.Rect(W // 2 - L.sx(420), offset + L.sy(190), L.sx(840),
                                   L.sy(340)), (9, 12, 18), (44, 60, 76), 8)
         reason = {"hp": "进程崩溃", "render": "渲染崩溃", "timeout": "时间耗尽",
                   "necro": "内存崩坏", "alias": "别名池死亡",
                   "self": "自毁"}.get(self.death_reason, "进程终止")
         fail = objective_ui.outcome_model(
             getattr(self, "last_failed_objective", None))
-        title_y = L.sy(225) if fail and fail.get("kind") == "timeout" else L.sy(240)
+        title_y = offset + L.sy(225) if fail and fail.get("kind") == "timeout" else offset + L.sy(240)
         blit_text(screen, reason, (W // 2, title_y), L.ss(42), RED, bold=True,
                   anchor="center")
         if fail and fail.get("kind") == "timeout":
-            blit_text(screen, fail["detail"], (W // 2, L.sy(263)),
+            blit_text(screen, fail["detail"], (W // 2, offset + L.sy(263)),
                       L.ss(14), AMBER, anchor="center")
         blit_text(screen, f"已消耗 1 枚 REF 锚点回滚本房（剩余 REF：{self.run.refs}）",
-                  (W // 2, L.sy(300)), L.ss(18), WHITE, anchor="center")
+                  (W // 2, offset + L.sy(300)), L.ss(18), WHITE, anchor="center")
         blit_text(screen, "本房新增的坏死格会重置，生命回复至至少 70%；牌组与插件保留。",
-                  (W // 2, L.sy(336)), L.ss(13), DIM, anchor="center")
+                  (W // 2, offset + L.sy(336)), L.ss(13), DIM, anchor="center")
         if self.death_reason == "render":
             blit_text(screen, "提示：修坏死格、删卡、扩格都会让画质回升。",
-                      (W // 2, L.sy(366)), L.ss(13), AMBER, anchor="center")
+                      (W // 2, offset + L.sy(366)), L.ss(13), AMBER, anchor="center")
         if self.death_reason == "necro":
             blit_text(screen, "提示：坏死格 ≥50% 会直接结束本局；ECC 和安全屋能修。",
-                      (W // 2, L.sy(366)), L.ss(13), AMBER, anchor="center")
+                      (W // 2, offset + L.sy(366)), L.ss(13), AMBER, anchor="center")
         bw, bgap = L.sx(250), L.sx(20)
         bx = W // 2 - (bw * 2 + bgap) // 2
         self.ui = {
-            "retry": button(screen, (bx, L.sy(430), bw, L.sy(52)),
+            "retry": button(screen, (bx, offset + L.sy(430), bw, L.sy(52)),
                              "重试本房", CYAN, size=L.ss(18)),
-            "giveup": button(screen, (bx + bw + bgap, L.sy(430), bw,
+            "giveup": button(screen, (bx + bw + bgap, offset + L.sy(430), bw,
                                       L.sy(52)), "放弃本局", RED, size=L.ss(16)),
         }
 
     def draw_notice(self):
         if self.notice_t > 0 and self.notice:
             # 轻盈无框渐变提示条，置于顶部 HUD 与主面板之间的留白区，绝不压挡面板边缘
+            if self.state == "pause":
+                blit_text(self.screen, self.notice, (W // 2, H // 2 + 344),
+                          26, AMBER, anchor="center", bold=True, shadow=2)
+                return
             if self.state == "battle":
                 cy = 104
             elif self.state == "shop":

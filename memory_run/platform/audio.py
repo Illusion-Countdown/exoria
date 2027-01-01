@@ -357,8 +357,9 @@ def _build():
     s["boss_invuln"] = _sweep(150, 150, 0.12, 0.30, "square", decay=8.0,
                               noise=0.50)
     s["ring_warn"] = _sweep(300, 900, 0.50, 0.26, "tri", decay=2.0)
-    s["ring_fire"] = _sweep(140, 60, 0.40, 0.50, "saw", decay=2.6, noise=0.40,
-                            sub=0.24)
+    # Shared radial salvo: brief, rounded discharge with a filtered transient.
+    s["ring_fire"] = _punch(540, 102, 0.285, 0.43, decay=4.3, noise=0.12,
+                            sub=0.30, noise_smooth=0.18, attack=0.004)
     s["core_burst"] = _sweep(60, 24, 1.00, 0.55, "saw", decay=1.5, noise=0.60,
                              sub=0.26)
     s["pylon_down"] = _chord([330, 247, 165], 0.50, 0.34, decay=2.2, gap=0.06)

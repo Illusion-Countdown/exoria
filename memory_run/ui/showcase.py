@@ -51,7 +51,7 @@ def illustration(key, size, muted):
 
 
 @lru_cache(2)
-def stage(gid, w, h):
+def stage(gid, w, h, *, entry=False):
     file = {"deepseek": "dive", "claude": "archive"}.get(gid)
     if not file:
         return None
@@ -59,20 +59,31 @@ def stage(gid, w, h):
         src = pygame.image.load(str(ROOT / (file + ".png")))
     except (OSError, pygame.error):
         return None
-    bg = pygame.Surface((w, h))
-    ink = (7, 15, 30)
-    bg.fill(ink)
-    bg.blit(pygame.transform.smoothscale(src, (h, h)), (w-h, 0))
-    tint = pygame.Surface((h, h), pygame.SRCALPHA)
-    for x in range(h // 3):
-        f = x * 3 / h
-        pygame.draw.line(tint, (*ink, round(255 * (1 - f*f*(3-2*f)))), (x, 0), (x, h))
-    bg.blit(tint, (w-h, 0))
+    # Keep the eyes and hair visible when the square illustration fills the panel.
+    crop = pygame.Rect(0, 0, w, h).fit(src.get_rect())
+    if not entry:
+        crop.scale_by_ip(.82 if gid == "deepseek" else .88)
+    crop.topright = src.get_rect().topright
+    if entry:
+        crop.y = min(src.get_height() - crop.h, round(crop.h * (.20 if gid == "deepseek" else .13)))
+    bg = pygame.transform.smoothscale(src.subsurface(crop), (w, h)).convert()
+    tint = pygame.Surface((w, h), pygame.SRCALPHA)
+    if not entry:
+        for y in range(h * 3 // 4, h):
+            alpha = round(125 * ((4*y/h) - 3)**2)
+            pygame.draw.line(tint, (7, 15, 30, alpha), (0, y), (w, y))
+        bg.blit(tint, (0, 0))
+        return bg
+    # Bake the reading areas into the cached backdrop. Leave the upper portrait clear.
+    for x in range(round(w * .56)):
+        k = min(1., max(0., (.56 - x / w) / .21))
+        pygame.draw.line(tint, (5, 13, 28, round(213 * k)), (x, 0), (x, h))
+    bg.blit(tint, (0, 0))
     tint.fill((0, 0, 0, 0))
-    for i in range(h // 2):
-        a = int(246 * (1 - math.exp(-((i / (.165*h)) ** 2))))
-        pygame.draw.line(tint, (*ink, a), (0, h//2+i), (h, h//2+i))
-    bg.blit(tint, (w-h, 0))
+    for y in range(round(h * .48), h):
+        k = min(1., (y / h - .48) / .15)
+        pygame.draw.line(tint, (5, 13, 28, round(222 * k)), (0, y), (w, y))
+    bg.blit(tint, (0, 0))
     return bg
 
 

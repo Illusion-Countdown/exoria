@@ -68,7 +68,7 @@ def _fit(path, width, height):
 _HEIGHT = {"Qwen": 0.94, "GLM": 0.98, "GPT": 1.0, "Grok": 1.08, "MiniMax": 0.89}
 
 
-def draw(screen, name, stage, active=True, portrait_top=None):
+def draw(screen, name, stage, active=True, portrait_top=None, counter=False):
     """Return False when the caller should use its original fallback."""
     ghost = name == "Gemini 残影"
     if ghost:
@@ -82,9 +82,14 @@ def draw(screen, name, stage, active=True, portrait_top=None):
     close = portrait_top is not None and not ghost and not paths[0].name.startswith("mob_")
     if close:
         width = 1800
+        if name == "布隆":
+            # The owl is nearly square. Keep its wings outside the choice column.
+            width = 690 if stage.centerx > 2100 else 970
     height = round(stage.h * _HEIGHT.get(name, 1.0))
     if close:
         height = round(1640 * _HEIGHT.get(name,1.0))
+    if counter:
+        width, height = stage.w, stage.h * 2
     images = [_fit(path, width, height) for path in paths]
     if any(img is None for img in images):
         return False
@@ -100,6 +105,10 @@ def draw(screen, name, stage, active=True, portrait_top=None):
         if name in _HEIGHT:
             rect.bottom = stage.bottom
         if close:
-            rect.midtop = (stage.centerx,portrait_top - (48 if name == "Grok" else 0))
+            rect.midtop = (stage.centerx, portrait_top)
+            if name == "布隆":
+                rect.centery = stage.centery
+            elif name == "Grok":
+                rect.y = max(110, portrait_top - 135)
         screen.blit(img, rect)
     return True

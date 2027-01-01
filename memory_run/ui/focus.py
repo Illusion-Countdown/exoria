@@ -124,6 +124,8 @@ def resolve(app, pos):
     for key, r in controls(ui):
         if not r.collidepoint(pos):
             continue
+        if key in ("dialogue_next", "box"):
+            return Focus(None, "button")
         if not modal and state == "shop" and app.shop_session:
             session = app.shop_session
             if isinstance(key, int):
@@ -181,7 +183,7 @@ def lens(size, color, down):
     return layer
 
 
-def highlight(dst, target, k, down):
+def _editor_highlight(dst, target, k, down):
     r, c = target.rect, target.color
     if r is None or r.w >= W or min(r.size) < 8:
         return
@@ -213,6 +215,30 @@ def highlight(dst, target, k, down):
         x = (r.left if side < 0 else r.right) + side * int(24-8*k)
         y = r.centery
         pg.draw.lines(dst, c, False, [(x-9*side,y-12),(x,y),(x-9*side,y+12)], 4)
+
+
+def highlight(dst, target, k, down):
+    """Keep hit boxes still. Only the small control face lifts, never the scene."""
+    r, color = target.rect, target.color
+    if not r or target.kind in ("idle", "node", "drag") or min(r.size) < 8:
+        return
+    if r.w > 1250 or r.h > 176:
+        return  # large artwork, cards and dialogue have scene-specific feedback
+    face = r.clip(dst.get_rect())
+    if not face:
+        return
+    disabled = target.kind == "disabled"
+    lift = 0 if down or disabled else round(4 * k)
+    if lift:
+        dst.blit(dst.subsurface(face).copy(), face.move(0, -lift))
+    pg.draw.rect(dst, INK, (face.left + 9, face.bottom - lift, face.width - 18, lift),
+                 border_radius=2)
+    tint = pg.Surface(face.size, pg.SRCALPHA)
+    if disabled:
+        color = INK
+    alpha = 68 if disabled else (54 if down else round(30 * k))
+    pg.draw.rect(tint, (*color, alpha), tint.get_rect(), border_radius=min(14, face.h // 4))
+    dst.blit(tint, face.move(0, -lift), special_flags=pg.BLEND_ALPHA_SDL2)
 
 
 def cursor(dst, pos, target, down=False):
@@ -285,7 +311,9 @@ def draw(app):
             app._cover_anchor = target.rect.copy()
     k = 1 - max(0, 1 - (now-app._pointer_start)/140)**3
     # Keep click testing live. Flying objects already have their own glow and label.
-    if key is None:
+    if app.state in ("level", "editor"):
+        _editor_highlight(app.screen, target, k, down)
+    elif key is None:
         highlight(app.screen, target, k, down)
     elif key not in ("boat", "whale", "codex"):
         highlight(app.screen, Focus(app._cover_anchor, target.kind, target.color), k, down)
