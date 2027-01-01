@@ -5,6 +5,8 @@
 分叉宽度与轨道摆动不同，避免五张地图都变成同一条盘山 S 折线。
 """
 
+import math
+
 MAP_LAYOUTS = {
     "runtime": [
         {
@@ -148,23 +150,36 @@ def normalized_layout(map_data):
             by_rank.setdefault(rank, []).append((ny, cid))
 
         if len(commits) == 30 and data.get("map_key"):
-            # 1) 稳定同列节点间距（避免窄图挤成一团、宽图拉成悬崖），同时保留 76% 宏观曲线走势
+            # 按 seed 引入柔和的宏观波浪扰动，提升不同种子的随机曲线层次，同时不破坏地形辨识度
+            try:
+                seed_i = int(data.get("seed") or 0)
+            except (TypeError, ValueError):
+                seed_i = 0
+            phase = ((seed_i * 1.6180339) % 1.0) * 6.2831853
+            wave_amp = 0.028 + ((seed_i * 37) % 17) / 17.0 * 0.024
+            wave_freq = 1.15 + ((seed_i * 13) % 7) / 7.0 * 0.45
+
+            # 1) 稳定同列节点间距（避免窄图挤成一团、宽图拉成悬崖），同时保留 78% 宏观曲线走势
             for rank, items in by_rank.items():
                 items.sort(key=lambda pair: (pair[0], str(pair[1])))
+                t_col = (rank - lo) / float(span)
+                # 两端收敛（起点与终点附近不乱晃），中段随 seed 产生平滑有机起伏
+                env = 4.0 * t_col * (1.0 - t_col)
+                seed_shift = math.sin(t_col * 3.1415926 * wave_freq + phase) * wave_amp * env
                 k = len(items)
                 if k == 1:
                     orig_y, cid = items[0]
-                    cy = 0.5 + (orig_y - 0.5) * 0.76
-                    norm[cid] = (norm[cid][0], max(0.11, min(0.89, cy)))
+                    cy = 0.5 + (orig_y - 0.5) * 0.78 + seed_shift
+                    norm[cid] = (norm[cid][0], max(0.10, min(0.90, cy)))
                     continue
                 orig_ys = [p[0] for p in items]
                 orig_span = orig_ys[-1] - orig_ys[0]
                 orig_mid = (orig_ys[0] + orig_ys[-1]) * 0.5
                 # 目标列宽：落在舒适区间 [min_span, max_span] 内，既保留原有宽窄层次又不过窄/过宽
-                min_span = min(0.54, 0.21 * (k - 1))
-                max_span = min(0.62, 0.29 * (k - 1))
-                target_span = max(min_span, min(max_span, orig_span * 0.82 + 0.06))
-                cy = 0.5 + (orig_mid - 0.5) * 0.72
+                min_span = min(0.56, 0.22 * (k - 1))
+                max_span = min(0.66, 0.31 * (k - 1))
+                target_span = max(min_span, min(max_span, orig_span * 0.84 + 0.06))
+                cy = 0.5 + (orig_mid - 0.5) * 0.74 + seed_shift
                 half = target_span * 0.5
                 cy = max(0.09 + half, min(0.91 - half, cy))
                 for idx_i, (_, cid) in enumerate(items):

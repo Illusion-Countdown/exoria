@@ -38,9 +38,9 @@ def _interp(values, t):
 class MapSceneRedesign(_LegacyMapScene):
     # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
     # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
-    WORLD_SCALE = 2.45
-    VERTICAL_SCALE = 0.70
-    INITIAL_ZOOM = 0.60
+    WORLD_SCALE = 3.90
+    VERTICAL_SCALE = 0.56
+    INITIAL_ZOOM = 0.54
     HIDE_UNVISITED_EVENTS = True
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
@@ -186,7 +186,7 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def _zoom_at(self, pos, direction):
         old = float(getattr(self, "_target_zoom", self.zoom))
-        new = max(0.45, min(1.8, old * (1.12 ** int(direction))))
+        new = max(0.36, min(1.6, old * (1.12 ** int(direction))))
         if abs(new - old) < 1e-5:
             return
         self._target_zoom = new
@@ -422,13 +422,22 @@ class MapSceneRedesign(_LegacyMapScene):
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-        k = 0.45
-        # 近水平连线补一缕轻柔弧度，避免僵硬直线；斜向连线保持平滑水平切入切出 S 弯
-        flat = max(0.0, 1.0 - abs(dy) / max(1.0, abs(dx) * 0.30))
-        sign = -1.0 if idx % 2 == 0 else 1.0
-        bow = sign * flat * min(20.0, abs(dx) * 0.075) * self.zoom
-        c1 = (p0[0] + dx * k, p0[1] + bow)
-        c2 = (p1[0] - dx * k, p1[1] + bow)
+        # 按 seed 与边序号生成确定的柔和张力与拱弧微扰，曲线自然舒展且富有随机层次
+        try:
+            seed_i = int((self.map.data or {}).get("seed") or 0)
+        except (TypeError, ValueError):
+            seed_i = 0
+        h1 = ((seed_i * 31 + idx * 17 + 7) % 100) / 100.0
+        h2 = ((seed_i * 53 + idx * 29 + 13) % 100) / 100.0
+        k1 = 0.42 + h1 * 0.14
+        k2 = 0.42 + h2 * 0.14
+        # 近水平连线补柔和拱弧，斜向连线以舒展水平切线切入切出
+        flat = max(0.0, 1.0 - abs(dy) / max(1.0, abs(dx) * 0.42))
+        sign = -1.0 if ((idx + seed_i) % 2 == 0) else 1.0
+        bow_amp = (0.065 + h1 * 0.055) * abs(dx)
+        bow = sign * flat * min(38.0, bow_amp) * self.zoom
+        c1 = (p0[0] + dx * k1, p0[1] + bow)
+        c2 = (p1[0] - dx * k2, p1[1] + bow * 0.85)
         pts = []
         for i in range(41):
             t = i / 40.0
