@@ -145,10 +145,8 @@ def load_skeleton(layer="runtime", key=None):
 
 
 # ---------------------------------------------------------------- 路线 / 约束
-@functools.lru_cache(maxsize=32)
-def _layout_problem(layer, key):
-    """预计算路线与交换影响的纯数据，供按 seed 的随机布局搜索使用。"""
-    data = _load_skeleton_cached(layer, key)
+def _layout_problem_from_skeleton(data, layer, key):
+    """从任意骨架 dict 预计算路线与交换影响的纯数据。"""
     info = layer_info(layer)
     slots = tuple(c["id"] for c in data["commits"] if c.get("role") == "slot")
     rank_of = {c["id"]: c for c in data["commits"]}
@@ -213,6 +211,12 @@ def _layout_problem(layer, key):
             "slot_cols": tuple(slot_cols), "quota": dict(info["quota"]),
             "segments": segments,
             "reward_segments": dict(info.get("reward_segments") or {})}
+
+
+@functools.lru_cache(maxsize=32)
+def _layout_problem(layer, key):
+    """预计算静态骨架路线与交换影响的纯数据，供按 seed 的随机布局搜索使用。"""
+    return _layout_problem_from_skeleton(_load_skeleton_cached(layer, key), layer, key)
 
 
 def _violation(count, low, high):
@@ -398,38 +402,249 @@ def _anneal_layout(problem, seed):
     return None
 
 
-def assign_types(layer, key, seed):
-    """按 seed 生成该图的内容槽类型；同 seed 可复现，不同 seed 通常不同。"""
-    problem = _layout_problem(layer, key)
+def _macro_center(profile, t, flip, phase):
+    """7 种宏观大曲线轮廓，保留 c6d77e6 风格的整体大起伏。"""
+    if profile == 0:  # 盘山大 S
+        val = 2.4 * math.sin(t * math.pi * 2.0 + phase * 0.25) - 0.8 * (t - 0.5)
+    elif profile == 1:  # 倒 S
+        val = -2.4 * math.sin(t * math.pi * 2.0 + phase * 0.25) - 0.6 * (t - 0.5)
+    elif profile == 2:  # 高拱桥
+        val = -2.5 * math.sin(t * math.pi) + 0.4 * math.sin(t * math.pi * 3.0 + phase)
+    elif profile == 3:  # 深谷
+        val = 2.5 * math.sin(t * math.pi) + 0.4 * math.sin(t * math.pi * 3.0 + phase)
+    elif profile == 4:  # 双波峰
+        val = 2.0 * math.sin(t * math.pi * 3.0 + phase * 0.4)
+    elif profile == 5:  # 珊瑚斜扇
+        val = 2.1 - 4.2 * t + 0.8 * math.sin(t * math.pi * 2.0 + phase * 0.3)
+    else:  # 环形空洞
+        val = 0.7 * math.sin(t * math.pi * 2.0 + phase * 0.2)
+    return val * flip
+
+
+def _count_paths(forward, start, guardian, cap=1200):
+    memo = {}
+
+    def rec(cid):
+        if cid == guardian:
+            return 1
+        if cid in memo:
+            return memo[cid]
+        total = 0
+        for nxt in forward.get(cid, ()):
+            total += rec(nxt)
+            if total >= cap:
+                memo[cid] = cap
+                return cap
+        memo[cid] = total
+        return total
+
+    return rec(start)
+
+
+def _build_procedural_skeleton(layer, key, seed):
+    """按 seed 程序化生成 15 列 / 30 节点 / 3 主线 + 适度跨线交叉 + 大曲线轮廓骨架。"""
+    base = _load_skeleton_cached(layer, key)
+    rng = random.Random("expanded-proc:%s:%s:%d" % (layer, key, int(seed)))
+    prefix = str(base["start"]).split("_")[0]
+    lanes = list(base["lanes"])
+    boss_commits = sorted((c for c in base["commits"] if c.get("role") == "boss"),
+                          key=lambda c: int(c["rank"]))
+    guard_commit = next(c for c in base["commits"] if c.get("role") == "guardian")
+    boss_by_rank = {int(c["rank"]): c for c in boss_commits}
+    b_ranks = sorted(boss_by_rank.keys())
+    slot_ranks = [r for r in range(1, COLUMNS - 1) if r not in boss_by_rank]
+
+    # 1) 分配 26 个内容槽到 11 个内容列：保持 2～3 条优雅并行主线，相邻列宽度差 ≤1（零突兀收缩/膨胀）
+    counts = {r: 2 for r in slot_ranks}
+    remaining = 26 - 2 * len(slot_ranks)  # 4 个额外槽位
+    # 优先把 3 车道排在各段中腹（形成自然“宽腹 → 收束 → 宽腹”呼吸节奏）
+    mid_cands = [r for r in slot_ranks if r not in (1, b_ranks[0] - 1, COLUMNS - 2)]
+    rng.shuffle(mid_cands)
+    for r in mid_cands:
+        if remaining <= 0:
+            break
+        counts[r] = 3
+        remaining -= 1
+    for r in slot_ranks:
+        if remaining <= 0:
+            break
+        if counts[r] < 3:
+            counts[r] = 3
+            remaining -= 1
+    if counts.get(1, 0) < 2:
+        counts[1] = 2
+
+    # 2) 生成宏观曲线轮廓（7 种轮廓 + 垂直镜像 + 柔和相位），节点严格对称排布、零歪扭抖动
+    profile = rng.randrange(7)
+    flip = rng.choice((-1.0, 1.0))
+    phase = rng.uniform(-0.9, 0.9)
+    commits = []
+    cols = {}
+    for r in range(COLUMNS):
+        t = r / float(COLUMNS - 1)
+        center = _macro_center(profile, t, flip, phase)
+        col_ids = []
+        if r == 0:
+            cid = "%s_c00_0" % prefix
+            commits.append({"id": cid, "rank": 0, "lane": lanes[0],
+                            "y": round(center, 3), "role": "start"})
+            col_ids.append(cid)
+        elif r in boss_by_rank:
+            bc = boss_by_rank[r]
+            cid = "%s_c%02d_0" % (prefix, r)
+            commits.append({"id": cid, "rank": r, "lane": lanes[0],
+                            "y": round(center, 3), "role": "boss",
+                            "boss": bc["boss"], "buff_pool": bc.get("buff_pool") or "runtime"})
+            col_ids.append(cid)
+        elif r == COLUMNS - 1:
+            cid = "%s_c14_0" % prefix
+            commits.append({"id": cid, "rank": r, "lane": lanes[0],
+                            "y": round(center, 3), "role": "guardian",
+                            "boss": guard_commit["boss"],
+                            "buff_pool": guard_commit.get("buff_pool") or "runtime"})
+            col_ids.append(cid)
+        else:
+            k = counts[r]
+            if r < b_ranks[0]:
+                seg = 1
+            elif len(b_ranks) < 2 or r < b_ranks[1]:
+                seg = 2
+            else:
+                seg = 3
+            # 顺滑的呼吸展幅：中腹略宽、靠近 Boss 自然收束，无随机歪扭
+            base_spread = (1.38 if profile == 6 else 1.08) + 0.24 * math.sin(t * math.pi)
+            if k == 1:
+                ys = [center]
+            else:
+                total_h = base_spread * (k - 1)
+                ys = [center + (i / float(k - 1) - 0.5) * total_h for i in range(k)]
+            for i, yv in enumerate(ys):
+                cid = "%s_c%02d_%d" % (prefix, r, i)
+                lane = lanes[min(len(lanes) - 1, i)]
+                commits.append({"id": cid, "rank": r, "lane": lane,
+                                "y": round(yv, 3), "role": "slot", "segment": seg})
+                col_ids.append(cid)
+        cols[r] = col_ids
+
+    # 3) 构建严格平面（零交叉打结）主线边 + 适度相邻轨道交流边
+    start_id = cols[0][0]
+    guard_id = cols[COLUMNS - 1][0]
+    link_set = set()
+    opt_edges = []
+
+    def _crosses(existing_pairs, ni, nj):
+        for ei, ej in existing_pairs:
+            if (ei < ni and ej > nj) or (ei > ni and ej < nj):
+                return True
+        return False
+
+    col_pairs_map = {}
+    for r in range(COLUMNS - 1):
+        a_list = cols[r]
+        b_list = cols[r + 1]
+        na, nb = len(a_list), len(b_list)
+        pairs = []
+        covered_b = set()
+        for i in range(na):
+            j = int(round(i * (nb - 1) / float(max(1, na - 1)))) if nb > 1 else 0
+            pairs.append((i, j))
+            covered_b.add(j)
+        for j in range(nb):
+            if j not in covered_b:
+                i = int(round(j * (na - 1) / float(max(1, nb - 1)))) if na > 1 else 0
+                if (i, j) not in pairs:
+                    pairs.append((i, j))
+        col_pairs_map[r] = pairs
+        for i, j in pairs:
+            link_set.add((a_list[i], b_list[j]))
+        # 仅在不会产生任何 X 交叉的前提下，挑选适度的分叉/汇合交流边
+        cand_pairs = []
+        for i in range(na):
+            base_j = int(round(i * (nb - 1) / float(max(1, na - 1)))) if nb > 1 else 0
+            for dj in (-1, 1):
+                j = base_j + dj
+                if 0 <= j < nb and (i, j) not in pairs:
+                    if rng.random() < 0.45:
+                        cand_pairs.append((r, i, j))
+        rng.shuffle(cand_pairs)
+        opt_edges.extend(cand_pairs)
+
+    rng.shuffle(opt_edges)
+    forward = collections.defaultdict(list)
+    for u, v in link_set:
+        forward[u].append(v)
+    for r, i, j in opt_edges:
+        pairs = col_pairs_map[r]
+        if _crosses(pairs, i, j):
+            continue
+        u, v = cols[r][i], cols[r + 1][j]
+        forward[u].append(v)
+        if _count_paths(forward, start_id, guard_id, cap=600) < 600:
+            link_set.add((u, v))
+            pairs.append((i, j))
+        else:
+            forward[u].pop()
+
+    # 排序保证同 seed 输出绝对稳定
+    id_order = {c["id"]: idx for idx, c in enumerate(commits)}
+    links = [{"from": u, "to": v, "kind": "path"}
+             for u, v in sorted(link_set, key=lambda pair: (id_order[pair[0]], id_order[pair[1]]))]
+    return {
+        "schema": base.get("schema", SCHEMA_VERSION),
+        "id": "%s_p%d" % (base.get("id") or ("expanded_%s_%s" % (layer, key)), int(seed) % 1000000),
+        "map_key": key,
+        "title": base.get("title") or map_name(layer, key),
+        "layer": layer,
+        "status": base.get("status") or "runtime_skeleton",
+        "start": start_id,
+        "guardian": guard_id,
+        "lanes": lanes,
+        "columns": COLUMNS,
+        "segments": copy.deepcopy(base.get("segments") or []),
+        "commits": commits,
+        "links": links,
+    }
+
+
+def _assign_types_for_problem(layer, key, problem, rank_of, seed):
     label = "expanded-types:%s:%s:%d" % (layer, key, int(seed))
     chosen = None
-    # 固定奖励段位后个别 seed 会把战斗全挤到前半；用本 seed 派生盐值重试，
-    # 保证同样满足「战斗前后分布 / 不三连」的排布质量，仍保持同 seed 可复现。
     for attempt in range(6):
         salt = label if attempt == 0 else "%s:q%d" % (label, attempt)
         picked = _anneal_layout(problem, salt)
-        if picked is not None and _layout_quality_ok(layer, key, problem, picked):
+        if picked is not None and _layout_quality_ok(layer, key, problem, picked, rank_of=rank_of):
             chosen = picked
             break
     if chosen is None:
-        # 极端情况下用固定种子兜底，保证生成器永远给出满足配额的合法地图。
         for attempt in range(4):
             salt = "expanded-types:%s:%s:%d" % (layer, key, _FALLBACK_SEED)
             if attempt:
                 salt += ":q%d" % attempt
             picked = _anneal_layout(problem, salt)
-            if picked is not None and _layout_quality_ok(layer, key, problem, picked):
+            if picked is not None and _layout_quality_ok(layer, key, problem, picked, rank_of=rank_of):
                 chosen = picked
                 break
     if chosen is None:
-        raise MapError("%s/%s: 找不到满足路线约束的类型布局" % (layer, key))
+        return None
     return {problem["slots"][i]: TYPES[ti] for i, ti in enumerate(chosen)}
 
 
-def _layout_quality_ok(layer, key, problem, types_index):
-    """与 expanded_maps_test 对齐的排布质量：不三连、战斗不全挤前半。"""
+def assign_types(layer, key, seed):
+    """按 seed 生成该图的内容槽类型；同 seed 可复现，不同 seed 通常不同。"""
+    problem = _layout_problem(layer, key)
     skeleton = _load_skeleton_cached(layer, key)
     rank_of = {c["id"]: int(c["rank"]) for c in skeleton["commits"]}
+    result = _assign_types_for_problem(layer, key, problem, rank_of, seed)
+    if result is None:
+        raise MapError("%s/%s: 找不到满足路线约束的类型布局" % (layer, key))
+    return result
+
+
+def _layout_quality_ok(layer, key, problem, types_index, rank_of=None):
+    """与 expanded_maps_test 对齐的排布质量：不三连、战斗不全挤前半。"""
+    if rank_of is None:
+        skeleton = _load_skeleton_cached(layer, key)
+        rank_of = {c["id"]: int(c["rank"]) for c in skeleton["commits"]}
     names = [TYPES[ti] for ti in types_index]
     max_runs = collections.Counter()
     early = total = 0
@@ -466,10 +681,30 @@ def route_stats(layer, key, types):
 
 # ---------------------------------------------------------------- 生成
 @functools.lru_cache(maxsize=512)
-def _generate_cached(layer, key, seed):
+def _generate_cached(layer, key, seed, procedural=False):
     info = layer_info(layer)
-    skeleton = _load_skeleton_cached(layer, key)
-    types = assign_types(layer, key, seed)
+    if procedural:
+        skeleton = None
+        types = None
+        for attempt in range(5):
+            sub_seed = int(seed) if attempt == 0 else int(seed) * 1009 + attempt * 73
+            cand_sk = _build_procedural_skeleton(layer, key, sub_seed)
+            try:
+                cand_prob = _layout_problem_from_skeleton(cand_sk, layer, key)
+            except MapError:
+                continue
+            rank_of = {c["id"]: int(c["rank"]) for c in cand_sk["commits"]}
+            cand_types = _assign_types_for_problem(layer, key, cand_prob, rank_of, seed)
+            if cand_types is not None:
+                skeleton = cand_sk
+                types = cand_types
+                break
+        if skeleton is None:
+            skeleton = _load_skeleton_cached(layer, key)
+            types = assign_types(layer, key, seed)
+    else:
+        skeleton = _load_skeleton_cached(layer, key)
+        types = assign_types(layer, key, seed)
     rng = random.Random("expanded-content:%s:%s:%d" % (layer, key, int(seed)))
 
     slots = []
@@ -615,7 +850,7 @@ def _generate_cached(layer, key, seed):
     return data
 
 
-def generate(seed, layer="runtime", key=None):
+def generate(seed, layer="runtime", key=None, procedural=False):
     """生成一张 30 节点扩容地图（返回独立副本）。"""
     layer_info(layer)
     try:
@@ -624,10 +859,10 @@ def generate(seed, layer="runtime", key=None):
         seed = 0
     if key is None:
         key = map_key_for_seed(seed, layer)
-    data = _generate_cached(layer, key, seed)
+    data = _generate_cached(layer, key, seed, bool(procedural))
     return copy.deepcopy(data)
 
 
 def generate_default(seed, layer="runtime"):
-    """正式流程入口：layer + seed → 映射到该层五张地图之一并生成。"""
-    return generate(seed, layer=layer, key=map_key_for_seed(seed, layer))
+    """正式流程入口：layer + seed → 生成程序化 3 主线随机分支地图。"""
+    return generate(seed, layer=layer, key=map_key_for_seed(seed, layer), procedural=True)
