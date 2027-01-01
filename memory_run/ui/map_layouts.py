@@ -136,38 +136,12 @@ def normalized_layout(map_data):
         ylo, yhi = min(ys), max(ys)
         yspan = max(1e-6, yhi - ylo)
         norm = {}
-        # Space parallel paths around the bus while preserving vertical order.
-        columns = {rank: sorted(y for y,r in zip(ys,ranks) if r == rank)
-                   for rank in set(ranks)}
         for c, rank, y in zip(commits, ranks, ys):
             t = (rank - lo) / float(span)
             vy = (y - ylo) / yspan if yhi > ylo else 0.5
             nx = 0.045 + 0.91 * t
             ny = 0.07 + 0.86 * vy
-            if len(commits) == 30 and data.get("map_key"):
-                rows = columns[rank]
-                slot = rows.index(y) - (len(rows)-1)*.5
-                pitch = min(.34, .72/max(1,len(rows)-1))
-                center = .5 + (vy-.5)*.31
-                if len(rows)>1:
-                    # Avoid collisions in four-way branch columns.
-                    center = .5 + (sum(rows)/len(rows)-ylo-yspan*.5)/yspan*.27
-                room = .40 - pitch*(len(rows)-1)*.5
-                ny = max(.5-room,min(.5+room,center)) + slot*pitch
             norm[c.get("id")] = (max(0.02, min(0.98, nx)), max(0.05, min(0.95, ny)))
-        if len(commits) == 30 and data.get("map_key"):
-            # Keep parallel lanes separated, but soften sharp vertical reversals.
-            neighbors = {cid: [] for cid in norm}
-            for edge in data.get("links", []):
-                a,b = edge.get("from"),edge.get("to")
-                if a in norm and b in norm:
-                    neighbors[a].append(norm[b][1])
-                    neighbors[b].append(norm[a][1])
-            for cid,(x,y) in norm.items():
-                near = neighbors[cid]
-                if near:
-                    delta = sum(near)/len(near)-y
-                    norm[cid] = (x,y+max(-.041,min(.041,.23*delta)))
         return norm
     norm = {}
     for c, rank in zip(commits, ranks):

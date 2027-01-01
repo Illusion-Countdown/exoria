@@ -38,8 +38,9 @@ def _interp(values, t):
 class MapSceneRedesign(_LegacyMapScene):
     # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
     # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
-    WORLD_SCALE = 1.42
-    VERTICAL_SCALE = .68
+    WORLD_SCALE = 3.90
+    VERTICAL_SCALE = 0.50
+    INITIAL_ZOOM = 0.54
     HIDE_UNVISITED_EVENTS = True
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
@@ -56,7 +57,7 @@ class MapSceneRedesign(_LegacyMapScene):
         self.pan_y = 0.0
         self._pan_vx = 0.0
         self._pan_vy = 0.0
-        self._target_zoom = 1.0
+        self._target_zoom = self.INITIAL_ZOOM
         self.prep_rect = None
         self._theme = R.theme_for((map_state.data.get("layer") if map_state else "runtime"))
         self.variant = variant_for_map(map_state.data if map_state else {})
@@ -68,8 +69,8 @@ class MapSceneRedesign(_LegacyMapScene):
                          rewind_fn=rewind_fn, jump_fn=jump_fn)
         self.pan_x = self.pan_y = 0.0
         self._pan_vx = self._pan_vy = 0.0
-        self.zoom = 1.0
-        self._target_zoom = 1.0
+        self.zoom = self.INITIAL_ZOOM
+        self._target_zoom = self.INITIAL_ZOOM
         self._rebuild_layout()
         if self._norm and self.map is not None:
             self._focus_on(self.map.head)
@@ -115,8 +116,9 @@ class MapSceneRedesign(_LegacyMapScene):
         nx, ny = self._norm[cid]
         dx = (nx - 0.5) * r.w * 0.94 * self.zoom * self.WORLD_SCALE
         dy = (ny - 0.5) * r.h * self.VERTICAL_SCALE * self.zoom * self.WORLD_SCALE
-        self.pan_x = (r.left + r.w * 0.24) - (r.centerx + dx)
-        self.pan_y = r.centery - (r.centery + dy)
+        self.pan_x = (r.left + r.w * 0.14) - (r.centerx + dx)
+        target_y = r.top + r.h * max(0.24, min(0.78, ny))
+        self.pan_y = target_y - (r.centery + dy)
         self._clamp_pan()
 
     def _sync_head(self):
@@ -185,7 +187,7 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def _zoom_at(self, pos, direction):
         old = float(getattr(self, "_target_zoom", self.zoom))
-        new = max(0.80, min(1.8, old * (1.12 ** int(direction))))
+        new = max(0.36, min(1.6, old * (1.12 ** int(direction))))
         if abs(new - old) < 1e-5:
             return
         self._target_zoom = new
@@ -420,14 +422,20 @@ class MapSceneRedesign(_LegacyMapScene):
     # ------------------------------------------------------------ 绘制
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
-        # Original symmetric cubic. Keep 41 samples for the animated route strands.
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+        dist = max(1.0, math.hypot(dx, dy))
+        nx, ny = -dy / dist, dx / dist
+        # 严格对齐 c6d77e6 弦向法线微摆公式（amp = dist * 0.16，上限 44px，不再重复乘 self.zoom）
+        sign = 1.0 if idx % 2 == 0 else -1.0
+        amp = min(44.0, max(10.0, dist * 0.16)) * sign
+        c1 = (p0[0] + dx * 0.28 + nx * amp, p0[1] + dy * 0.28 + ny * amp)
+        c2 = (p0[0] + dx * 0.72 - nx * amp * 0.72, p0[1] + dy * 0.72 - ny * amp * 0.72)
         pts = []
         for i in range(41):
-            t = i / 40
-            u = 1 - t
-            x = p0[0] + dx * (3*u*u*t*.57 + 3*u*t*t*.43 + t**3)
-            y = p0[1] + dy * t*t*(3 - 2*t)
+            t = i / 40.0
+            mt = 1.0 - t
+            x = (mt ** 3) * p0[0] + 3 * (mt ** 2) * t * c1[0] + 3 * mt * t * t * c2[0] + t ** 3 * p1[0]
+            y = (mt ** 3) * p0[1] + 3 * (mt ** 2) * t * c1[1] + 3 * mt * t * t * c2[1] + t ** 3 * p1[1]
             pts.append((x, y))
         return pts
 
@@ -514,19 +522,17 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (240, 252, 255), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             else:
-                col = dim(primary, .73 if kind == "path" else .53)
-                pygame.draw.lines(screen, dim(col,.54), False, pts, max(6,round(15*self.zoom)))
-                pygame.draw.lines(screen, (5, 21, 39), False, pts, max(4, round(11*self.zoom)))
-                pygame.draw.lines(screen, col, False, pts, max(2, round(4*self.zoom)))
+                col = dim(primary, 0.28 if kind == "path" else 0.20)
                 pygame.draw.aalines(screen, col, False, pts)
-                if self.zoom >= .72 and math.dist(pts[0],pts[-1]) > 165*self.zoom:
-                    x0,y0 = pts[19]
-                    x1,y1 = pts[21]
-                    angle = math.atan2(y1-y0,x1-x0)
-                    px,py = pts[20]
-                    dx,dy = math.cos(angle)*9, math.sin(angle)*9
-                    pygame.draw.lines(screen, mix(col,primary,.48), False,
-                                      [(px-dx-dy,py-dy+dx),(px,py),(px-dx+dy,py-dy-dx)],3)
+                pygame.draw.lines(screen, col, False, pts, max(1, int(round(1.5 * self.zoom))))
+                if self.zoom >= .72 and math.dist(pts[0], pts[-1]) > 165 * self.zoom:
+                    x0, y0 = pts[19]
+                    x1, y1 = pts[21]
+                    angle = math.atan2(y1 - y0, x1 - x0)
+                    px, py = pts[20]
+                    dx, dy = math.cos(angle) * 8, math.sin(angle) * 8
+                    pygame.draw.lines(screen, dim(col, 0.85), False,
+                                      [(px - dx - dy, py - dy + dx), (px, py), (px - dx + dy, py - dy - dx)], 2)
         # Draw traced routes last at crossings. White focus is distinct from availability.
         if self.hover is not None:
             for idx, pts in paths.items():
