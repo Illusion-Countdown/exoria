@@ -39,7 +39,7 @@ class MapSceneRedesign(_LegacyMapScene):
     # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
     # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
     WORLD_SCALE = 3.90
-    VERTICAL_SCALE = 0.56
+    VERTICAL_SCALE = 0.50
     INITIAL_ZOOM = 0.54
     HIDE_UNVISITED_EVENTS = True
 
@@ -425,15 +425,9 @@ class MapSceneRedesign(_LegacyMapScene):
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
         dist = max(1.0, math.hypot(dx, dy))
         nx, ny = -dy / dist, dx / dist
-        try:
-            seed_i = int((self.map.data or {}).get("seed") or 0)
-        except (TypeError, ValueError):
-            seed_i = 0
-        # 回归 c6d77e6 弦向法线微摆公式：去掉水平切线强行拉平，避免出现鼓包式大 S 钩。
-        # dist 已是屏幕像素距，不再重复乘 self.zoom；叠加极轻的 seed 比例微扰（0.18~0.24）。
-        ratio = 0.18 + ((seed_i * 19 + idx * 11) % 7) / 6.0 * 0.06
+        # 严格对齐 c6d77e6 弦向法线微摆公式（amp = dist * 0.16，上限 44px，不再重复乘 self.zoom）
         sign = 1.0 if idx % 2 == 0 else -1.0
-        amp = min(58.0, max(16.0, dist * ratio)) * sign
+        amp = min(44.0, max(10.0, dist * 0.16)) * sign
         c1 = (p0[0] + dx * 0.28 + nx * amp, p0[1] + dy * 0.28 + ny * amp)
         c2 = (p0[0] + dx * 0.72 - nx * amp * 0.72, p0[1] + dy * 0.72 - ny * amp * 0.72)
         pts = []
