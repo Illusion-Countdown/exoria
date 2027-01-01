@@ -6,7 +6,6 @@ import random
 import pygame
 from . import item_art
 
-from pathlib import Path
 
 from memory_run.const import (
     W, H, WHITE, dim, mix, blit_text, text_w, get_font, glow, panel,
@@ -51,40 +50,20 @@ def theme_for(layer):
 
 
 _BG_CACHE = {}
-_BG_ART_PATH = Path(__file__).resolve().parents[2] / "assets" / "maps" / "git_constellation_bg.jpg"
-
-
-def _load_map_art():
-    if not _BG_ART_PATH.exists():
-        return None
-    try:
-        raw = pygame.image.load(str(_BG_ART_PATH))
-        if pygame.display.get_surface() is not None:
-            raw = raw.convert()
-        if raw.get_size() != (W, H):
-            raw = pygame.transform.smoothscale(raw, (W, H))
-        return raw
-    except Exception:
-        return None
 
 
 def background(layer):
-    """一次生成整张世界背景（星图 Git 脉络底画 + 层级色温 + 中心聚焦暗纱），之后每帧直接 blit。"""
+    """一次生成整张世界背景（林海数据流 + 层级色温 + 中心聚焦暗纱），之后每帧直接 blit。"""
     layer = str(layer or "runtime")
     if layer in _BG_CACHE:
         return _BG_CACHE[layer]
     th = theme_for(layer)
-    art = _load_map_art()
+    from .branch_art import scenery
+    art = scenery("branches", layer == "application")
     if art is not None:
         surf = art.copy()
         if layer == "application":
-            # 第二层（应用层）：明显区别于第一层冷蓝的暖暮绯紫·琥珀星海色调
-            mul = pygame.Surface((W, H))
-            mul.fill((255, 168, 198))
-            surf.blit(mul, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
-            tint = pygame.Surface((W, H), pygame.SRCALPHA)
-            tint.fill((58, 16, 46, 112))
-            surf.blit(tint, (0, 0))
+            surf.fill((192, 183, 200), special_flags=pygame.BLEND_RGB_MULT)
             glow(surf, int(W * 0.24), int(H * 0.30), int(W * 0.42), (172, 76, 52), 0.36)
             glow(surf, int(W * 0.78), int(H * 0.40), int(W * 0.44), (138, 42, 134), 0.38)
             glow(surf, int(W * 0.50), int(H * 0.78), int(W * 0.40), (165, 92, 58), 0.24)

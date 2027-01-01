@@ -412,18 +412,25 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
         ):
             plate_y = foot_y - 36
         else:
+            if npc_kind == "LOH":
+                # Rest the two feet on the corridor floor rather than bobbing in midair.
+                right_cy = 868 if choice_mode else 712
+                floor_y = right_cy + round(.53 * right_size)
+                shadow = pygame.Surface((right_size + 120, 54), pygame.SRCALPHA)
+                pygame.draw.ellipse(shadow, (7, 5, 20, 124), shadow.get_rect())
+                screen.blit(shadow, shadow.get_rect(center=(right_cx, floor_y)))
             dialogue_ui.draw_enemy_showcase(
                 screen, npc_kind, cx=right_cx, cy=right_cy,
                 size=right_size, accent=accent,
                 active=(speaking_side in ("right", "both")), t=t,
             )
-            plate_y = right_cy + int(right_size*.63)
-        if npc_name:
+            plate_y = right_cy + int(right_size*.63) + (20 if npc_kind == "LOH" else 0)
+        if npc_name and (choice_mode or speaking_side != "right"):
             # 去框化透明排版名牌（告别偷懒矩形框：柔和暗雾 + 大字主名 + 细光丝 + 概念副注）
             concept = _npc_concept(session.content)
             pw = max(280, int(text_w(npc_name, 25, bold=True)) + 64,
                      int(text_w(concept, 14)) + 56 if concept else 0)
-            plate_y = min(plate_y, 1190 if foot_y>1100 else 1045)
+            plate_y = min(plate_y, 1190 if choice_mode else 1070)
             ph = 76 if concept else 48
             mist = pygame.Surface((pw, ph), pygame.SRCALPHA)
             for mx in range(pw):

@@ -465,7 +465,37 @@ def test_round7_event_choice_bars_and_hover_previews():
     print("[ok] Round 7：事件居中紧凑决策条、悬停预览、自动随机种子与节点事件随位置动态缩放/稀有度权重")
 
 
+def test_prep_interruptions_and_shop_return():
+    from memory_run.content.plugin_pool import load_plugins
+    app = App(fullscreen=False, headless=True)
+    assert app.reroll_entry(seed=5) and app.start_formal_run()
+    app.run.plugins = ["PLG_STATIC_INLINE"]
+    app.open_map_prep()
+    app.draw()
+    wh = app.editor
+    for plugin in load_plugins():
+        pid = plugin["id"]
+        assert wh._plugin_sell_price(pid) == 3 + 2 * plugin["rarity"]
+        assert wh._catalog_by_id()[pid]["name"] == plugin["name"]
+    slot = wh._plugin_slots[0][0].center
+    wh.click(slot)
+    app.open_manual()
+    app.close_manual()
+    assert not app._deck_holding() and app.run.plugins == ["PLG_STATIC_INLINE"]
+    wh.click(slot)
+    key(app, pygame.K_s)
+    assert app.state == "shop" and wh.held_plugin is None
+    assert mapsave.capture_run(app.run)["plugins"] == ["PLG_STATIC_INLINE"]
+    app.draw()
+    click(app, app.ui["open_prep"].center)
+    assert app.state == "deck" and app.prep_context == "shop"
+    for expected in ("shop", "deck", "map"):
+        key(app, pygame.K_ESCAPE)
+        assert app.state == expected, (expected, app.state)
+
+
 def main():
+    test_prep_interruptions_and_shop_return()
     test_manual_progressive_unlock_and_persistence()
     test_warehouse_sell_and_5card_fan_hand()
     test_plugin_run_hooks_and_layer2_content()

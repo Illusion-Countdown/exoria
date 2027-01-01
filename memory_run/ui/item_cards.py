@@ -48,6 +48,20 @@ def _wrap(text, size, max_w, max_lines=3):
     return lines
 
 
+def _description(dst, rect, text, size, width, top, bottom, color):
+    """Fit complete lines above the price or bottom bevel, starting at the preferred size."""
+    for font_size in range(size, 9, -1):
+        step = max(font_size + 3, get_font(font_size).get_height())
+        capacity = max(1, int((bottom - top + step // 2) // step))
+        lines = _wrap(text, font_size, width, capacity + 1)
+        if len(lines) <= capacity:
+            break
+    if len(lines) > capacity:
+        lines = _wrap(text, font_size, width, capacity)
+    for i, line in enumerate(lines):
+        blit_text(dst, line, (rect.centerx, top + i * step), font_size, color, anchor="center")
+
+
 def _chamfer_points(rect, cut):
     x, y, w, h = rect.x, rect.y, rect.w, rect.h
     c = max(4, min(int(cut), w // 3, h // 3))
@@ -141,7 +155,9 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
     # 中央卡图画框（将来替换正式卡牌立绘贴图的标准区域）
     art_margin_x = max(10, int(round(14 * scale)))
     art_top = r.y + int(round(52 * scale))
-    art_h = int(round(r.h * (0.37 if show_desc else 0.45)))
+    # Reserve a fourth line for longer effects on the small battle hand.
+    art_ratio = 0.35 if r.h <= 250 else 0.37
+    art_h = int(round(r.h * (art_ratio if show_desc else 0.45)))
     art_r = pygame.Rect(r.x + art_margin_x, art_top, r.w - art_margin_x * 2, art_h)
     art_bg = mix((7, 11, 18), c, 0.13)
     pygame.draw.rect(dst, art_bg, art_r, border_radius=max(6, int(round(10 * scale))))
@@ -179,12 +195,10 @@ def draw_unified_card(dst, rect, card_key, *, upgraded=False, work_discount=0,
         pygame.draw.line(dst, dim(c, 0.30), (r.x + art_margin_x, div_y),
                          (r.right - art_margin_x, div_y), 1)
         desc_sz = max(10, int(round(13 * scale)))
-        max_lines = 2 if price is not None else 3
-        lines = _wrap(desc, desc_sz, r.w - art_margin_x * 2, max_lines=max_lines)
-        lh = max(14, int(round(18 * scale)))
-        for i, ln in enumerate(lines):
-            blit_text(dst, ln, (r.centerx, div_y + max(10, int(round(14 * scale))) + i * lh),
-                      desc_sz, (206, 222, 236) if not dimmed else DIM, anchor="center")
+        _description(dst, r, desc, desc_sz, r.w - art_margin_x * 2,
+                     div_y + max(10, round(14 * scale)),
+                     r.bottom - (36 + round(10 * scale) if price is not None else 10),
+                     (206, 222, 236) if not dimmed else DIM)
 
     # 底部价格或选中序号徽标
     if price is not None:
@@ -280,11 +294,10 @@ def draw_unified_plugin(dst, rect, plugin_id, name, desc="", *, rarity=0,
               max(10, int(round(12 * scale))), dim(c, 0.90), anchor="center")
 
     desc_sz = max(10, int(round(13 * scale)))
-    lines = _wrap(desc, desc_sz, r.w - int(round(28 * scale)), max_lines=2)
-    lh = max(14, int(round(18 * scale)))
-    for i, ln in enumerate(lines):
-        blit_text(dst, ln, (r.centerx, sub_y + max(16, int(round(20 * scale))) + i * lh),
-                  desc_sz, (198, 214, 228) if not dimmed else DIM, anchor="center")
+    top = sub_y + max(16, round(20 * scale))
+    _description(dst, r, desc, desc_sz, r.w - round(28 * scale), top,
+                 r.bottom - (36 + round(10 * scale) if price is not None else cut),
+                 (198, 214, 228) if not dimmed else DIM)
 
     if price is not None:
         lbl = ("替换 ◆%d" % int(price)) if replace_hint else ("◆ %d" % int(price))
@@ -435,11 +448,9 @@ def draw_unified_item(dst, rect, icon_kind, name, tag_label, desc="", *,
         desc_start = name_y + max(18, int(round(22 * scale)))
 
     desc_sz = max(10, int(round(12.5 * scale)))
-    lines = _wrap(desc, desc_sz, r.w - int(round(26 * scale)), max_lines=2)
-    lh = max(14, int(round(17 * scale)))
-    for i, ln in enumerate(lines):
-        blit_text(dst, ln, (r.centerx, desc_start + i * lh),
-                  desc_sz, (198, 214, 228) if not dimmed else DIM, anchor="center")
+    _description(dst, r, desc, desc_sz, r.w - round(26 * scale), desc_start,
+                 r.bottom - (36 + round(10 * scale) if price is not None else cut),
+                 (198, 214, 228) if not dimmed else DIM)
 
     if price is not None:
         lbl = full_text if full_text else ("◆ %d" % int(price))

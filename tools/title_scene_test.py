@@ -81,7 +81,7 @@ def test_assets_interface_and_buttons():
     assert order.index("custom") < order.index("girl_claude")
     assert "开始远征" in seen, seen
     assert "操作与规则" in seen and "自定义关卡" in seen, seen
-    assert "H 互动提示" in seen and "Esc 退出" in seen, seen
+    assert "H 互动提示" in seen and "点击退出" in seen, seen
     assert any("P 隐藏" in text for text in seen), seen
     assert "内存远征" not in seen and "DANGLING // RUN" not in seen, seen
     print("[ok] 新分层、hotspots.json、14 个热区与五个可见入口")

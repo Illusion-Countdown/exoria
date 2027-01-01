@@ -223,7 +223,7 @@ def lines(s, value, x, y, w, size, color):
         text(s, row, x, y + i * (size + 14), size, color)
 
 
-def tile(s, r, num, name, details, kind, selected, t, hover=False):
+def tile(s, r, num, name, details, kind, selected, t, hover=False, plugin=None):
     # 卡牌候选统一使用全局 5:7 竖版实体卡牌外观；插件候选统一使用八角芯片外观
     if kind in CARD_DEFS:
         cw = min(r.w, 340)
@@ -240,12 +240,15 @@ def tile(s, r, num, name, details, kind, selected, t, hover=False):
         return
     if kind in ("grant_set_piece", "plugin_draft", "uninstall_random_plugin", "grant_plugin"):
         cw = min(r.w, 340)
-        ch = min(r.h, int(round(cw * 1.38)))
+        ch = min(r.h, 520)
         cr = pygame.Rect(r.centerx - cw // 2, r.centery - ch // 2, cw, ch)
+        plugin = plugin or {}
+        if plugin and kind == "plugin_draft":
+            details = details[1:]  # rarity is shown just below the name
         desc = " ".join(str(x) for x in (details or []))
         item_cards.draw_unified_plugin(
-            s, cr, str(name), str(name), desc,
-            rarity=1, selected=selected, hover=hover,
+            s, cr, plugin.get("id", str(name)), str(name), desc,
+            rarity=plugin.get("rarity", 1), selected=selected, hover=hover,
             badge_text=("✓" if selected else "%02d" % num),
         )
         return
@@ -429,14 +432,26 @@ def draw(screen, session, run, t, describe, localize, mouse=None):
                 len(session.selected),
                 session.pick,
             )
+        tip = None
         count = len(entries)
         width = min(562, (2340 - 32 * (count - 1)) // max(count, 1))
         for i, entry in enumerate(entries):
             x = 1280 - (count * width + (count - 1) * 32) // 2 + i * (width + 32)
             rect = pygame.Rect(x, 381 if entry[-1] else 404, width, 694)
+            plugin = None
+            if group and (pid := group["items"][start + i].get("plugin_id")):
+                from memory_run.content.plugin_pool import get_plugin
+                plugin = get_plugin(pid)
+                # Leave a dedicated strip below the row for the comparison tooltip.
+                rect = pygame.Rect(x + (width - 340)//2, 333 if entry[-1] else 350, 340, 520)
             hov = mouse is not None and rect.collidepoint(mouse)
-            tile(screen, rect, i + 1, *entry, t, hover=hov)
+            if hov and plugin:
+                tip = (plugin, rect)
+            tile(screen, rect, i + 1, *entry, t, hover=hov, plugin=plugin)
             ui["options"].append(rect)
+        if tip:
+            from .tooltip import draw_tooltip, plugin_tooltip_data
+            draw_tooltip(screen, mouse, plugin_tooltip_data(tip[0]), avoid=tip[1], max_width=820, below=True)
     text(screen, status, 144, 1220, 34, MINT, True, "midleft")
     if p:
         button("back", (1640, 1176, 222, 94), "返回")

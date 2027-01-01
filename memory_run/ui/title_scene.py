@@ -429,7 +429,7 @@ def _draw_top_controls(screen, state, hovered, gid):
     if quit_hover:
         glow(screen, _QUIT_RECT.centerx, _QUIT_RECT.centery, 100,
              accent, 0.05)
-    blit_text(screen, "Esc 退出", (_QUIT_RECT.right - 14, _QUIT_RECT.centery),
+    blit_text(screen, "点击退出", (_QUIT_RECT.right - 14, _QUIT_RECT.centery),
               22, accent if quit_hover else _TEXT_DIM, anchor="midright")
 
 

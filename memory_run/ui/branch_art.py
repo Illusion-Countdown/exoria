@@ -10,7 +10,7 @@ KINDS = "start battle boss guardian event shop reward punishment".split()
 @lru_cache(6)
 def scenery(name, violet=False):
     if name == "branches":
-        name = "application_bus" if violet else "runtime_bus"
+        name = "application_flow" if violet else "runtime_flow"
     try:
         src=pg.image.load(str(ROOT/(name+".png")))
     except (OSError,pg.error):
@@ -42,18 +42,16 @@ def glyph(kind, size):
     def face(points, color=ink):
         draw.polygon(img, color, points)
 
-    if kind == "start":  # cursor / dispatch
-        face([(13,14),(87,43),(56,54),(41,84)])
-        face([(13,14),(87,43),(56,54)], light)
-        path([(22,23),(55,54)], dark, 4)
-    elif kind == "battle":  # hostile process
-        for x in (8,78):
-            draw.rect(img, ink, (x,37,10,27), border_radius=3)
-        face([(21,33),(34,20),(62,20),(75,33),(75,64),(60,77),(36,77),(21,64)])
-        face([(24,36),(48,43),(72,36),(66,56),(30,56)],dark)
-        path([(32,44),(41,48)],light)
-        path([(55,48),(64,44)],light)
-        path([(42,66),(54,66)],dark,5)
+    if kind == "start":  # folded dispatch boat from the title room
+        face([(6,39),(34,49),(48,20),(63,49),(90,39),(67,73),(28,73)])
+        face([(34,49),(48,20),(49,55)],light)
+        path([(7,40),(48,57),(89,40)],dark,4)
+        path([(28,72),(48,57),(67,72)],light,3)
+    elif kind == "battle":  # split hostile process
+        for side in (-1,1):
+            face([(48+side*x,y) for x,y in [(4,34),(37,14),(30,55),(5,78),(12,51)]])
+            path([(48+side*17,45),(48+side*28,35)],dark,5)
+        face([(48,27),(57,45),(48,60),(39,45)],light)
     elif kind == "boss":  # invasive core and split bus
         for f in (1,-1):
             path([(48+38*f,15),(48+31*f,40),(48+18*f,51)],ink,10)
@@ -66,17 +64,18 @@ def glyph(kind, size):
         face([(48,15),(74,26),(69,56),(48,77),(27,56),(22,26)],dark)
         draw.circle(img,light,(48,40),11)
         draw.rect(img,ink,(43,45,11,17))
-    elif kind == "event":  # live shell
-        draw.rect(img,ink,(9,17,78,62),6,9)
-        path([(12,31),(83,31)],ink,4)
-        path([(26,42),(39,54),(26,66)],light,7)
-        path([(48,64),(69,64)],light)
-    elif kind == "shop":  # chip dispenser
-        draw.rect(img,ink,(17,12,62,71),6,7)
-        for x in (29,45,61):
-            draw.rect(img,light,(x,24,8,19))
-        path([(14,51),(82,51)],ink)
-        draw.rect(img,light,(33,62,30,9),border_radius=3)
+    elif kind == "event":  # two leaves of an open log
+        for side in (-1,1):
+            face([(48+side*x,y) for x,y in [(4,31),(35,18),(35,67),(4,80)]])
+            path([(48+side*11,44),(48+side*27,37)],dark,5)
+            path([(48+side*11,56),(48+side*23,51)],dark,4)
+        face([(48,4),(54,15),(48,26),(42,15)],light)
+    elif kind == "shop":  # exchange pouch with shard clasp
+        draw.arc(img,light,(32,12,32,33),0,3.142,6)
+        face([(20,31),(76,31),(82,71),(71,80),(25,80),(14,71)])
+        path([(17,40),(48,54),(79,40)],dark,5)
+        face([(48,36),(62,54),(48,72),(34,54)],dark)
+        face([(48,43),(56,54),(48,65),(40,54)],light)
     elif kind == "reward":
         face([(48,7),(87,28),(48,49),(9,28)],light)
         face([(10,36),(44,55),(44,89),(10,69)],ink)

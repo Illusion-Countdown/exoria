@@ -164,6 +164,8 @@ def draw_unlock_toast(screen, entry, t, age, duration=5.5, scene=""):
     w, h = 440, 84
     x = int(W - 44 - w + (1.0 - ease) * 120)
     y = 148
+    if scene == "map":
+        x, y = (W - w) // 2, H - h - 64
     if scene in ("deck", "shop", "end", "battle"):
         x = (W - w)//2
         if scene == "deck":

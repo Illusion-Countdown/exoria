@@ -8,7 +8,7 @@ from memory_run.content.tutorial_stage import (
 )
 from memory_run.platform import audio
 from memory_run.run.runstate import RunState
-from memory_run.ui import dialogue_ui
+from memory_run.ui import dialogue_ui, runtime_rooms
 from memory_run.ui import redesign as R
 
 
@@ -203,9 +203,10 @@ class AppTutorialMixin:
 
         # 舞台立绘：左侧 DeepSeek + 小蓝鲸，右侧本课核心示范敌人（复用真实敌人图集）
         dialogue_ui.draw_pilot_stage(
-            screen, girl_id="deepseek", cx=560, foot_y=1140,
-            max_h=820, active=True, with_whale=True, t=self.t,
+            screen, girl_id="deepseek", cx=560, foot_y=1768, portrait_top=198,
+            max_h=1570, active=True, with_whale=True, t=self.t,
         )
+        screen.blit(runtime_rooms._v_gradient(W, 340, 0, 255), (0, H - 340))
         enemy_kind = line.get("enemy")
         if enemy_kind:
             dialogue_ui.draw_enemy_showcase(

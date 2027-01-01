@@ -419,6 +419,17 @@ def _draw_check(surf, x, y, color):
                       [(x - 8, y), (x - 2, y + 7), (x + 8, y - 7)], 3)
 
 
+def draw_preview(surface, kind, center, size, t):
+    """Scale the actual battle symbol, including its lettering and stroke widths."""
+    from types import SimpleNamespace
+    icon = pygame.Surface((128, 128), pygame.SRCALPHA)
+    node = SimpleNamespace(kind=kind, r=38, data={})
+    draw_node(icon, None, node, 64, 64, False, t)
+    size = int(size)
+    image = pygame.transform.smoothscale(icon, (size, size))
+    surface.blit(image, image.get_rect(center=center))
+
+
 def draw_node(surf, b, n, x, y, hover, t):
     """优先画 #347 广告组状态帧；缺图/缺帧时沿用下方程序化占位。"""
     kind = n.kind

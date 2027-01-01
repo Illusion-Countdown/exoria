@@ -32,6 +32,8 @@ def load_pilot_portrait(girl_id, max_h=780):
         ROOT / "memory_run" / "assets" / "pets" / ("%s.png" % gid),
         ROOT / "assets" / "deepseek" / "portrait.png",
     ]
+    if gid == "claude":
+        candidates.insert(0, ROOT / "assets" / "claude" / "dialogue.png")
     for path in candidates:
         if path.is_file():
             try:
@@ -92,20 +94,20 @@ def _wrap_dialogue(text, size, max_w):
 
 def draw_enemy_showcase(screen, kind, cx, cy, size=290, accent=AMBER, active=True, t=0.0):
     """在对话舞台右侧展示真实游戏敌人立绘/全息框（复用 enemy_art 贴图）。"""
-    bob = int(math.sin(t * 2.2) * 7)
+    bob = 0 if kind == "LOH" else int(math.sin(t * 2.2) * 7)
     r_outer = int(size * 0.62)
     ring_col = accent if active else dim(accent, 0.42)
     if active:
         glow(screen, int(cx), int(cy + bob), int(r_outer * 1.45), accent, 0.20)
-    # 科技感全息展台光环
-    pygame.draw.circle(screen, (10, 18, 28), (int(cx), int(cy + bob)), r_outer)
-    pygame.draw.circle(screen, ring_col, (int(cx), int(cy + bob)), r_outer, 2)
-    pygame.draw.circle(screen, dim(ring_col, 0.35), (int(cx), int(cy + bob)), r_outer - 14, 1)
     drawn = False
-    art_kind = {"WORKER": "SHORT", "TURRET": "MARKSMAN"}.get(str(kind or "").upper(), kind)
+    from . import application_ui
+    if application_ui.is_app_kind(kind):
+        application_ui.draw_preview(screen, kind, (cx, cy + bob), size * 1.55, t)
+        return
+    art_kind = {"TURRET": "MARKSMAN"}.get(str(kind or "").upper(), kind)
     if art_kind:
         try:
-            drawn = bool(enemy_art.draw_preview(screen, art_kind, int(cx), int(cy + bob), int(size * 0.86)))
+            drawn = bool(enemy_art.draw_preview(screen, art_kind, int(cx), int(cy + bob), int(size * 1.23)))
         except Exception:
             drawn = False
     if not drawn and art_kind in ("LEAK", "POPUP"):
@@ -147,6 +149,11 @@ def draw_pilot_stage(screen, girl_id="deepseek", cx=560, foot_y=1140,
     lift = -10 if active else 4
     bob = int(math.sin(t * 1.8) * (4 if active else 2))
     if surf is not None:
+        if girl_id == "claude" and cx > screen.get_width() // 2:
+            key = (girl_id, int(max_h), "right")
+            if key not in _PORTRAIT_CACHE:
+                _PORTRAIT_CACHE[key] = pygame.transform.flip(surf, True, False)
+            surf = _PORTRAIT_CACHE[key]
         if not active:
             surf = surf.copy()
             surf.fill((160, 170, 185, 255), special_flags=pygame.BLEND_RGBA_MULT)
@@ -299,7 +306,7 @@ def draw_avg_box(screen, speaker, text, t=0.0, accent=CYAN, tag="",
             ui["choices"].append((key, cr))
     elif next_label:
         pulse = 0.55 + 0.45 * abs(math.sin(t * 3.6))
-        ncol = tuple(int(c * pulse) for c in accent)
+        ncol = WHITE if mouse and r.collidepoint(mouse) else tuple(int(c * pulse) for c in accent)
         blit_text(screen, next_label, (r.right - 116, r.bottom - 30), 16,
                   dim(accent, 0.92), anchor="midright", shadow=1)
         cx, cy = r.right - 90, r.bottom - 30 + int(math.sin(t * 5.0) * 3)

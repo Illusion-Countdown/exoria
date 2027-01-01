@@ -342,7 +342,7 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
     girl = GIRL_BY_ID.get(girl_id, GIRLS[0])
 
     from memory_run.ui import showcase
-    scene = showcase.stage(girl["id"], W, H)
+    scene = showcase.stage(girl["id"], W, H, entry=True)
     accent = (106, 222, 255) if girl["id"] == "deepseek" else (255, 183, 102)
     if scene is not None:
         screen.blit(scene, (0, 0))
@@ -403,7 +403,7 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
         cont_w = L.sx(464)
         gap_b = L.sx(16)
         buttons["continue"] = button(
-            screen, (x0, y, cont_w, L.sy(76)), "继续上次远征", GREEN,
+            screen, (x0, y, cont_w, L.sy(76)), "继续上次远征  [C]", GREEN,
             sub, size=L.ss(22))
         buttons["back"] = button(
             screen, (x0 + cont_w + gap_b, y, col_w - cont_w - gap_b, L.sy(76)),
@@ -416,7 +416,7 @@ def draw_entry(screen, t, girl_id=DEFAULT_GIRL_ID, seed=0, layer=None,
         hint = "Enter 开始   ·   Esc 返回"
 
     hint_y = buttons["back"].bottom + L.sy(22)
-    blit_text(screen, hint, (x0, hint_y), L.ss(14), DIM2, mono=True)
+    blit_text(screen, hint, (x0, hint_y), L.ss(14), (182, 205, 222), mono=True)
 
     # ---- 右栏：开放自机档案
     if scene is None:

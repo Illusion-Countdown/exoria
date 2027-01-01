@@ -110,13 +110,17 @@ def _draw_npc_counter(screen, run, session, rect, mouse=None):
 
     # 店主立绘舞台
     stage = pygame.Rect(r.x + 28, r.y + 140, r.w - 56, 590)
-    panel(screen, stage, fill=(8, 13, 21), line=dim(GOLD, 0.36), radius=20, width=1, alpha=235)
-    # 舞台氛围光环 + 细网格装饰
-    glow(screen, stage.centerx, stage.centery - 20, 220, GOLD, 0.14)
-    glow(screen, stage.centerx, stage.bottom - 70, 170, CYAN, 0.10)
-    for gy in range(stage.y + 44, stage.bottom - 20, 48):
-        pygame.draw.line(screen, (22, 30, 42), (stage.x + 18, gy), (stage.right - 18, gy), 1)
-    if not npc_art.draw(screen, npc.get("name"), stage.inflate(-32, -72).move(0, -18)):
+    glow(screen, stage.centerx, stage.centery, 265, GOLD, 0.16)
+    # Frame the merchant above the counter, keeping the tray and face visible.
+    portrait = stage.inflate(0, -64).move(0, -18)
+    previous_clip = screen.get_clip()
+    screen.set_clip(previous_clip.clip(portrait))
+    try:
+        drawn = npc_art.draw(screen, npc.get("name"), portrait, portrait_top=portrait.top, counter=True)
+    finally:
+        screen.set_clip(previous_clip)
+    pygame.draw.line(screen, dim(GOLD, .6), portrait.bottomleft, portrait.bottomright, 2)
+    if not drawn:
         # 优雅几何店主柜台剪影占位（无外部贴图时的干净占位）
         cx, cy = stage.centerx, stage.centery - 24
         pygame.draw.circle(screen, dim(GOLD, 0.24), (cx, cy - 84), 56)
@@ -133,7 +137,7 @@ def _draw_npc_counter(screen, run, session, rect, mouse=None):
                   (stage.centerx, stage.bottom - 72), 17, dim(GOLD, 0.88),
                   mono=True, anchor="center")
     blit_text(screen, "交易累积或事件偶遇可永久扩充货架",
-              (stage.centerx, stage.bottom - 38), 16, (176, 194, 210), anchor="center")
+              (stage.centerx, stage.bottom - 22), 16, (176, 194, 210), anchor="center")
 
     # 店主实时对话气泡
     bubble = pygame.Rect(r.x + 28, stage.bottom + 18, r.w - 56, 192)
@@ -311,7 +315,7 @@ def draw_shop_v2(screen, run, session, replace_item=None,
         right_frame.w - 72, right_frame.h - 294,
     )
     rects = _shelf_rects(shelf_area, len(session.items))
-    art.rack(screen,shelf_area,rects,GOLD,len(session.items))
+    art.rack(screen, shelf_area, rects, GOLD)
     item_rects = []
     hovered_tip = None
     hovered_rect = None
@@ -391,33 +395,32 @@ def draw_shop_v2(screen, run, session, replace_item=None,
         overlay = pygame.Surface((W, H), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 190))
         screen.blit(overlay, (0, 0))
-        p = pygame.Rect(W // 2 - L.sx(470), L.sy(160), L.sx(940), L.sy(690))
-        T.panel_block(screen, p, (12, 10, 8, 252), T.UI_AMBER_L)
-        blit_text(screen, "插件架已满 · 选择要替换的插件",
-                  (p.x + L.sx(36), p.y + L.sy(30)), L.ss(28), GOLD, bold=True)
-        desc = "购买「%s」需要替换一枚旧插件；旧插件销毁且不退款。" % (
-            replace_item.get("name") or "插件")
-        blit_text(screen, desc, (p.x + L.sx(36), p.y + L.sy(82)), L.ss(15), DIM)
-        from memory_run.content import plugin_pool
-        y = p.y + L.sy(130)
-        for i, pid in enumerate(list(run.plugins)):
-            rr = pygame.Rect(p.x + L.sx(36), y, p.w - L.sx(72), L.sy(72))
-            pygame.draw.rect(screen, (18, 15, 11), rr)
-            pygame.draw.rect(screen, dim(AMBER, 0.65), rr, 1)
-            try:
-                name = plugin_pool.plugin_name(pid)
-                pdef = plugin_pool.get_plugin(pid)
-                pdesc = str(pdef.get("desc") or "")[:60]
-            except Exception:
-                name, pdesc = pid, ""
-            blit_text(screen, "%02d  %s" % (i + 1, name),
-                      (rr.x + L.sx(18), rr.centery - 12), L.ss(19), WHITE,
-                      bold=True, anchor="midleft")
-            blit_text(screen, pdesc, (rr.x + L.sx(18), rr.centery + 16),
-                      L.ss(12), DIM, anchor="midleft")
+        row_h, gap = 116, 10
+        height = 326 + (row_h + gap) * len(run.plugins)
+        p = pygame.Rect(0, 0, 1490, height)
+        p.center = W // 2, H // 2
+        T.panel_block(screen, p, (12, 14, 21, 252), T.UI_AMBER_L)
+        x = p.left + 44
+        blit_text(screen, "插件架已满 · 选择要替换的插件", (x, p.y + 24), 36, GOLD, bold=True)
+        blit_text(screen, "旧插件将销毁，不退还碎片", (p.right - 44, p.y + 38),
+                  20, (255, 166, 130), anchor="topright")
+        new = plugin_tooltip_data(replace_item)
+        blit_text(screen, "购入  /  %s   ◆ %s" % (new["title"], replace_item.get("price", 0)),
+                  (x, p.y + 88), 26, CYAN, bold=True)
+        draw_wrap(screen, new["body"], (x, p.y + 132), 21, WHITE, p.w - 88, 30)
+        y = p.y + 214
+        for i, pid in enumerate(run.plugins):
+            rr = pygame.Rect(x, y, p.w - 88, row_h)
+            hot = mouse is not None and rr.collidepoint(mouse)
+            pygame.draw.rect(screen, (49, 39, 26) if hot else (22, 27, 37), rr, border_radius=10)
+            old = plugin_tooltip_data(pid)
+            blit_text(screen, "%02d  %s" % (i + 1, old["title"]),
+                      (rr.x + 22, rr.y + 10), 24, GOLD if hot else WHITE, bold=True)
+            draw_wrap(screen, old["body"], (rr.x + 22, rr.y + 48), 20,
+                      WHITE if hot else (183, 202, 221), rr.w - 44, 28)
             out["replace"].append(rr)
-            y += rr.h + L.sy(10)
-        cancel = pygame.Rect(p.centerx - L.sx(140), p.bottom - L.sy(72), L.sx(280), L.sy(44))
+            y += row_h + gap
+        cancel = pygame.Rect(p.centerx - 186, p.bottom - 86, 372, 60)
         pygame.draw.rect(screen, (15, 14, 12), cancel, border_radius=L.ss(8))
         pygame.draw.rect(screen, dim(DIM, 0.8), cancel, 1, border_radius=L.ss(8))
         blit_text(screen, "取消  ESC", cancel.center, L.ss(16), WHITE, anchor="center")
