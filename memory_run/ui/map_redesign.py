@@ -39,7 +39,8 @@ class MapSceneRedesign(_LegacyMapScene):
     # 世界画布比可视区域大，拖动才有意义的探索空间；不再把整张图缩死在当前
     # 玩家视野里。初始把 HEAD 放在左侧黄金区，往左拖即可一路看到终点。
     WORLD_SCALE = 1.42
-    VERTICAL_SCALE = .68
+    VERTICAL_SCALE = 0.86
+    INITIAL_ZOOM = 0.82
     HIDE_UNVISITED_EVENTS = True
 
     def __init__(self, map_state, enter_fn=None, leave_fn=None,
@@ -56,7 +57,7 @@ class MapSceneRedesign(_LegacyMapScene):
         self.pan_y = 0.0
         self._pan_vx = 0.0
         self._pan_vy = 0.0
-        self._target_zoom = 1.0
+        self._target_zoom = self.INITIAL_ZOOM
         self.prep_rect = None
         self._theme = R.theme_for((map_state.data.get("layer") if map_state else "runtime"))
         self.variant = variant_for_map(map_state.data if map_state else {})
@@ -68,8 +69,8 @@ class MapSceneRedesign(_LegacyMapScene):
                          rewind_fn=rewind_fn, jump_fn=jump_fn)
         self.pan_x = self.pan_y = 0.0
         self._pan_vx = self._pan_vy = 0.0
-        self.zoom = 1.0
-        self._target_zoom = 1.0
+        self.zoom = self.INITIAL_ZOOM
+        self._target_zoom = self.INITIAL_ZOOM
         self._rebuild_layout()
         if self._norm and self.map is not None:
             self._focus_on(self.map.head)
@@ -185,7 +186,7 @@ class MapSceneRedesign(_LegacyMapScene):
 
     def _zoom_at(self, pos, direction):
         old = float(getattr(self, "_target_zoom", self.zoom))
-        new = max(0.80, min(1.8, old * (1.12 ** int(direction))))
+        new = max(0.68, min(1.8, old * (1.12 ** int(direction))))
         if abs(new - old) < 1e-5:
             return
         self._target_zoom = new
@@ -420,14 +421,19 @@ class MapSceneRedesign(_LegacyMapScene):
     # ------------------------------------------------------------ 绘制
     def _curve(self, a, b, idx):
         p0, p1 = self._node_screen(a), self._node_screen(b)
-        # Original symmetric cubic. Keep 41 samples for the animated route strands.
         dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+        dist = max(1.0, math.hypot(dx, dy))
+        nx, ny = -dy / dist, dx / dist
+        sign = 1 if idx % 2 == 0 else -1
+        amp = min(44.0, max(10.0, dist * .16)) * sign * self.zoom
+        c1 = (p0[0] + dx * .28 + nx * amp, p0[1] + dy * .28 + ny * amp)
+        c2 = (p0[0] + dx * .72 - nx * amp * .72, p0[1] + dy * .72 - ny * amp * .72)
         pts = []
         for i in range(41):
-            t = i / 40
-            u = 1 - t
-            x = p0[0] + dx * (3*u*u*t*.57 + 3*u*t*t*.43 + t**3)
-            y = p0[1] + dy * t*t*(3 - 2*t)
+            t = i / 40.0
+            mt = 1.0 - t
+            x = (mt ** 3) * p0[0] + 3 * (mt ** 2) * t * c1[0] + 3 * mt * t * t * c2[0] + t ** 3 * p1[0]
+            y = (mt ** 3) * p0[1] + 3 * (mt ** 2) * t * c1[1] + 3 * mt * t * t * c2[1] + t ** 3 * p1[1]
             pts.append((x, y))
         return pts
 
