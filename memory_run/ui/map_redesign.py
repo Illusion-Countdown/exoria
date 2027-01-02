@@ -481,7 +481,7 @@ class MapSceneRedesign(_LegacyMapScene):
                               for i,(x,y) in enumerate(pts)]
                     pygame.draw.aalines(screen,dim(primary,.24),False,strand)
             if active:
-                pygame.draw.lines(screen, dim(second, .36), False, pts, max(5, int(11 * self.zoom)))
+                pygame.draw.lines(screen, dim(second, .36), False, pts, max(7, int(16 * self.zoom)))
         for idx, link in enumerate(links):
             a, b = link.get("from"), link.get("to")
             if a not in self._norm or b not in self._norm:
@@ -492,14 +492,14 @@ class MapSceneRedesign(_LegacyMapScene):
             kind = link.get("kind")
             if active:
                 pygame.draw.aalines(screen, second, False, pts)
-                pygame.draw.lines(screen, second, False, pts, max(3, int(round(4.5 * self.zoom))))
+                pygame.draw.lines(screen, second, False, pts, max(4, int(round(6.8 * self.zoom))))
             elif kind == "merge":
                 # MERGE 金色合并支线
                 pygame.draw.lines(screen, dim(GOLD, 0.38), False, pts,
-                                  max(6, int(round(10 * self.zoom))))
+                                  max(9, int(round(15 * self.zoom))))
                 pygame.draw.aalines(screen, GOLD, False, pts)
                 pygame.draw.lines(screen, GOLD, False, pts,
-                                  max(3, int(round(4.5 * self.zoom))))
+                                  max(4, int(round(6.8 * self.zoom))))
                 if next_edge and len(pts) >= 2:
                     frac = (float(getattr(self, "t", 0.0) or 0.0) * 0.65 + idx * 0.17) % 1.0
                     pos_f = frac * (len(pts) - 1)
@@ -512,7 +512,7 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (255, 248, 224), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             elif next_edge:
-                width = max(5, round(8 * self.zoom))
+                width = max(7, round(12 * self.zoom))
                 pygame.draw.lines(screen, dim(primary,.44), False, pts, width + 16)
                 pygame.draw.lines(screen, (9, 22, 36), False, pts, width + 10)
                 pygame.draw.lines(screen, primary, False, pts, width)
@@ -530,7 +530,7 @@ class MapSceneRedesign(_LegacyMapScene):
                                        max(3, int(round(4.5 * self.zoom))))
             else:
                 col = dim(primary, 0.34 if kind == "path" else 0.25)
-                pygame.draw.lines(screen, col, False, pts, max(2, int(round(3.6 * self.zoom))))
+                pygame.draw.lines(screen, col, False, pts, max(3, int(round(5.4 * self.zoom))))
                 pygame.draw.aalines(screen, dim(primary, 0.38 if kind == "path" else 0.28), False, pts)
                 if self.zoom >= .72 and math.dist(pts[0], pts[-1]) > 165 * self.zoom:
                     x0, y0 = pts[19]
