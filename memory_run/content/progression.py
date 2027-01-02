@@ -20,7 +20,7 @@ def zone_of(step):
 
 
 ZONE_NAMES = {
-    0: ("自定义关卡", "CUSTOM LEVEL"),
+    0: ("运行时区", "RUNTIME SECTOR"),
     1: ("引用荒原", "REFERENCE WASTES"),
     2: ("并发回廊", "CONCURRENCY CORRIDOR"),
     3: ("类型深渊", "TYPE ABYSS"),

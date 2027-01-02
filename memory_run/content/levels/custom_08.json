@@ -1,8 +1,8 @@
 {
   "code": "custom_08",
-  "title": "CUSTOM 08 · NORMAL MIX",
-  "cn": "自定义关卡 08 · 常规混编",
-  "zone": 0,
+  "title": "STAGE 08 · NORMAL MIX",
+  "cn": "常规混编",
+  "zone": 1,
   "danger": 3,
   "boss": false,
   "type": "battle",

@@ -15,9 +15,44 @@ from memory_run.content.enemy_codex import CODEX_ENTRIES, rank_label
 from memory_run.ui import theme as T
 
 
-LIST_ROWS = 10
+LIST_ROWS = 9
 ROW_H = 82
-ROW_STEP = 92
+ROW_STEP = 94
+
+
+def codex_card_keys():
+    """返回卡牌图鉴展示顺序（按流派与稀有度稳定排列）。"""
+    from memory_run.content.card_defs import CARD_DEFS
+    arch_order = {"gc": 0, "write": 1, "quality": 2, "control": 3}
+    return sorted(
+        list(CARD_DEFS.keys()),
+        key=lambda k: (
+            arch_order.get(CARD_DEFS[k].get("archetype"), 9),
+            int(CARD_DEFS[k].get("rarity", 0) or 0),
+            k,
+        ),
+    )
+
+
+def codex_plugin_entries():
+    """返回插件图鉴展示列表（来自插件 catalog，按稀有度与 ID 稳定排列）。"""
+    from memory_run.run import plugin_runtime as pr
+    cat = pr.load_plugin_catalog()
+    items = list(cat.plugins.values())
+    items.sort(key=lambda p: (
+        1 if p.get("synthesis_only") else 0,
+        int(p.get("rarity", 0) or 0),
+        str(p.get("id") or ""),
+    ))
+    return items, cat
+
+
+def codex_item_count(tab="enemy"):
+    if tab == "card":
+        return len(codex_card_keys())
+    if tab == "plugin":
+        return len(codex_plugin_entries()[0])
+    return len(CODEX_ENTRIES)
 
 _BG = (6, 10, 16)
 _PANEL = (11, 17, 26)
@@ -31,6 +66,12 @@ _WHITE = T.UI_WHITE
 _DIM = (154, 170, 188)
 _RED = T.UI_RED
 _GREEN = T.UI_GREEN
+
+CODEX_SUBTABS = (
+    ("enemy", "敌人图鉴", _AMBER),
+    ("card", "卡牌图鉴", _CYAN),
+    ("plugin", "插件图鉴", _GREEN),
+)
 
 
 _NO_HEAD = "，。；：、？！）》」』】…,.!?;:"
@@ -101,7 +142,7 @@ def draw_archive_tabs(screen, active_tab, mouse=None, cy=146):
     """档案与指南统一 3 标签顶部切换条（教学手册 / 敌人图鉴 / 操作速查）。"""
     tabs = (
         ("tab_manual", "教学手册", _GREEN),
-        ("tab_codex", "敌人图鉴", _AMBER),
+        ("tab_codex", "图鉴", _AMBER),
         ("tab_help", "操作速查", _CYAN),
     )
     tw, th, gap = 192, 48, 16
@@ -258,20 +299,192 @@ def _draw_back(screen, mouse=None):
     return rect
 
 
-def _draw_header(screen, store, t, mouse):
-    blit_text(screen, "> ARCHIVE // ENEMY CODEX", (178, 108), 23,
-              _AMBER_DIM, mono=True)
-    blit_text(screen, "敌人图鉴", (174, 142), 66, _WHITE, bold=True)
-    if store.status == "unavailable":
-        count = "记录不可用"
-        color = _RED
+def _draw_header(screen, store, t, mouse, tab="enemy"):
+    sub_meta = {
+        "enemy": ("> ARCHIVE // ENEMY CODEX", "图鉴 · 敌人档案"),
+        "card": ("> ARCHIVE // CARD CODEX", "图鉴 · 卡牌档案"),
+        "plugin": ("> ARCHIVE // PLUGIN CODEX", "图鉴 · 插件档案"),
+    }
+    en_sub, cn_title = sub_meta.get(tab, sub_meta["enemy"])
+    blit_text(screen, en_sub, (178, 108), 23, _AMBER_DIM, mono=True)
+    blit_text(screen, cn_title, (174, 142), 58, _WHITE, bold=True)
+    if tab == "enemy":
+        if store.status == "unavailable":
+            count, color = "记录不可用", _RED
+        else:
+            count, color = "已收录  %d / %d" % (len(store), len(CODEX_ENTRIES)), _AMBER
+    elif tab == "card":
+        count, color = "全部卡牌  %d 张" % len(codex_card_keys()), _CYAN
     else:
-        count = "已收录  %d / %d" % (len(store), len(CODEX_ENTRIES))
-        color = _AMBER
-    blit_text(screen, count, (W - 450, 154), 32, color, bold=True,
-              anchor="topright")
-    T.dotted(screen, (176, 242), (W - 174, 242), T.UI_AMBER_X, 10, 4, 2)
+        count, color = "全部插件  %d 枚" % len(codex_plugin_entries()[0]), _GREEN
+    blit_text(screen, count, (W - 450, 154), 30, color, bold=True, anchor="topright")
+    T.dotted(screen, (176, 232), (W - 174, 232), T.UI_AMBER_X, 10, 4, 2)
     return _draw_back(screen, mouse)
+
+
+def _draw_codex_subtabs(screen, active_tab, mouse=None):
+    """图鉴内三入口切换条：敌人图鉴 / 卡牌图鉴 / 插件图鉴。"""
+    out = {}
+    x0, y0 = 172, 248
+    tw, th, gap = 250, 56, 18
+    for i, (key, lbl, col) in enumerate(CODEX_SUBTABS):
+        r = pygame.Rect(x0 + i * (tw + gap), y0, tw, th)
+        is_act = (key == active_tab)
+        hov = (mouse is not None and r.collidepoint(mouse))
+        fill = (20, 36, 52) if is_act else ((16, 26, 38) if hov else (10, 16, 26))
+        border = col if is_act else (_WHITE if hov else (44, 62, 82))
+        pygame.draw.rect(screen, fill, r, border_radius=14)
+        pygame.draw.rect(screen, border, r, 2 if (is_act or hov) else 1, border_radius=14)
+        if is_act:
+            pygame.draw.rect(screen, col, (r.x + 28, r.bottom - 4, r.w - 56, 4), border_radius=2)
+        blit_text(screen, lbl, r.center, 24, _WHITE if (is_act or hov) else _DIM,
+                  bold=True, anchor="center")
+        out["codex_tab_" + key] = r
+    return out
+
+
+def _draw_card_detail(screen, right, key, t):
+    from memory_run.content.card_defs import (
+        CARD_DEFS, CARD_UPGRADES, card_archetype_info, card_skill_tag,
+    )
+    from memory_run.ui import item_cards
+    d = CARD_DEFS.get(key) or {}
+    up = CARD_UPGRADES.get(key) or {}
+    arch = card_archetype_info(key)
+    acol = arch.get("color") or d.get("color") or _CYAN
+    rarity = int(d.get("rarity", 0) or 0)
+    rar_cn = ("普通", "稀有", "核心")[min(2, max(0, rarity))]
+    rar_col = (_DIM, _CYAN, _AMBER)[min(2, max(0, rarity))]
+
+    left = right.x + 56
+    top = right.y + 40
+    blit_text(screen, "CARD  //  %s  ·  %s" % (key, arch.get("cn", "通用")),
+              (left, top), 22, acol, mono=True, bold=True)
+    blit_text(screen, d.get("cn") or key, (left - 2, top + 34), 56, _WHITE, bold=True)
+    badge = pygame.Rect(right.right - 210, top + 38, 154, 52)
+    pygame.draw.rect(screen, (17, 25, 36), badge, border_radius=14)
+    pygame.draw.rect(screen, rar_col, badge, 2, border_radius=14)
+    blit_text(screen, rar_cn, badge.center, 26, rar_col, bold=True, anchor="center")
+
+    # 左侧并排展示：基础版真卡面 vs ++ 升级版真卡面
+    r_base = pygame.Rect(left, top + 132, 232, 326)
+    r_up = pygame.Rect(r_base.right + 30, top + 132, 232, 326)
+    glow(screen, r_base.centerx, r_base.centery, 150, acol, 0.14)
+    glow(screen, r_up.centerx, r_up.centery, 150, _AMBER, 0.18)
+    item_cards.draw_unified_card(screen, r_base, key, upgraded=False, selected=False, hover=False)
+    item_cards.draw_unified_card(screen, r_up, key, upgraded=True, selected=True, hover=True)
+    blit_text(screen, "基础版", (r_base.centerx, r_base.bottom + 20), 22, _DIM, bold=True, anchor="center")
+    blit_text(screen, "免费合成 ++ 版", (r_up.centerx, r_up.bottom + 20), 22, _AMBER, bold=True, anchor="center")
+
+    # 元数据条（网格占用 / 费用 / 次数 / 倍率暴击）
+    sh = d.get("shape", (1, 1))
+    base_w = int(d.get("work", 0))
+    up_w = int(up.get("work", base_w))
+    base_u = int(d.get("uses", 2))
+    up_u = int(up.get("uses", base_u))
+    meta_y = r_base.bottom + 62
+    meta_lines = [
+        "内存占格：%d × %d" % (int(sh[0]), int(sh[1])),
+        "工作内存：%d 费  →  ++ 后 %d 费" % (base_w, up_w),
+        "单场次数：%d 次  →  ++ 后 %d 次" % (base_u, up_u),
+        "技能特性：%s" % (card_skill_tag(key, upgraded=False) or "功能 / 增益"),
+    ]
+    for idx, line in enumerate(meta_lines):
+        blit_text(screen, line, (left, meta_y + idx * 42), 23, (214, 230, 244))
+
+    # 右侧说明（基础效果 + ++ 强化效果 + 流派定位）
+    tx = r_up.right + 48
+    tw = right.right - 52 - tx
+    y = top + 132
+    blit_text(screen, "> 基础效果", (tx, y), 26, _CYAN, bold=True)
+    y += 46
+    h1 = _draw_wrap(screen, d.get("desc") or "暂无描述", (tx, y), 29, _WHITE, tw, 46)
+    y += h1 + 36
+    T.dotted(screen, (tx, y), (tx + tw, y), T.UI_AMBER_X, 10, 4, 2)
+    y += 32
+    blit_text(screen, "> 合成 ++ 强化效果", (tx, y), 26, _AMBER, bold=True)
+    y += 46
+    up_desc = up.get("desc") or "同名两张免费合成 ++ 后数值与手感全面加强。"
+    h2 = _draw_wrap(screen, up_desc, (tx, y), 29, (255, 236, 194), tw, 46)
+    y += h2 + 36
+    T.dotted(screen, (tx, y), (tx + tw, y), T.UI_AMBER_X, 10, 4, 2)
+    y += 32
+    blit_text(screen, "> 所属流派 · %s" % arch.get("cn", "通用"), (tx, y), 25, acol, bold=True)
+    y += 42
+    _draw_wrap(screen, arch.get("summary") or "", (tx, y), 24, (194, 212, 228), tw, 40)
+
+
+def _draw_plugin_detail(screen, right, pdef, cat, t):
+    from memory_run.ui import item_cards
+    pid = str(pdef.get("id") or "")
+    name = str(pdef.get("name") or pid)
+    desc = str(pdef.get("desc") or "")
+    rarity = int(pdef.get("rarity", 0) or 0)
+    rar_cn = ("普通", "稀有", "核心")[min(2, max(0, rarity))]
+    rar_col = (_DIM, _CYAN, _AMBER)[min(2, max(0, rarity))]
+    if pdef.get("synthesis_only"):
+        rar_cn, rar_col = "三件套合成", (245, 166, 255)
+
+    left = right.x + 56
+    top = right.y + 40
+    blit_text(screen, "PLUGIN  //  %s" % pid, (left, top), 22, _GREEN, mono=True, bold=True)
+    blit_text(screen, name, (left - 2, top + 34), 56, _WHITE, bold=True)
+    bw = max(160, int(text_w(rar_cn, 26, bold=True)) + 52)
+    badge = pygame.Rect(right.right - 56 - bw, top + 38, bw, 52)
+    pygame.draw.rect(screen, (17, 25, 36), badge, border_radius=14)
+    pygame.draw.rect(screen, rar_col, badge, 2, border_radius=14)
+    blit_text(screen, rar_cn, badge.center, 26, rar_col, bold=True, anchor="center")
+
+    # 左侧真实八角芯片预览
+    preview = pygame.Rect(left + 28, top + 148, 320, 380)
+    glow(screen, preview.centerx, preview.centery, 210, rar_col, 0.22)
+    item_cards.draw_unified_plugin(screen, preview, pid, name, desc, rarity=rarity, hover=True)
+
+    # 触发方式判定
+    triggers = pdef.get("triggers") or []
+    if pdef.get("copy") == "previous":
+        trig_cn = "复制前一个插件槽效果"
+    elif any((tr.get("type") == "passive") for tr in triggers):
+        trig_cn = "常驻被动（拖入插件槽即生效）"
+    else:
+        trig_cn = "自动触发（无需战中手动点击）"
+    blit_text(screen, "触发方式：%s" % trig_cn, (left, preview.bottom + 36), 24, _CYAN, bold=True)
+    blit_text(screen, "装配说明：获得后先入背包，拖入左侧插件槽立即生效。",
+              (left, preview.bottom + 78), 22, _DIM)
+
+    # 右侧详细效果 + 套装信息
+    tx = preview.right + 72
+    tw = right.right - 56 - tx
+    y = top + 148
+    blit_text(screen, "> 插件效果", (tx, y), 28, _GREEN, bold=True)
+    y += 50
+    h1 = _draw_wrap(screen, desc or "暂无说明", (tx, y), 32, _WHITE, tw, 50)
+    y += h1 + 42
+
+    sid = pdef.get("set")
+    set_def = cat.sets.get(sid) if (sid and hasattr(cat, "sets")) else None
+    if set_def is None and pdef.get("synthesis_only") and hasattr(cat, "sets"):
+        for s in cat.sets.values():
+            if s.get("result") == pid:
+                set_def = s
+                break
+    if set_def is not None:
+        T.dotted(screen, (tx, y), (tx + tw, y), T.UI_AMBER_X, 10, 4, 2)
+        y += 34
+        blit_text(screen, "> 三件套合成 · %s" % (set_def.get("name") or set_def.get("id")),
+                  (tx, y), 26, _AMBER, bold=True)
+        y += 46
+        comp_names = [
+            str((cat.plugins.get(cid) or {}).get("name") or cid)
+            for cid in (set_def.get("components") or [])
+        ]
+        res_id = set_def.get("result")
+        res_name = str((cat.plugins.get(res_id) or {}).get("name") or res_id)
+        _draw_wrap(
+            screen,
+            "集齐组件：%s\n同时装入插件槽自动合成为【%s】！" % (" + ".join(comp_names), res_name),
+            (tx, y), 26, (255, 232, 186), tw, 44,
+        )
 
 
 def _draw_unavailable(screen, store, t):
@@ -394,16 +607,11 @@ def entry_at_index(entry):
     return ENTRY_INDEX.get(entry.kind, 0)
 
 
-def draw_codex_panel(screen, store, t=0.0, selected=0, scroll=0, mouse=None):
-    """绘制共用只读查看页并返回交互区。
-
-    返回 ``back``、``rows``（目录下标 -> Rect，仅当前可见页）；
-    记录不可用时不返回 ``rows``。
-    """
+def draw_codex_panel(screen, store, t=0.0, selected=0, scroll=0, mouse=None, tab="enemy"):
+    """绘制三合一图鉴查看页（敌人图鉴 / 卡牌图鉴 / 插件图鉴）并返回交互区。"""
     from .signal_field import paint, flow
     paint(screen)
     flow(screen, t)
-    # 细网格与顶部暖光，保持与终端菜单同一视觉语言。
     for x in range(0, W + 1, 128):
         pygame.draw.line(screen, (10, 16, 24), (x, 0), (x, H), 1)
     for y in range(0, H + 1, 128):
@@ -412,60 +620,94 @@ def draw_codex_panel(screen, store, t=0.0, selected=0, scroll=0, mouse=None):
     frame = pygame.Rect(120, 76, W - 240, H - 152)
     T.panel_block(screen, frame, (8, 12, 19, 246), T.UI_AMBER_L)
     T.corners(screen, frame, T.UI_AMBER, 24, 2)
-    back = _draw_header(screen, store, t, mouse)
-    result = {"back": back, "status": store.status}
-    if store.status == "unavailable":
+    tab = tab if tab in ("enemy", "card", "plugin") else "enemy"
+    back = _draw_header(screen, store, t, mouse, tab=tab)
+    result = {"back": back, "status": store.status, "tab": tab}
+    result.update(_draw_codex_subtabs(screen, tab, mouse=mouse))
+    result.update(draw_archive_tabs(screen, "codex", mouse=mouse, cy=154))
+
+    if tab == "enemy" and store.status == "unavailable":
         _draw_unavailable(screen, store, t)
         blit_text(screen, "ESC / 返回键 回到原界面 · 本次查看不会修改记录",
                   (frame.x + 56, frame.bottom - 58), 25, _DIM)
         return result
 
-    catalog = CODEX_ENTRIES
-    selected = max(0, min(len(catalog) - 1, int(selected)))
-    scroll = max(0, min(max(0, len(catalog) - LIST_ROWS), int(scroll)))
-    left = pygame.Rect(172, 278, 720, 980)
-    right = pygame.Rect(920, 278, 1460, 980)
+    left = pygame.Rect(172, 320, 720, 938)
+    right = pygame.Rect(920, 320, 1460, 938)
     pygame.draw.rect(screen, _PANEL, left, border_radius=16)
     pygame.draw.rect(screen, _BORDER, left, 2, border_radius=16)
     pygame.draw.rect(screen, _PANEL, right, border_radius=16)
     pygame.draw.rect(screen, _BORDER, right, 2, border_radius=16)
 
+    if tab == "enemy":
+        catalog = CODEX_ENTRIES
+    elif tab == "card":
+        from memory_run.content.card_defs import CARD_DEFS, card_archetype_info
+        catalog = codex_card_keys()
+    else:
+        catalog, plugin_cat = codex_plugin_entries()
+
+    total_n = max(1, len(catalog))
+    selected = max(0, min(total_n - 1, int(selected)))
+    scroll = max(0, min(max(0, len(catalog) - LIST_ROWS), int(scroll)))
+
     rows = {}
     for slot, idx in enumerate(range(scroll, min(len(catalog), scroll + LIST_ROWS))):
-        entry = catalog[idx]
-        revealed = store.contains(entry.kind)
-        rect = pygame.Rect(192, 298 + slot * ROW_STEP, 680, ROW_H)
+        rect = pygame.Rect(192, 338 + slot * ROW_STEP, 680, ROW_H)
         rows[idx] = rect
         active = idx == selected
-        accent = _rank_color(entry.rank) if revealed else (92, 108, 126)
-        if active:
-            fill = (19, 35, 50) if revealed else (18, 23, 32)
-            border = accent if revealed else _AMBER_DIM
-            glow(screen, rect.centerx, rect.centery, 360,
-                 accent if revealed else _AMBER_DIM, 0.055)
+        if tab == "enemy":
+            entry = catalog[idx]
+            revealed = store.contains(entry.kind)
+            accent = _rank_color(entry.rank) if revealed else (92, 108, 126)
+            fill = ((19, 35, 50) if revealed else (18, 23, 32)) if active else ((14, 22, 33) if revealed else (10, 15, 23))
+            border = (accent if revealed else _AMBER_DIM) if active else (32, 48, 64)
+            pygame.draw.rect(screen, fill, rect, border_radius=11)
+            pygame.draw.rect(screen, border, rect, 2 if active else 1, border_radius=11)
+            blit_text(screen, "%02d" % (idx + 1), (rect.x + 24, rect.centery),
+                      21, accent if revealed else (70, 86, 104), mono=True, anchor="midleft")
+            if revealed:
+                blit_text(screen, entry.name, (rect.x + 86, rect.centery),
+                          30, _WHITE, bold=active, anchor="midleft")
+                blit_text(screen, "已收录", (rect.right - 24, rect.centery), 21,
+                          _GREEN if active else (102, 174, 132), anchor="midright")
+            else:
+                blit_text(screen, "？？？", (rect.x + 86, rect.centery), 30,
+                          (95, 111, 130), anchor="midleft")
+                blit_text(screen, "未收录", (rect.right - 24, rect.centery), 21,
+                          (86, 102, 122), anchor="midright")
+        elif tab == "card":
+            ckey = catalog[idx]
+            d = CARD_DEFS.get(ckey) or {}
+            arch = card_archetype_info(ckey)
+            accent = arch.get("color") or d.get("color") or _CYAN
+            fill = (19, 35, 50) if active else (14, 22, 33)
+            border = accent if active else (32, 48, 64)
+            pygame.draw.rect(screen, fill, rect, border_radius=11)
+            pygame.draw.rect(screen, border, rect, 2 if active else 1, border_radius=11)
+            blit_text(screen, "%02d" % (idx + 1), (rect.x + 24, rect.centery),
+                      21, accent, mono=True, anchor="midleft")
+            blit_text(screen, d.get("cn") or ckey, (rect.x + 86, rect.centery),
+                      29, _WHITE, bold=active, anchor="midleft")
+            blit_text(screen, "%s · %d费" % (arch.get("cn", "通用"), int(d.get("work", 0))),
+                      (rect.right - 24, rect.centery), 20, accent, anchor="midright")
         else:
-            fill = (14, 22, 33) if revealed else (10, 15, 23)
-            border = (32, 48, 64)
-        pygame.draw.rect(screen, fill, rect, border_radius=11)
-        pygame.draw.rect(screen, border, rect, 2 if active else 1,
-                         border_radius=11)
-        blit_text(screen, "%02d" % (idx + 1), (rect.x + 24, rect.centery),
-                  21, accent if revealed else (70, 86, 104), mono=True,
-                  anchor="midleft")
-        if revealed:
-            blit_text(screen, entry.name, (rect.x + 86, rect.centery),
-                      30, _WHITE, bold=active, anchor="midleft")
-            blit_text(screen, "已收录", (rect.right - 24, rect.centery), 21,
-                      _GREEN if active else (102, 174, 132), anchor="midright")
-        else:
-            blit_text(screen, "？？？", (rect.x + 86, rect.centery), 30,
-                      (95, 111, 130), anchor="midleft")
-            blit_text(screen, "未收录", (rect.right - 24, rect.centery), 21,
-                      (86, 102, 122), anchor="midright")
+            pdef = catalog[idx]
+            rar = int(pdef.get("rarity", 0) or 0)
+            accent = (245, 166, 255) if pdef.get("synthesis_only") else (_DIM, _CYAN, _AMBER)[min(2, max(0, rar))]
+            fill = (19, 35, 50) if active else (14, 22, 33)
+            border = accent if active else (32, 48, 64)
+            pygame.draw.rect(screen, fill, rect, border_radius=11)
+            pygame.draw.rect(screen, border, rect, 2 if active else 1, border_radius=11)
+            blit_text(screen, "%02d" % (idx + 1), (rect.x + 24, rect.centery),
+                      21, accent, mono=True, anchor="midleft")
+            blit_text(screen, str(pdef.get("name") or pdef.get("id")), (rect.x + 86, rect.centery),
+                      28, _WHITE, bold=active, anchor="midleft")
+            tag_r = "套装合成" if pdef.get("synthesis_only") else ("普通", "稀有", "核心")[min(2, max(0, rar))]
+            blit_text(screen, tag_r, (rect.right - 24, rect.centery), 20, accent, anchor="midright")
 
-    # 长列表滚动条：显示当前窗口在目录中的位置。
     if len(catalog) > LIST_ROWS:
-        track = pygame.Rect(left.right - 26, 306, 5,
+        track = pygame.Rect(left.right - 24, 344, 5,
                             ROW_STEP * (LIST_ROWS - 1) + ROW_H - 16)
         pygame.draw.rect(screen, (25, 36, 50), track, border_radius=3)
         visible = LIST_ROWS
@@ -475,19 +717,24 @@ def draw_codex_panel(screen, store, t=0.0, selected=0, scroll=0, mouse=None):
         pygame.draw.rect(screen, _AMBER_DIM, (track.x, thumb_y, track.w, thumb_h),
                          border_radius=3)
 
-    selected_entry = catalog[selected]
-    if store.contains(selected_entry.kind):
-        _draw_collected_detail(screen, right, selected_entry, t)
-    else:
-        _draw_locked_detail(screen, right, store, selected, t)
+    if catalog:
+        if tab == "enemy":
+            selected_entry = catalog[selected]
+            if store.contains(selected_entry.kind):
+                _draw_collected_detail(screen, right, selected_entry, t)
+            else:
+                _draw_locked_detail(screen, right, store, selected, t)
+        elif tab == "card":
+            _draw_card_detail(screen, right, catalog[selected], t)
+        else:
+            _draw_plugin_detail(screen, right, catalog[selected], plugin_cat, t)
 
-    blit_text(screen, "↑ ↓ 选择 · PgUp / PgDn 翻页 · 滚轮浏览",
-              (frame.x + 56, frame.bottom - 58), 25, _DIM)
-    blit_text(screen, "只读 · 查看不会解锁图鉴",
-              (frame.right - 56, frame.bottom - 58), 25, _AMBER_DIM,
+    blit_text(screen, "↑ ↓ 选择 · PgUp / PgDn 翻页 · 滚轮浏览 · 点击上方切换图鉴分类",
+              (frame.x + 56, frame.bottom - 58), 24, _DIM)
+    blit_text(screen, "只读图鉴" if tab == "enemy" else "全量档案预览",
+              (frame.right - 56, frame.bottom - 58), 24, _AMBER_DIM,
               anchor="topright")
     result.update({"rows": rows, "list": left, "selected": selected})
-    result.update(draw_archive_tabs(screen, "codex", mouse=mouse, cy=154))
     return result
 
 

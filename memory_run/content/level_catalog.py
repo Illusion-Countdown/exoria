@@ -26,13 +26,13 @@ CAPTCHA_BOSS_CODE = "l2_boss_captcha"
 GROK_BOSS_ID = "grok_rival"
 GROK_BOSS_CODE = "l2_boss_grok"
 
-# 地图 commit.boss → 本地关卡 code；未知 boss id 回退 GC_CORE 的 custom_01。
+# 地图 commit.boss → 本地正式 Boss 关卡 code（彻底与自定义关卡解耦）。
 BOSS_LEVEL_CODES = {
-    "gc_core": "custom_01",
+    "gc_core": "l1_boss_gc_core",
     "refstorm": "rt_08_refstorm",
     CAPTCHA_BOSS_ID: CAPTCHA_BOSS_CODE,
     GROK_BOSS_ID: GROK_BOSS_CODE,
     TWIN_CAT_BOSS_ID: TWIN_CAT_GUARDIAN_CODE,
     FINAL_BOSS_ID: FINAL_BOSS_CODE,
 }
-BOSS_FALLBACK_LEVEL = "custom_01"
+BOSS_FALLBACK_LEVEL = "l1_boss_gc_core"

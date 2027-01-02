@@ -39,6 +39,7 @@ from memory_run.run.manual_store import ManualStore
 from memory_run.content.manual_catalog import entry_for_id as manual_entry_for_id
 from memory_run.ui import codex_ui
 from memory_run.ui import manual_ui
+from memory_run.ui import settings_ui
 from memory_run.ui import dialogue_ui
 from memory_run.ui import loss_popup
 from memory_run.ui.app_overlay import AppOverlayMixin
@@ -215,6 +216,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.manual_toast_age = 99.0
         self.manual_toast_rect = None
         self._init_tutorial_state()
+        self.codex_tab = "enemy"
+        self.settings_from = "title"
+        self.settings = settings_ui.SettingsStore(persist=not headless)
         if self.state == "title":
             self.maybe_open_first_run_welcome()
 
@@ -1121,6 +1125,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 int((pos[1] - oy) / self.view_scale))
 
     def _present(self):
+        if getattr(self, "settings", None) is not None:
+            settings_ui.apply_brightness(self.canvas, self.settings.brightness)
         if self.view_offset != (0, 0) or self.view_size != self.window.get_size():
             self.window.fill((0, 0, 0))
         if self.view_size == (W, H):
@@ -1257,6 +1263,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ev_codex(ev)
         elif self.state == "manual":
             self.ev_manual(ev)
+        elif self.state == "settings":
+            self.ev_settings(ev)
 
     def ev_settlement(self, ev):
         if self.settlement is None:
@@ -1425,16 +1433,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
             k = self._hit(ev.pos)
             if k is None:
                 return
-            if k == "custom" and not self.levels:
-                audio.play("deny")
-                self.notice = "没有可加载的自定义关卡"
-                self.notice_t = 2.0
-                return
             audio.play("ui")
             if k in ("formal", "gate"):
                 self.open_entry()
-            elif k == "custom":
-                self.state = "level"
             elif k == "help":
                 self.help_from = "title"
                 self.state = "help"
@@ -1442,6 +1443,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.quit()
             elif k == "codex":
                 self.open_codex("title")
+            elif k == "settings":
+                self.open_settings("title")
             elif k == "tutorial":
                 self.start_tutorial_stage(0)
                 audio.play("gcstart")
@@ -2405,7 +2408,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
               (1 if keys[pygame.K_a] or keys[pygame.K_LEFT] else 0)
         mvy = (1 if keys[pygame.K_s] or keys[pygame.K_DOWN] else 0) - \
               (1 if keys[pygame.K_w] or keys[pygame.K_UP] else 0)
-        dash = keys[pygame.K_e]
+        dash_pk = (self.settings.dash_pygame_key
+                   if getattr(self, "settings", None) is not None else pygame.K_e)
+        dash = keys[dash_pk]
         # 按住鼠标中键减速；Shift 已改为切换上一张牌
         plan = pygame.mouse.get_pressed()[1]
         return {"mvx": mvx, "mvy": mvy, "dash": dash,
@@ -2429,12 +2434,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ui = draw_title(self.screen, self.t, self.girl_id,
                                  mouse=self._mouse_pos())
             if "show_ui" not in self.ui and not title_scene.is_ui_hidden():
-                self.ui["codex"] = codex_ui.draw_title_entry(
-                    self.screen, self.t, mouse=self._mouse_pos())
-                self.ui["tutorial"] = dialogue_ui.draw_title_tutorial_button(
+                teacups = dialogue_ui.draw_title_teacup_buttons(
                     self.screen, self.t,
                     done=bool(self.manual and self.manual.tutorial_done),
                     mouse=self._mouse_pos())
+                self.ui["tutorial"] = teacups["tutorial"]
+                self.ui["settings"] = teacups["settings"]
             if getattr(self, "tutorial_phase", "") == "welcome":
                 self.draw_tutorial_welcome()
         elif self.state == "tutorial_stage":
@@ -2543,7 +2548,13 @@ class App(AppOverlayMixin, AppTutorialMixin):
         elif self.state == "codex":
             self.ui = codex_ui.draw_codex_panel(
                 self.screen, self.codex, self.t, selected=self.codex_sel,
-                scroll=self.codex_scroll, mouse=self._mouse_pos())
+                scroll=self.codex_scroll, mouse=self._mouse_pos(),
+                tab=getattr(self, "codex_tab", "enemy"))
+        elif self.state == "settings":
+            self.ui = settings_ui.draw_settings_screen(
+                self.screen, self.settings, self.t,
+                fullscreen=bool(getattr(self, "fullscreen", False)),
+                mouse=self._mouse_pos())
         elif self.state == "manual":
             self.ui = manual_ui.draw_manual_panel(
                 self.screen, self.manual, self.t, selected_index=self.manual_sel,

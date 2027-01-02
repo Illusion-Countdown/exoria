@@ -1,8 +1,8 @@
 {
   "code": "custom_07",
-  "title": "CUSTOM 07 · LARGE OBJECT LOOP",
-  "cn": "自定义关卡 07 · 大对象回环",
-  "zone": 0,
+  "title": "STAGE 07 · LARGE OBJECT LOOP",
+  "cn": "大对象回环",
+  "zone": 1,
   "danger": 3,
   "boss": false,
   "type": "battle",

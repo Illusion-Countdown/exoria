@@ -156,9 +156,9 @@ def draw_title_terminal(screen, t, girl_id=DEFAULT_GIRL_ID):
     buttons["formal"] = button(
         screen, (L.sx(108), L.sy(392), L.sx(420), L.sy(86)),
         "开始林海远征", CYAN, "第一层 · 运行时层 · 从入口开局", size=L.ss(29))
-    buttons["custom"] = button(
+    buttons["codex"] = button(
         screen, (L.sx(108), L.sy(492), L.sx(420), L.sy(56)),
-        "自定义关卡", DIM, "选关 · 自由选卡 · 编辑", size=L.ss(20))
+        "图鉴", CYAN, "敌人 · 卡牌 · 插件图鉴", size=L.ss(20))
     buttons["help"] = button(screen, (L.sx(108), L.sy(562), L.sx(420), L.sy(50)),
                              "操作与规则", DIM, size=L.ss(19))
     buttons["quit"] = button(screen, (L.sx(108), L.sy(626), L.sx(420), L.sy(46)),

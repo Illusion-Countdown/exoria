@@ -1,8 +1,8 @@
 {
   "code": "custom_05",
-  "title": "CUSTOM 05 · SPLITTER OUTPOST",
-  "cn": "自定义关卡 05 · 分裂前哨",
-  "zone": 0,
+  "title": "STAGE 05 · SPLITTER OUTPOST",
+  "cn": "分裂前哨",
+  "zone": 1,
   "danger": 2,
   "boss": false,
   "type": "battle",

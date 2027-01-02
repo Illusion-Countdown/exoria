@@ -1,8 +1,8 @@
 {
   "code": "custom_03",
-  "title": "CUSTOM 03 · DOUBLE LOCK",
-  "cn": "自定义关卡 03 · 双锁回廊",
-  "zone": 0,
+  "title": "STAGE 03 · DOUBLE LOCK",
+  "cn": "双锁回廊",
+  "zone": 1,
   "danger": 2,
   "boss": false,
   "type": "battle",

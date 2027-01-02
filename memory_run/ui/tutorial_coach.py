@@ -7,6 +7,7 @@
 - 每次只讲 1 句超短大白话，彻底告别专有名词堆砌与大段文字墙。
 """
 import math
+from pathlib import Path
 import pygame
 
 from memory_run.const import (
@@ -14,6 +15,38 @@ from memory_run.const import (
     blit_text, text_w, panel, glow, dim, mix,
 )
 from memory_run.ui import rich_text
+
+_DEEPSEEK_PORTRAIT_PATH = Path(__file__).resolve().parents[2] / "assets" / "deepseek" / "portrait.png"
+_PORTRAIT_CACHE = {}
+
+
+def load_deepseek_mini(target_h=196):
+    """加载并裁剪 DeepSeek（大肥鱼）上半身立绘，缩放到指定高度并缓存，供教学提示框与首次欢迎弹窗使用。"""
+    key = int(target_h)
+    if key in _PORTRAIT_CACHE:
+        return _PORTRAIT_CACHE[key]
+    if not _DEEPSEEK_PORTRAIT_PATH.is_file():
+        _PORTRAIT_CACHE[key] = None
+        return None
+    try:
+        raw = pygame.image.load(str(_DEEPSEEK_PORTRAIT_PATH))
+        rw, rh = raw.get_size()
+        # 裁取头部+上半身（约前 52% 高度），避免缩小后只剩一细条全身看不清表情
+        crop_h = max(1, int(rh * 0.52))
+        bust = raw.subsurface(pygame.Rect(0, 0, rw, crop_h)).copy()
+        scale = key / float(crop_h)
+        tw = max(1, int(round(rw * scale)))
+        surf = pygame.transform.smoothscale(bust, (tw, key))
+        if pygame.display.get_surface() is not None:
+            try:
+                surf = surf.convert_alpha()
+            except Exception:
+                pass
+        _PORTRAIT_CACHE[key] = surf
+        return surf
+    except Exception:
+        _PORTRAIT_CACHE[key] = None
+        return None
 
 
 class TutorialCoach:
@@ -317,29 +350,41 @@ class TutorialCoach:
 
         # 实时强聚焦卡（_live_key 且非时停）无需额外假按钮，直接点高亮区域即可操作
         has_btn = is_frozen or not bool(cur.get("_live_key"))
-        cw = 880
-        ch = 242 if is_frozen else (204 if has_btn else 166)
+        portrait = load_deepseek_mini(206 if is_frozen else 178)
+        has_art = portrait is not None
+        art_pad = 152 if has_art else 0
+        cw = (980 if has_art else 880)
+        ch = 242 if is_frozen else (204 if has_btn else 168)
         card = self._place_card_near(target_rect, cw, ch, is_frozen)
         panel(screen, card, fill=(9, 18, 30), line=accent, radius=20, width=3 if is_frozen else 2, alpha=248)
         pygame.draw.rect(screen, accent, (card.x + 24, card.y + 2, card.w - 48, 4), border_radius=2)
 
+        # 大肥鱼（DeepSeek）缩小半身立绘：自然立在提示框左侧，头顶微出框更有对话陪伴感
+        if portrait is not None:
+            px = card.x + 12
+            py = card.bottom - portrait.get_height() - 4
+            glow(screen, px + portrait.get_width() // 2, card.centery, 110, accent, 0.16)
+            screen.blit(portrait, (px, py))
+
+        tx = card.x + 26 + art_pad
+        tw = card.right - 30 - tx
         tag = cur.get("tag") or ("时停提示" if is_frozen else "操作提示")
         step_txt = "%d / %d" % (cur.get("step_idx", 1), cur.get("step_total", 1))
         if is_frozen:
-            badge = pygame.Rect(card.x + 28, card.y + 20, 152, 34)
+            badge = pygame.Rect(tx, card.y + 20, 152, 34)
             panel(screen, badge, fill=(22, 44, 62), line=accent, radius=10, width=1, alpha=240)
             blit_text(screen, "⏸ 时停教学", badge.center, 18, accent, bold=True, anchor="center")
             blit_text(screen, tag, (badge.right + 16, badge.centery), 20, (196, 222, 240), bold=True, anchor="midleft")
         else:
-            blit_text(screen, "● " + tag, (card.x + 30, card.y + 30), 20, accent, bold=True, anchor="midleft")
+            blit_text(screen, "● " + tag, (tx, card.y + 30), 20, accent, bold=True, anchor="midleft")
         if cur.get("step_total", 1) > 1 or is_frozen:
             blit_text(screen, step_txt, (card.right - 30, card.y + 30), 19, dim(accent, 0.92),
                       bold=True, mono=True, anchor="midright")
 
         body_y = card.y + (72 if is_frozen else 60)
         rich_text.draw_rich_wrap(
-            screen, cur.get("text", ""), (card.x + 32, body_y),
-            30 if is_frozen else 27, (246, 251, 255), card.w - 64,
+            screen, cur.get("text", ""), (tx, body_y),
+            30 if is_frozen else 27, (246, 251, 255), tw,
             lh=44 if is_frozen else 40, accent=accent, shadow=1,
         )
 
@@ -354,11 +399,11 @@ class TutorialCoach:
             blit_text(screen, btn_lbl, btn.center, 21 if is_frozen else 19,
                       WHITE if hov else mix(accent, WHITE, 0.35), bold=True, anchor="center")
             if cur.get("hint"):
-                blit_text(screen, cur["hint"], (card.x + 32, btn.centery), 18,
+                blit_text(screen, cur["hint"], (tx, btn.centery), 18,
                           (176, 204, 224), anchor="midleft")
             self.ui["next"] = btn
         elif cur.get("hint"):
-            blit_text(screen, cur["hint"], (card.x + 32, card.bottom - 24), 17,
+            blit_text(screen, cur["hint"], (tx, card.bottom - 24), 17,
                       (176, 204, 224), anchor="midleft")
         self.ui["card"] = card
         self.ui["target"] = target_rect

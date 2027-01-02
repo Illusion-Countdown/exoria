@@ -1,8 +1,8 @@
 {
   "code": "custom_02",
-  "title": "CUSTOM 02 · CHAIN REACTION",
-  "cn": "自定义关卡 02 · 链式回收",
-  "zone": 0,
+  "title": "STAGE 02 · CHAIN REACTION",
+  "cn": "链式回收",
+  "zone": 1,
   "danger": 1,
   "boss": false,
   "type": "battle",
