@@ -49,11 +49,26 @@ def _get_motes(count=72):
     return _MOTE_SEED
 
 
-def _load_deepseek_portrait(target_h=1120):
-    key = ("deepseek", int(target_h))
+def _hero_identity(run):
+    """返回当前操控角色的 (girl_id, display_name, accent_color)。"""
+    raw_id = str(getattr(run, "girl_id", None) or "deepseek").lower()
+    if raw_id in ("claude",):
+        girl_id, default_name, accent = "claude", "Claude", (255, 176, 98)
+    else:
+        girl_id, default_name, accent = "deepseek", "DeepSeek", (102, 226, 255)
+    girl = getattr(run, "girl", None)
+    name = girl.get("name") if isinstance(girl, dict) else None
+    return girl_id, (name or default_name), accent
+
+
+def _load_hero_portrait(girl_id, target_h=1120):
+    gid = "claude" if str(girl_id or "").lower() == "claude" else "deepseek"
+    key = (gid, int(target_h))
     if key in _PORTRAIT_CACHE:
         return _PORTRAIT_CACHE[key]
-    path = os.path.join(_ROOT_DIR, "assets", "deepseek", "portrait.png")
+    path = os.path.join(_ROOT_DIR, "assets", gid, "portrait.png")
+    if not os.path.isfile(path) and gid != "deepseek":
+        path = os.path.join(_ROOT_DIR, "assets", "deepseek", "portrait.png")
     try:
         raw = pygame.image.load(path).convert_alpha()
     except (OSError, pygame.error):
@@ -336,12 +351,13 @@ def _draw_final_victory(screen, run, settlement, layer, map_state, mouse):
     if map_state is not None:
         R.draw_hud(screen, run, map_state, layer)
 
-    # 左侧舞台：DeepSeek 立绘 + 背后星盘圣环
+    # 左侧舞台：当前操控角色立绘 + 背后星盘圣环（背景保持不变）
+    girl_id, hero_name, hero_accent = _hero_identity(run)
     portrait_cx, portrait_cy = 670, 745
-    glow(screen, portrait_cx, portrait_cy - 10, 480, cyan, 0.22)
+    glow(screen, portrait_cx, portrait_cy - 10, 480, hero_accent, 0.22)
     glow(screen, portrait_cx + 70, portrait_cy - 120, 420, gold, 0.18)
     _draw_astrolabe(screen, portrait_cx, portrait_cy - 45, 360, gold, t_sec, alpha_scale=0.90)
-    portrait = _load_deepseek_portrait(1120)
+    portrait = _load_hero_portrait(girl_id, 1120)
     if portrait is not None:
         bob = math.sin(t_sec * 1.6) * 8.0
         pr = portrait.get_rect(midbottom=(portrait_cx, int(H - 18 + bob)))
@@ -350,7 +366,7 @@ def _draw_final_victory(screen, run, settlement, layer, map_state, mouse):
         _draw_diamond_badge(screen, portrait_cx, portrait_cy - 60, 118, gold, emerald)
 
     # 左下角轻盈角色铭牌（无框浮字）
-    blit_text(screen, "PROTAGONIST  //  DeepSeek", (200, H - 118), 15, cyan,
+    blit_text(screen, "PROTAGONIST  //  %s" % hero_name, (200, H - 118), 15, hero_accent,
               bold=True, mono=True, anchor="midleft")
     blit_text(screen, "分支林海远征者  ·  已通关", (200, H - 82), 24, (242, 248, 255),
               bold=True, anchor="midleft", shadow=2)
