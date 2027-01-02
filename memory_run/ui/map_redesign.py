@@ -454,7 +454,14 @@ class MapSceneRedesign(_LegacyMapScene):
             r = round((55 if kind in ("boss","guardian") else 41)*self.zoom)
             if kind in ("start","guardian") and view.collidepoint(x,y):
                 art.uplink(screen,x,y,self.t,self.map.data.get("layer")=="application",kind=="guardian")
-            art.landing(screen,x,y,max(15,r),R.TYPE_COLOR.get(kind,primary),major)
+            pad_col = R.TYPE_COLOR.get(kind, primary)
+            st_pad = self._state_of(cid)
+            if st_pad not in ("head", "cleared", "reachable") and cid != self.hover:
+                luma = int(pad_col[0] * 0.30 + pad_col[1] * 0.59 + pad_col[2] * 0.11)
+                gray_base = (luma, min(255, int(luma * 1.06) + 8), min(255, int(luma * 1.18) + 18))
+                pad_col = dim(mix(pad_col, gray_base, 0.72 if kind in ("boss", "guardian") else 0.84),
+                              0.58 if kind in ("boss", "guardian") else 0.44)
+            art.landing(screen,x,y,max(15,r),pad_col,major)
         links = list(self.map._links())
         reachable_set = set(self.map.reachable())
         paths = {}
@@ -474,7 +481,7 @@ class MapSceneRedesign(_LegacyMapScene):
                               for i,(x,y) in enumerate(pts)]
                     pygame.draw.aalines(screen,dim(primary,.24),False,strand)
             if active:
-                pygame.draw.lines(screen, dim(second, .34), False, pts, max(4, int(8 * self.zoom)))
+                pygame.draw.lines(screen, dim(second, .36), False, pts, max(5, int(11 * self.zoom)))
         for idx, link in enumerate(links):
             a, b = link.get("from"), link.get("to")
             if a not in self._norm or b not in self._norm:
@@ -485,14 +492,14 @@ class MapSceneRedesign(_LegacyMapScene):
             kind = link.get("kind")
             if active:
                 pygame.draw.aalines(screen, second, False, pts)
-                pygame.draw.lines(screen, second, False, pts, max(2, int(round(3 * self.zoom))))
+                pygame.draw.lines(screen, second, False, pts, max(3, int(round(4.5 * self.zoom))))
             elif kind == "merge":
                 # MERGE 金色合并支线
-                pygame.draw.lines(screen, dim(GOLD, 0.36), False, pts,
-                                  max(4, int(round(7 * self.zoom))))
+                pygame.draw.lines(screen, dim(GOLD, 0.38), False, pts,
+                                  max(6, int(round(10 * self.zoom))))
                 pygame.draw.aalines(screen, GOLD, False, pts)
                 pygame.draw.lines(screen, GOLD, False, pts,
-                                  max(2, int(round(3 * self.zoom))))
+                                  max(3, int(round(4.5 * self.zoom))))
                 if next_edge and len(pts) >= 2:
                     frac = (float(getattr(self, "t", 0.0) or 0.0) * 0.65 + idx * 0.17) % 1.0
                     pos_f = frac * (len(pts) - 1)
@@ -505,8 +512,8 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (255, 248, 224), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             elif next_edge:
-                width = max(4, round(6 * self.zoom))
-                pygame.draw.lines(screen, dim(primary,.44), False, pts, width + 15)
+                width = max(5, round(8 * self.zoom))
+                pygame.draw.lines(screen, dim(primary,.44), False, pts, width + 16)
                 pygame.draw.lines(screen, (9, 22, 36), False, pts, width + 10)
                 pygame.draw.lines(screen, primary, False, pts, width)
                 pygame.draw.aalines(screen, (207, 255, 250), False, pts)
@@ -522,9 +529,9 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (240, 252, 255), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             else:
-                col = dim(primary, 0.28 if kind == "path" else 0.20)
-                pygame.draw.aalines(screen, col, False, pts)
-                pygame.draw.lines(screen, col, False, pts, max(1, int(round(1.5 * self.zoom))))
+                col = dim(primary, 0.34 if kind == "path" else 0.25)
+                pygame.draw.lines(screen, col, False, pts, max(2, int(round(3.6 * self.zoom))))
+                pygame.draw.aalines(screen, dim(primary, 0.38 if kind == "path" else 0.28), False, pts)
                 if self.zoom >= .72 and math.dist(pts[0], pts[-1]) > 165 * self.zoom:
                     x0, y0 = pts[19]
                     x1, y1 = pts[21]
@@ -557,17 +564,27 @@ class MapSceneRedesign(_LegacyMapScene):
                 continue
             state = self._state_of(cid)
             active = state in ("head", "cleared", "reachable")
+            is_muted = (not active and cid != self.hover)
+            if is_muted:
+                luma = int(col[0] * 0.30 + col[1] * 0.59 + col[2] * 0.11)
+                gray_base = (luma, min(255, int(luma * 1.06) + 8), min(255, int(luma * 1.18) + 18))
+                node_col = dim(mix(col, gray_base, 0.68 if kind in ("boss", "guardian") else 0.80),
+                               0.68 if kind in ("boss", "guardian") else 0.52)
+            else:
+                node_col = col
             rr = self._node_radius(cid)
             # 当持有 MERGE 时，给可跨分支合并的目标节点加上醒目的金色外环提示
             if int(getattr(self.map, "merge_left", 0) or 0) > 0 and self.map.can_merge(cid)[0]:
                 pulse_m = 0.65 + 0.35 * math.sin(float(getattr(self, "t", 0.0) or 0.0) * 3.8)
                 glow(screen, int(x), int(y), int(rr * 2.2), GOLD, 0.24 * pulse_m)
                 pygame.draw.circle(screen, GOLD, (int(x), int(y)), int(rr + 8), 2)
-            if active or kind in ("boss","guardian","shop"):
-                glow(screen, int(x), int(y), int(rr * 2.4), col, .46 if state != "head" else .58)
+            if active:
+                glow(screen, int(x), int(y), int(rr * 2.4), node_col, .46 if state != "head" else .58)
+            elif kind in ("boss", "guardian"):
+                glow(screen, int(x), int(y), int(rr * 2.1), node_col, .24)
             if cid == self.hover or state == "reachable":
                 glow(screen, int(x), int(y), int(rr*2.7), col, .55)
-            art.node(screen,x,y,rr,col,kind,active,self.t,state=="head")
+            art.node(screen,x,y,rr,node_col,kind,active,self.t,state=="head")
             if state == "head":
                 pygame.draw.circle(screen, col, (int(x), int(y)), int(rr * 1.45),
                                    max(2, int(round(2 * self.zoom))))
@@ -575,8 +592,19 @@ class MapSceneRedesign(_LegacyMapScene):
                                 pygame.Rect(int(x - rr * 1.70), int(y - rr * 1.70),
                                             int(rr * 3.4), int(rr * 3.4)),
                                 -0.95, 3.35, max(2, int(round(2.4 * self.zoom))))
-            route_art.icon(screen, kind, x, y, rr * 1.04,
-                             dim(col, 1.0 if active else .84), max(2, int(round(2 * self.zoom))))
+            icon_s = route_art.glyph(kind, max(18, round(rr * 1.92)))
+            if icon_s is not None:
+                if is_muted:
+                    muted_s = icon_s.copy()
+                    tint = (138, 148, 162, 152) if kind in ("boss", "guardian") else (118, 130, 148, 118)
+                    muted_s.fill(tint, special_flags=pygame.BLEND_RGBA_MULT)
+                    screen.blit(muted_s, muted_s.get_rect(center=(x, y)))
+                else:
+                    screen.blit(icon_s, icon_s.get_rect(center=(x, y)))
+            else:
+                route_art.icon(screen, kind, x, y, rr * 1.04,
+                                 dim(node_col, 1.0 if not is_muted else .72),
+                                 max(2, int(round(2 * self.zoom))))
             if state == "cleared":
                 bx, by = x + rr * .72, y + rr * .72
                 br = max(6, int(8 * self.zoom))
@@ -596,7 +624,7 @@ class MapSceneRedesign(_LegacyMapScene):
             is_head = state == "head"
             size = 24 if is_head else (21 if kind in ("shop", "boss", "guardian") else 19)
             size = max(13, int(round(size * min(1.0, max(.62, self.zoom)))))
-            col_txt = (245, 250, 255) if is_head else (mix(col, WHITE, .42) if state in ("reachable", "cleared") else (190, 205, 218))
+            col_txt = (245, 250, 255) if is_head else (mix(col, WHITE, .42) if state in ("reachable", "cleared") else (138, 152, 168))
             if not view.collidepoint(x,y):
                 continue
             ly = y + rr * (2.35 if is_head or kind in ("boss","guardian") else 1.83) + 13
