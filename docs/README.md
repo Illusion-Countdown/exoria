@@ -8,8 +8,8 @@
 
 ## 游戏内容图鉴（[`catalog/`](catalog/README.md)）
 - [内容总览](catalog/README.md)
-- [卡牌图鉴（16 张）](catalog/CARDS.md)
-- [插件图鉴（现已扩至 35 枚）](catalog/PLUGINS.md)
+- [卡牌图鉴（24 张）](catalog/CARDS.md)
+- [插件图鉴（35 枚）](catalog/PLUGINS.md)
 - [事件与异变图鉴（44 + 6 篇）](catalog/EVENTS.md)
 - [敌人与守卫图鉴（28 种）](catalog/ENEMIES.md)
 

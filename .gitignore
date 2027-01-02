@@ -30,7 +30,14 @@ logs/
 *.log
 screenshots/*
 !screenshots/.gitkeep
+!screenshots/01_title.png
+!screenshots/02_battle.png
 !screenshots/03_battle.png
+!screenshots/03_map_layer1.png
+!screenshots/04_map_layer2.png
+!screenshots/05_warehouse.png
+!screenshots/06_shop.png
+!screenshots/07_codex.png
 
 # PyInstaller 打包产物（若使用 PyInstaller 发布游戏）
 *.spec
