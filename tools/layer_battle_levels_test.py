@@ -433,20 +433,20 @@ def test_unified_card_upgrades():
 def test_map_position_enemy_scaling():
     by = {lv["code"]: lv for lv in load_levels()}
     b1 = _start(by["l1_01_c1l"])   # danger=1 -> 1.00x HP / 1.00x dmg
-    b5 = _start(by["l2_01_c1l"])   # danger=5 -> 3.24x HP / 1.20x dmg
-    b9 = _start(by["l2_08_c14l"])  # danger=9 -> 6.04x HP / 1.40x dmg
+    b5 = _start(by["l2_01_c1l"])   # danger=5 -> 3.92x HP / 1.26x dmg
+    b9 = _start(by["l2_08_c14l"])  # danger=9 -> 7.68x HP / 1.52x dmg
 
     assert abs(b1.enemy_hp_scale() - 1.00) < 1e-6
     assert abs(b1.enemy_damage_scale() - 1.00) < 1e-6
-    assert abs(b5.enemy_hp_scale() - 3.24) < 1e-6
-    assert abs(b5.enemy_damage_scale() - 1.20) < 1e-6
-    assert abs(b9.enemy_hp_scale() - 6.04) < 1e-6
-    assert abs(b9.enemy_damage_scale() - 1.40) < 1e-6
+    assert abs(b5.enemy_hp_scale() - 3.92) < 1e-6
+    assert abs(b5.enemy_damage_scale() - 1.26) < 1e-6
+    assert abs(b9.enemy_hp_scale() - 7.68) < 1e-6
+    assert abs(b9.enemy_damage_scale() - 1.52) < 1e-6
 
-    # l2_08_c14l 中 BRUTE 基础 140 HP * 6.04 = 846 HP；伤害 10 -> 14.0
+    # l2_08_c14l 中 BRUTE 基础 140 HP * 7.68 = 1075 HP；伤害 10 -> 15.2
     brute = next(n for n in b9.graph.hostiles() if n.kind == "BRUTE")
-    assert brute.max_hp == round(140.0 * 6.04), brute.max_hp
-    assert abs(b9.enemy_out_damage(brute, 10.0) - 14.0) < 1e-6
+    assert brute.max_hp == round(140.0 * 7.68), brute.max_hp
+    assert abs(b9.enemy_out_damage(brute, 10.0) - 15.2) < 1e-6
     # Boss 房不受普通关地图缩放影响
     b_boss = _start(by["twin_cat_demo"])
     assert b_boss.enemy_hp_scale() == 1.0 and b_boss.enemy_damage_scale() == 1.0
@@ -457,16 +457,17 @@ def test_partial_variation_and_warehouse_merge():
     from memory_run.ui.warehouse import WarehouseScene
     from memory_run.content import expanded_maps
 
-    # 1. 小 Boss 顺序：第一层 refstorm→gc_core；第二层 captcha_vault→grok_rival
-    for layer in ("runtime", "application"):
-        expected_bosses = ["refstorm", "gc_core"] if layer == "runtime" else ["captcha_vault", "grok_rival"]
-        for key in expanded_maps.map_keys(layer):
-            sk = expanded_maps.load_skeleton(layer, key)
-            bosses = sorted(
-                (c for c in sk["commits"] if c.get("role") == "boss"),
-                key=lambda c: c["rank"],
-            )
-            assert [b["boss"] for b in bosses] == expected_bosses, (layer, key, bosses)
+    # 1. 4 位中 Boss 按本局种子跨两层随机分配（每局 4 位全覆盖且不重复，不同种子出场时机有变化）
+    orders_seen = set()
+    for seed in range(1, 15):
+        m1 = expanded_maps.generate(seed, "runtime")
+        m2 = expanded_maps.generate(seed, "application")
+        b1 = [c["boss"] for c in sorted((c for c in m1["commits"] if c.get("type") == "boss"), key=lambda x: x["rank"])]
+        b2 = [c["boss"] for c in sorted((c for c in m2["commits"] if c.get("type") == "boss"), key=lambda x: x["rank"])]
+        assert len(b1) == 2 and len(b2) == 2
+        assert set(b1 + b2) == {"refstorm", "gc_core", "captcha_vault", "grok_rival"}, (seed, b1, b2)
+        orders_seen.add(tuple(b1 + b2))
+    assert len(orders_seen) >= 4, f"4 位中 Boss 出场顺序应随种子随机变化，实际仅 {orders_seen}"
 
     # 1b. 第一层前段（rank==1）严格零精英、只出现入门基础敌种
     for seed in range(6):

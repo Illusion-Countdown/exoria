@@ -473,6 +473,40 @@ class ShopSession:
         self.npc_line = "黑市特权免费换货！新一批好货全摆上来了！" if cost <= 0 else "刚从后台又拎出一批新货，全部货架都补满了！"
         return True, ("免费刷新全部货架（剩余 %d 次）" if cost <= 0 else "商店已刷新全部货架（剩余 %d 次）") % self.refresh_left
 
+    def prepare_tutorial_stock(self, phase="initial"):
+        """教学商店固定货架：初版必带 1 张卡牌 + 1 枚插件；刷新后必带 1 项属性增益。"""
+        count = max(4, int(self.slot_count))
+        used_cards, used_plugins, used_tuning, used_special = set(), set(), set(), set()
+        out = []
+        if phase == "initial":
+            want = ("card", "plugin")
+        else:
+            want = ("tuning",)
+        for kind in want:
+            it = self._make_item_of_kind(kind, used_cards, used_plugins, used_tuning)
+            if it is not None:
+                out.append(it)
+                if kind == "card":
+                    used_cards.add(it["key"])
+                elif kind == "plugin":
+                    used_plugins.add(it["id"])
+                elif kind == "tuning":
+                    used_tuning.add(it["key"])
+        need = max(0, count - len(out))
+        if need > 0:
+            extra = self._roll_items(
+                need,
+                used_cards=used_cards,
+                used_plugins=used_plugins,
+                used_tuning=used_tuning,
+                used_special=used_special,
+            )
+            out.extend(extra)
+        while len(out) < count:
+            out.append(None)
+        self.items = out[:count]
+        return self.items
+
     def item_at(self, index):
         if isinstance(index, int) and 0 <= index < len(self.items):
             return self.items[index]
@@ -760,6 +794,8 @@ class ShopSession:
 
     @staticmethod
     def needs_plugin_replacement(item, run):
+        if getattr(run, "plugins_to_vault_first", False):
+            return False
         return (isinstance(item, dict) and item.get("kind") == "plugin"
                 and len(run.plugins) >= int(run.plugin_capacity))
 

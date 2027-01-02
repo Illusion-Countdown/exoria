@@ -10,7 +10,7 @@ from memory_run.core.final_contract import (
     FINAL_PHASE_MARK, FINAL_PHASE_SWEEP, FINAL_PHASE_COMPACT,
     FINAL_P1_PROJECTION, FINAL_P1_SUMMON_MARKS,
     FINAL_P1_CLEAR_ECHOES, FINAL_P1_CLEARED,
-    FINAL_MARK_SLOTS, FINAL_MARK_LAYOUT, FINAL_MARK_MAX_HP,
+    FINAL_MARK_SLOTS, FINAL_MARK_LAYOUT, FINAL_MARK_MAX_HP, FINAL_MARK_UNITS,
     FINAL_BOSS_DEFAULT_POS, FINAL_CURSOR_DEFAULT_POS,
     FinalMarkState,
 )
@@ -31,38 +31,40 @@ class FinalBossMixin:
         "radial_barrage", "snapshot_replay",
     )
     # 试玩难度与 AI 节拍调优：防止追击锁死/栈震饿死/P3 后排技能轮不到。
-    FINAL_P2_ACTION_REST = 0.75
-    FINAL_P2_START_REST = 0.8
-    FINAL_P2_QUAKE_WINDUP_S = 1.35
-    FINAL_P2_QUAKE_RECOVER_S = 0.95
-    FINAL_P2_RUSH_COOLDOWN = 12.0
-    FINAL_P2_RUSH_CHASE_SPEED = 360.0
-    FINAL_P2_RUSH_CHASE_ACCEL = 110.0
-    FINAL_P2_RUSH_CHASE_MAX_SPEED = 620.0
-    FINAL_P2_RUSH_MAX_CHASE_S = 5.0
-    FINAL_P2_CHASE_SPEED = 140.0
-    FINAL_P3_PULL_SPEED = 460.0
-    FINAL_P3_PULL_ACCEL = 180.0
-    FINAL_P3_PULL_MAX_SPEED = 780.0
-    FINAL_P3_ACTION_REST = 0.45
-    FINAL_P3_START_REST = 0.55
-    FINAL_P3_FIRST_CD = 0.85
-    FINAL_P3_CAST_CD = 1.15
-    FINAL_P3_WEAK_RATE = 0.45
-    FINAL_P3_DAMAGE_SCALE = 0.85
-    FINAL_P3_WINDUP_SCALE = 1.25
+    FINAL_P2_ACTION_REST = 0.55
+    FINAL_P2_START_REST = 0.65
+    FINAL_P2_QUAKE_WINDUP_S = 1.15
+    FINAL_P2_QUAKE_RECOVER_S = 0.80
+    FINAL_P2_RUSH_COOLDOWN = 9.5
+    FINAL_P2_RUSH_CHASE_SPEED = 400.0
+    FINAL_P2_RUSH_CHASE_ACCEL = 135.0
+    FINAL_P2_RUSH_CHASE_MAX_SPEED = 680.0
+    FINAL_P2_RUSH_MAX_CHASE_S = 5.2
+    FINAL_P2_CHASE_SPEED = 165.0
+    FINAL_P3_PULL_SPEED = 490.0
+    FINAL_P3_PULL_ACCEL = 200.0
+    FINAL_P3_PULL_MAX_SPEED = 820.0
+    FINAL_P3_ACTION_REST = 0.35
+    FINAL_P3_START_REST = 0.45
+    FINAL_P3_FIRST_CD = 0.65
+    FINAL_P3_CAST_CD = 0.88
+    FINAL_P3_WEAK_RATE = 0.42
+    FINAL_P3_DAMAGE_SCALE = 1.20
+    FINAL_P3_WINDUP_SCALE = 1.10
     FINAL_P3_SUMMON_COUNT = 3
-    FINAL_REFILL_HEAL_RATE = 14.0
+    FINAL_REFILL_HEAL_RATE = 48.0
+    FINAL_REFILL_PCT_P2 = 0.038
+    FINAL_REFILL_PCT_P3 = 0.050
     FINAL_MARK_COLLISION_TIME = 0.45
     # P1 投影→扫描→召唤标记 的演出时间（A 的状态时钟）。
     FINAL_P1_PROJECTION_S = 1.35
     FINAL_P1_SUMMON_S = 1.20
     # P3 弹幕与技能参数。
-    FINAL_P3_PULSE_WINDUP_S = 0.35
-    FINAL_P3_PULSE_SHOTS = 24
-    FINAL_P3_PULSE_INTERVAL_S = 0.15
-    FINAL_P3_PULSE_SPEED = 660.0
-    FINAL_P3_PULSE_DAMAGE = 4.0
+    FINAL_P3_PULSE_WINDUP_S = 0.30
+    FINAL_P3_PULSE_SHOTS = 28
+    FINAL_P3_PULSE_INTERVAL_S = 0.13
+    FINAL_P3_PULSE_SPEED = 700.0
+    FINAL_P3_PULSE_DAMAGE = 5.5
     FINAL_P3_FOOTPRINT_COUNT = 6
     FINAL_P3_FOOTPRINT_GAP_S = 0.38
     FINAL_P3_FOOTPRINT_DELAY_S = 0.85
@@ -85,6 +87,24 @@ class FinalBossMixin:
     # ------------------------------------------------------------ 构建 / 转场
     def final_pos(self, p):
         return PLAY.x + float(p[0]) * PLAY.w, PLAY.y + float(p[1]) * PLAY.h
+
+    def final_mark_unit_hp(self, mark):
+        """返回单个标记 1 格耐久对应的真实 HP（随正式局 mark_scale 等比缩放）。"""
+        if mark is None:
+            return 100.0
+        role = mark.data.get("final_role")
+        units = max(1, int(FINAL_MARK_UNITS.get(role, 1) or 1))
+        max_hp = float(getattr(mark, "max_hp", 0.0) or FINAL_MARK_MAX_HP.get(role, 100.0))
+        return max(1.0, max_hp / float(units))
+
+    def final_refill_heal_rate(self, boss=None, phase=None):
+        """连接回血标记时的实时每秒回血量：按 Boss 最大血量百分比大幅提升（P2 3.8%/s，P3 5.0%/s）。"""
+        boss = boss or getattr(self, "final_boss", None)
+        phase = phase or (self.final_state.phase if getattr(self, "final_state", None) else FINAL_PHASE_SWEEP)
+        max_hp = float(getattr(boss, "max_hp", 0.0) or 0.0)
+        pct = self.FINAL_REFILL_PCT_P3 if phase == FINAL_PHASE_COMPACT else self.FINAL_REFILL_PCT_P2
+        base = self.FINAL_REFILL_HEAL_RATE * (1.25 if phase == FINAL_PHASE_COMPACT else 1.0)
+        return max(base, max_hp * pct)
 
     def final_sync_mark_states(self):
         """把 node.data 中的 HUD 字段同步到稳定的 FinalMarkState。"""
@@ -242,15 +262,24 @@ class FinalBossMixin:
         self.final_cursor = cursor
         self.final_state.cursor_id = str(cursor.uid)
         echo_cfg = cfg.get("echo", {})
-        ratio = float(echo_cfg.get("hp_ratio", 0.35))
-        for i, rec in enumerate(self.run.final_debt.echo_candidates()):
+        ratio = float(echo_cfg.get("hp_ratio", 0.45))
+        hp_scale = self.enemy_hp_scale() if hasattr(self, "enemy_hp_scale") else 1.0
+        cands = self.run.final_debt.echo_candidates(rng=self.run.rng)
+        total_echoes = len(cands)
+        cols = min(5, max(1, total_echoes))
+        for i, rec in enumerate(cands):
             kind = rec.kind
             if kind not in NODE_COLOR or kind in ("ROOT",):
                 continue
             base_hp = float(DEFAULT_HP.get(kind, 40.0))
-            hp = max(1.0, base_hp * ratio)
-            ex = PLAY.x + (0.22 + 0.16 * (i % 4)) * PLAY.w
-            ey = PLAY.y + (0.58 + 0.12 * (i // 4)) * PLAY.h
+            hp = max(1.0, round(base_hp * ratio * max(1.0, hp_scale * 0.72)))
+            row = i // cols
+            col_idx = i % cols
+            row_count = min(cols, total_echoes - row * cols)
+            span = 0.66 if row_count > 1 else 0.0
+            frac_x = 0.50 if row_count <= 1 else (0.17 + span * (col_idx / float(row_count - 1)))
+            ex = PLAY.x + frac_x * PLAY.w
+            ey = PLAY.y + (0.50 + 0.14 * row) * PLAY.h
             node = Node(kind, ex, ey, "ECHO.%s.%d" % (kind, i + 1),
                         hp=hp, r=ws(24))
             if kind in ("RUNNER",):
@@ -307,6 +336,9 @@ class FinalBossMixin:
         boss.collectible = False
         boss.name = "梁文峰"
         b_scale = self.boss_hp_scale() if hasattr(self, "boss_hp_scale") else 1.0
+        # 正式远征最终守卫专属加强：全面拉高梁文峰三阶段血量，防止成型构筑秒杀
+        if b_scale > 1.0:
+            b_scale = min(56.0, b_scale * 1.65)
         boss.hp = boss.max_hp = float(round(float(cfg["boss"]["hp"]) * b_scale))
         boss.r = ws(cfg["boss"]["radius_design"])
         boss.x, boss.y = self.final_pos(cfg["boss"]["p"])
@@ -390,7 +422,8 @@ class FinalBossMixin:
         self.final_pull_edge = None
         boss.data.pop("final_warning", None)
         self.final_state.warning = {}
-        mark_scale = min(4.5, self.boss_hp_scale()) if hasattr(self, "boss_hp_scale") else 1.0
+        b_scale = self.boss_hp_scale() if hasattr(self, "boss_hp_scale") else 1.0
+        mark_scale = (min(16.0, b_scale * 1.15) if b_scale > 1.0 else 1.0)
         for slot, mark in self.final_marks.items():
             mark.hp = mark.max_hp = float(round(float(FINAL_MARK_MAX_HP[mark.data["final_role"]]) * mark_scale))
             mark.hostile = True
@@ -759,9 +792,12 @@ class FinalBossMixin:
                 slot = mark.data.get("final_slot")
                 if slot in self.final_state.marks:
                     self.final_state.marks[slot].linked = False
-                mark.hp = max(0.0, mark.hp - 100.0)
+                unit_hp = self.final_mark_unit_hp(mark)
+                mark.hp = max(0.0, mark.hp - unit_hp)
                 mark.data["final_hp"] = mark.hp
                 mark.data["final_mark_iframe"] = 0.35
+                if slot in self.final_state.marks:
+                    self.final_state.marks[slot].hp = mark.hp
                 if mark.hp <= 0:
                     self.kill_node(mark, source="cut")
 
@@ -821,8 +857,8 @@ class FinalBossMixin:
     def final_p2_update(self, dt):
         boss = self.final_boss
         if self.final_mark_linked("REFILL"):
-            boss.hp = min(boss.max_hp,
-                          boss.hp + self.FINAL_REFILL_HEAL_RATE * dt)
+            heal_rate = self.final_refill_heal_rate(boss, FINAL_PHASE_SWEEP)
+            boss.hp = min(boss.max_hp, boss.hp + heal_rate * dt)
         mark = self.final_mark_by_role("SHORT_SPAWN")
         if mark is not None and self.graph.between(boss, mark, STRONG):
             t = mark.data.get("final_short_t", 1.0) - dt
@@ -836,8 +872,8 @@ class FinalBossMixin:
     def final_p3_update(self, dt):
         boss = self.final_boss
         if self.final_refill_alive() and self.final_mark_linked("REFILL"):
-            boss.hp = min(boss.max_hp,
-                          boss.hp + self.FINAL_REFILL_HEAL_RATE * dt)
+            heal_rate = self.final_refill_heal_rate(boss, FINAL_PHASE_COMPACT)
+            boss.hp = min(boss.max_hp, boss.hp + heal_rate * dt)
         mark = self.final_mark_by_role("SHORT_SPAWN")
         if mark is not None and self.graph.between(boss, mark, STRONG):
             t = mark.data.get("final_short_t", 1.0) - dt
@@ -857,10 +893,11 @@ class FinalBossMixin:
         # 回填协议：回血标记最后 1 格时，连接完整则补 1 格；CUT 即撤。
         refill = self.final_mark_by_role("REFILL")
         if refill is not None:
+            refill_unit = self.final_mark_unit_hp(refill)
             if (refill.data.get("final_refill_protocol", 0.0) > 0
                     and not self.graph.between(boss, refill, STRONG)):
                 refill.data["final_refill_protocol"] = 0.0
-            if (refill.hp <= 100.0 and not refill.data.get("final_refill_used")
+            if (refill.hp <= refill_unit and not refill.data.get("final_refill_used")
                     and refill.data.get("final_refill_protocol", 0.0) <= 0
                     and self.graph.between(boss, refill, STRONG)):
                 refill.data["final_refill_protocol"] = 1.0
@@ -869,7 +906,7 @@ class FinalBossMixin:
                 t -= dt
                 if t <= 0:
                     if self.graph.between(boss, refill, STRONG):
-                        refill.hp = min(refill.max_hp, refill.hp + 100.0)
+                        refill.hp = min(refill.max_hp, refill.hp + refill_unit)
                         refill.data["final_refill_used"] = True
                         refill.data["final_hp"] = refill.hp
                         self.final_state.marks["top"].hp = refill.hp
@@ -1521,7 +1558,7 @@ class FinalBossMixin:
             refill = self.final_mark_by_role("REFILL")
             return bool(
                 refill is not None and refill.alive
-                and refill.hp <= 100.0
+                and refill.hp <= self.final_mark_unit_hp(refill)
                 and not refill.data.get("final_refill_used")
                 and refill.data.get("final_refill_protocol", 0.0) <= 0.0
                 and self.graph.between(boss, refill, STRONG))
@@ -1813,7 +1850,7 @@ class FinalBossMixin:
             })
         elif key == "refill_protocol":
             refill = self.final_mark_by_role("REFILL")
-            if (refill is not None and refill.hp <= 100.0
+            if (refill is not None and refill.hp <= self.final_mark_unit_hp(refill)
                     and not refill.data.get("final_refill_used")
                     and self.graph.between(boss, refill, STRONG)):
                 refill.data["final_refill_protocol"] = 1.0

@@ -69,7 +69,7 @@ FINAL_MARK_LAYOUT = {
 FINAL_BOSS_DEFAULT_POS = (0.50, 0.53)
 FINAL_CURSOR_DEFAULT_POS = (0.50, 0.82)
 
-FINAL_ECHO_CAPS = {"normal": 2, "elite": 1}
+FINAL_ECHO_CAPS = {"normal": 6, "elite": 4}
 
 # P1 阶段 Boss 投影不可选中/不可伤害；这些标志供 B 读取，A 实现负责写入。
 FINAL_BOSS_DATA_KEYS = (
@@ -288,16 +288,23 @@ class FinalDebt:
         return sum(1 for r in self.records
                    if not r.cleared and r.echo_allowed)
 
-    def echo_candidates(self, normal_limit=None, elite_limit=None):
-        """返回回声候选：精英优先，普通最多2，精英最多1。"""
+    def echo_candidates(self, normal_limit=None, elite_limit=None, rng=None):
+        """返回回声候选：优先挑选「伤害击杀未断链回收」的被标记敌人，其次补未访问债务；按局内随机顺序抽取避免每次固定。"""
         if normal_limit is None:
             normal_limit = FINAL_ECHO_CAPS["normal"]
         if elite_limit is None:
             elite_limit = FINAL_ECHO_CAPS["elite"]
         pool = [r for r in self.records
                 if not r.cleared and r.echo_allowed]
-        elites = [r for r in pool if r.elite][:max(0, int(elite_limit))]
-        normals = [r for r in pool if not r.elite][:max(0, int(normal_limit))]
+        # 优先度：真正被玩家伤害击杀（未通过断链回收）的债务 > 未访问节点的债务
+        dmg_killed = [r for r in pool if r.source == FINAL_DEBT_DAMAGE_KILLED]
+        unvisited = [r for r in pool if r.source != FINAL_DEBT_DAMAGE_KILLED]
+        if rng is not None:
+            rng.shuffle(dmg_killed)
+            rng.shuffle(unvisited)
+        ordered = dmg_killed + unvisited
+        elites = [r for r in ordered if r.elite][:max(0, int(elite_limit))]
+        normals = [r for r in ordered if not r.elite][:max(0, int(normal_limit))]
         return elites + normals
 
     def snapshot(self):

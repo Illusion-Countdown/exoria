@@ -74,12 +74,12 @@ class RoomMutatorMixin:
         self.mutator_dmg_mult = 1.0
         room = self.room or {}
         code = str(room.get("code") or "")
-        if room.get("boss") or room.get("tutorial"):
-            return
-        # 非战斗特殊玩法关卡（弹幕生存 / 协议信标解密）独立接管房间逻辑，不叠加常规异象
+        # 非战斗特殊玩法关卡（弹幕生存 / 协议信标解密）独立接管房间逻辑，不叠加常规异象（教学特殊关也支持）
         special_mode = str(room.get("special_mode") or "").strip().upper()
         if special_mode in ("BULLET_DODGE", "BEACON_PUZZLE"):
             self._init_special_trial(special_mode, room)
+            return
+        if room.get("boss") or room.get("tutorial"):
             return
         if not code.startswith(("l1_", "l2_")):
             return

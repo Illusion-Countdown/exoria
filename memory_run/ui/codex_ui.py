@@ -61,7 +61,13 @@ def _wrap(s, size, maxw, mono=False):
     return lines
 
 
-def _draw_wrap(dst, s, pos, size, color, maxw, lh=None, bold=False):
+def _draw_wrap(dst, s, pos, size, color, maxw, lh=None, bold=False, rich=True):
+    if rich:
+        from memory_run.ui import rich_text
+        return rich_text.draw_rich_wrap(
+            dst, s, pos, size, color, maxw, lh=lh or (size + 6),
+            bold=bold, accent=_AMBER, blit_fn=blit_text,
+        )
     lines = _wrap(s, size, maxw)
     lh = lh or size + 6
     for i, line in enumerate(lines):

@@ -426,6 +426,118 @@ def test_level_system_and_roguelike_dimensions():
     print("[ok] 15 级基础属性等级体系 + 洗回次数 + 6 枚高肉鸽维度插件验证通过")
 
 
+def test_onboarding_bugfixes_and_qol():
+    import tempfile
+    from pathlib import Path
+    from memory_run.content import content_pools as cp
+    from memory_run.content import expanded_maps as em
+    from memory_run.content.manual_catalog import entry_for_id
+    from memory_run.run import mapsave
+    from memory_run.run import plugin_runtime as pr
+    from memory_run.run.mapstate import MapState
+    from memory_run.run.runtime_flow import RuntimeSession
+    from memory_run.ui import loss_popup, rich_text
+    from memory_run.ui.app import App
+    from memory_run.ui.warehouse import WarehouseScene
+
+    # 1. 语义富文本高亮 + 新增规则手册词条 + 第 4 课局外速览
+    spans = rich_text.split_rich_spans("按住【左键】剪断 STRONG 线，躲开坏死弹保护画质", (255, 255, 255))
+    assert any(bold for _t, _c, bold in spans)
+    for mid in ("NECRO_CELLS", "STAT_LEVELS", "LOSS_AND_SYNTH"):
+        assert entry_for_id(mid) is not None, mid
+    app_tut = App(headless=True)
+    app_tut.start_tutorial_stage(3)
+    app_tut.draw()
+    assert app_tut.tutorial_ui.get("choices")
+
+    # 2. 撕毁/移除弹窗绘制与套装合成触发 record_loss
+    r_loss = RunState(seed=91, deck_keys=["CUT", "STRIKE"])
+    for pid in ("PLG_INLINE_CACHE", "PLG_REDUNDANT_COPY", "PLG_PARITY_BIT"):
+        assert pr.install_plugin(r_loss, pid)["ok"]
+    notice = r_loss.pop_loss_notice()
+    assert notice is not None and notice["kind"] == "synth"
+    ui_pop = loss_popup.draw_loss_popup(SCREEN, notice, 0.3, queue_left=0)
+    assert "confirm" in ui_pop
+
+    # 3. PLG_MEMORY_COMPRESS 战中缩格后，战后完整恢复网格尺寸与被挤出的卡牌
+    lv_norm = next(lv for lv in load_levels() if lv.get("code") == "l1_01_c1l")
+    r_comp = RunState(level=lv_norm, seed=92, deck_keys=["CUT", "STRIKE", "SHIELD", "ECC", "HEAL"])
+    for c in list(r_comp.deck.vault):
+        if r_comp.deck.grid.auto_place(c):
+            r_comp.deck.vault.remove(c)
+    before_placed = len(r_comp.deck.grid.all_cards())
+    before_dims = (r_comp.deck.grid.w, r_comp.deck.grid.h)
+    assert pr.install_plugin(r_comp, "PLG_MEMORY_COMPRESS")["ok"]
+    b_comp = create_battle(r_comp)
+    assert b_comp.deck.grid.w * b_comp.deck.grid.h < before_dims[0] * before_dims[1]
+    b_comp.plugin_end_battle()
+    assert (r_comp.deck.grid.w, r_comp.deck.grid.h) == before_dims
+    assert len(r_comp.deck.grid.all_cards()) == before_placed
+
+    # 4. 自动巡航芯（PLG_UNATTENDED）真正接管移动且禁用冲刺
+    r_auto = RunState(level=lv_norm, seed=93, deck_keys=["CUT"])
+    assert pr.install_plugin(r_auto, "PLG_UNATTENDED")["ok"]
+    b_auto = create_battle(r_auto)
+    b_auto.state = "playing"
+    b_auto.intro_t = 0.0
+    y0 = b_auto.player_node.y
+    for _ in range(15):
+        b_auto.update_player(0.05, {"mvx": 0, "mvy": 0, "dash": True})
+    assert abs(b_auto.player_node.y - y0) > 12.0, "自动巡航芯应自主移动"
+    assert b_auto.dash_cd == 0.0, "自动巡航芯应禁用手动冲刺"
+
+    # 5. PLG_MEM_DEFRAG 已改为自动触发（坏死格 >=2 自动修 2 格 + 20 盾）
+    r_def = RunState(level=lv_norm, seed=94, deck_keys=["CUT"])
+    assert pr.install_plugin(r_def, "PLG_MEM_DEFRAG")["ok"]
+    r_def.deck.grid.dead.update({(3, 3), (3, 4)})
+    b_def = create_battle(r_def)
+    b_def.state = "playing"
+    b_def.intro_t = 0.0
+    b_def.plugin_tick(0.1)
+    assert len(r_def.deck.grid.dead) == 0 and b_def.player_shield >= 20.0
+
+    # 6. 事件未选前保存退出，读档后直接恢复该事件会话
+    mdata = em.generate(17, "runtime")
+    mstate = MapState(mdata)
+    ev_id = cp.event_ids(layer="runtime")[0]
+    ev_content = cp.get_event(ev_id)
+    app_sv = App(headless=True)
+    app_sv.run = RunState(seed=17, deck_keys=["CUT"])
+    app_sv.map_state = mstate
+    app_sv.runtime_session = RuntimeSession("c_ev", "event", ev_content, skip_dialogue=True)
+    app_sv.state = "runtime_room"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        p = Path(tmpdir) / "save.json"
+        mapsave.save_session(
+            mstate, seed=17, layer_index=0, run=mapsave.capture_run(app_sv.run),
+            path=p, pending_room=app_sv.runtime_session.to_dict(),
+        )
+        app_ld = App(headless=True)
+        assert app_ld.load_map_session(path=p)
+        assert app_ld.state == "runtime_room" and app_ld.runtime_session is not None
+        assert app_ld.runtime_session.commit_id == "c_ev"
+
+    # 7. 指定坏死格精准修复 + 插件先入背包流（plugins_to_vault_first）
+    r_rep = RunState(seed=95, deck_keys=["CUT"])
+    r_rep.shards = 10
+    r_rep.deck.grid.dead = {(0, 4), (3, 4)}
+    wh = WarehouseScene(r_rep, girl_id="deepseek")
+    wh.draw(SCREEN, 0.2, (1280, 720))
+    assert wh.toggle_repair_mode() is True
+    wh.draw(SCREEN, 0.2, (1280, 720))
+    target_rect = next(rect for rect, rc in wh._dead_cell_rects if rc == (0, 4))
+    wh.click(target_rect.center, 1)
+    assert wh.last_repair_ok is True and (0, 4) not in r_rep.deck.grid.dead and (3, 4) in r_rep.deck.grid.dead
+
+    r_vault = RunState(seed=96, deck_keys=["CUT"])
+    r_vault.plugins_to_vault_first = True
+    res_g = pr.grant_plugin(r_vault, plugin_id="PLG_RARE_RADAR")
+    assert res_g["ok"] and res_g.get("vaulted") == "PLG_RARE_RADAR"
+    assert "PLG_RARE_RADAR" in r_vault.plugin_vault and "PLG_RARE_RADAR" not in r_vault.plugins
+    assert r_vault.needs_prep_redirect is True
+    print("[ok] 新手引导/富文本/撕毁弹窗/缩格还原/自动巡航/自动修格/事件断点续存/指定修格/插件背包全量通过")
+
+
 def main():
     test_randomness_across_seeds()
     test_all_six_mutators()
@@ -434,6 +546,7 @@ def main():
     test_quality_formula_and_nonnegative_work()
     test_special_gameplay_levels_and_roguelike_scaling()
     test_level_system_and_roguelike_dimensions()
+    test_onboarding_bugfixes_and_qol()
     print("MUTATOR AND PERF OK")
     return 0
 

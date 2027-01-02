@@ -50,18 +50,32 @@ def _rarity_cn(value):
         return ""
 
 
+_SOFT_ZONE_CACHE = {}
+
+
 def _soft_zone(screen, rect, accent, alpha=148, top_accent=True):
-    """去框化的半透明轻玻璃分区：极弱顶线 + 柔暗玻璃底，不堆砌厚重矩形边框。"""
-    s = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-    pygame.draw.rect(s, (7, 14, 24, alpha), s.get_rect(), border_radius=22)
-    pygame.draw.rect(s, dim(accent, 0.28) + (96,), s.get_rect(), 1, border_radius=22)
-    if top_accent:
-        lw = max(40, rect.w - 84)
-        for lx in range(lw):
-            frac = 1.0 - abs((lx / float(max(1, lw - 1))) * 2.0 - 1.0)
-            a = int(165 * (frac ** 1.35))
-            s.set_at((42 + lx, 1), accent + (a,))
-            s.set_at((42 + lx, 2), accent + (a // 2,))
+    """去框化的半透明轻玻璃分区：缓存成单张透明 Surface，避免每帧分配大图与逐像素 set_at。"""
+    key = (int(rect.w), int(rect.h), tuple(accent[:3]), int(alpha), bool(top_accent))
+    s = _SOFT_ZONE_CACHE.get(key)
+    if s is None:
+        if len(_SOFT_ZONE_CACHE) >= 48:
+            _SOFT_ZONE_CACHE.clear()
+        s = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
+        pygame.draw.rect(s, (7, 14, 24, alpha), s.get_rect(), border_radius=22)
+        pygame.draw.rect(s, dim(accent, 0.28) + (96,), s.get_rect(), 1, border_radius=22)
+        if top_accent:
+            lw = max(40, rect.w - 84)
+            for lx in range(lw):
+                frac = 1.0 - abs((lx / float(max(1, lw - 1))) * 2.0 - 1.0)
+                a = int(165 * (frac ** 1.35))
+                s.set_at((42 + lx, 1), accent + (a,))
+                s.set_at((42 + lx, 2), accent + (a // 2,))
+        if pygame.display.get_surface() is not None:
+            try:
+                s = s.convert_alpha()
+            except Exception:
+                pass
+        _SOFT_ZONE_CACHE[key] = s
     screen.blit(s, rect.topleft)
 
 
@@ -105,6 +119,10 @@ class WarehouseScene:
         self._last_tooltip_rect = None
         self.last_merge_ok = False
         self.last_sell_ok = False
+        self.repair_mode = False
+        self.last_repair_ok = False
+        self._dead_cell_rects = []
+        self._auto_rect = pygame.Rect(0, 0, 0, 0)
         # 边缘拖拽红光回收热区（默认底部边缘，同时支持左右边缘拖出回收）
         self._sell_rect = pygame.Rect(680, H - 138, 1200, 138)
         self.vault_page = 0
@@ -175,6 +193,10 @@ class WarehouseScene:
         self._msg = str(s or "")
 
     def key(self, keycode):
+        if self.repair_mode and keycode == pygame.K_ESCAPE:
+            self.repair_mode = False
+            self.say("已退出指定修格模式")
+            return
         if self.held_plugin is not None:
             if keycode == pygame.K_ESCAPE:
                 self._return_held_plugin()
@@ -342,9 +364,56 @@ class WarehouseScene:
                 return kind
         return None
 
+    def _pick_dead_cell(self, pos):
+        for rect, rc in getattr(self, "_dead_cell_rects", ()):
+            if rect.collidepoint(pos):
+                return rc
+        return None
+
+    def toggle_repair_mode(self):
+        """切换「点击指定坏死格精准修复」模式。"""
+        if self.repair_mode:
+            self.repair_mode = False
+            self.say("已退出点选修格模式")
+            return False
+        if not self.run.deck.grid.dead:
+            self.say("当前没有坏死格需要修复")
+            return False
+        if int(getattr(self.run, "shards", 0) or 0) < 2:
+            self.say("碎片不足：修复 1 个坏死格需要 ◆2 碎片")
+            return False
+        self.repair_mode = True
+        self.say("点选修格模式已开启：直接点击左侧网格中任意红色坏死格即可精准修复（◆2/格）")
+        return True
+
     def click(self, pos, button=1):
         self.mouse = pos
         self.last_sell_ok = False
+        self.last_repair_ok = False
+        if self.repair_mode:
+            if button == 3:
+                self.repair_mode = False
+                self.say("已退出点选修格模式")
+                return
+            rc = self._pick_dead_cell(pos)
+            if rc is not None:
+                ok = self.run.repair_dead_cell(rc, cost_per=2)
+                if ok:
+                    self.last_repair_ok = True
+                    rem = len(self.run.deck.grid.dead)
+                    if rem <= 0 or int(self.run.shards) < 2:
+                        self.repair_mode = False
+                        self.say("已精准修复坏死格 (%d,%d)！（剩余坏死格 %d）" % (rc[0] + 1, rc[1] + 1, rem))
+                    else:
+                        self.say("已精准修复坏死格 (%d,%d)！可继续点击其他坏死格或按 ESC 退出" % (rc[0] + 1, rc[1] + 1))
+                else:
+                    self.repair_mode = False
+                    self.say("碎片不足或该格已修复")
+                return
+            # 点到网格外取消修格模式，方便顺手切回拖拽
+            self.repair_mode = False
+            self.say("已退出点选修格模式")
+            return
         if self.held_plugin is not None:
             if button == 3:
                 self._return_held_plugin()
@@ -381,6 +450,8 @@ class WarehouseScene:
                 self._source_index = self.run.deck.vault.index(card)
                 self._source_rot = card.rot
                 self.run.deck.vault.remove(card)
+            if hasattr(self.run, "new_card_uids") and isinstance(self.run.new_card_uids, set):
+                self.run.new_card_uids.discard(card.uid)
             self.held = card
             self._origin = "vault"
             self.selected_uid = card.uid
@@ -506,6 +577,10 @@ class WarehouseScene:
         self.mouse = pos
         self.last_merge_ok = False
         self.last_sell_ok = False
+        self.repair_mode = False
+        self.last_repair_ok = False
+        self._dead_cell_rects = []
+        self._auto_rect = pygame.Rect(0, 0, 0, 0)
         if self.held_plugin is not None:
             hp = self.held_plugin
             pid = hp["id"]
@@ -524,19 +599,23 @@ class WarehouseScene:
                 self.say("已回收插件「%s」，获得 +%d 碎片！" % (hp["name"], got))
                 return
             if self._plugin_rect.collidepoint(pos):
-                cap = max(1, int(getattr(self.run, "plugin_capacity", 3) or 3))
-                if len(self.run.plugins) < cap:
-                    self.run.plugins.append(pid)
+                res = pr.install_plugin(self.run, pid)
+                if res.get("ok"):
                     self.held_plugin = None
+                    if hasattr(self.run, "new_plugin_ids") and isinstance(self.run.new_plugin_ids, set):
+                        self.run.new_plugin_ids.discard(pid)
                     try:
                         from memory_run.platform import audio
-                        audio.play("place")
+                        audio.play("merge_up" if res.get("synthesized") else "place")
                     except Exception:
                         pass
-                    self.say("已装入插件「%s」" % hp["name"])
+                    if res.get("synthesized"):
+                        self.say("三件套集齐！已自动合成为终极插件「守护进程」！")
+                    else:
+                        self.say("已装入插件「%s」" % hp["name"])
                     return
                 self._return_held_plugin()
-                self.say("插件栏已满（%d/%d），请先拖出旧插件再装入" % (len(self.run.plugins), cap))
+                self.say(res.get("reason") or "插件栏已满，请先拖出旧插件再装入")
                 return
             if self._warehouse_rect.collidepoint(pos) or self._item_bay_rect.collidepoint(pos):
                 pv = getattr(self.run, "plugin_vault", None)
@@ -690,20 +769,33 @@ class WarehouseScene:
         gy = y + 114
         self._grid_origin = (gx, gy)
 
+        self._dead_cell_rects = []
+        m_cur = self._cur_mouse()
         for rr in range(g.h):
             for cc in range(g.w):
                 rx = gx + cc * (cell + gap)
                 ry = gy + rr * (cell + gap)
                 box = pygame.Rect(rx, ry, cell, cell)
                 if (rr, cc) in g.dead:
-                    panel(screen, box, fill=(34, 17, 21), line=(154, 68, 64), radius=11, width=2, alpha=245)
-                    pygame.draw.line(screen, (255, 125, 106), (rx + cell * .30, ry + cell * .30),
-                                     (rx + cell * .70, ry + cell * .70), 2)
-                    pygame.draw.line(screen, (255, 125, 106), (rx + cell * .70, ry + cell * .30),
-                                     (rx + cell * .30, ry + cell * .70), 2)
-                    if cell >= 58:
-                        blit_text(screen, "坏死", (box.centerx, box.bottom - 12), 11, (255, 156, 138),
-                                  bold=True, anchor="center")
+                    self._dead_cell_rects.append((box, (rr, cc)))
+                    if self.repair_mode:
+                        hov_d = m_cur is not None and box.collidepoint(m_cur)
+                        pulse = 0.65 + 0.35 * math.sin(self._t * 7.0)
+                        hl_col = (110, 246, 186) if hov_d else (int(90 + 60 * pulse), int(218 + 30 * pulse), int(164 + 30 * pulse))
+                        panel(screen, box, fill=(22, 54, 42) if hov_d else (38, 22, 28),
+                              line=hl_col, radius=11, width=3 if hov_d else 2, alpha=248)
+                        pygame.draw.circle(screen, hl_col, box.center, max(8, cell // 4), 2)
+                        blit_text(screen, "点击修" if hov_d else "选格修",
+                                  (box.centerx, box.bottom - 13), 11, hl_col, bold=True, anchor="center")
+                    else:
+                        panel(screen, box, fill=(44, 15, 22), line=(214, 72, 92), radius=11, width=2, alpha=245)
+                        pygame.draw.line(screen, (255, 112, 128), (rx + cell * .28, ry + cell * .28),
+                                         (rx + cell * .72, ry + cell * .72), 3)
+                        pygame.draw.line(screen, (255, 112, 128), (rx + cell * .72, ry + cell * .28),
+                                         (rx + cell * .28, ry + cell * .72), 3)
+                        if cell >= 58:
+                            blit_text(screen, "坏死", (box.centerx, box.bottom - 12), 11, (255, 156, 146),
+                                      bold=True, anchor="center")
                 elif g.at(rr, cc) is None:
                     panel(screen, box, fill=(9, 20, 32), line=(42, 74, 94), radius=11, width=1, alpha=215)
                     cx, cy = box.center
@@ -752,7 +844,7 @@ class WarehouseScene:
             blit_text(screen, value, (x + w - 32, yy), 15, col, bold=True, mono=True, anchor="midright")
             yy += 46
 
-        # 紧贴内存网格正下方的维护操作条：「修复坏死格」与「免费合成 ++」就手直达
+        # 紧贴内存网格正下方的维护操作条：「指定修复坏死格」与「免费合成 ++」就手直达
         act_y = y + h - 104
         act_h = 76
         gap_b = 18
@@ -764,16 +856,17 @@ class WarehouseScene:
         dead_n = len(g.dead)
         can_rep = dead_n > 0 and run.shards >= 2
         rhov = repair.collidepoint(m)
-        r_col = (114, 224, 178) if can_rep else (90, 116, 132)
+        r_col = (114, 246, 188) if self.repair_mode else ((114, 224, 178) if can_rep else (90, 116, 132))
         panel(screen, repair,
-              fill=mix((10, 22, 32), r_col, 0.24 if (rhov and can_rep) else (0.10 if can_rep else 0.03)),
-              line=r_col if can_rep else dim(r_col, 0.48), radius=16,
-              width=2 if (rhov and can_rep) else 1, alpha=232)
-        blit_text(screen, "修复坏死格", (repair.x + 24, repair.centery - 11), 19,
-                  (240, 250, 245) if can_rep else (138, 160, 174), bold=True, anchor="midleft")
-        blit_text(screen, "◆2/格 · 当前坏死 %d" % dead_n,
+              fill=mix((10, 22, 32), r_col, 0.34 if self.repair_mode else (0.24 if (rhov and can_rep) else (0.10 if can_rep else 0.03))),
+              line=r_col if (can_rep or self.repair_mode) else dim(r_col, 0.48), radius=16,
+              width=3 if self.repair_mode else (2 if (rhov and can_rep) else 1), alpha=236)
+        blit_text(screen, "点选坏死格中…" if self.repair_mode else "指定修复坏死格",
+                  (repair.x + 24, repair.centery - 11), 19,
+                  (240, 255, 246) if (can_rep or self.repair_mode) else (138, 160, 174), bold=True, anchor="midleft")
+        blit_text(screen, "点击红格修 / 再点取消" if self.repair_mode else ("◆2/格 · 当前坏死 %d" % dead_n),
                   (repair.x + 24, repair.centery + 15), 13,
-                  (146, 214, 184) if can_rep else (106, 128, 142), anchor="midleft")
+                  (164, 246, 206) if (can_rep or self.repair_mode) else (106, 128, 142), anchor="midleft")
         blit_text(screen, "REPAIR", (repair.right - 20, repair.centery), 12,
                   dim(r_col, 0.85), mono=True, bold=True, anchor="midright")
 
@@ -933,6 +1026,10 @@ class WarehouseScene:
                 selected=(card is current),
                 hover=(hov or merge_hint),
             )
+            if card.uid in (getattr(self.run, "new_card_uids", None) or ()):
+                nb = pygame.Rect(draw_r.right - 60, draw_r.y + 8, 52, 22)
+                panel(screen, nb, fill=(58, 42, 12), line=(255, 214, 108), radius=10, width=1, alpha=245)
+                blit_text(screen, "NEW", nb.center, 11, (255, 228, 132), bold=True, mono=True, anchor="center")
             if merge_hint or idle_merge:
                 badge_r = pygame.Rect(draw_r.centerx - 56, draw_r.y + 8, 112, 24)
                 panel(screen, badge_r, fill=(52, 42, 14), line=(255, 214, 112),
@@ -1073,6 +1170,10 @@ class WarehouseScene:
                 blit_text(screen, "回收 +◆%d" % sell, (draw_r.centerx, draw_r.bottom - 22),
                           14 if cw >= 115 else 12, (255, 214, 128) if hov else dim(col, 0.90),
                           bold=True, anchor="center")
+                if pid in (getattr(self.run, "new_plugin_ids", None) or ()):
+                    nb = pygame.Rect(draw_r.right - 56, draw_r.y + 8, 48, 20)
+                    panel(screen, nb, fill=(58, 42, 12), line=(255, 214, 108), radius=9, width=1, alpha=245)
+                    blit_text(screen, "NEW", nb.center, 10, (255, 228, 132), bold=True, mono=True, anchor="center")
                 continue
             kind = payload
             meta = self._ITEM_META[kind]

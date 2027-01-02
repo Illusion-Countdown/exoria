@@ -52,11 +52,11 @@
       ]}]
     },
     {
-      "id": "PLG_MEM_DEFRAG", "name": "战中修格器", "en": "FIELD REPAIR", "rarity": 2, "price": 9,
+      "id": "PLG_MEM_DEFRAG", "name": "战中修格器", "en": "AUTO DEFRAG", "rarity": 2, "price": 9,
       "archetype": "quality",
       "origin": "容器温室 · 桑德",
-      "desc": "战斗内点击：立刻修复 2 个坏死格并获得 20 点护盾；代价：下张牌消耗 +1。每场 1 次，配合烧格牌极佳。",
-      "triggers": [{"type": "active", "scene": "battle", "uses": {"max": 1, "per": "battle"}, "effects": [
+      "desc": "战斗中当坏死格 ≥2 时自动触发：立刻修复 2 个坏死格并获得 20 点护盾；代价：下张牌消耗 +1。每场 1 次，全自动无需点击。",
+      "triggers": [{"type": "condition", "when": {"dead_cells": {"gte": 2}}, "uses": {"max": 1, "per": "battle"}, "effects": [
         {"type": "repair_dead", "count": 2},
         {"type": "grant_shield", "amount": 20, "dur": 6.0},
         {"type": "buff", "stat": "card_work_cost", "op": "add", "value": 1, "stack_max": 1, "consume_on": "BATTLE_CARD_CAST"}

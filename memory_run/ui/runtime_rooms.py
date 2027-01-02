@@ -348,9 +348,7 @@ def _stage_bg(screen, run, accent, t, content=None):
         layer = str((getattr(run.map, "data", None) or {}).get("layer") or "runtime")
     from .branch_art import district, setting
     screen.blit(district(setting(content,accent==PUNISH_COLOR)) or R.background(layer),(0,0))
-    veil = pygame.Surface((W, H), pygame.SRCALPHA)
-    veil.fill((4, 8, 15, 110))
-    screen.blit(veil, (0, 0))
+    screen.fill((142, 148, 160), None, pygame.BLEND_RGB_MULT)
     # 顶部柔和渐变头带（取代厚重实心黑块）
     screen.blit(_v_gradient(W, 180, 210, 0, (6, 11, 19)), (0, 0))
     pygame.draw.line(screen, dim(accent, 0.45), (100, 134), (W - 100, 134), 1)

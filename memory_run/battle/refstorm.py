@@ -8,13 +8,13 @@ from .deps import *
 
 
 class RefstormMixin:
-    REFSTORM_HP = 420.0
+    REFSTORM_HP = 560.0
     REFSTORM_MAX_LAYERS = 4
     REFSTORM_LAYER_REDUCE = 0.12
-    REFSTORM_LAYER_DAMAGE = 0.10
-    REFSTORM_LAYER_RATE = 0.04
-    REFSTORM_OVERFLOW_S = 6.0
-    REFSTORM_OVERFLOW_P2_S = 4.0
+    REFSTORM_LAYER_DAMAGE = 0.14
+    REFSTORM_LAYER_RATE = 0.06
+    REFSTORM_OVERFLOW_S = 4.2
+    REFSTORM_OVERFLOW_P2_S = 2.7
     REFSTORM_EXPOSED_S = 4.0
     REFSTORM_EXPOSED_MULT = 1.5
 
@@ -95,16 +95,17 @@ class RefstormMixin:
         return max(0.20, 1.0 - self.REFSTORM_LAYER_REDUCE * layers)
 
     def refstorm_storm(self, boss):
-        """满层外溢：12 发环形弹幕，固定留第 0 发位置为安全缺口。"""
+        """满层外溢：12 发高速环形弹幕，固定留第 0 发位置为安全缺口。"""
+        dscale = self.boss_damage_scale() if hasattr(self, "boss_damage_scale") else 1.0
         for i in range(12):
             if i == 0:
                 continue
             ang = i * math.tau / 12.0
             self.projectiles.append(Projectile(
-                boss.x, boss.y, math.cos(ang) * wf(180),
-                math.sin(ang) * wf(180), ws(7), 4.0, AMBER))
+                boss.x, boss.y, math.cos(ang) * wf(235),
+                math.sin(ang) * wf(235), ws(7), 6.0 * dscale, AMBER))
         self.bus.emit(events.BATTLE_BOSS_RING, node=boss)
-        self.toast("引用风暴：环形弹幕，留出 1 个缺口", 1.2)
+        self.toast("引用风暴：高速环形弹幕，快穿安全缺口！", 1.2)
 
     def update_refstorm(self, boss, dt):
         exposed = boss.data.get("ref_exposed_t", 0.0)
@@ -123,8 +124,8 @@ class RefstormMixin:
             boss.data["ref_phase2"] = True
             self.bus.emit(events.BATTLE_BOSS_PHASE, node=boss)
             self.toast("溢出加剧：引用风暴进入第二阶段", 1.6)
-        # 缓慢悬浮；不贴脸。
-        self._walk_toward(boss, dt, 70.0, stop=ws(300))
+        # 主动拉近并高频倾泻扇形弹幕，显著提升攻击欲望。
+        self._walk_toward(boss, dt, 98.0, stop=ws(250))
         boss.data["ref_overflow_t"] = boss.data.get(
             "ref_overflow_t", self.REFSTORM_OVERFLOW_S) - dt
         if boss.data["ref_overflow_t"] <= 0:
@@ -136,20 +137,22 @@ class RefstormMixin:
                 self.refstorm_spawn_anchor(boss)
             else:
                 self.refstorm_storm(boss)
-        period = max(1.0, 2.2 * (1.0 - self.REFSTORM_LAYER_RATE * layers))
+        period = max(0.55, 1.32 * (1.0 - self.REFSTORM_LAYER_RATE * layers))
         if boss.data.get("ref_phase2"):
-            period *= 0.80
-        boss.timers["atk"] = boss.timers.get("atk", 1.0) - dt
+            period *= 0.74
+        boss.timers["atk"] = boss.timers.get("atk", 0.75) - dt
         if boss.timers["atk"] <= 0:
             boss.timers["atk"] = period
-            shots = 2 if boss.data.get("ref_phase2") else 1
+            dscale = self.boss_damage_scale() if hasattr(self, "boss_damage_scale") else 1.0
             ang = math.atan2(self.player_node.y - boss.y,
                              self.player_node.x - boss.x)
-            dmg = 6.0 * (1.0 + self.REFSTORM_LAYER_DAMAGE * layers)
-            for offset in ([0.0, 0.18] if shots == 2 else [0.0]):
+            dmg = 7.5 * (1.0 + self.REFSTORM_LAYER_DAMAGE * layers) * dscale
+            offsets = (-0.22, 0.0, 0.22) if boss.data.get("ref_phase2") else (-0.13, 0.13)
+            spd = wf(285 if boss.data.get("ref_phase2") else 255)
+            for offset in offsets:
                 self.projectiles.append(Projectile(
-                    boss.x, boss.y, math.cos(ang + offset) * wf(210),
-                    math.sin(ang + offset) * wf(210), ws(6), dmg, CYAN))
+                    boss.x, boss.y, math.cos(ang + offset) * spd,
+                    math.sin(ang + offset) * spd, ws(6), dmg, CYAN))
             self.bus.emit(events.BATTLE_ENEMY_SHOT, node=boss)
 
     def refstorm_on_edge_cut(self, e):

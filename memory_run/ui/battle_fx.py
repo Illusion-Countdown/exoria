@@ -564,7 +564,8 @@ class BattleFx:
 
     def _leak(self, p):
         n = p["node"]
-        self.fx.add_text(n.x, n.y - 20, "LEAK", DIM, 14, 1.0)
+        self.fx.add_ring(n.x, n.y, 6, 48, (255, 62, 132), 0.38, 3)
+        self.fx.add_text(n.x, n.y - 24, "坏死格 +1（硬打泄漏）", (255, 108, 148), 15, 1.35)
 
     def _gc_shockwave(self, p):
         n, radius, color = p["node"], p["radius"], p["color"]
@@ -578,7 +579,8 @@ class BattleFx:
     def _shock_hit(self, p):
         n, color = p["player"], p["color"]
         if p["corrupt"]:
-            self.fx.add_text(n.x, n.y - 48, "CORRUPT", MAGENTA, 14, 1.0)
+            self.fx.add_ring(n.x, n.y, 8, 56, (255, 62, 132), 0.40, 3)
+            self.fx.add_text(n.x, n.y - 52, "大级联冲击 · 坏死格 +1", (255, 104, 148), 16, 1.35)
         self.fx.add_text(n.x, n.y - 34, f"SHOCK -{int(p['dmg'])}",
                          color, 15, 0.7)
 
@@ -704,7 +706,9 @@ class BattleFx:
 
     def _bad_access(self, p):
         n = p["player"]
-        self.fx.add_text(n.x, n.y - 40, "BAD ACCESS", RED, 14, 1.0)
+        self.fx.add_flash(0.11, (255, 58, 128), 6)
+        self.fx.add_ring(n.x, n.y, 8, 64, (255, 58, 128), 0.42, 3)
+        self.fx.add_text(n.x, n.y - 46, "坏死弹命中 · 坏死格 +1", (255, 104, 148), 16, 1.4)
 
     def _player_hurt(self, p):
         n, dmg, mode = p["player"], p["dmg"], p["mode"]

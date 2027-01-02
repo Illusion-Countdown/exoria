@@ -111,6 +111,11 @@ class RunState:
         # 战斗内临时状态放在 run.plugin_session，不进存档。
         self.plugins = []
         self.plugin_vault = []
+        self.pending_loss_notices = []
+        self.pending_gain_notices = []
+        self.new_card_uids = set()
+        self.new_plugin_ids = set()
+        self.needs_prep_redirect = False
         self.plugin_capacity = 3
         self.plugin_state = {
             "uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": [],
@@ -387,6 +392,55 @@ class RunState:
         self.shards -= removed * cost_per
         return removed
 
+    def repair_dead_cell(self, cell, cost_per=2):
+        """精准修复指定坐标的坏死格（供整备面板点击指定位置修格）。"""
+        rc = (int(cell[0]), int(cell[1]))
+        if rc not in self.deck.grid.dead:
+            return False
+        cost = max(0, int(cost_per or 0))
+        if self.shards < cost:
+            return False
+        self.deck.grid.dead.discard(rc)
+        self.shards -= cost
+        return True
+
+    def record_loss(self, kind, name, reason, extra=""):
+        """记录一次卡牌/插件/道具的移除或撕毁事件，供前端弹出醒目「撕毁提示窗」。"""
+        if not hasattr(self, "pending_loss_notices") or self.pending_loss_notices is None:
+            self.pending_loss_notices = []
+        self.pending_loss_notices.append({
+            "kind": str(kind or "item"),
+            "name": str(name or "未知物品"),
+            "reason": str(reason or ""),
+            "extra": str(extra or ""),
+        })
+
+    def pop_loss_notice(self):
+        q = getattr(self, "pending_loss_notices", None)
+        if q:
+            return q.pop(0)
+        return None
+
+    def record_gain(self, kind, key, name, source="", desc="", rarity=0, upgraded=False):
+        """记录获得的新卡牌/插件/道具，供前端弹出「获得 XX」展示弹窗。"""
+        if not hasattr(self, "pending_gain_notices") or self.pending_gain_notices is None:
+            self.pending_gain_notices = []
+        self.pending_gain_notices.append({
+            "kind": str(kind or "card"),
+            "key": str(key or ""),
+            "name": str(name or key or "新物品"),
+            "source": str(source or "冒险收获"),
+            "desc": str(desc or ""),
+            "rarity": int(rarity or 0),
+            "upgraded": bool(upgraded),
+        })
+
+    def pop_gain_notice(self):
+        q = getattr(self, "pending_gain_notices", None)
+        if q:
+            return q.pop(0)
+        return None
+
     # ------------------------------------------------------------ 奖励
     def _installed_plugin_archetypes(self):
         out = set()
@@ -434,10 +488,22 @@ class RunState:
             out.append(self.rng.choice(pool))
         return out
 
-    def add_card(self, key, auto=False):
+    def add_card(self, key, auto=False, source="冒险收获"):
         """战斗外获得的卡牌默认进入仓库，交由玩家在整备界面手动编入或合成 ++。"""
         card = self.deck.add(key, auto=auto)
         self.stats["cards"] += 1
+        if getattr(self, "plugins_to_vault_first", False) and not auto:
+            if hasattr(self, "new_card_uids") and isinstance(self.new_card_uids, set):
+                self.new_card_uids.add(card.uid)
+            self.needs_prep_redirect = True
+            d = CARD_DEFS.get(key) or {}
+            self.record_gain(
+                "card", key,
+                (d.get("cn") or key) + ("++" if getattr(card, "up", False) else ""),
+                source=source, desc=d.get("desc", ""),
+                rarity=int(d.get("rarity", 0) or 0),
+                upgraded=bool(getattr(card, "up", False)),
+            )
         return card
 
     # ------------------------------------------------------------ 商店（#258）
@@ -534,6 +600,8 @@ class RunState:
                 reason += "；请选择要替换的插件或取消"
             return False, reason
         self.shards -= price
+        if result.get("vaulted"):
+            return True, "插件「%s」已放入插件背包（稍后跳转整备拖入槽位生效）" % plugin_pool.plugin_name(plugin_id)
         return True, "已安装插件「%s」" % plugin_pool.plugin_name(plugin_id)
 
     def make_shop_items(self):

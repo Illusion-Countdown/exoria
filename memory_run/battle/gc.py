@@ -251,9 +251,13 @@ class GcMixin:
             "target_uid": n.uid, "enemy_kind": kind, "source": source,
         })
         self.note_erase(n, source)
-        if source in ("write", "lossy") and not self.run.has("inline") and \
-                (n.data.get("boss") or n.max_hp >= 100 or self.run.rng.random() < 0.15):
+        # 非剪线（硬用 WRITE / LOSSY）击杀 Boss 或高血精英时，有概率发生内存泄漏（坏死格 +1）；
+        # 单场最多触发 2 次，避免高血量环境前期坏死格失控；优先用 CUT 剪线触发 GC 击杀则完全不烧格。
+        write_leaks = int(getattr(self, "_write_leak_count", 0) or 0)
+        if source in ("write", "lossy") and not self.run.has("inline") and write_leaks < 2 and \
+                (n.data.get("boss") or n.max_hp >= 180 or self.run.rng.random() < 0.08):
             if self.run.add_dead_cells(1):
+                self._write_leak_count = write_leaks + 1
                 self.bus.emit(events.BATTLE_LEAK, node=n)
         self.gc_dirty = True
         self.resolve_gc()

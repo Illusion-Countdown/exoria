@@ -433,7 +433,8 @@ def _apply_targeted(run, eff, group, chosen_ids):
             key = item["card_key"]
             if key not in CARD_DEFS:
                 raise ee.EffectError("未知卡牌: %s" % key)
-            run.deck.add(key, up=upgraded, auto=False)
+            card = run.deck.add(key, up=upgraded, auto=False)
+            ee._mark_card_acquired(run, card, source="自选补给")
             names.append(item["name"])
         return "自选获得卡牌：" + "、".join(names)
 
@@ -484,6 +485,10 @@ def _apply_targeted(run, eff, group, chosen_ids):
             if not res.get("ok"):
                 raise ee.EffectError(res.get("reason") or "插件卸下失败")
             names.append("「%s」" % item["name"])
+            if hasattr(run, "record_loss"):
+                run.record_loss("plugin", item["name"],
+                                "因事件选项代价交出并移除了这枚插件。" if kind == "uninstall_plugin"
+                                else "按奖励效果无损卸下了这枚插件。")
         prefix = "交出插件：" if kind == "uninstall_plugin" else "无损卸下插件："
         return prefix + "、".join(names)
 
@@ -507,6 +512,17 @@ def _apply_targeted(run, eff, group, chosen_ids):
                 raise ee.EffectError("目标卡牌已不在牌组中")
             cloned = run.deck.add(card.key, up=bool(getattr(card, "up", False)), auto=False)
             cloned.work_discount = int(getattr(card, "work_discount", 0) or 0)
+            if getattr(run, "plugins_to_vault_first", False):
+                if hasattr(run, "new_card_uids") and isinstance(run.new_card_uids, set):
+                    run.new_card_uids.add(cloned.uid)
+                run.needs_prep_redirect = True
+                if hasattr(run, "record_gain"):
+                    d = CARD_DEFS.get(card.key) or {}
+                    run.record_gain(
+                        "card", card.key, item["name"], source="奖励复制",
+                        desc=d.get("desc", ""), rarity=int(d.get("rarity", 0) or 0),
+                        upgraded=bool(getattr(cloned, "up", False)),
+                    )
             names.append(item["name"])
         return "复制卡牌：" + "、".join(names)
 
@@ -519,6 +535,10 @@ def _apply_targeted(run, eff, group, chosen_ids):
                 raise ee.EffectError("目标卡牌已不在牌组中")
             run.deck.remove_card(card)
             names.append(item["name"])
+            if hasattr(run, "record_loss"):
+                run.record_loss("card", item["name"],
+                                "因事件选项代价交出并销毁了这张稀有卡牌。" if kind == "remove_rarity_card"
+                                else "因事件选项代价交出并销毁了这张 ++ 强化卡牌。")
         return ("交出稀有牌：" if kind == "remove_rarity_card" else "交出 ++ 牌：") + "、".join(names)
 
     raise ee.EffectError("不支持的自选目标类型: %s" % kind)

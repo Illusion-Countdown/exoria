@@ -388,9 +388,21 @@ class PluginCatalog:
 
     @classmethod
     def load(cls, path=None):
+        global _DEFAULT_CATALOG
+        if path is None and _DEFAULT_CATALOG is not None:
+            return _DEFAULT_CATALOG
         target = Path(path) if path is not None else DEFAULT_CATALOG_PATH
         if not target.is_file():
             return cls({"schema": 2, "plugins": [], "sets": []})
+        if path is not None:
+            try:
+                key = str(target.resolve())
+                mtime = target.stat().st_mtime_ns
+            except OSError:
+                key, mtime = str(target), None
+            cached = _CATALOG_CACHE.get(key)
+            if cached is not None and cached[0] == mtime:
+                return cached[1]
         try:
             data = json.loads(target.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -398,13 +410,22 @@ class PluginCatalog:
         errors = validate_catalog(data)
         if errors:
             raise PluginError("插件 catalog 不合法: " + "；".join(errors[:8]))
-        return cls(data)
+        cat = cls(data)
+        if path is None:
+            _DEFAULT_CATALOG = cat
+        else:
+            _CATALOG_CACHE[key] = (mtime, cat)
+        return cat
 
     def set_for_component(self, plugin_id):
         for s in self.sets.values():
             if plugin_id in (s.get("components") or []):
                 return s
         return None
+
+
+_DEFAULT_CATALOG = None
+_CATALOG_CACHE = {}
 
 
 def load_plugin_catalog(path=None):
@@ -527,10 +548,11 @@ def _completed_component_ids(run, cat):
 
 
 def available_plugin_ids(run, catalog=None, pool=None):
-    """候选池：排除已装、合成专用、已完成套装的组件/结果。"""
+    """候选池：排除已装、插件背包暂存、合成专用、已完成套装的组件/结果。"""
     _ensure_run(run)
     cat = _as_catalog(catalog)
-    excluded = set(run.plugins) | _completed_component_ids(run, cat)
+    pv = getattr(run, "plugin_vault", None) or []
+    excluded = set(run.plugins) | set(pv) | _completed_component_ids(run, cat)
     if isinstance(pool, str):
         raw = cat.pools.get(pool)
         if isinstance(raw, list):
@@ -569,6 +591,21 @@ def _synthesize(run, set_def, new_pid):
     state = run.plugin_state
     if set_def["id"] not in state["completed_sets"]:
         state["completed_sets"].append(set_def["id"])
+    if hasattr(run, "record_loss"):
+        try:
+            from memory_run.content import plugin_pool
+            parts = " + ".join(plugin_pool.plugin_name(c) for c in components)
+            res_name = plugin_pool.plugin_name(set_def["result"])
+        except Exception:
+            parts = " + ".join(components)
+            res_name = str(set_def["result"])
+        run.record_loss(
+            "synth",
+            parts,
+            "你已集齐【%s】三件套！这 3 枚组件已自动消耗并合体为 1 格终极插件「%s」。" % (
+                set_def.get("name", "守护进程"), res_name),
+            extra="提示：这不是插件消失，而是三合一升级，为你腾出了 2 个插件槽位！",
+        )
     return _result(True, installed=set_def["result"], replaced=None,
                    synthesized=set_def["id"], removed=others,
                    used_component=new_pid, index=position)
@@ -601,6 +638,13 @@ def install_plugin(run, plugin_id, catalog=None, replace_id=None):
             return _result(False, "要替换的插件未安装: %s" % replace_id)
         idx = run.plugins.index(replace_id)
         run.plugins.pop(idx)
+        if hasattr(run, "record_loss"):
+            try:
+                from memory_run.content import plugin_pool
+                rname = plugin_pool.plugin_name(replace_id)
+            except Exception:
+                rname = str(replace_id)
+            run.record_loss("plugin", rname, "插件槽已满，因替换安装新插件而被卸下。")
     else:
         if n >= int(run.plugin_capacity):
             return _result(False, "插件名额已满（%d/%d）"
@@ -701,6 +745,31 @@ def grant_plugin(run, plugin_id=None, pool=None, catalog=None, replace_id=None):
         if not candidates:
             return _result(False, "没有可获得的插件")
         plugin_id = run.rng.choice(candidates)
+    # 实机交互模式：新插件统一先入插件背包（plugin_vault），随后自动跳整备由玩家亲自拖入插件槽！
+    if getattr(run, "plugins_to_vault_first", False) and replace_id is None:
+        if plugin_id not in cat.plugins:
+            return _result(False, "未知插件: %s" % plugin_id)
+        pdef = cat.plugins[plugin_id]
+        if pdef.get("synthesis_only"):
+            return _result(False, "合成结果插件不能直接获得: %s" % plugin_id)
+        pv = getattr(run, "plugin_vault", None)
+        if pv is None:
+            run.plugin_vault = []
+            pv = run.plugin_vault
+        if plugin_id in run.plugins or plugin_id in pv:
+            return _result(False, "同一插件 ID 只能持有一个: %s" % plugin_id)
+        pv.append(plugin_id)
+        if hasattr(run, "new_plugin_ids") and isinstance(run.new_plugin_ids, set):
+            run.new_plugin_ids.add(plugin_id)
+        run.needs_prep_redirect = True
+        if hasattr(run, "record_gain"):
+            run.record_gain(
+                "plugin", plugin_id, pdef.get("name") or plugin_id,
+                source="插件收获", desc=pdef.get("desc") or "",
+                rarity=int(pdef.get("rarity", 0) or 0),
+            )
+        return _result(True, installed=None, vaulted=plugin_id, granted=plugin_id,
+                       replaced=None, synthesized=None, removed=[])
     result = install_plugin(run, plugin_id, catalog=cat, replace_id=replace_id)
     if result.get("ok"):
         result["granted"] = plugin_id

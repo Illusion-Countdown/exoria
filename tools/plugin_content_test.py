@@ -47,7 +47,8 @@ def test_catalog():
             for eff in trigger["effects"]:
                 effect_types.add(eff["type"])
                 assert eff["type"] in pr.EFFECT_TYPES
-    assert types == set(pr.TRIGGER_TYPES), types
+    assert "active" not in types, "战斗插件已全部改为自动触发，不应包含 active 点击插件"
+    assert types == set(pr.TRIGGER_TYPES) - {"active"}, types
     assert {"stat", "buff", "damage", "heal", "repair_dead", "add_dead",
             "currency", "currency_percent", "ui_flag", "movement"} <= effect_types
 

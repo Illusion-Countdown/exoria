@@ -43,6 +43,14 @@ class PluginBattleMixin:
         limit = int(round(self.plugin_stat(
             "hand_limit", float(Hand.LIMIT + extra_hand), {})))
         self.hand_limit = max(1, limit)
+        # 记录进战前的内存网格与已部署卡牌坐标，防止压缩缓存芯等战中缩格导致战后卡牌永久丢失！
+        g = self.deck.grid
+        self._plugin_grid_snapshot = (
+            int(g.w),
+            int(g.h),
+            [(c.uid, tuple(c.anchor), int(c.rot))
+             for c in self.deck.cards if getattr(c, "anchor", None) is not None],
+        )
         self.plugin_apply_memory_capacity()
 
     def plugin_end_battle(self):
@@ -52,6 +60,32 @@ class PluginBattleMixin:
         if self.run.plugin_session is getattr(self, "plugin_session", None):
             plugin_runtime.end_battle(self.run)
         self.plugin_session = None
+        # 若战中因插件临时缩格挤出了卡牌，战后自动恢复原网格尺寸并把卡牌放回原位！
+        snap = getattr(self, "_plugin_grid_snapshot", None)
+        self._plugin_grid_snapshot = None
+        if snap is not None:
+            orig_w, orig_h, placements = snap
+            g = self.deck.grid
+            base = getattr(self.run, "plugin_base_grid", None) or (orig_w, orig_h)
+            restore_w = max(int(g.w), int(orig_w), int(base[0]))
+            restore_h = max(int(g.h), int(orig_h), int(base[1]))
+            if (g.w, g.h) != (restore_w, restore_h):
+                old_dead = set(g.dead)
+                g.resize(restore_w, restore_h)
+                g.dead = {c for c in old_dead if c[0] < restore_h and c[1] < restore_w}
+                by_uid = {c.uid: c for c in self.deck.cards}
+                for uid, anchor, rot in placements:
+                    card = by_uid.get(uid)
+                    if card is None or card.anchor is not None:
+                        continue
+                    card.rot = rot
+                    if g.can_place(card, anchor[0], anchor[1], rot):
+                        g.place(card, anchor[0], anchor[1], rot)
+                        if card in self.deck.vault:
+                            self.deck.vault.remove(card)
+                    elif g.auto_place(card):
+                        if card in self.deck.vault:
+                            self.deck.vault.remove(card)
 
     def plugin_reset_frame(self):
         plugin_runtime.reset_frame(self.run)
@@ -84,6 +118,21 @@ class PluginBattleMixin:
     def plugin_dodge_chance(self):
         value = float(self.plugin_stat("dodge_chance", 0.0, {}))
         return max(0.0, min(self.PLUGIN_DODGE_CAP, value))
+
+    def plugin_movement_spec(self):
+        """返回生效中的移动接管效果（如 PLG_UNATTENDED 自动巡航芯），无则返回 None。"""
+        session = getattr(self.run, "plugin_session", None)
+        if session is None:
+            return None
+        try:
+            effs = plugin_runtime.aggregate_modifiers(
+                self.run, catalog=session.catalog, session=session,
+                context={"quality": self.quality()} if hasattr(self, "quality") else {},
+            )
+            moves = effs.get("movement") or []
+            return moves[-1] if moves else None
+        except Exception:
+            return None
 
     def plugin_card_max_uses(self, card):
         d = getattr(card, "d", None) or {}

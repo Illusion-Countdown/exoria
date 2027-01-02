@@ -303,6 +303,9 @@ class MapState:
         })
         if isinstance(outcome, dict):
             self.merged_nodes[target] = copy.deepcopy(outcome)
+        # 合并已生效并消耗 MERGE，同步刷新当前节点快照，避免后续节点 REVERT 退回时把已架好的合并金桥一并抹掉
+        if self.head in self.snapshots:
+            self.snapshots[self.head] = self._snapshot()
         self.last_error = ""
         return True
 

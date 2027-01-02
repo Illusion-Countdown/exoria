@@ -164,6 +164,9 @@ class RuntimeSession:
 
     def _roll_anomaly(self, run, option):
         """基于本局 seed + 节点 ID + 选项 ID 的确定性判定（防反复进出刷概率），叠加命运类插件逆转率。"""
+        forced = getattr(self, "_force_anomaly_result", None)
+        if forced is not None:
+            return bool(forced)
         chance = self.effective_anomaly_chance(run, option)
         if chance <= 0.0:
             return False
@@ -289,3 +292,42 @@ class RuntimeSession:
             "gain": list(opt.get("gain") or []),
             "feedback": opt.get("feedback", ""),
         }
+
+    # ------------------------------------------------------------ 存档往返
+    def to_dict(self):
+        """序列化尚未结束的房间会话，防止未选选项前保存退出导致事件失效。"""
+        import copy
+        return {
+            "commit_id": self.commit_id,
+            "kind": self.kind,
+            "content": copy.deepcopy(self.content),
+            "complete_node": bool(self.complete_node),
+            "exit_event": bool(self.exit_event),
+            "phase": str(self.phase),
+            "selected": copy.deepcopy(self.selected),
+            "dialogue_idx": int(self.dialogue_idx),
+            "dialogue_done": bool(self.dialogue_done),
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            return None
+        kind = data.get("kind")
+        content = data.get("content")
+        commit_id = data.get("commit_id")
+        if kind not in ("event", "reward", "punishment") or not isinstance(content, dict) or not commit_id:
+            return None
+        sess = cls(
+            commit_id, kind, content,
+            complete_node=bool(data.get("complete_node", True)),
+            exit_event=bool(data.get("exit_event", False)),
+            skip_dialogue=bool(data.get("dialogue_done", False)),
+        )
+        phase = str(data.get("phase") or sess.phase)
+        if phase in ("choose", "preview", "intro"):
+            sess.phase = phase
+        sess.selected = data.get("selected", sess.selected)
+        sess.dialogue_idx = max(0, int(data.get("dialogue_idx", 0) or 0))
+        sess.dialogue_done = bool(data.get("dialogue_done", sess.dialogue_done))
+        return sess
