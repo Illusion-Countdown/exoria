@@ -40,6 +40,7 @@ from memory_run.content.manual_catalog import entry_for_id as manual_entry_for_i
 from memory_run.ui import codex_ui
 from memory_run.ui import manual_ui
 from memory_run.ui import dialogue_ui
+from memory_run.ui import loss_popup
 from memory_run.ui.app_overlay import AppOverlayMixin
 from memory_run.ui.app_tutorial import AppTutorialMixin
 from memory_run.ui.window_fx import WindowZoomer
@@ -124,6 +125,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.map_scene = None
         self.guardian_prompt = None
         self._guardian_ack = set()
+        self.loss_notice = None
+        self.loss_popup_ui = {}
+        self.gain_notice = None
+        self.gain_popup_ui = {}
         self.runtime_session = None
         self.map_layer_index = 0
         self.battle = None
@@ -415,6 +420,16 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.settlement_cards = []
         self.settlement_picked = []
         self.state = "map"
+        if (not self.headless and self.run is not None
+                and getattr(self.run, "needs_prep_redirect", False)
+                and self.map_state is not None):
+            self.run.needs_prep_redirect = False
+            self.open_prep(
+                "map",
+                "已领取首领卡牌奖励（已标出 NEW）！请拖入左侧内存格装配。",
+            )
+            self.notice = "已自动打开整备界面，请装配新获得的卡牌"
+            self.notice_t = 2.8
         audio.play("ui")
 
     # ================================================================ 地图
@@ -436,10 +451,24 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.shop_tuning_open = False
         self.guardian_prompt = None
         self._guardian_ack = set()
+        self.loss_notice = None
+        self.loss_popup_ui = {}
+        self.gain_notice = None
+        self.gain_popup_ui = {}
         self.state = "map"
         self.unlock_manual("MAP_GIT_NAV")
         if str(((getattr(self.map_state, "data", None) or {}).get("layer")) or "runtime") == "application":
             self.unlock_manual("APP_LAYER")
+        if (not self.headless and self.run is not None
+                and getattr(self.run, "needs_prep_redirect", False)
+                and self.map_state is not None):
+            self.run.needs_prep_redirect = False
+            self.open_prep(
+                "map",
+                "已获得新卡牌/插件（已标出 NEW）！请拖入左侧内存格或插件槽装配。",
+            )
+            self.notice = "已自动打开整备背包，请装配新获得的卡牌 / 插件"
+            self.notice_t = 2.8
         self._manual_observe_run()
         return True
 
@@ -454,6 +483,13 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if self.map_state is None:
             return False
         target = self.map_state.head if cid is None else cid
+        allow_ok, allow_msg = self.tutorial_allow_map_enter(target)
+        if not allow_ok:
+            audio.play("deny")
+            self.notice = allow_msg
+            self.notice_t = 2.6
+            self.state = "map"
+            return False
         if target in self.map_state.cleared:
             self.notice = "该 commit 已通关: %s" % target
             self.notice_t = 2.0
@@ -461,6 +497,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             return False
         preview = self.map_state.commit(target) or {}
         if (cid is not None and preview.get("type") == "guardian"
+                and not getattr(self, "tutorial_mode", False)
                 and int(getattr(self.run, "plugin_capacity", 3) or 3) == 3
                 and target not in self._guardian_ack):
             # 入口确认：尚未 map_state.enter / 扣任何资源；取消后仍是未挑战节点。
@@ -492,7 +529,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
         layer_name = str(map_data.get("layer") or "runtime")
         run_seed = int(getattr(self.run, "seed", 0) or 0)
         if ctype == "event":
-            content = get_event(commit.get("event"))
+            if getattr(self, "tutorial_mode", False) and commit.get("event") in ("tut_event", "tut_rest"):
+                from memory_run.content.tutorial_stage import TUTORIAL_EVENT, TUTORIAL_REST
+                import copy as _cp
+                content = _cp.deepcopy(TUTORIAL_EVENT if commit.get("event") == "tut_event" else TUTORIAL_REST)
+            else:
+                content = get_event(commit.get("event"))
             if content is None:
                 self.notice = "缺少事件内容: %s" % commit.get("event")
                 self.notice_t = 2.0
@@ -515,7 +557,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.unlock_manual("EVENT_REWARD_PUNISH")
             return True
         if ctype == "reward":
-            content = get_reward(commit.get("reward"))
+            if getattr(self, "tutorial_mode", False) and commit.get("reward") in ("tut_reward", "tut_reward_side"):
+                from memory_run.content.tutorial_stage import TUTORIAL_REWARD, TUTORIAL_REWARD_SIDE
+                import copy as _cp
+                content = _cp.deepcopy(TUTORIAL_REWARD if commit.get("reward") == "tut_reward" else TUTORIAL_REWARD_SIDE)
+            else:
+                content = get_reward(commit.get("reward"))
             if content is None:
                 self.notice = "缺少奖励内容: %s" % commit.get("reward")
                 self.notice_t = 2.0
@@ -530,7 +577,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.unlock_manual("EVENT_REWARD_PUNISH")
             return True
         if ctype == "punishment":
-            content = get_punishment(commit.get("punishment"))
+            if getattr(self, "tutorial_mode", False) and commit.get("punishment") == "tut_anomaly":
+                from memory_run.content.tutorial_stage import TUTORIAL_ANOMALY
+                import copy as _cp
+                content = _cp.deepcopy(TUTORIAL_ANOMALY)
+            else:
+                content = get_punishment(commit.get("punishment"))
             if content is None:
                 self.notice = "缺少惩罚内容: %s" % commit.get("punishment")
                 self.notice_t = 2.0
@@ -539,6 +591,10 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.runtime_session = RuntimeSession(
                 commit["id"], "punishment", content,
                 complete_node=True, skip_dialogue=bool(self.headless))
+            if getattr(self, "tutorial_mode", False) and commit.get("punishment") == "tut_anomaly":
+                self._tut_anomaly_visits = int(getattr(self, "_tut_anomaly_visits", 0) or 0) + 1
+                # 第 1 次 100% 失败，REVERT 后第 2 次 100% 逆转成功（界面显示概率保持 30% 不变）
+                self.runtime_session._force_anomaly_result = (self._tut_anomaly_visits >= 2)
             self.state = "runtime_room"
             self.unlock_manual("EVENT_REWARD_PUNISH")
             return True
@@ -554,7 +610,17 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if ctype not in ("battle", "boss", "guardian"):
             self.state = "map"
             return True
-        level = self._level_for_commit(commit)
+        if getattr(self, "tutorial_mode", False):
+            from memory_run.content.tutorial_stage import tutorial_level_by_code
+            level = tutorial_level_by_code(commit.get("level")) or self._level_for_commit(commit)
+            if level is not None and level.get("code") == "tut_03":
+                # 教学终战确保手牌有「纠错 ECC」且左侧自带 1 个红叉坏死格用于演示修格
+                if not any(c.key == "ECC" for c in self.run.deck.cards):
+                    self.run.deck.add("ECC", auto=True)
+                if not self.run.deck.grid.dead:
+                    self.run.add_dead_cells(1)
+        else:
+            level = self._level_for_commit(commit)
         if level is None:
             self.notice = "缺少战斗关卡: %s" % commit.get("level")
             self.notice_t = 2.0
@@ -604,6 +670,27 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.unlock_manual("MAP_GIT_NAV")
         if str(((getattr(self.map_state, "data", None) or {}).get("layer")) or "runtime") == "application":
             self.unlock_manual("APP_LAYER")
+        if (not self.headless and self.run is not None
+                and self.map_state is not None
+                and (session.kind in ("event", "reward")
+                     or getattr(self.run, "needs_prep_redirect", False))):
+            skip_tut_fail = (
+                getattr(self, "tutorial_mode", False)
+                and session.kind == "punishment"
+                and int(getattr(self, "_tut_anomaly_visits", 0) or 0) <= 1
+            )
+            if not skip_tut_fail:
+                had_new = bool(getattr(self.run, "needs_prep_redirect", False))
+                self.run.needs_prep_redirect = False
+                self.open_prep(
+                    "map",
+                    "已获得新卡牌/插件（已标出 NEW）！请拖入左侧内存格或插件槽装配。"
+                    if had_new else
+                    "结算完成！已自动打开整备背包，可调整卡牌排版、合成 ++ 或查看面板。",
+                )
+                self.notice = ("已自动打开整备背包，请装配新获得的卡牌 / 插件"
+                               if had_new else "已自动打开整备背包")
+                self.notice_t = 2.8
         self._manual_observe_run()
         return True
 
@@ -666,6 +753,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
         """消耗 1 次 MERGE：跨支线合并连通目标节点，随机掷出合并效应与可选冲突。"""
         if not self.map_state:
             return False
+        allow_ok, allow_msg = self.tutorial_allow_map_merge(target)
+        if not allow_ok:
+            audio.play("deny")
+            self.notice = allow_msg
+            self.notice_t = 2.6
+            return False
         ok, reason = self.map_state.can_merge(target)
         if not ok:
             self.notice = reason or "当前不能 MERGE"
@@ -677,6 +770,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice_t = 2.0
             return False
         summary = apply_merge_outcome(self.run, outcome, target_cid=target) if outcome else ""
+        # 同步最新 post-merge 状态到当前节点快照，确保后续 REVERT 回退不会抹掉本次合并与合并收益
+        if self.map_state.head in self.map_state.snapshots:
+            self.map_state.snapshots[self.map_state.head] = self.map_state._snapshot()
         self.save_map_session()
         self.notice = ("MERGE 成功：" + summary) if summary else (
             "已 MERGE 连通 %s（剩余 %d/%d）"
@@ -692,6 +788,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
                            or "当前不能 REVERT")
             self.notice_t = 2.0
             return False
+        if getattr(self, "tutorial_mode", False):
+            self._tut_reverted_once = True
         self.runtime_session = None
         self.shop_session = None
         self.shop_sessions = {}
@@ -714,18 +812,24 @@ class App(AppOverlayMixin, AppTutorialMixin):
         return self.map_merge(target)
 
     def save_map_session(self):
-        if self.map_state is None:
+        if self.map_state is None or getattr(self, "tutorial_mode", False):
             return False
         # 同步当前已打开的商店（库存/刷新剩余）到 MapState，再一起写入存档。
         self.map_state.shop_state = {
             str(k): s.to_dict() for k, s in self.shop_sessions.items()
             if isinstance(s, ShopSession)
         }
+        pending_room = None
+        if (self.runtime_session is not None
+                and not self.runtime_session.can_finish
+                and hasattr(self.runtime_session, "to_dict")):
+            pending_room = self.runtime_session.to_dict()
         try:
             save_map_file(self.map_state,
                           seed=self.run.seed if self.run else None,
                           layer_index=self.map_layer_index,
-                          run=capture_run(self.run) if self.run else None)
+                          run=capture_run(self.run) if self.run else None,
+                          pending_room=pending_room)
             return True
         except SaveError as exc:
             self.notice = str(exc)
@@ -750,6 +854,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.state = "title"
             return False
         self.run = run
+        if not self.headless:
+            self.run.plugins_to_vault_first = True
         # 继续存档按存档角色恢复；回到标题时也保持这个选择。
         self.girl_id = getattr(run, "girl_id", self.girl_id)
         self.run.map = state
@@ -762,10 +868,28 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.shop_sell_page = 0
         self.shop_tuning_open = False
         self.map_layer_index = int(session.get("layer_index", 0))
-        self.state = "map"
+        # 若上次是在事件/奖励/惩罚房尚未选完选项时保存退出，读档直接恢复该房间继续选择！
+        raw_room = session.get("pending_room")
+        restored_room = RuntimeSession.from_dict(raw_room) if isinstance(raw_room, dict) else None
+        if restored_room is not None:
+            self.runtime_session = restored_room
+            self.state = "runtime_room"
+        else:
+            self.state = "map"
         self.unlock_manual("MAP_GIT_NAV")
         if str(((getattr(self.map_state, "data", None) or {}).get("layer")) or "runtime") == "application":
             self.unlock_manual("APP_LAYER")
+        if (not self.headless and self.run is not None
+                and restored_room is None
+                and getattr(self.run, "needs_prep_redirect", False)
+                and self.map_state is not None):
+            self.run.needs_prep_redirect = False
+            self.open_prep(
+                "map",
+                "已获得新卡牌/插件（已标出 NEW）！请拖入左侧内存格或插件槽装配。",
+            )
+            self.notice = "已自动打开整备背包，请装配新获得的卡牌 / 插件"
+            self.notice_t = 2.8
         self._manual_observe_run()
         return True
 
@@ -997,13 +1121,23 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 int((pos[1] - oy) / self.view_scale))
 
     def _present(self):
-        self.window.fill((0, 0, 0))
+        if self.view_offset != (0, 0) or self.view_size != self.window.get_size():
+            self.window.fill((0, 0, 0))
         if self.view_size == (W, H):
             self.window.blit(self.canvas, self.view_offset)
         else:
-            # 最近邻缩放：2K 1:1 与 1080p 0.75 都不引入双线性模糊。
-            scaled = pygame.transform.scale(self.canvas, self.view_size)
-            self.window.blit(scaled, self.view_offset)
+            # 复用缩放缓冲 Surface，避免每帧分配新 Surface（60fps 零额外内存分配）
+            buf = getattr(self, "_present_buf", None)
+            if buf is None or buf.get_size() != self.view_size:
+                buf = pygame.Surface(self.view_size)
+                if pygame.display.get_surface() is not None:
+                    try:
+                        buf = buf.convert()
+                    except Exception:
+                        pass
+                self._present_buf = buf
+            pygame.transform.scale(self.canvas, self.view_size, buf)
+            self.window.blit(buf, self.view_offset)
         pygame.display.flip()
 
     def handle_event(self, ev):
@@ -1051,6 +1185,14 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 return
         if self.guardian_prompt is not None:
             self.ev_guardian_prompt(ev)
+            return
+        if self.gain_notice is not None:
+            self.ev_gain_popup(ev)
+            return
+        if self.loss_notice is not None:
+            self.ev_loss_popup(ev)
+            return
+        if self.ev_tutorial_coach(ev):
             return
         if self.state == "title" and getattr(self, "tutorial_phase", "") == "welcome":
             self.ev_tutorial_welcome(ev)
@@ -1167,6 +1309,59 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if confirm is not None and confirm.collidepoint(ev.pos):
             audio.play("select")
             self._finish_settlement()
+
+    def _poll_gain_notice(self):
+        """在非无头模式下弹出「获得新卡牌 / 新插件」展示弹窗。"""
+        if self.headless or self.gain_notice is not None or self.run is None:
+            return
+        if hasattr(self.run, "pop_gain_notice"):
+            nxt = self.run.pop_gain_notice()
+            if nxt is not None:
+                self.gain_notice = nxt
+
+    def ev_gain_popup(self, ev):
+        if self.gain_notice is None:
+            return
+        dismiss = False
+        if ev.type == pygame.KEYDOWN and ev.key in (
+                pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_ESCAPE):
+            dismiss = True
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            btn = (self.gain_popup_ui or {}).get("confirm")
+            if btn is None or btn.collidepoint(ev.pos):
+                dismiss = True
+        if dismiss:
+            audio.play("select")
+            self.gain_notice = None
+            self.gain_popup_ui = {}
+            self._poll_gain_notice()
+
+    def _poll_loss_notice(self):
+        """在非无头模式下自动弹出待显示的「撕毁 / 移除」提示窗。"""
+        if self.headless or self.loss_notice is not None or self.run is None:
+            return
+        if hasattr(self.run, "pop_loss_notice"):
+            nxt = self.run.pop_loss_notice()
+            if nxt is not None:
+                self.loss_notice = nxt
+                self.unlock_manual("LOSS_AND_SYNTH")
+
+    def ev_loss_popup(self, ev):
+        if self.loss_notice is None:
+            return
+        dismiss = False
+        if ev.type == pygame.KEYDOWN and ev.key in (
+                pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_ESCAPE):
+            dismiss = True
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            btn = (self.loss_popup_ui or {}).get("confirm")
+            if btn is None or btn.collidepoint(ev.pos):
+                dismiss = True
+        if dismiss:
+            audio.play("ui")
+            self.loss_notice = None
+            self.loss_popup_ui = {}
+            self._poll_loss_notice()
 
     def ev_guardian_prompt(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -1526,9 +1721,14 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self.editor.auto_arrange()
                 return
             if k == "repair":
-                n = self.run.repair_dead(1, 2)
-                audio.play("meta" if n else "deny")
-                self.editor.say(f"修复 {n} 格" if n else "碎片不足或没有坏死格")
+                if (not self.headless and isinstance(self.editor, WarehouseScene)
+                        and hasattr(self.editor, "toggle_repair_mode")):
+                    on = self.editor.toggle_repair_mode()
+                    audio.play("select" if on else "ui")
+                else:
+                    n = self.run.repair_dead(1, 2)
+                    audio.play("meta" if n else "deny")
+                    self.editor.say(f"修复 {n} 格" if n else "碎片不足或没有坏死格")
                 return
             if k == "shop":
                 audio.play("ui")
@@ -1548,8 +1748,8 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self._leave_deck()
                 return
             self.editor.click(ev.pos, 1)
-            if getattr(self.editor, "last_sell_ok", False):
-                audio.play("place")
+            if getattr(self.editor, "last_repair_ok", False):
+                audio.play("meta")
                 if self.map_state is not None:
                     self.save_map_session()
             if getattr(self.editor, "last_sell_ok", False):
@@ -1644,6 +1844,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 or shop_name(layer, idx))
         session = self._formal_shop_session(
             "node:%s" % cid, layer, name, segment=commit.get("segment"))
+        if getattr(self, "tutorial_mode", False) and cid == "t3a":
+            # 教学小店确保碎片充足并固定初始货架含 1 张卡牌 + 1 枚插件
+            self.run.shards = max(int(getattr(self.run, "shards", 0) or 0), 30)
+            if int(getattr(self, "_tut_shop_step", 0) or 0) == 0 and hasattr(session, "prepare_tutorial_stock"):
+                session.prepare_tutorial_stock("initial")
         self.shop_session = session
         self.shop_items = session.items
         self.shop_replace_item = None
@@ -1687,6 +1892,19 @@ class App(AppOverlayMixin, AppTutorialMixin):
         self.shop_session = None
         self.shop_items = []
         self.state = "map"
+        if (not self.headless and self.run is not None
+                and self.map_state is not None):
+            had_new = bool(getattr(self.run, "needs_prep_redirect", False))
+            self.run.needs_prep_redirect = False
+            self.open_prep(
+                "map",
+                "已购入新卡牌/插件（已标出 NEW）！请拖入左侧内存格或插件槽装配。"
+                if had_new else
+                "离开商店！已自动打开整备背包，可随时调整内存格、合成 ++ 或查看面板。",
+            )
+            self.notice = ("购买完成，已自动打开整备背包方便装配"
+                           if had_new else "离开商店，已自动打开整备背包")
+            self.notice_t = 2.8
 
     def _ev_shop_v2(self, ev):
         session = self.shop_session
@@ -1701,6 +1919,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
             elif self.shop_replace_item is not None:
                 self.shop_replace_item = None
             else:
+                ok_act, msg_act = self.tutorial_allow_shop_action("back")
+                if not ok_act:
+                    audio.play("deny")
+                    self.notice = msg_act
+                    self.notice_t = 2.4
+                    return True
                 self._leave_shop()
             return True
         if not (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1):
@@ -1775,10 +1999,22 @@ class App(AppOverlayMixin, AppTutorialMixin):
                     audio.play("deny")
             return True
         if k == "back":
+            ok_act, msg_act = self.tutorial_allow_shop_action("back")
+            if not ok_act:
+                audio.play("deny")
+                self.notice = msg_act
+                self.notice_t = 2.4
+                return True
             audio.play("back")
             self._leave_shop()
             return True
         if k == "open_prep":
+            ok_act, msg_act = self.tutorial_allow_shop_action("open_prep")
+            if not ok_act:
+                audio.play("deny")
+                self.notice = msg_act
+                self.notice_t = 2.4
+                return True
             audio.play("ui")
             self.open_prep(
                 "shop",
@@ -1786,6 +2022,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
             )
             return True
         if k == "expand_shelf":
+            ok_act, msg_act = self.tutorial_allow_shop_action("expand_shelf")
+            if not ok_act:
+                audio.play("deny")
+                self.notice = msg_act
+                self.notice_t = 2.4
+                return True
             ok, msg = session.expand_shelf()
             self.notice = msg
             self.notice_t = 2.6
@@ -1794,16 +2036,29 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 self._after_shop_change()
             return True
         if k == "refresh":
+            ok_act, msg_act = self.tutorial_allow_shop_action("refresh")
+            if not ok_act:
+                audio.play("deny")
+                self.notice = msg_act
+                self.notice_t = 2.4
+                return True
             ok, msg = session.refresh()
             self.notice = msg
             self.notice_t = 2.0
             audio.play("place" if ok else "deny")
             if ok:
+                self.tutorial_on_shop_action("refresh")
                 self._after_shop_change()
             return True
         if isinstance(k, int) and 0 <= k < len(session.items):
             item = session.item_at(k)
             if item is None:
+                return True
+            ok_act, msg_act = self.tutorial_allow_shop_action("buy", item=item)
+            if not ok_act:
+                audio.play("deny")
+                self.notice = msg_act
+                self.notice_t = 2.4
                 return True
             if (self.run.shards >= item.get("price", 0)
                     and ShopSession.needs_plugin_replacement(item, self.run)):
@@ -1815,6 +2070,7 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.notice_t = 2.4
             audio.play("buy" if ok else "deny")
             if ok:
+                self.tutorial_on_shop_action("buy", item=item)
                 if item.get("kind") == "tuning" and item.get("key") == "memory":
                     self.unlock_manual("MEMORY_EXPANSION")
                 self._after_shop_change()
@@ -1886,6 +2142,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
                 audio.play("deny")
                 self.editor.say("内存网格为空：请至少装配 1 张卡牌再离开整备。")
                 return
+        if self.run is not None:
+            if hasattr(self.run, "new_card_uids") and isinstance(self.run.new_card_uids, set):
+                self.run.new_card_uids.clear()
+            if hasattr(self.run, "new_plugin_ids") and isinstance(self.run.new_plugin_ids, set):
+                self.run.new_plugin_ids.clear()
         if self.prep_context == "shop":
             self.prep_context = "initial"
             self.safehouse = False
@@ -1923,6 +2184,11 @@ class App(AppOverlayMixin, AppTutorialMixin):
         if not any(c.anchor for c in d.cards):
             self.editor.say("网格里没有可抽的卡。")
             return
+        if self.run is not None:
+            if hasattr(self.run, "new_card_uids") and isinstance(self.run.new_card_uids, set):
+                self.run.new_card_uids.clear()
+            if hasattr(self.run, "new_plugin_ids") and isinstance(self.run.new_plugin_ids, set):
+                self.run.new_plugin_ids.clear()
         if self.prep_context == "shop":
             audio.play("back")
             self._leave_deck()
@@ -2116,6 +2382,9 @@ class App(AppOverlayMixin, AppTutorialMixin):
         # 首次遭遇介绍是阻塞式阅读窗：确认并收录完当前队列前不推进战斗。
         if self.codex_intro is not None:
             return
+        self._tutorial_observe()
+        if getattr(self, "tutorial_mode", False) and self.tutorial_coach.frozen:
+            return
         if self.state == "battle" and self.battle:
             b = self.battle
             if not (b.state == "playing" and b.clock.hitstop > 0):
@@ -2296,6 +2565,28 @@ class App(AppOverlayMixin, AppTutorialMixin):
             self.ui = draw_guardian_notice(
                 self.screen, self.run, layer,
                 guardian_title=self.guardian_prompt.get("title") or "")
+        self._poll_gain_notice()
+        if self.gain_notice is not None:
+            gq_left = len(getattr(self.run, "pending_gain_notices", []) or []) if self.run else 0
+            self.gain_popup_ui = loss_popup.draw_gain_popup(
+                self.screen, self.gain_notice, self.t, queue_left=gq_left,
+                mouse=self._mouse_pos())
+        else:
+            self._poll_loss_notice()
+            if self.loss_notice is not None:
+                q_left = len(getattr(self.run, "pending_loss_notices", []) or []) if self.run else 0
+                self.loss_popup_ui = loss_popup.draw_loss_popup(
+                    self.screen, self.loss_notice, self.t, queue_left=q_left,
+                    mouse=self._mouse_pos())
+        boss_intro_on = (self.state == "battle"
+                         and getattr(self, "boss_intro", None) is not None
+                         and getattr(self.boss_intro, "active", False))
+        if (getattr(self, "tutorial_mode", False) and self.tutorial_phase == "map"
+                and self.state in ("map", "battle", "deck", "shop", "runtime_room")
+                and self.gain_notice is None and self.loss_notice is None
+                and self.guardian_prompt is None and self.codex_intro is None
+                and not boss_intro_on):
+            self.tutorial_coach.draw(self.screen, self, self.t, mouse=self._mouse_pos())
         if (self.codex_intro is not None
                 and not (self.state == "battle"
                          and getattr(self, "boss_intro", None)
@@ -2529,6 +2820,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
                                pygame.K_KP3: 2, pygame.K_KP4: 3}
                     idx = idx_map.get(key)
                     if idx is not None:
+                        ok_p, msg_p = self.tutorial_allow_punishment_choice(idx)
+                        if not ok_p:
+                            audio.play("deny")
+                            self.notice = msg_p
+                            self.notice_t = 2.4
+                            return
                         audio.play("select" if session.choose_punishment(self.run, idx) else "deny")
                 elif session.phase == "intro" and go:
                     audio.play("select" if session.confirm_punishment(self.run) else "deny")
@@ -2576,6 +2873,12 @@ class App(AppOverlayMixin, AppTutorialMixin):
             for i, rect in enumerate(options):
                 if rect.collidepoint(pos):
                     if session.kind == "punishment" and session.phase == "choose":
+                        ok_p, msg_p = self.tutorial_allow_punishment_choice(i)
+                        if not ok_p:
+                            audio.play("deny")
+                            self.notice = msg_p
+                            self.notice_t = 2.4
+                            return
                         audio.play("select" if session.choose_punishment(self.run, i) else "deny")
                     elif session.kind == "reward":
                         audio.play("select" if session.toggle_reward(i) else "deny")

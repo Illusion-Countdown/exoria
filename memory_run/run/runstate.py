@@ -20,6 +20,43 @@ SHOP_LOYALTY_STEP = 3
 EXPANSIONS = [(5, 4), (5, 5), (6, 5), (6, 6), (7, 6), (7, 7)]
 DEFAULT_DECK = ("CUT", "STRIKE", "SHIELD")
 
+# 统一基础属性等级体系（全部词条上限 Lv.15，每升 1 级提升固定数值，提升升级实感）
+STAT_LEVEL_MAX = 15
+STAT_LEVEL_DEFS = {
+    "atk": {
+        "cn": "算力攻击", "en": "ATK", "step": 4.0,
+        "per_level": "ATK +4",
+    },
+    "crit_rate": {
+        "cn": "暴击率", "en": "CRIT", "step": 0.05,
+        "per_level": "暴击率 +5%",
+    },
+    "crit_dmg": {
+        "cn": "暴击伤害", "en": "CDMG", "step": 0.15,
+        "per_level": "暴击伤害 +15%",
+    },
+    "max_hp": {
+        "cn": "生命上限", "en": "MAX HP", "step": 16,
+        "per_level": "生命上限 +16",
+    },
+    "work_cap": {
+        "cn": "算力上限", "en": "WORK CAP", "step": 2,
+        "per_level": "算力上限 +2",
+    },
+    "work_regen": {
+        "cn": "内存回复", "en": "REGEN", "step": 0.12,
+        "per_level": "恢复速度 +12%",
+    },
+    "speed": {
+        "cn": "移动速度", "en": "SPEED", "step": 12.0,
+        "per_level": "移速 +12",
+    },
+    "card_uses": {
+        "cn": "洗回次数", "en": "CYCLE", "step": 1,
+        "per_level": "单场洗回 +1 次",
+    },
+}
+
 
 class RunState:
     def __init__(self, tutorial=False, seed=None, girl_id=DEFAULT_GIRL_ID,
@@ -49,6 +86,8 @@ class RunState:
         self.crit_rate_bonus = 0.0       # 永久暴击率加成（0.05 = +5%）
         self.base_crit_dmg = float(gstats.get("crit_dmg", GIRL_BASE_STATS["crit_dmg"]))
         self.crit_dmg_bonus = 0.0        # 永久暴击伤害加成（0.15 = +15%）
+        self.card_uses_bonus = 0         # 永久卡牌洗回次数加成（+1 表示每张卡单场可多用 1 轮）
+        self.stat_levels = {k: 1 for k in STAT_LEVEL_DEFS}  # 统一基础属性等级（Lv.1 ~ Lv.15）
         # 第一层奖励带来的永久成长（全部随存档/快照保存）。
         self.max_work_bonus = 0          # 「算力扩容」：work 上限加成
         self.write_power_bonus = 0.0     # 「指令强化」：WRITE 基础伤害加成
@@ -72,6 +111,11 @@ class RunState:
         # 战斗内临时状态放在 run.plugin_session，不进存档。
         self.plugins = []
         self.plugin_vault = []
+        self.pending_loss_notices = []
+        self.pending_gain_notices = []
+        self.new_card_uids = set()
+        self.new_plugin_ids = set()
+        self.needs_prep_redirect = False
         self.plugin_capacity = 3
         self.plugin_state = {
             "uses": {}, "latches": {}, "layer_marks": {}, "completed_sets": [],
@@ -348,6 +392,55 @@ class RunState:
         self.shards -= removed * cost_per
         return removed
 
+    def repair_dead_cell(self, cell, cost_per=2):
+        """精准修复指定坐标的坏死格（供整备面板点击指定位置修格）。"""
+        rc = (int(cell[0]), int(cell[1]))
+        if rc not in self.deck.grid.dead:
+            return False
+        cost = max(0, int(cost_per or 0))
+        if self.shards < cost:
+            return False
+        self.deck.grid.dead.discard(rc)
+        self.shards -= cost
+        return True
+
+    def record_loss(self, kind, name, reason, extra=""):
+        """记录一次卡牌/插件/道具的移除或撕毁事件，供前端弹出醒目「撕毁提示窗」。"""
+        if not hasattr(self, "pending_loss_notices") or self.pending_loss_notices is None:
+            self.pending_loss_notices = []
+        self.pending_loss_notices.append({
+            "kind": str(kind or "item"),
+            "name": str(name or "未知物品"),
+            "reason": str(reason or ""),
+            "extra": str(extra or ""),
+        })
+
+    def pop_loss_notice(self):
+        q = getattr(self, "pending_loss_notices", None)
+        if q:
+            return q.pop(0)
+        return None
+
+    def record_gain(self, kind, key, name, source="", desc="", rarity=0, upgraded=False):
+        """记录获得的新卡牌/插件/道具，供前端弹出「获得 XX」展示弹窗。"""
+        if not hasattr(self, "pending_gain_notices") or self.pending_gain_notices is None:
+            self.pending_gain_notices = []
+        self.pending_gain_notices.append({
+            "kind": str(kind or "card"),
+            "key": str(key or ""),
+            "name": str(name or key or "新物品"),
+            "source": str(source or "冒险收获"),
+            "desc": str(desc or ""),
+            "rarity": int(rarity or 0),
+            "upgraded": bool(upgraded),
+        })
+
+    def pop_gain_notice(self):
+        q = getattr(self, "pending_gain_notices", None)
+        if q:
+            return q.pop(0)
+        return None
+
     # ------------------------------------------------------------ 奖励
     def _installed_plugin_archetypes(self):
         out = set()
@@ -395,10 +488,22 @@ class RunState:
             out.append(self.rng.choice(pool))
         return out
 
-    def add_card(self, key, auto=False):
+    def add_card(self, key, auto=False, source="冒险收获"):
         """战斗外获得的卡牌默认进入仓库，交由玩家在整备界面手动编入或合成 ++。"""
         card = self.deck.add(key, auto=auto)
         self.stats["cards"] += 1
+        if getattr(self, "plugins_to_vault_first", False) and not auto:
+            if hasattr(self, "new_card_uids") and isinstance(self.new_card_uids, set):
+                self.new_card_uids.add(card.uid)
+            self.needs_prep_redirect = True
+            d = CARD_DEFS.get(key) or {}
+            self.record_gain(
+                "card", key,
+                (d.get("cn") or key) + ("++" if getattr(card, "up", False) else ""),
+                source=source, desc=d.get("desc", ""),
+                rarity=int(d.get("rarity", 0) or 0),
+                upgraded=bool(getattr(card, "up", False)),
+            )
         return card
 
     # ------------------------------------------------------------ 商店（#258）
@@ -495,6 +600,8 @@ class RunState:
                 reason += "；请选择要替换的插件或取消"
             return False, reason
         self.shards -= price
+        if result.get("vaulted"):
+            return True, "插件「%s」已放入插件背包（稍后跳转整备拖入槽位生效）" % plugin_pool.plugin_name(plugin_id)
         return True, "已安装插件「%s」" % plugin_pool.plugin_name(plugin_id)
 
     def make_shop_items(self):
@@ -623,8 +730,85 @@ class RunState:
         )
         return min(2.6, m)
 
+    # ------------------------------------------------------------ 统一基础属性等级（Lv.1~15）
+    def _ensure_stat_levels(self):
+        lv = getattr(self, "stat_levels", None)
+        if not isinstance(lv, dict):
+            lv = {}
+            self.stat_levels = lv
+        for k in STAT_LEVEL_DEFS:
+            if k not in lv:
+                lv[k] = 1
+            else:
+                lv[k] = max(1, min(STAT_LEVEL_MAX, int(lv[k] or 1)))
+        return lv
+
+    def stat_level(self, key):
+        return int(self._ensure_stat_levels().get(key, 1))
+
+    def upgrade_stat_level(self, key, delta=1, heal_hp=True):
+        """按统一等级制提升一项基础属性（上限 Lv.15，每级固定数值），返回 (old_lv, new_lv, gained, msg)。"""
+        if key not in STAT_LEVEL_DEFS:
+            raise ValueError("未知基础属性等级键: %r" % (key,))
+        lv_map = self._ensure_stat_levels()
+        old_lv = int(lv_map[key])
+        want = max(0, int(delta or 0))
+        new_lv = min(STAT_LEVEL_MAX, old_lv + want)
+        gained = new_lv - old_lv
+        spec = STAT_LEVEL_DEFS[key]
+        if gained <= 0:
+            return old_lv, new_lv, 0, "「%s」已达满级（Lv.%d/%d）" % (spec["cn"], new_lv, STAT_LEVEL_MAX)
+        lv_map[key] = new_lv
+        step = spec["step"]
+        if key == "atk":
+            self.atk_bonus = float(getattr(self, "atk_bonus", 0.0) or 0.0) + float(step) * gained
+        elif key == "crit_rate":
+            self.crit_rate_bonus = float(getattr(self, "crit_rate_bonus", 0.0) or 0.0) + float(step) * gained
+        elif key == "crit_dmg":
+            self.crit_dmg_bonus = float(getattr(self, "crit_dmg_bonus", 0.0) or 0.0) + float(step) * gained
+        elif key == "max_hp":
+            add_hp = int(step) * gained
+            self.max_hp = int(self.max_hp) + add_hp
+            if heal_hp:
+                self.hp = min(float(self.max_hp), float(self.hp) + float(add_hp))
+        elif key == "work_cap":
+            self.max_work_bonus = max(0, int(getattr(self, "max_work_bonus", 0) or 0) + int(step) * gained)
+        elif key == "work_regen":
+            # 每级固定 +12% 回复速率：按新旧等级比平滑缩短每点恢复秒数，不冲掉事件自带的额外提速
+            old_rate = 1.0 + float(step) * max(0, old_lv - 1)
+            new_rate = 1.0 + float(step) * max(0, new_lv - 1)
+            self.work_regen = max(1.6, float(self.work_regen) * (old_rate / new_rate))
+        elif key == "speed":
+            self.speed = float(self.speed) + float(step) * gained
+        elif key == "card_uses":
+            self.card_uses_bonus = max(0, int(getattr(self, "card_uses_bonus", 0) or 0) + int(step) * gained)
+        msg = "「%s」等级 +%d（Lv.%d → Lv.%d · 每级 %s）" % (
+            spec["cn"], gained, old_lv, new_lv, spec["per_level"])
+        return old_lv, new_lv, gained, msg
+
+    def effective_work_regen(self, session=None):
+        rate = max(0.25, self._plugin_stat_safe("work_regen_rate", 1.0, session=session))
+        return max(1.2, float(self.work_regen) / rate)
+
+    def effective_card_uses(self, base=2, session=None):
+        bonus = max(0, int(getattr(self, "card_uses_bonus", 0) or 0))
+        val = self._plugin_stat_safe("card_uses", float(base + bonus), session=session)
+        return max(1, int(round(val)))
+
+    def anomaly_crit_bonus(self, session=None):
+        """插件提供的紫色高危异变逆转暴击概率加成（如 +0.35 = +35%）。"""
+        return max(0.0, self._plugin_stat_safe("anomaly_crit_bonus", 0.0, session=session))
+
+    def event_rarity_bonus(self, session=None):
+        """插件提供的事件/奖励稀有度档位加成（如 +1/+2 档）。"""
+        return max(0, int(round(self._plugin_stat_safe("event_rarity_bonus", 0.0, session=session))))
+
+    def shop_free_refreshes(self, session=None):
+        """插件提供的进店免费刷新次数。"""
+        return max(0, int(round(self._plugin_stat_safe("shop_free_refresh", 0.0, session=session))))
+
     def combat_panel(self, session=None):
-        """返回用于整备面板、结算与 HUD 的完整战斗属性快照。"""
+        """返回用于整备面板、结算与 HUD 的完整战斗属性快照（含 Lv.1~15 实际等级与数值）。"""
         atk = self.effective_atk(session=session)
         base_atk = float(getattr(self, "base_atk", GIRL_BASE_STATS["atk"]) or 18.0)
         cr_raw = self.effective_crit_rate_raw(session=session)
@@ -635,6 +819,7 @@ class RunState:
                        + int(getattr(self, "hand_limit_bonus", 0) or 0))
         work_cap = max(8, self.deck.grid.free_count()) + int(getattr(self, "max_work_bonus", 0) or 0)
         up_cards = sum(1 for c in getattr(self.deck, "cards", ()) if getattr(c, "up", False) and getattr(c, "anchor", None))
+        levels = dict(self._ensure_stat_levels())
         return {
             "girl_name": self.girl.get("name", self.girl_id.upper()),
             "role": self.girl.get("role", "协议执行者"),
@@ -651,9 +836,14 @@ class RunState:
             "total_power_mult": (atk / max(1.0, base_atk)) * amp,
             "speed": float(self.speed),
             "work_cap": work_cap,
-            "work_regen": float(self.work_regen),
+            "work_regen": self.effective_work_regen(session=session),
+            "card_uses": self.effective_card_uses(2, session=session),
             "hand_limit": hand_lim,
             "up_cards": up_cards,
+            "levels": levels,
+            "max_level": STAT_LEVEL_MAX,
+            "anomaly_crit_bonus": self.anomaly_crit_bonus(session=session),
+            "event_rarity_bonus": self.event_rarity_bonus(session=session),
         }
 
     def summary(self):

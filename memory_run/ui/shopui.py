@@ -37,6 +37,9 @@ TUNING_COL = {
     "work_cap": CYAN,
     "work_regen": CYAN,
     "write_power": GOLD,
+    "crit_rate": AMBER,
+    "crit_dmg": GOLD,
+    "card_uses": CYAN,
     "speed": AMBER,
     "ref_anchor": GOLD,
 }

@@ -25,7 +25,7 @@ ROLE_CN = {
     "SHORT_SPAWN": "召唤", "OVERCLOCK": "攻击",
 }
 ROLE_BUFF = {
-    "REFILL": "+8 HP/s", "WRITE_PROTECT": "护盾 ×0.55",
+    "REFILL": "强力回血/s", "WRITE_PROTECT": "护盾 ×0.55",
     "SHORT_SPAWN": "补刷 SHORT", "OVERCLOCK": "增伤 ×1.20",
 }
 ROLE_COLOR = {
@@ -140,23 +140,24 @@ def _role_state(st, phase):
 
 
 def _draw_mark_bar(surf, x, y, st):
-    """P3 的分格耐久条：4/2/2/2，逐格按真实 HP 扣减。"""
+    """P3 的分格耐久条：4/2/2/2，按真实 max_hp / units 逐格等比扣减，并显示具体 HP 数值。"""
     role = st.role
     base = ROLE_COLOR.get(role, _WHITE)
-    units = int(FINAL_MARK_UNITS.get(role, 1) or 1)
-    width, height, gap = 126, 12, 4
+    units = max(1, int(FINAL_MARK_UNITS.get(role, 1) or 1))
+    width, height, gap = 136, 13, 4
     seg_w = (width - gap * (units - 1)) / float(units)
     hp = max(0.0, float(st.hp))
+    max_hp = max(1.0, float(getattr(st, "max_hp", 0.0) or (units * FINAL_MARK_UNIT_HP)))
+    unit_hp = max(1.0, max_hp / float(units))
     pending = None
     if st.final_refill_protocol > 0.0 and st.alive:
-        pending = min(units - 1, int(hp // FINAL_MARK_UNIT_HP))
+        pending = min(units - 1, int(hp // unit_hp))
     left = x - width / 2.0
     for i in range(units):
         rect = pygame.Rect(int(round(left + i * (seg_w + gap))), int(y),
                            max(1, int(round(seg_w))), int(height))
         pygame.draw.rect(surf, (8, 12, 20), rect, border_radius=2)
-        frac = clamp((hp - i * FINAL_MARK_UNIT_HP) / FINAL_MARK_UNIT_HP,
-                     0.0, 1.0)
+        frac = clamp((hp - i * unit_hp) / unit_hp, 0.0, 1.0)
         if frac > 0.0:
             fill = pygame.Rect(rect.x, rect.y,
                                max(1, int(round(rect.w * frac))), rect.h)
@@ -205,6 +206,9 @@ def draw_world_overlays(surf, b, ox, oy, t=0.0):
                       (x, y - 60), 15, _DIM, anchor="midbottom", shadow=1)
             continue
         status, scolor = _role_state(st, phase)
+        if role == "REFILL" and st.linked and phase in (FINAL_PHASE_SWEEP, FINAL_PHASE_COMPACT):
+            if hasattr(b, "final_refill_heal_rate"):
+                status = "+%d HP/s" % int(round(b.final_refill_heal_rate(getattr(b, "final_boss", None), phase)))
         label = "%s · %s" % (ROLE_CN.get(role, role), status)
         if phase == FINAL_PHASE_MARK:
             label_col = _DIM
@@ -222,7 +226,7 @@ def draw_world_overlays(surf, b, ox, oy, t=0.0):
             _draw_mark_bar(surf, x, y + 54, st)
             blit_text(surf, "%d/%d" % (max(0, int(round(st.hp))),
                                        int(round(st.max_hp))),
-                      (x, y + 70), 11, dim(label_col, 0.95), mono=True,
+                      (x, y + 71), 14, _WHITE, bold=True, mono=True,
                       anchor="midtop", shadow=1)
         if 0.0 < st.final_mark_iframe:
             pygame.draw.circle(surf, with_alpha(_WHITE, 185),

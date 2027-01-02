@@ -12,6 +12,7 @@ from memory_run.const import (
     blit_text, text_w, dim, mix, glow, panel,
 )
 from memory_run.content.manual_catalog import CATEGORIES
+from memory_run.ui import rich_text
 
 CAT_COLOR = {
     "核心战斗": CYAN,
@@ -129,6 +130,52 @@ def _draw_diagram(screen, rect, kind, accent, t):
         panel(screen, r3, fill=(38, 30, 12), line=GOLD, radius=12, width=3)
         blit_text(screen, "单剪++", (r3.centerx, r3.centery - 10), 20, GOLD, bold=True, anchor="center")
         blit_text(screen, "R 旋转 90°", (r3.centerx, r3.centery + 20), 13, WHITE, anchor="center")
+    elif kind == "necro":
+        # 坏死弹 -> 坏死格 -> ECC / 指定修复 原理图
+        bx, by = cx - 220, cy
+        glow(screen, bx, by, 54, (255, 62, 132), 0.26)
+        pts_d = [(bx, by - 22), (bx + 22, by), (bx, by + 22), (bx - 22, by)]
+        pygame.draw.polygon(screen, (72, 12, 34), pts_d)
+        pygame.draw.polygon(screen, (255, 78, 138), pts_d, 3)
+        blit_text(screen, "紫红坏死弹 / 硬打高血怪", (bx, by + 46), 14, (255, 118, 152), bold=True, anchor="center")
+        blit_text(screen, "→", (cx - 86, by), 28, RED, bold=True, anchor="center")
+        cell = pygame.Rect(cx - 46, by - 36, 72, 72)
+        pygame.draw.rect(screen, (64, 16, 26), cell, border_radius=10)
+        pygame.draw.rect(screen, RED, cell, 3, border_radius=10)
+        pygame.draw.line(screen, RED, (cell.x + 14, cell.y + 14), (cell.right - 14, cell.bottom - 14), 4)
+        pygame.draw.line(screen, RED, (cell.right - 14, cell.y + 14), (cell.x + 14, cell.bottom - 14), 4)
+        blit_text(screen, "坏死格(只烧空格)", (cell.centerx, by + 56), 14, RED, bold=True, anchor="center")
+        blit_text(screen, "→", (cx + 76, by), 28, GREEN, bold=True, anchor="center")
+        ok = pygame.Rect(cx + 120, by - 36, 176, 72)
+        panel(screen, ok, fill=(14, 38, 28), line=GREEN, radius=12, width=2)
+        blit_text(screen, "ECC / 整备点选修复", ok.center, 15, GREEN, bold=True, anchor="center")
+    elif kind == "levels":
+        # 15 级成长进度条示意
+        bw, bh = 520, 26
+        bx, by = cx - bw // 2, cy - 30
+        pygame.draw.rect(screen, (16, 28, 42), (bx, by, bw, bh), border_radius=10)
+        fill_w = int(bw * (0.45 + 0.15 * math.sin(t * 2.0)))
+        pygame.draw.rect(screen, GOLD, (bx, by, fill_w, bh), border_radius=10)
+        blit_text(screen, "Lv.1 起步", (bx, by - 22), 14, CYAN, bold=True, mono=True)
+        blit_text(screen, "每级固定数值成长", (cx, by - 22), 15, GOLD, bold=True, anchor="midtop")
+        blit_text(screen, "Lv.15 满级上限", (bx + bw, by - 22), 14, GREEN, bold=True, mono=True, anchor="topright")
+        tags = ("攻击 +4", "暴击 +5%", "暴伤 +15%", "洗回 +1轮", "回复 +12%")
+        tx0 = cx - 260
+        for i, tg in enumerate(tags):
+            tr = pygame.Rect(tx0 + i * 108, by + 48, 98, 36)
+            panel(screen, tr, fill=(16, 26, 40), line=dim(GOLD, 0.7), radius=8, width=1)
+            blit_text(screen, tg, tr.center, 13, WHITE, bold=True, anchor="center")
+    elif kind == "loss":
+        # 撕毁/移除弹窗示意
+        c_rect = pygame.Rect(cx - 210, cy - 44, 150, 88)
+        panel(screen, c_rect, fill=(48, 16, 24), line=RED, radius=12, width=2)
+        pygame.draw.line(screen, (255, 118, 138), (c_rect.x + 12, c_rect.y + 16), (c_rect.right - 12, c_rect.bottom - 16), 3)
+        blit_text(screen, "卡牌 / 插件", c_rect.center, 16, WHITE, bold=True, anchor="center")
+        blit_text(screen, "→", (cx - 28, cy), 28, RED, bold=True, anchor="center")
+        tip = pygame.Rect(cx + 8, cy - 44, 248, 88)
+        panel(screen, tip, fill=(24, 14, 22), line=(255, 110, 134), radius=12, width=2)
+        blit_text(screen, "醒目「撕毁/移除」弹窗", (tip.centerx, tip.centery - 14), 16, (255, 128, 148), bold=True, anchor="center")
+        blit_text(screen, "写明失去名称与具体原因", (tip.centerx, tip.centery + 16), 14, WHITE, anchor="center")
     elif kind == "plugin":
         for i, (txt, col) in enumerate((("内联缓存", CYAN), ("冗余副本", GREEN), ("校验位", AMBER))):
             bx = cx - 260 + i * 136
@@ -263,22 +310,22 @@ def draw_manual_panel(screen, store, t, selected_index=0, scroll=0, mouse=None):
               (rx, right.y + 34), 14, accent, bold=True, mono=True)
     blit_text(screen, cur.title, (rx, right.y + 62), 38, WHITE, bold=True)
     y = right.y + 122
-    for ln in _wrap(cur.summary, 22, rw):
-        blit_text(screen, ln, (rx, y), 22, (206, 222, 236))
-        y += 34
+    y += rich_text.draw_rich_wrap(
+        screen, cur.summary, (rx, y), 22, (212, 226, 240), rw, lh=34, accent=accent,
+    )
 
-    diag_rect = pygame.Rect(rx, y + 14, rw, 238)
+    diag_rect = pygame.Rect(rx, y + 14, rw, 220)
     _draw_diagram(screen, diag_rect, cur.diagram, accent, t)
-    y = diag_rect.bottom + 28
+    y = diag_rect.bottom + 24
 
     blit_text(screen, "核心要点", (rx, y), 18, accent, bold=True)
-    y += 34
+    y += 32
     for idx_p, pt in enumerate(cur.points):
-        lines = _wrap(pt, 20, rw - 36)
         pygame.draw.circle(screen, accent, (rx + 10, y + 12), 5)
-        for j, ln in enumerate(lines):
-            blit_text(screen, ln, (rx + 28, y + j * 32), 20, WHITE)
-        y += max(36, len(lines) * 32 + 10)
+        h_used = rich_text.draw_rich_wrap(
+            screen, pt, (rx + 28, y), 19, WHITE, rw - 36, lh=30, accent=accent,
+        )
+        y += max(34, h_used + 8)
 
     # 底部操作键位标签
     if cur.keys:

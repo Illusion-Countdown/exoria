@@ -39,32 +39,32 @@ class EnemiesMixin:
             self.spawn_wave()
 
     def enemy_hp_scale(self):
-        """普通战斗按地图深度（danger 1..9）与局内推进大幅抬升敌人 HP，保证全流程具备扎实难度。"""
+        """普通战斗按地图深度（danger 1..9）与局内推进大幅抬升中后期敌人 HP，匹配成型构筑。"""
         room = getattr(self, "room", None) or {}
         if room.get("boss"):
             return 1.0
         if "hp_scale" in room and room["hp_scale"] is not None:
             return max(0.5, float(room["hp_scale"]))
         rank = max(1, int(room.get("danger", 1)))
-        depth_mult = 1.0 + max(0, rank - 1) * 0.42 + max(0, rank - 3) * 0.28
+        depth_mult = 1.0 + max(0, rank - 1) * 0.52 + max(0, rank - 3) * 0.42
         rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
         bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
-        prog_mult = (1.0 + 0.11 * rooms) * (1.0 + 0.42 * bosses)
-        return min(16.0, depth_mult * prog_mult)
+        prog_mult = (1.0 + 0.14 * rooms) * (1.0 + 0.58 * bosses)
+        return min(28.0, depth_mult * prog_mult)
 
     def enemy_damage_scale(self):
-        """普通战斗按地图深度（danger 1..9）与局内推进温和抬升敌人伤害（上限 1.55×），有压力但不过度暴毙。"""
+        """普通战斗按地图深度与局内推进抬升中后期敌人攻击压迫感（上限 1.85×）。"""
         room = getattr(self, "room", None) or {}
         if room.get("boss"):
             return 1.0
         if "damage_scale" in room and room["damage_scale"] is not None:
             return max(0.5, float(room["damage_scale"]))
         rank = max(1, int(room.get("danger", 1)))
-        depth_dmg = 1.0 + max(0, rank - 1) * 0.05
+        depth_dmg = 1.0 + max(0, rank - 1) * 0.065
         rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
         bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
-        prog_dmg = 1.0 + 0.012 * rooms + 0.05 * bosses
-        return min(1.55, depth_dmg * prog_dmg)
+        prog_dmg = 1.0 + 0.018 * rooms + 0.075 * bosses
+        return min(1.85, depth_dmg * prog_dmg)
 
     def _make_wave_node(self, spec, by_id):
         kind = spec["kind"]
@@ -305,7 +305,10 @@ class EnemiesMixin:
                 self.enemy_attack(n, dt, 2.4, 180, 4.0, PURPLE)
             elif n.kind == "CRAWLER":
                 self.enemy_move(n, dt, 110.0, 120.0)
-                self.enemy_attack(n, dt, 2.8, 180, 5.0, AMBER, necro=True)
+                self.enemy_attack(n, dt, 2.8, 180, 5.0, (255, 58, 128), necro=True)
+            elif n.kind == "LEAK":
+                self.enemy_move(n, dt, 64.0, 210.0)
+                self.enemy_attack(n, dt, 3.0, 165, 4.0, (255, 58, 128), necro=True)
             elif n.kind == "ERASER":
                 self.enemy_attack(n, dt, 2.2, 240, 6.0, WHITE)
 
@@ -816,9 +819,10 @@ class EnemiesMixin:
         )
         for i in range(shots):
             ang = ang0 + (i - (shots - 1) / 2) * 0.14
+            rad = ws(8) if necro else (ws(5) if dmg < 5 else ws(7))
             p = Projectile(n.x, n.y, math.cos(ang) * sp,
                            math.sin(ang) * sp,
-                           ws(5) if dmg < 5 else ws(7), dmg, color,
+                           rad, dmg, (255, 58, 128) if necro else color,
                            necro=necro)
             self.projectiles.append(p)
         self.bus.emit(events.BATTLE_ENEMY_SHOT, node=n)

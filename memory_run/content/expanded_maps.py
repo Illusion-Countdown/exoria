@@ -26,6 +26,14 @@ from memory_run.content.shop_names import name_shop_nodes
 EXPANDED_DIR = Path(__file__).resolve().parent / "maps" / "expanded"
 COLUMNS = 15
 TYPES = ("battle", "event", "shop", "reward", "punishment")
+MID_BOSS_POOL = ("refstorm", "gc_core", "captcha_vault", "grok_rival")
+
+
+def mid_boss_order_for_seed(seed):
+    """按本局种子将 4 位中 Boss 随机洗牌分配到一、二层的 4 个中 Boss 节点（同局不重复）。"""
+    order = list(MID_BOSS_POOL)
+    random.Random("mid-boss-order:%d" % int(seed)).shuffle(order)
+    return tuple(order)
 
 # 扩容地图配额（总槽位 26）：拉长单局流程（每层 10–11 场普通战 + 2 全新区段 Boss + 1 守卫），
 # 并实行严格前/中/后段关卡池化，确保前期零精英、难度从易到难平滑递进。
@@ -808,6 +816,19 @@ def _generate_cached(layer, key, seed, procedural=False):
         elif slot["type"] == "shop":
             slot["pool"] = "runtime_shop"
 
+    # 4 位中 Boss 跨两层按本局种子随机出场（每层 2 位，同局 4 位全遇不重复）
+    mid_order = mid_boss_order_for_seed(seed)
+    layer_mid_bosses = list(mid_order[:2] if layer == "runtime" else mid_order[2:4])
+    boss_commits_sorted = sorted(
+        (c for c in skeleton["commits"] if c.get("role") == "boss"),
+        key=lambda c: (int(c.get("rank", 0)), str(c.get("id", ""))),
+    )
+    mid_boss_map = {
+        c["id"]: layer_mid_bosses[i]
+        for i, c in enumerate(boss_commits_sorted)
+        if i < len(layer_mid_bosses)
+    }
+
     commits = []
     for commit in skeleton["commits"]:
         role = commit.get("role")
@@ -821,7 +842,7 @@ def _generate_cached(layer, key, seed, procedural=False):
             item["type"] = "start"
         elif role in ("boss", "guardian"):
             item["type"] = role
-            item["boss"] = commit["boss"]
+            item["boss"] = mid_boss_map.get(commit["id"], commit["boss"]) if role == "boss" else commit["boss"]
             item["buff_pool"] = commit.get("buff_pool") or "runtime"
         else:
             raise MapError("%s: 未知骨架 role: %r" % (key, role))

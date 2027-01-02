@@ -30,9 +30,9 @@ def test_catalog():
     assert pr.validate_catalog(data) == [], pr.validate_catalog(data)
     plugins = plugin_pool.load_plugins()
     defs = plugin_pool.plugin_map()
-    assert data["schema"] == 2 and len(plugins) == len(defs) == 29
+    assert data["schema"] == 2 and len(plugins) == len(defs) == 35
     direct = plugin_pool.direct_plugin_ids()
-    assert len(direct) == 28 and "PLG_DAEMON" not in direct
+    assert len(direct) == 34 and "PLG_DAEMON" not in direct
     assert set(plugin_pool.pool_ids("runtime_plugin")) == set(direct)
     assert plugin_pool.known_pool_ids() == ["runtime_plugin"]
 
@@ -47,7 +47,8 @@ def test_catalog():
             for eff in trigger["effects"]:
                 effect_types.add(eff["type"])
                 assert eff["type"] in pr.EFFECT_TYPES
-    assert types == set(pr.TRIGGER_TYPES), types
+    assert "active" not in types, "战斗插件已全部改为自动触发，不应包含 active 点击插件"
+    assert types == set(pr.TRIGGER_TYPES) - {"active"}, types
     assert {"stat", "buff", "damage", "heal", "repair_dead", "add_dead",
             "currency", "currency_percent", "ui_flag", "movement"} <= effect_types
 

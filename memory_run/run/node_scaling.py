@@ -125,14 +125,16 @@ def scale_node_content(content, kind, commit=None, layer="runtime", seed=0):
 
 
 def weighted_card_pick(run, keys, count, rarity_tier=None):
-    """按位置稀有度档位加权不放回抽卡（无 tier 时退化为均等随机）。"""
+    """按位置稀有度档位加权不放回抽卡（无 tier 时若持有探索稀有度插件也可提升档位）。"""
     pool = list(keys or [])
     if not pool:
         return []
     n = max(1, int(count or 1))
-    if rarity_tier is None:
+    bonus_tier = run.event_rarity_bonus() if hasattr(run, "event_rarity_bonus") else 0
+    if rarity_tier is None and bonus_tier <= 0:
         return [run.rng.choice(pool) for _ in range(n)]
-    wmap = RARITY_WEIGHTS_BY_TIER.get(int(rarity_tier), RARITY_WEIGHTS_BY_TIER[2])
+    eff_tier = min(4, max(1, int(rarity_tier or 1) + int(bonus_tier)))
+    wmap = RARITY_WEIGHTS_BY_TIER.get(eff_tier, RARITY_WEIGHTS_BY_TIER[2])
     picked = []
     avail = list(pool)
     for _ in range(n):
@@ -150,14 +152,16 @@ def weighted_card_pick(run, keys, count, rarity_tier=None):
 
 
 def weighted_plugin_pick(run, candidate_ids, catalog, count, rarity_tier=None):
-    """按位置稀有度档位加权不放回抽插件。"""
+    """按位置稀有度档位加权不放回抽插件（叠加探索类插件的稀有度档位加成）。"""
     pool = list(candidate_ids or [])
     if not pool:
         return []
     n = max(1, min(len(pool), int(count or 1)))
-    if rarity_tier is None:
+    bonus_tier = run.event_rarity_bonus() if hasattr(run, "event_rarity_bonus") else 0
+    if rarity_tier is None and bonus_tier <= 0:
         return run.rng.sample(pool, n)
-    wmap = RARITY_WEIGHTS_BY_TIER.get(int(rarity_tier), RARITY_WEIGHTS_BY_TIER[2])
+    eff_tier = min(4, max(1, int(rarity_tier or 1) + int(bonus_tier)))
+    wmap = RARITY_WEIGHTS_BY_TIER.get(eff_tier, RARITY_WEIGHTS_BY_TIER[2])
     by_id = getattr(catalog, "by_id", None) or {}
     picked = []
     avail = list(pool)

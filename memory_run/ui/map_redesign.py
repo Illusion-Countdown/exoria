@@ -1029,26 +1029,30 @@ class MapSceneRedesign(_LegacyMapScene):
                            (W // 2 - tw_t // 2 - 18, ty_c), 5)
         blit_text(screen, title_txt, (W // 2 + 6, ty_c), 22, (238, 249, 255),
                   bold=True, anchor="center", shadow=1)
-        # 极淡两端渐隐的装饰底线
+        # 极淡两端渐隐的装饰底线（按宽度+主色缓存，避免每帧逐像素 set_at）
         line_w = tw_t + 88
-        line_s = pygame.Surface((line_w, 2), pygame.SRCALPHA)
-        for lx in range(line_w):
-            frac = 1.0 - abs((lx / float(max(1, line_w - 1))) * 2.0 - 1.0)
-            a = int(115 * (frac ** 1.4))
-            line_s.set_at((lx, 0), self._theme["primary"] + (a,))
-            line_s.set_at((lx, 1), self._theme["primary"] + (a // 2,))
-        screen.blit(line_s, (W // 2 - line_w // 2, ty_c + 20))
+        lkey = (line_w, tuple(self._theme["primary"][:3]))
+        line_s = getattr(self, "_title_line_cache", None)
+        if not line_s or line_s[0] != lkey:
+            surf = pygame.Surface((line_w, 2), pygame.SRCALPHA)
+            for lx in range(line_w):
+                frac = 1.0 - abs((lx / float(max(1, line_w - 1))) * 2.0 - 1.0)
+                a = int(115 * (frac ** 1.4))
+                surf.set_at((lx, 0), self._theme["primary"] + (a,))
+                surf.set_at((lx, 1), self._theme["primary"] + (a // 2,))
+            self._title_line_cache = (lkey, surf)
+        screen.blit(self._title_line_cache[1], (W // 2 - line_w // 2, ty_c + 20))
         self.prep_rect = self._calc_prep_rect()
         R.draw_prep_button(screen, self.prep_rect, self._theme)
         from .expedition_art import overview
         if not self.right_open:
             overview(screen, pygame.Rect(W-508,H-110,396,94),self,self.map.head)
-        # 底部操作提示：透明无框轻语
+        # 底部操作提示：透明无框轻语（放大字号提升可读性）
         hint = "拖动平移（空白处 / 中键）  ·  滚轮缩放  ·  F 聚焦当前  ·  点击节点展开详情"
-        blit_text(screen, hint, (W // 2, H - 34), 15, (164, 192, 214),
+        blit_text(screen, hint, (W // 2, H - 34), 19, (176, 204, 224),
                   anchor="center", shadow=1)
         if self.notice_t > 0 and self.notice:
-            blit_text(screen, self.notice, (W // 2, H - 72), 16, self._theme["amber"],
+            blit_text(screen, self.notice, (W // 2, H - 76), 22, self._theme["amber"],
                       anchor="center", shadow=1)
 
     def __getattr__(self, name):

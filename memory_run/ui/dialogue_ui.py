@@ -252,8 +252,9 @@ def draw_avg_box(screen, speaker, text, t=0.0, accent=CYAN, tag="",
         blit_text(screen, tag, (right_x, r.y - 28), 14, dim(accent, 0.88),
                   mono=True, anchor="midright", shadow=1)
 
-    # 3. 舒适大字正文（29px，行距宽松，紧凑充满对话带）
-    body_lines = _wrap_dialogue(text, 29, r.w - 196)
+    # 3. 舒适大字正文（29px，语义关键词自动彩色加粗，减少阅读压力）
+    from memory_run.ui import rich_text
+    body_lines = rich_text.wrap_rich(text, 29, r.w - 196)
     max_lines = 3 if has_choices else 3
     shown = body_lines[:max_lines]
     if has_choices:
@@ -263,7 +264,10 @@ def draw_avg_box(screen, speaker, text, t=0.0, accent=CYAN, tag="",
         block_h = len(shown) * 48
         ty = r.y + max(28, (r.h - block_h) // 2 - 6)
     for ln in shown:
-        blit_text(screen, ln, (r.x + 92, ty), 29, (242, 248, 254), shadow=1)
+        rich_text.draw_rich_line(
+            screen, ln, (r.x + 92, ty), 29, (242, 248, 254),
+            accent=accent, shadow=1, blit_fn=blit_text,
+        )
         ty += 48
 
     # 4. 内嵌操作按钮或右下继续箭头

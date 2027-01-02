@@ -109,11 +109,17 @@ class HudMixin:
             screen.blit(side_s, (0, band))
             screen.blit(side_s, (W - band, band))
         if getattr(self, "tutorial_tip", ""):
+            from . import rich_text
             tip = str(self.tutorial_tip)
-            tw = min(1320, max(540, int(text_w(tip, 17, bold=True)) + 56))
-            tr = pygame.Rect(W // 2 - tw // 2, 114, tw, 46)
-            T.panel_block(screen, tr, (8, 22, 34, 228), T.UI_CYAN)
-            blit_text(screen, tip, tr.center, 17, T.UI_WHITE, bold=True, anchor="center")
+            tw = min(1480, max(620, int(text_w(tip, 19, bold=True)) + 76))
+            tr = pygame.Rect(W // 2 - tw // 2, 110, tw, 52)
+            T.panel_block(screen, tr, (7, 20, 34, 238), T.UI_CYAN)
+            pygame.draw.rect(screen, T.UI_CYAN, (tr.x + 2, tr.y + 8, 5, tr.h - 16), border_radius=2)
+            line_w = int(text_w(tip, 19, bold=True))
+            rich_text.draw_rich_line(
+                screen, tip, (tr.centerx - line_w // 2, tr.centery - 12),
+                19, T.UI_WHITE, bold=False, accent=T.UI_CYAN, shadow=1,
+            )
         elif not trial and getattr(self, "rookie_guide", False) and b.state == "playing" and b.time < 24.0:
             gr = pygame.Rect(41, self._left_hud_end, 396, 158)
             if gr.bottom > 1130:
@@ -403,13 +409,14 @@ class HudMixin:
                 cell = pygame.Rect(rect.x + c * cw + 1, rect.y + r * ch + 1,
                                    max(1, cw - 2), max(1, ch - 2))
                 if (r, c) in grid.dead:
-                    pygame.draw.rect(screen, (58, 18, 16), cell)
-                    pygame.draw.line(screen, T.UI_RED,
+                    pygame.draw.rect(screen, (74, 16, 28), cell)
+                    pygame.draw.rect(screen, (255, 76, 126), cell, 1)
+                    pygame.draw.line(screen, (255, 92, 128),
                                      (cell.x + 4, cell.y + 4),
-                                     (cell.right - 4, cell.bottom - 4), 1)
-                    pygame.draw.line(screen, T.UI_RED,
+                                     (cell.right - 4, cell.bottom - 4), 2)
+                    pygame.draw.line(screen, (255, 92, 128),
                                      (cell.right - 4, cell.y + 4),
-                                     (cell.x + 4, cell.bottom - 4), 1)
+                                     (cell.x + 4, cell.bottom - 4), 2)
                 elif (r, c) in grid.owner:
                     card = grid.owner[(r, c)]
                     pygame.draw.rect(screen, dim(card.color, 0.30), cell)

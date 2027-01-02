@@ -346,6 +346,22 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
                     spec["kind"] = new_kind
                     spec["name"] = "%s.%02d" % (new_kind, idx + 1)
             out.append(spec)
+        # 为正式普通关（第 1 波）动态补充 1~2 名「梁文峰标记」敌人：
+        # 这样每局的标记对象不固定且数量充足，若玩家用伤害打死（非断链回收）就会在梁文峰 P1 回归为债务回声！
+        if wave_index == 0:
+            marked_n = sum(1 for sp in out if sp.get("marked"))
+            if marked_n < 2:
+                mark_cands = [
+                    sp for sp in out
+                    if not sp.get("marked") and not sp.get("core") and not sp.get("boss")
+                    and sp.get("kind") not in ("ROOT", "SHORT", "POPUP", "LOH", "BOMB")
+                ]
+                if mark_cands:
+                    pick_n = min(2 - marked_n, len(mark_cands))
+                    for chosen in rng.sample(mark_cands, pick_n):
+                        chosen["marked"] = True
+                        chosen["mark_source"] = "boss_scan"
+                        chosen["echo_candidate"] = True
         return out
 
     def _augment_formal_room_variety(self, g, by_id):
@@ -691,20 +707,20 @@ class Battle(InputMixin, ActionsMixin, GcMixin, PlayerMixin, EnemiesMixin,
         return min(6.5, self.atk_scale() * self.protocol_amp())
 
     def boss_hp_scale(self):
-        """真实远征推进时大幅抬升 Boss 血量，让每场 Boss 战具备扎实耐打度与机制体验；0 进度单测房严格 1.0×。"""
+        """真实远征推进时大幅抬升 Boss 血量，匹配 15 级成长火力与后期高上限构筑；0 进度单测房严格 1.0×。"""
         rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
         bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
         if rooms == 0 and bosses == 0:
             return 1.0
-        return min(22.0, 1.85 * (1.0 + 0.22 * rooms) * (1.0 + 0.65 * bosses))
+        return min(36.0, 2.05 * (1.0 + 0.28 * rooms) * (1.0 + 0.85 * bosses))
 
     def boss_damage_scale(self):
-        """真实远征推进时温和放大 Boss 伤害（上限 1.35×，避免秒杀）；0 进度单测房严格 1.0×。"""
+        """真实远征推进时抬升 Boss 伤害压迫感（上限 1.65×）；0 进度单测房严格 1.0×。"""
         rooms = max(0, int(getattr(self.run, "rooms_cleared", 0) or 0))
         bosses = max(0, int(getattr(self.run, "bosses_cleared", 0) or 0))
         if rooms == 0 and bosses == 0:
             return 1.0
-        return min(1.35, 1.0 + 0.012 * rooms + 0.05 * bosses)
+        return min(1.65, 1.0 + 0.018 * rooms + 0.08 * bosses)
 
     def damage_mult(self):
         q = self.quality()

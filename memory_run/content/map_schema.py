@@ -258,7 +258,8 @@ def validate_map(data):
 
     if not errors:
         errors.extend(_validate_graph(by_id, links, lanes,
-                                      start_id, guardian_id))
+                                      start_id, guardian_id,
+                                      skip_boss_count=bool(data.get("tutorial"))))
 
     return errors
 
@@ -325,7 +326,7 @@ def _boss_counts(by_id, forward, lateral, start, guardian, limit=200000):
     return counts
 
 
-def _validate_graph(by_id, links, lanes, start_id, guardian_id):
+def _validate_graph(by_id, links, lanes, start_id, guardian_id, skip_boss_count=False):
     errors = []
     forward, lateral = _adjacency(by_id, links)
 
@@ -339,17 +340,18 @@ def _validate_graph(by_id, links, lanes, start_id, guardian_id):
         if cid not in back:
             errors.append("commit 无法到达 guardian: %s" % cid)
 
-    counts = _boss_counts(by_id, forward, lateral, start_id, guardian_id)
-    if counts is None:
-        errors.append("路线数量过多，无法校验 Boss 数量")
-    elif not counts:
-        errors.append("无法计算 guardian 的 Boss 数量")
-    else:
-        for amount in sorted(counts):
-            if amount < MIN_BOSS_PER_PATH:
-                errors.append("存在只经过 %d 个区 Boss 的路线" % amount)
-            if amount > MAX_BOSS_PER_PATH:
-                errors.append("存在经过 %d 个区 Boss 的路线" % amount)
+    if not skip_boss_count:
+        counts = _boss_counts(by_id, forward, lateral, start_id, guardian_id)
+        if counts is None:
+            errors.append("路线数量过多，无法校验 Boss 数量")
+        elif not counts:
+            errors.append("无法计算 guardian 的 Boss 数量")
+        else:
+            for amount in sorted(counts):
+                if amount < MIN_BOSS_PER_PATH:
+                    errors.append("存在只经过 %d 个区 Boss 的路线" % amount)
+                if amount > MAX_BOSS_PER_PATH:
+                    errors.append("存在经过 %d 个区 Boss 的路线" % amount)
 
     return errors
 

@@ -117,22 +117,66 @@ class WorldMixin:
         refstorm_boss = refstorm_ui.boss_of(b)
         for p in b.projectiles:
             x, y = p.x + ox, p.y + oy
-            if not frozen:
-                # 锥形高能弹道尾迹：比零散小点更具速度感与可读性
-                tx1 = x - p.vx * 0.022
-                ty1 = y - p.vy * 0.022
-                tx2 = x - p.vx * 0.044
-                ty2 = y - p.vy * 0.044
-                pygame.draw.line(surf, dim(p.color, 0.42),
-                                 (int(tx2), int(ty2)), (int(tx1), int(ty1)),
-                                 max(2, int(p.r * 0.7)))
-                pygame.draw.line(surf, mix(p.color, WHITE, 0.28),
-                                 (int(tx1), int(ty1)), (int(x), int(y)),
-                                 max(2, int(p.r * 1.15)))
-            glow(surf, x, y, p.r * 4.8, p.color, 0.55)
-            pygame.draw.circle(surf, mix(p.color, WHITE, 0.35), (int(x), int(y)),
-                               p.r)
-            pygame.draw.circle(surf, WHITE, (int(x), int(y)), max(1, p.r // 2))
+            is_necro = bool(getattr(p, "necro", False)) and not getattr(p, "praise", False)
+            if is_necro:
+                # 坏死弹专属高辨识视觉：深绯红故障光晕 + 尖刺菱形核心 + 内部红叉 ×（呼应内存坏死格）+ 像素故障尾迹
+                necro_hot = (255, 58, 128)
+                necro_dark = (42, 6, 22)
+                necro_edge = (255, 118, 168)
+                pr = max(10, int(p.r * 1.45))
+                if not frozen:
+                    tx1, ty1 = x - p.vx * 0.028, y - p.vy * 0.028
+                    tx2, ty2 = x - p.vx * 0.062, y - p.vy * 0.062
+                    pygame.draw.line(surf, (158, 20, 68),
+                                     (int(tx2), int(ty2)), (int(tx1), int(ty1)),
+                                     max(3, int(pr * 0.75)))
+                    pygame.draw.line(surf, necro_hot,
+                                     (int(tx1), int(ty1)), (int(x), int(y)),
+                                     max(4, int(pr * 1.1)))
+                    # 尾迹故障小方块
+                    jx = math.sin(self.t * 28.0 + x * 0.1) * 5.0
+                    jy = math.cos(self.t * 24.0 + y * 0.1) * 5.0
+                    pygame.draw.rect(surf, necro_edge,
+                                     (int(tx1 + jx) - 3, int(ty1 + jy) - 3, 6, 6))
+                pulse = 1.0 + 0.18 * math.sin(self.t * 14.0 + x * 0.05)
+                glow(surf, x, y, pr * 5.2 * pulse, necro_hot, 0.72)
+                # 外层旋转警示圈
+                rot = self.t * 4.2
+                ring_r = int(pr * 1.42 * pulse)
+                pygame.draw.circle(surf, with_alpha(necro_hot, 195), (int(x), int(y)), ring_r, 2)
+                # 8 点尖刺菱形轮廓
+                pts = []
+                for k in range(8):
+                    ang = rot + k * (math.pi / 4.0)
+                    rr = pr * (1.28 if k % 2 == 0 else 0.74)
+                    pts.append((int(x + math.cos(ang) * rr), int(y + math.sin(ang) * rr)))
+                pygame.draw.polygon(surf, necro_dark, pts)
+                pygame.draw.polygon(surf, necro_edge, pts, 2)
+                # 核心醒目红色 × 标记（与内存坏死格强关联）
+                xr = max(4, int(pr * 0.56))
+                pygame.draw.line(surf, (255, 92, 132), (int(x - xr), int(y - xr)),
+                                 (int(x + xr), int(y + xr)), 3)
+                pygame.draw.line(surf, (255, 92, 132), (int(x + xr), int(y - xr)),
+                                 (int(x - xr), int(y + xr)), 3)
+                blit_text(surf, "坏死", (int(x), int(y - ring_r - 10)), 11,
+                          (255, 136, 174), bold=True, anchor="center", shadow=1)
+            else:
+                if not frozen:
+                    # 锥形高能弹道尾迹：比零散小点更具速度感与可读性
+                    tx1 = x - p.vx * 0.022
+                    ty1 = y - p.vy * 0.022
+                    tx2 = x - p.vx * 0.044
+                    ty2 = y - p.vy * 0.044
+                    pygame.draw.line(surf, dim(p.color, 0.42),
+                                     (int(tx2), int(ty2)), (int(tx1), int(ty1)),
+                                     max(2, int(p.r * 0.7)))
+                    pygame.draw.line(surf, mix(p.color, WHITE, 0.28),
+                                     (int(tx1), int(ty1)), (int(x), int(y)),
+                                     max(2, int(p.r * 1.15)))
+                glow(surf, x, y, p.r * 4.8, p.color, 0.55)
+                pygame.draw.circle(surf, mix(p.color, WHITE, 0.35), (int(x), int(y)),
+                                   p.r)
+                pygame.draw.circle(surf, WHITE, (int(x), int(y)), max(1, p.r // 2))
             if frozen:
                 pygame.draw.circle(surf, with_alpha(CYAN, 210),
                                    (int(x), int(y)), int(p.r) + 5, 2)

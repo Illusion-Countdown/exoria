@@ -33,6 +33,43 @@ class PlayerMixin:
             self.dash_cd -= dt
         mvx = inp.get("mvx", 0)
         mvy = inp.get("mvy", 0)
+        dash_allowed = True
+        sp = self.speed * (float(getattr(self, "regen_speed_mult", 1.0) or 1.0)
+                           if self.regen_t > 0 else 1.0)
+        # 自动巡航芯（PLG_UNATTENDED）：真正接管移动，上下巡航 + 智能微调避弹，并禁用手动移动与冲刺
+        move_spec = self.plugin_movement_spec() if hasattr(self, "plugin_movement_spec") else None
+        if isinstance(move_spec, dict) and move_spec.get("mode") == "auto_patrol":
+            if move_spec.get("disable_dash", True):
+                dash_allowed = False
+            sp *= max(0.25, float(move_spec.get("speed_scale", 0.6) or 0.6))
+            pdir = float(getattr(self, "_autopilot_dir", 1.0) or 1.0)
+            margin_y = ws(64)
+            if self.player_node.y <= PLAY.y + margin_y:
+                pdir = 1.0
+            elif self.player_node.y >= PLAY.bottom - margin_y:
+                pdir = -1.0
+            self._autopilot_dir = pdir
+            # 水平维持在场地偏左/中央舒适安全带，遇附近敌弹自动微幅侧闪
+            band = ws(float(move_spec.get("band_design_px", 60.0) or 60.0))
+            home_x = getattr(self, "_autopilot_home_x", None)
+            if home_x is None:
+                home_x = clamp(self.player_node.x, PLAY.x + ws(140), PLAY.right - ws(140))
+                self._autopilot_home_x = home_x
+            ax, ay = 0.0, pdir
+            dx_home = home_x - self.player_node.x
+            if abs(dx_home) > band:
+                ax += 0.65 if dx_home > 0 else -0.65
+            # 简易避弹排斥力，避免巡航纯站桩吃弹
+            dodge_r = ws(135)
+            for p in getattr(self, "projectiles", ()):
+                dxp = self.player_node.x - p.x
+                dyp = self.player_node.y - p.y
+                dp = math.hypot(dxp, dyp)
+                if 1.0 < dp < dodge_r:
+                    w = (dodge_r - dp) / dodge_r
+                    ax += (dxp / dp) * w * 1.4
+                    ay += (dyp / dp) * w * 1.4
+            mvx, mvy = ax, ay
         if getattr(self, "player_stun", 0.0) > 0:
             self.player_stun = max(0.0, self.player_stun - dt)
             mvx = 0
@@ -41,15 +78,13 @@ class PlayerMixin:
         if l > 1e-6:
             mvx /= l
             mvy /= l
-        sp = self.speed * (float(getattr(self, "regen_speed_mult", 1.0) or 1.0)
-                           if self.regen_t > 0 else 1.0)
         self.player_node.vx = approach(getattr(self.player_node, "vx", 0.0),
                                        mvx * sp, wf(2600) * dt)
         self.player_node.vy = approach(getattr(self.player_node, "vy", 0.0),
                                        mvy * sp, wf(2600) * dt)
         self.player_node.x += self.player_node.vx * dt
         self.player_node.y += self.player_node.vy * dt
-        if inp.get("dash") and self.dash_cd <= 0 \
+        if dash_allowed and inp.get("dash") and self.dash_cd <= 0 \
                 and not self.player_is_stunned():
             self.dash_cd = 1.8
             self.dash_t = 0.16
@@ -81,6 +116,8 @@ class PlayerMixin:
             self.work_used = 0.0
         if self.work_used > 0:
             scale = getattr(self, "recharge_mult", 4.0) if self.recharge_t > 0 else 1.0
+            if hasattr(self, "plugin_stat"):
+                scale *= max(0.25, float(self.plugin_stat("work_regen_rate", 1.0, {})))
             self.work_used = max(0.0, self.work_used
                                  - dt * scale / max(0.01, self.work_regen))
 

@@ -17,17 +17,11 @@ BOSS_CARD_CHOICES = 5
 BOSS_CARD_PICK = 2
 GUARDIAN_MAX_HP_ADD = 16
 GUARDIAN_SHARDS = 5
-# 战后永久面板成长：让每场战斗都带来清晰可感、但不过度膨胀的属性跃升
-BATTLE_ATK_ADD = 1.0
-BATTLE_PERFECT_ATK_BONUS = 1.0
-BATTLE_CRIT_RATE_ADD = 0.01
-BATTLE_PERFECT_CRIT_DMG_ADD = 0.03
-BOSS_ATK_ADD = 3.0
-BOSS_CRIT_RATE_ADD = 0.02
-BOSS_CRIT_DMG_ADD = 0.10
-GUARDIAN_ATK_ADD = 5.0
-GUARDIAN_CRIT_RATE_ADD = 0.03
-GUARDIAN_CRIT_DMG_ADD = 0.15
+# 战后永久等级成长（统一采用 Lv.1~15 等级制：每级固定提升对应基础词条，增强升级实感）
+BATTLE_LEVEL_GAINS = {"atk": 1}
+BATTLE_PERFECT_LEVEL_GAINS = {"atk": 1, "crit_rate": 1}
+BOSS_LEVEL_GAINS = {"atk": 1, "crit_rate": 1, "crit_dmg": 1}
+GUARDIAN_LEVEL_GAINS = {"max_hp": 1, "atk": 1, "crit_rate": 1, "crit_dmg": 1}
 
 
 def base_shards(mode):
@@ -52,9 +46,7 @@ def make_settlement(mode="ANNIHILATE", node_type="battle",
             "node_type": kind, "mode": mode, "title": "层守卫突破" if first else "远征完成",
             "base_shards": g_shards, "bonus_shards": 0, "shards": g_shards,
             "heal_hp": 0, "max_hp_add": GUARDIAN_MAX_HP_ADD if first else 0,
-            "atk_add": GUARDIAN_ATK_ADD if first else 0.0,
-            "crit_rate_add": GUARDIAN_CRIT_RATE_ADD if first else 0.0,
-            "crit_dmg_add": GUARDIAN_CRIT_DMG_ADD if first else 0.0,
+            "level_gains": dict(GUARDIAN_LEVEL_GAINS) if first else {},
             "full_heal": bool(first), "repair_dead": 0, "card_pick": 0,
             "perfect": False, "hp_spent": float(hp_spent or 0.0),
         }
@@ -63,9 +55,7 @@ def make_settlement(mode="ANNIHILATE", node_type="battle",
             "kind": "boss", "node_type": kind, "mode": mode, "title": "Boss 补给",
             "base_shards": BOSS_SHARDS, "bonus_shards": 0, "shards": BOSS_SHARDS,
             "heal_hp": BOSS_HEAL, "max_hp_add": 0,
-            "atk_add": BOSS_ATK_ADD,
-            "crit_rate_add": BOSS_CRIT_RATE_ADD,
-            "crit_dmg_add": BOSS_CRIT_DMG_ADD,
+            "level_gains": dict(BOSS_LEVEL_GAINS),
             "full_heal": False,
             "repair_dead": 0, "card_pick": BOSS_CARD_PICK,
             "card_choices": BOSS_CARD_CHOICES, "perfect": False,
@@ -81,9 +71,7 @@ def make_settlement(mode="ANNIHILATE", node_type="battle",
         "base_shards": base, "bonus_shards": bonus, "shards": base + bonus,
         "heal_hp": 0 if perfect else NORMAL_HEAL,
         "max_hp_add": 0,
-        "atk_add": BATTLE_ATK_ADD + (BATTLE_PERFECT_ATK_BONUS if perfect else 0.0),
-        "crit_rate_add": BATTLE_CRIT_RATE_ADD,
-        "crit_dmg_add": BATTLE_PERFECT_CRIT_DMG_ADD if perfect else 0.0,
+        "level_gains": dict(BATTLE_PERFECT_LEVEL_GAINS if perfect else BATTLE_LEVEL_GAINS),
         "full_heal": False,
         "repair_dead": 1 if perfect else 0, "card_pick": 0,
         "perfect": perfect, "hp_spent": spent,
@@ -91,26 +79,34 @@ def make_settlement(mode="ANNIHILATE", node_type="battle",
 
 
 def apply_settlement(run, settlement):
-    """把结算基础奖励与战后永久面板成长一次性写入 RunState；返回实际生效值。"""
-    atk_add = float(settlement.get("atk_add", 0.0) or 0.0)
-    cr_add = float(settlement.get("crit_rate_add", 0.0) or 0.0)
-    cd_add = float(settlement.get("crit_dmg_add", 0.0) or 0.0)
+    """把结算基础奖励与战后永久属性等级成长一次性写入 RunState；返回实际生效值。"""
+    lv_gains = dict(settlement.get("level_gains") or {})
+    applied_levels = {}
     out = {"heal_hp": 0, "max_hp_add": 0, "repair_dead": 0,
            "shards": int(settlement.get("shards", 0) or 0),
-           "atk_add": atk_add, "crit_rate_add": cr_add, "crit_dmg_add": cd_add}
+           "level_gains": applied_levels}
     kind = settlement.get("kind")
-    if atk_add > 0.0:
-        run.atk_bonus = float(getattr(run, "atk_bonus", 0.0) or 0.0) + atk_add
-    if cr_add > 0.0:
-        run.crit_rate_bonus = float(getattr(run, "crit_rate_bonus", 0.0) or 0.0) + cr_add
-    if cd_add > 0.0:
-        run.crit_dmg_bonus = float(getattr(run, "crit_dmg_bonus", 0.0) or 0.0) + cd_add
+    for skey, delta in lv_gains.items():
+        if int(delta or 0) <= 0:
+            continue
+        if kind == "guardian_enter_next" and skey == "max_hp":
+            # 跨层守卫生命上限等级 +1（固定 +16，与 GUARDIAN_MAX_HP_ADD 同源，不重复叠加）
+            _o, _n, g, _m = run.upgrade_stat_level("max_hp", int(delta), heal_hp=False)
+            if g > 0:
+                applied_levels["max_hp"] = g
+                out["max_hp_add"] = g * GUARDIAN_MAX_HP_ADD
+        elif hasattr(run, "upgrade_stat_level"):
+            _o, _n, g, _m = run.upgrade_stat_level(skey, int(delta), heal_hp=False)
+            if g > 0:
+                applied_levels[skey] = g
     if kind == "guardian_enter_next":
-        run.max_hp = int(run.max_hp) + GUARDIAN_MAX_HP_ADD
+        if out["max_hp_add"] <= 0:
+            # 即使生命等级已满 15 级，跨层守卫仍保底给 +16 生命上限与全额回满
+            run.max_hp = int(run.max_hp) + GUARDIAN_MAX_HP_ADD
+            out["max_hp_add"] = GUARDIAN_MAX_HP_ADD
         run.hp = run.max_hp
         if out["shards"]:
             run.shards = int(run.shards) + out["shards"]
-        out["max_hp_add"] = GUARDIAN_MAX_HP_ADD
         out["heal_hp"] = run.max_hp
         return out
     if kind == "guardian_final":

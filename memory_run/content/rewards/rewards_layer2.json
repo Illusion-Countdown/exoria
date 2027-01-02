@@ -27,6 +27,22 @@
             {"type": "work_regen_pct", "pct": 10, "stage_values": [10, 15, 20]}
           ],
           "cost": []
+        },
+        {
+          "id": "opt_3",
+          "label": "洗回次数升级",
+          "gain": [
+            {"type": "card_uses", "delta": 1}
+          ],
+          "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "内存回复升级",
+          "gain": [
+            {"type": "stat_level", "stat": "work_regen", "delta": 1}
+          ],
+          "cost": []
         }
       ]
     },
@@ -148,9 +164,9 @@
         },
         {
           "id": "opt_4",
-          "label": "预算解锁",
+          "label": "暴击率升级",
           "gain": [
-            {"type": "work_cap", "delta": 2, "stage_values": [2, 3, 4]}
+            {"type": "stat_level", "stat": "crit_rate", "delta": 1}
           ],
           "cost": []
         }

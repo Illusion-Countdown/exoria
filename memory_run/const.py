@@ -318,13 +318,37 @@ def new_surf(w, h, alpha=True):
     return pygame.Surface((w, h), pygame.SRCALPHA if alpha else 0)
 
 
+_PANEL_CACHE = {}
+
+
 def panel(dst, rect, fill=PANEL, line=PANEL_LINE, radius=6, width=1, alpha=255):
-    s = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-    pygame.draw.rect(s, with_alpha(fill, alpha), (0, 0, rect.w, rect.h),
-                     border_radius=radius)
-    if line:
-        pygame.draw.rect(s, with_alpha(line, min(255, alpha + 20)),
-                         (0, 0, rect.w, rect.h), width, border_radius=radius)
+    w, h = int(rect.w), int(rect.h)
+    if w <= 0 or h <= 0:
+        return
+    a = int(alpha)
+    if a >= 255:
+        pygame.draw.rect(dst, fill[:3], rect, border_radius=radius)
+        if line:
+            pygame.draw.rect(dst, line[:3], rect, width, border_radius=radius)
+        return
+    f3 = tuple(int(c) for c in fill[:3])
+    l3 = tuple(int(c) for c in line[:3]) if line else None
+    key = (w, h, f3, l3, int(radius), int(width), a)
+    s = _PANEL_CACHE.get(key)
+    if s is None:
+        if len(_PANEL_CACHE) >= 192:
+            _PANEL_CACHE.clear()
+        s = pygame.Surface((w, h), pygame.SRCALPHA)
+        pygame.draw.rect(s, f3 + (a,), (0, 0, w, h), border_radius=radius)
+        if l3 is not None:
+            pygame.draw.rect(s, l3 + (min(255, a + 20),),
+                             (0, 0, w, h), width, border_radius=radius)
+        if pygame.display.get_surface() is not None:
+            try:
+                s = s.convert_alpha()
+            except Exception:
+                pass
+        _PANEL_CACHE[key] = s
     dst.blit(s, rect.topleft)
 
 

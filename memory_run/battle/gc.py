@@ -109,6 +109,16 @@ class GcMixin:
             if is_card_src:
                 dmg = self.plugin_stat("card_damage", dmg, context)
             dmg = self.plugin_stat("all_damage", dmg, context)
+            # 经济转战力插件（如金流核芯）：按当前持有碎片数放大全伤害（上限 +80%）
+            shard_pct = float(self.plugin_stat("shard_damage_pct", 0.0, context) or 0.0)
+            if shard_pct > 0.0:
+                shards_n = max(0, int(getattr(self.run, "shards", 0) or 0))
+                dmg *= 1.0 + min(0.80, shards_n * shard_pct)
+        if is_crit and hasattr(self, "plugin_hook"):
+            self.plugin_hook("BATTLE_CRIT_HIT", {
+                "target_uid": n.uid, "enemy_kind": n.kind,
+                "dmg": dmg, "source": source,
+            })
         if dmg > float(getattr(self, "battle_max_hit", 0.0) or 0.0):
             self.battle_max_hit = float(dmg)
         # 应用层：数值护盾先吸收伤害；旧敌人没有 shield_hp，不受影响。
@@ -241,9 +251,13 @@ class GcMixin:
             "target_uid": n.uid, "enemy_kind": kind, "source": source,
         })
         self.note_erase(n, source)
-        if source in ("write", "lossy") and not self.run.has("inline") and \
-                (n.data.get("boss") or n.max_hp >= 100 or self.run.rng.random() < 0.15):
+        # 非剪线（硬用 WRITE / LOSSY）击杀 Boss 或高血精英时，有概率发生内存泄漏（坏死格 +1）；
+        # 单场最多触发 2 次，避免高血量环境前期坏死格失控；优先用 CUT 剪线触发 GC 击杀则完全不烧格。
+        write_leaks = int(getattr(self, "_write_leak_count", 0) or 0)
+        if source in ("write", "lossy") and not self.run.has("inline") and write_leaks < 2 and \
+                (n.data.get("boss") or n.max_hp >= 180 or self.run.rng.random() < 0.08):
             if self.run.add_dead_cells(1):
+                self._write_leak_count = write_leaks + 1
                 self.bus.emit(events.BATTLE_LEAK, node=n)
         self.gc_dirty = True
         self.resolve_gc()

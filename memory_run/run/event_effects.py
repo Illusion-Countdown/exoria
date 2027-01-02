@@ -26,6 +26,7 @@ KNOWN_TYPES = (
     "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
     "card_random_upgraded", "plugin_draft", "hand_limit", "copy_card",
     "shop_slots", "ref", "atk", "crit_rate", "crit_dmg",
+    "card_uses", "stat_level",
 )
 KNOWN_REQUIRES = (
     "shards_gte", "dead_lte", "max_hp_gte", "deck_size_gte",
@@ -34,7 +35,8 @@ KNOWN_REQUIRES = (
 _SIGNED_INT_TYPES = ("max_hp", "hp", "speed", "shards", "plugin_capacity",
                      "work_cap", "write_power", "memory_cells",
                      "backpack_capacity", "rewind", "jump", "hand_limit",
-                     "shop_slots", "ref", "atk", "crit_rate", "crit_dmg")
+                     "shop_slots", "ref", "atk", "crit_rate", "crit_dmg",
+                     "card_uses", "stat_level")
 _COUNT_TYPES = ("card_random", "repair_dead", "lose_card", "necro", "remove_card",
                 "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
                 "card_random_upgraded", "copy_card")
@@ -85,12 +87,44 @@ def _shards(run, delta):
     return "碎片 %+d（当前 %d）" % (delta, value)
 
 
+def _mark_card_acquired(run, card, source="补给 / 事件"):
+    """统一登记通过事件/补给获得的新卡牌：标记 NEW、置待整备、推送「获得新牌」展示窗。"""
+    if run is None or card is None:
+        return
+    if not getattr(run, "plugins_to_vault_first", False):
+        return
+    uid = getattr(card, "uid", None)
+    if uid is not None:
+        try:
+            run.new_card_uids.add(int(uid))
+        except Exception:
+            pass
+    run.needs_prep_redirect = True
+    rec = getattr(run, "record_gain", None)
+    if callable(rec):
+        from memory_run.core.cards import CARD_DEFS
+        key = getattr(card, "key", "")
+        d = CARD_DEFS.get(key) or {}
+        upgraded = bool(getattr(card, "up", False))
+        name = (d.get("cn") or d.get("name") or key) + ("++" if upgraded else "")
+        rec(
+            "card",
+            key,
+            name,
+            source=source,
+            desc=str(d.get("desc") or "已放入底部背包，待会儿可去整备台拖进内存格或合成 ++。"),
+            rarity=int(d.get("rarity", 0) or 0),
+            upgraded=upgraded,
+        )
+
+
 def _card(run, key, count=1):
     key = key or ""
     count = max(1, int(count or 1))
     try:
         for _ in range(count):
-            run.deck.add(key, auto=False)
+            card = run.deck.add(key, auto=False)
+            _mark_card_acquired(run, card, source="补给 / 事件")
     except Exception as exc:
         raise EffectError("无法获得卡牌 %s: %s" % (key or "?", exc))
     return "获得「%s」×%d" % (key, count)
@@ -105,7 +139,8 @@ def _card_random(run, count, rarity_tier=None):
     else:
         picked = run.make_card_rewards(count)
     for key in picked:
-        run.deck.add(key, auto=False)
+        card = run.deck.add(key, auto=False)
+        _mark_card_acquired(run, card, source="补给 / 事件")
     return "随机获得 %s" % "、".join(picked)
 
 
@@ -127,6 +162,9 @@ def _lose_card(run, count=1):
     picked = run.rng.sample(cards, min(count, len(cards)))
     for card in picked:
         run.deck.remove_card(card)
+        if hasattr(run, "record_loss"):
+            run.record_loss("card", getattr(card, "name", getattr(card, "key", "?")),
+                            "因事件/惩罚效果随机销毁了这张卡牌。")
     return "随机收回 %s" % "、".join(getattr(c, "key", "?") for c in picked)
 
 
@@ -140,6 +178,9 @@ def _remove_card(run, key, count=1):
     cards.sort(key=lambda c: (0 if id(c) in vault else (1 if not getattr(c, "anchor", None) else 2)))
     for card in cards[:count]:
         run.deck.remove_card(card)
+        if hasattr(run, "record_loss"):
+            run.record_loss("card", getattr(card, "name", key),
+                            "因事件/系统代价交出并移除了这张卡牌。")
     return "交出「%s」×%d" % (key, count)
 
 
@@ -201,6 +242,9 @@ def _lose_plugin(run, count=1):
             raise EffectError(result.get("reason") or "插件卸下失败")
         pool.remove(pid)
         picked.append(pid)
+        if hasattr(run, "record_loss"):
+            run.record_loss("plugin", plugin_pool.plugin_name(pid),
+                            "因事件/惩罚代价随机失去了这枚已装插件。")
     return "随机失去插件 " + "、".join(
         "「%s」" % plugin_pool.plugin_name(pid) for pid in picked)
 
@@ -356,7 +400,8 @@ def _card_draft(run, eff):
         shown = run.rng.sample(keys, min(show, len(keys)))
     chosen = run.rng.sample(shown, min(pick, len(shown)))
     for key in chosen:
-        run.deck.add(key, up=upgraded, auto=False)
+        card = run.deck.add(key, up=upgraded, auto=False)
+        _mark_card_acquired(run, card, source="卡牌选拔")
     tag = "++" if upgraded else ""
     return "展示 %s，获选 %s" % (
         "、".join(k + tag for k in shown),
@@ -424,6 +469,9 @@ def _uninstall_random_plugin(run, count=1):
         if not result.get("ok"):
             raise EffectError(result.get("reason") or "插件卸下失败")
         picked.append(pid)
+        if hasattr(run, "record_loss"):
+            run.record_loss("plugin", plugin_pool.plugin_name(pid),
+                            "按事件/奖励效果卸下了这枚插件。")
     if not picked:
         return "没有可回收的插件"
     return "无损卸下插件 " + "、".join(
@@ -459,6 +507,9 @@ def _remove_rarity_card(run, rarity=2, count=1):
     picked = cards[:count]
     for card in picked:
         run.deck.remove_card(card)
+        if hasattr(run, "record_loss"):
+            run.record_loss("card", getattr(card, "name", getattr(card, "key", "?")),
+                            "因事件代价交出了这张稀有卡牌。")
     return "交出稀有牌：" + "、".join(getattr(c, "key", "?") for c in picked)
 
 
@@ -472,6 +523,9 @@ def _remove_upgraded_card(run, count=1):
     picked = cards[:count]
     for card in picked:
         run.deck.remove_card(card)
+        if hasattr(run, "record_loss"):
+            run.record_loss("card", getattr(card, "name", getattr(card, "key", "?")),
+                            "因事件代价交出了这张 ++ 强化卡牌。")
     return "交出 ++ 牌：" + "、".join("%s++" % getattr(c, "key", "?") for c in picked)
 
 
@@ -492,6 +546,9 @@ def _uninstall_plugin(run, count=1):
             raise EffectError(res.get("reason") or "插件卸下失败")
         pool.remove(pid)
         picked.append(pid)
+        if hasattr(run, "record_loss"):
+            run.record_loss("plugin", plugin_pool.plugin_name(pid),
+                            "因事件选项代价交出并移除了这枚插件。")
     return "交出插件 " + "、".join("「%s」" % plugin_pool.plugin_name(pid) for pid in picked)
 
 
@@ -507,7 +564,8 @@ def _card_random_upgraded(run, count=1, rarity_tier=None):
     else:
         picked = [run.rng.choice(keys) for _ in range(count)]
     for key in picked:
-        run.deck.add(key, up=True, auto=False)
+        card = run.deck.add(key, up=True, auto=False)
+        _mark_card_acquired(run, card, source="强化补给")
     return "随机获得 ++ 牌：" + "、".join("%s++" % k for k in picked)
 
 
@@ -567,6 +625,7 @@ def _copy_card(run, count=1):
     for src in picked:
         cloned = run.deck.add(src.key, up=bool(getattr(src, "up", False)), auto=False)
         cloned.work_discount = int(getattr(src, "work_discount", 0) or 0)
+        _mark_card_acquired(run, cloned, source="卡牌复制")
         names.append("%s%s" % (src.key, "++" if getattr(src, "up", False) else ""))
     return "复制卡牌：" + "、".join(names)
 
@@ -624,6 +683,28 @@ def _crit_dmg(run, delta):
     return "暴击伤害 %+d%%（当前 %.0f%%）" % (delta, cur)
 
 
+def _card_uses(run, delta):
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("洗回次数等级加成必须为正整数")
+    if hasattr(run, "upgrade_stat_level"):
+        _old, _new, _g, msg = run.upgrade_stat_level("card_uses", delta)
+        return msg
+    run.card_uses_bonus = max(0, int(getattr(run, "card_uses_bonus", 0) or 0) + delta)
+    return "洗回次数 等级 +%d（所有牌单场额外洗回 +%d 次）" % (delta, delta)
+
+
+def _stat_level(run, stat_key, delta):
+    from memory_run.run.runstate import STAT_LEVEL_DEFS
+    if stat_key not in STAT_LEVEL_DEFS:
+        raise EffectError("未知基础属性等级键: %r" % (stat_key,))
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("属性等级提升必须为正整数")
+    _old, _new, _g, msg = run.upgrade_stat_level(stat_key, delta, heal_hp=True)
+    return msg
+
+
 _APPLY = {
     "max_hp": lambda run, eff: _max_hp(run, int(eff.get("delta", 0)), bool(eff.get("heal_same", False))),
     "hp": lambda run, eff: _hp(run, int(eff.get("delta", 0))),
@@ -663,6 +744,8 @@ _APPLY = {
     "atk": lambda run, eff: _atk(run, eff.get("delta", 0)),
     "crit_rate": lambda run, eff: _crit_rate(run, eff.get("delta", 0)),
     "crit_dmg": lambda run, eff: _crit_dmg(run, eff.get("delta", 0)),
+    "card_uses": lambda run, eff: _card_uses(run, eff.get("delta", 1)),
+    "stat_level": lambda run, eff: _stat_level(run, eff.get("stat"), eff.get("delta", 1)),
 }
 
 
@@ -788,9 +871,14 @@ def check_effects(effects):
             pct = eff.get("pct")
             if not _is_int(pct) or pct <= 0:
                 errors.append("%s pct 必须是正整数" % where)
-        if kind in ("work_cap", "write_power", "memory_cells", "backpack_capacity", "rewind", "jump", "hand_limit"):
+        if kind in ("work_cap", "write_power", "memory_cells", "backpack_capacity",
+                    "rewind", "jump", "hand_limit", "card_uses", "stat_level"):
             if _is_int(eff.get("delta")) and eff["delta"] <= 0:
                 errors.append("%s delta 必须大于 0" % where)
+        if kind == "stat_level":
+            from memory_run.run.runstate import STAT_LEVEL_DEFS
+            if eff.get("stat") not in STAT_LEVEL_DEFS:
+                errors.append("%s 未知 stat_level 属性: %r" % (where, eff.get("stat")))
         if kind == "card_draft":
             show, count = eff.get("show", 4), eff.get("count", 1)
             if not _is_int(show) or not (1 <= show <= 8):
@@ -942,6 +1030,7 @@ def _snapshot(run):
                  "plugin_state", "work_regen", "plugin_base_grid",
                  "max_work_bonus", "write_power_bonus", "write_damage_pct",
                  "atk_bonus", "crit_rate_bonus", "crit_dmg_bonus",
+                 "card_uses_bonus", "stat_levels",
                  "backpack_capacity", "hand_limit_bonus",
                  "shop_slot_count", "refs"):
         if hasattr(run, name):
@@ -960,7 +1049,8 @@ def _restore(run, snap):
                  "plugins", "plugin_capacity", "plugin_state", "work_regen",
                  "plugin_base_grid", "max_work_bonus", "write_power_bonus",
                  "write_damage_pct", "atk_bonus", "crit_rate_bonus",
-                 "crit_dmg_bonus", "backpack_capacity", "hand_limit_bonus",
+                 "crit_dmg_bonus", "card_uses_bonus", "stat_levels",
+                 "backpack_capacity", "hand_limit_bonus",
                  "shop_slot_count", "refs"):
         if name in snap:
             setattr(run, name, snap[name])

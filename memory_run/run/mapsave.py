@@ -23,7 +23,7 @@ SAVE_PATH = SAVE_DIR / "run.json"
 _RUN_FIELDS = (
     "tutorial", "seed", "girl_id", "max_hp", "hp", "speed", "work_regen",
     "base_atk", "atk_bonus", "base_crit_rate", "crit_rate_bonus",
-    "base_crit_dmg", "crit_dmg_bonus",
+    "base_crit_dmg", "crit_dmg_bonus", "card_uses_bonus", "stat_levels",
     "refs", "ref_shop_bought", "shards", "score", "step", "bosses_cleared",
     "rooms_cleared", "perfects", "grid_bonus", "rd_choice", "ended",
     "victory", "tutorial_done", "max_work_bonus", "write_power_bonus",
@@ -184,10 +184,12 @@ def session_path(path=None):
     return Path(path) if path is not None else SAVE_PATH
 
 
-def save_session(map_state, seed=None, layer_index=0, run=None, path=None):
+def save_session(map_state, seed=None, layer_index=0, run=None, path=None,
+                 pending_room=None):
     """原子写入单存档；失败抛 :class:`SaveError`。
 
     ``run`` 传入 :func:`capture_run` 的结果时，读档可直接恢复 RunState。
+    ``pending_room`` 保存尚未选择/结算完成的事件/奖励/惩罚房快照，避免读档直接失效。
     """
     target = session_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -198,6 +200,8 @@ def save_session(map_state, seed=None, layer_index=0, run=None, path=None):
         "run": copy.deepcopy(run),
         "map": map_state.to_dict(),
     }
+    if isinstance(pending_room, dict):
+        payload["pending_room"] = copy.deepcopy(pending_room)
     text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
     tmp = target.with_name(target.name + ".tmp")
     try:
