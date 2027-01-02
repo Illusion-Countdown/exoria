@@ -318,30 +318,43 @@ def draw_avg_box(screen, speaker, text, t=0.0, accent=CYAN, tag="",
     return ui
 
 
-def draw_title_tutorial_button(screen, t=0.0, done=False, mouse=None):
-    """融入标题居室场景的「新手教学」交互图形（绑定茶几左侧双热茶杯，与操作与规则/自定义关卡三件并列）。"""
-    r = pygame.Rect(1408, 1118, 224, 248)
-    hov = mouse is not None and r.collidepoint(mouse)
-    col = CYAN if not done else (238, 212, 168)
-    cx = 1520
+def draw_title_teacup_buttons(screen, t=0.0, done=False, mouse=None):
+    """融入标题居室茶几左侧双热茶杯的两个独立交互入口：左茶杯=「新手教程」，右茶杯=「设置」。"""
+    r_tut = pygame.Rect(1386, 1134, 134, 236)
+    r_set = pygame.Rect(1522, 1118, 118, 252)
     cy_lbl = 1346
-    # 茶杯周围柔和微光（首次游玩轻缓呼吸提醒，悬停提亮，无突兀顶栏方框）
-    if hov or not done:
-        pulse = 0.16 if hov else (0.06 + 0.05 * (0.5 + 0.5 * math.sin(t * 2.8)))
-        glow(screen, cx, 1216, 128, col, pulse)
-    if hov:
-        # 悬停时柔和光圈轻描茶杯底座
-        ring = pygame.Surface((196, 46), pygame.SRCALPHA)
-        pygame.draw.ellipse(ring, col + (135,), ring.get_rect(), 2)
-        screen.blit(ring, (cx - 98, 1252))
-    # 与「操作与规则」「自定义关卡」完全一致的居室桌面文字排布
-    label = "新手教学"
-    blit_text(screen, label, (cx, cy_lbl), 27,
-              WHITE if hov else (236, 240, 246), bold=True, anchor="center", shadow=2)
+
+    # ---- 左茶杯：新手教程（steam[0] ≈ 1475, 1197）
+    hov_t = mouse is not None and r_tut.collidepoint(mouse)
+    col_t = CYAN if not done else (238, 212, 168)
+    cx_t = 1453
+    if hov_t or not done:
+        pulse = 0.17 if hov_t else (0.06 + 0.05 * (0.5 + 0.5 * math.sin(t * 2.8)))
+        glow(screen, cx_t + 16, 1218, 98, col_t, pulse)
+    if hov_t:
+        ring = pygame.Surface((122, 36), pygame.SRCALPHA)
+        pygame.draw.ellipse(ring, col_t + (145,), ring.get_rect(), 2)
+        screen.blit(ring, (cx_t - 45, 1254))
+    blit_text(screen, "新手教程", (cx_t, cy_lbl), 25,
+              WHITE if hov_t else (236, 240, 246), bold=True, anchor="center", shadow=2)
     if not done:
-        # 极小的青色未读星点，不加框
-        pygame.draw.circle(screen, CYAN, (cx - 72, cy_lbl), 5)
-    elif hov:
-        blit_text(screen, "重温 DeepSeek 引导", (cx, cy_lbl + 28), 13,
-                  dim(col, 0.92), anchor="center", shadow=1)
-    return r
+        pygame.draw.circle(screen, CYAN, (cx_t - 62, cy_lbl), 5)
+
+    # ---- 右茶杯：设置（steam[1] ≈ 1573, 1179）
+    hov_s = mouse is not None and r_set.collidepoint(mouse)
+    col_s = AMBER
+    cx_s = 1581
+    if hov_s:
+        glow(screen, cx_s - 4, 1206, 94, col_s, 0.16)
+        ring2 = pygame.Surface((112, 34), pygame.SRCALPHA)
+        pygame.draw.ellipse(ring2, col_s + (145,), ring2.get_rect(), 2)
+        screen.blit(ring2, (cx_s - 60, 1244))
+    blit_text(screen, "设置", (cx_s, cy_lbl), 25,
+              WHITE if hov_s else (236, 240, 246), bold=True, anchor="center", shadow=2)
+
+    return {"tutorial": r_tut, "settings": r_set}
+
+
+def draw_title_tutorial_button(screen, t=0.0, done=False, mouse=None):
+    """兼容旧调用：返回左茶杯「新手教程」热区。"""
+    return draw_title_teacup_buttons(screen, t=t, done=done, mouse=mouse)["tutorial"]

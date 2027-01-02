@@ -1,8 +1,8 @@
 {
   "code": "custom_04",
-  "title": "CUSTOM 04 · TRIANGLE",
-  "cn": "自定义关卡 04 · 三角引用",
-  "zone": 0,
+  "title": "STAGE 04 · TRIANGLE",
+  "cn": "三角引用",
+  "zone": 1,
   "danger": 2,
   "boss": false,
   "type": "battle",

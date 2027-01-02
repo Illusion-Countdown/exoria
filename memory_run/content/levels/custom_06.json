@@ -1,8 +1,8 @@
 {
   "code": "custom_06",
-  "title": "CUSTOM 06 · HEAVY BREAK",
-  "cn": "自定义关卡 06 · 重装断路",
-  "zone": 0,
+  "title": "STAGE 06 · HEAVY BREAK",
+  "cn": "重装断路",
+  "zone": 1,
   "danger": 2,
   "boss": false,
   "type": "battle",

@@ -83,8 +83,8 @@ _HOTSPOT_SPECS = (
      "gid": "claude", "depth": CHARACTERS["claude"]["depth"]},
     {"key": "girl_deepseek", "rect": (1610, 544, 487, 514),
      "gid": "deepseek", "depth": CHARACTERS["deepseek"]["depth"]},
-    {"key": "custom", "rect": (762, 250, 439, 286), "depth": (1.0, 1.0),
-     "label": "自定义关卡", "sub": "CUSTOM LEVELS", "label_pos": (981, 212)},
+    {"key": "codex", "rect": (762, 250, 439, 286), "depth": (1.0, 1.0),
+     "label": "图鉴", "sub": "CODEX ARCHIVE", "label_pos": (981, 212)},
     {"key": "help", "rect": (42, 347, 464, 650), "depth": (1.0, 1.0),
      "label": "操作与规则", "sub": "MANUAL", "label_pos": (268, 650)},
 )

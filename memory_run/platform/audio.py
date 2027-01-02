@@ -13,6 +13,7 @@ import pygame
 SR = 44100
 _enabled = False
 _muted = False
+_master_vol = 1.0
 _sounds = {}
 _last = {}
 _freq = SR
@@ -429,8 +430,32 @@ def is_muted():
     return _muted
 
 
+def set_muted(flag):
+    global _muted
+    _muted = bool(flag)
+    if _muted:
+        try:
+            pygame.mixer.stop()
+        except Exception:
+            pass
+    return _muted
+
+
+def set_master_volume(vol):
+    global _master_vol
+    try:
+        _master_vol = max(0.0, min(1.0, float(vol)))
+    except (TypeError, ValueError):
+        _master_vol = 1.0
+    return _master_vol
+
+
+def get_master_volume():
+    return _master_vol
+
+
 def play(name, vol=1.0, gap=0.045):
-    if not _enabled or _muted:
+    if not _enabled or _muted or _master_vol <= 0.001:
         return
     snd = _sounds.get(name)
     if snd is None:
@@ -439,12 +464,14 @@ def play(name, vol=1.0, gap=0.045):
     if now - _last.get(name, -9) < gap:
         return
     _last[name] = now
+    eff_vol = max(0.0, min(1.0, float(vol) * _master_vol))
     try:
         ch = pygame.mixer.find_channel()
         if ch is None:
+            snd.set_volume(eff_vol)
             snd.play()
             return
-        ch.set_volume(max(0.0, min(1.0, vol)))
+        ch.set_volume(eff_vol)
         ch.play(snd)
     except Exception:
         pass

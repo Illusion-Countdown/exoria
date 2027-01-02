@@ -111,14 +111,14 @@
       "label": "操作与规则",
       "layer": "front"
     },
-    "custom": {
+    "codex": {
       "rect": [
         1971,
         1046,
         317,
         322
       ],
-      "label": "自定义关卡",
+      "label": "图鉴",
       "layer": "front"
     },
     "lamp": {
@@ -167,7 +167,7 @@
       1796,
       1346
     ],
-    "custom": [
+    "codex": [
       2130,
       1346
     ],

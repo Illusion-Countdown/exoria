@@ -711,62 +711,75 @@ class AppTutorialMixin:
         lesson = TUTORIAL_LESSONS[max(0, min(len(TUTORIAL_LESSONS) - 1, self.tutorial_idx))]
         return str(lesson.get("hud_tip") or "")
 
-    # ------------------------------------------------------------ 标题首次欢迎浮窗
+    # ------------------------------------------------------------ 标题首次欢迎弹窗
     def draw_tutorial_welcome(self):
         if self.tutorial_phase != "welcome":
             return
-        lines = TUTORIAL_WELCOME
-        idx = max(0, min(len(lines) - 1, int(self.tutorial_line)))
-        line = lines[idx]
-        ov = pygame.Surface((W, H), pygame.SRCALPHA)
-        # 标题沙发上的角色直接担任讲解人。
-        ov.fill((4, 8, 15, 86))
-        self.screen.blit(ov, (0, 0))
-        is_last = (idx >= len(lines) - 1)
-        choices = (
-            [
-                ("start_tut", "进入新手教学层（推荐 · 约 2 分钟）", CYAN),
-                ("skip_tut", "直接进入游戏（随时可在标题重开教学）", AMBER),
-            ]
-            if is_last else None
-        )
-        self.tutorial_ui = dialogue_ui.draw_avg_box(
-            self.screen,
-            speaker=line["speaker"],
-            text=line["text"],
-            t=self.t,
-            accent=CYAN,
-            tag=line.get("tag", ""),
-            progress="%d / %d" % (idx + 1, len(lines)),
-            choices=choices,
-            skip_label="直接进游戏",
-            next_label=None if is_last else "点击 / Space 继续",
-            mouse=self._mouse_pos(),
+        from memory_run.ui.tutorial_coach import load_deepseek_mini
+        from memory_run.const import glow, mix
+        screen = self.screen
+        mouse = self._mouse_pos()
+        # 极速原地压暗背景
+        screen.fill((58, 62, 74), None, pygame.BLEND_RGB_MULT)
+
+        pw, ph = 1040, 470
+        rect = pygame.Rect((W - pw) // 2, (H - ph) // 2, pw, ph)
+        glow(screen, rect.centerx, rect.centery, 560, CYAN, 0.14)
+        panel(screen, rect, fill=(9, 18, 30), line=CYAN, radius=24, width=3, alpha=248)
+        pygame.draw.rect(screen, CYAN, (rect.x + 30, rect.y + 3, rect.w - 60, 4), border_radius=2)
+
+        portrait = load_deepseek_mini(320)
+        tx = rect.x + 48
+        if portrait is not None:
+            px = rect.x + 22
+            py = rect.bottom - portrait.get_height() - 10
+            glow(screen, px + portrait.get_width() // 2, rect.centery, 180, CYAN, 0.18)
+            screen.blit(portrait, (px, py))
+            tx = px + portrait.get_width() + 26
+        tw = rect.right - 46 - tx
+
+        blit_text(screen, "FIRST LAUNCH  //  新手引导询问", (tx, rect.y + 42), 18,
+                  CYAN, bold=True, mono=True)
+        blit_text(screen, "初次见面，要不要先看新手教程？", (tx, rect.y + 82), 36,
+                  WHITE, bold=True)
+        rich_text.draw_rich_wrap(
+            screen,
+            "你好！我是 DeepSeek（大肥鱼）。\n"
+            "花 2 分钟跟我走完【教学短层】，就能亲手上手右键普攻、工作内存、左键剪蓝线、整备合 ++、商店与地图玩法！",
+            (tx, rect.y + 152), 25, (232, 244, 254), tw, lh=40, accent=CYAN,
         )
 
+        # 精确双选项按钮：我是萌新，观看教程 / 我是老手，跳过教程
+        bw = (tw - 24) // 2
+        bh = 68
+        by = rect.bottom - bh - 34
+        r_new = pygame.Rect(tx, by, bw, bh)
+        r_vet = pygame.Rect(tx + bw + 24, by, bw, bh)
+        choices = [
+            ("start_tut", r_new, "我是萌新，观看教程", CYAN),
+            ("skip_tut", r_vet, "我是老手，跳过教程", AMBER),
+        ]
+        for _k, br, lbl, col in choices:
+            hov = mouse is not None and br.collidepoint(mouse)
+            panel(screen, br, fill=(20, 46, 62) if hov else (13, 26, 40),
+                  line=WHITE if hov else col, radius=16, width=2, alpha=246)
+            blit_text(screen, lbl, br.center, 24,
+                      WHITE if hov else mix(col, WHITE, 0.30), bold=True, anchor="center")
+        self.tutorial_ui = {"choices": [(k, br) for k, br, _l, _c in choices]}
+
     def ev_tutorial_welcome(self, ev):
-        lines = TUTORIAL_WELCOME
-        is_last = (self.tutorial_line >= len(lines) - 1)
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
                 audio.play("ui")
                 self.tutorial_phase = ""
                 return True
             if ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
-                audio.play("ui")
-                if not is_last:
-                    self.tutorial_line += 1
-                else:
-                    self.start_tutorial_stage(0)
+                audio.play("select")
+                self.start_tutorial_stage(0)
                 return True
             return True
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             ui = self.tutorial_ui or {}
-            skip_r = ui.get("skip")
-            if skip_r is not None and skip_r.collidepoint(ev.pos):
-                audio.play("ui")
-                self.tutorial_phase = ""
-                return True
             for key, rect in (ui.get("choices") or []):
                 if rect.collidepoint(ev.pos):
                     audio.play("select")
@@ -775,9 +788,6 @@ class AppTutorialMixin:
                     else:
                         self.tutorial_phase = ""
                     return True
-            if not is_last:
-                audio.play("ui")
-                self.tutorial_line += 1
             return True
         return True
 

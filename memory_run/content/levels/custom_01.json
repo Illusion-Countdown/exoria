@@ -1,8 +1,8 @@
 {
   "code": "custom_01",
-  "title": "CUSTOM 01 · GC_CORE TRI-LOCK",
-  "cn": "自定义关卡 01 · 回收核心三塔",
-  "zone": 0,
+  "title": "STAGE 01 · GC_CORE TRI-LOCK",
+  "cn": "回收核心三塔",
+  "zone": 1,
   "danger": 3,
   "boss": true,
   "type": "battle",

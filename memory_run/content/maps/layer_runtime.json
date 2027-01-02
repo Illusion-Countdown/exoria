@@ -22,7 +22,7 @@
       "lane": "L1",
       "rank": 1,
       "type": "battle",
-      "level": "custom_02"
+      "level": "l1_01_c1l"
     },
     {
       "id": "a2",
@@ -44,7 +44,7 @@
       "lane": "L2",
       "rank": 1,
       "type": "battle",
-      "level": "custom_04"
+      "level": "l1_02_c2l"
     },
     {
       "id": "b2",
@@ -118,7 +118,7 @@
       "lane": "L2",
       "rank": 6,
       "type": "battle",
-      "level": "custom_03"
+      "level": "l1_03_c4u"
     },
     {
       "id": "c5",
@@ -132,7 +132,7 @@
       "lane": "L3",
       "rank": 6,
       "type": "battle",
-      "level": "custom_05"
+      "level": "l1_04_c5u"
     },
     {
       "id": "e7",
@@ -154,7 +154,7 @@
       "lane": "L1",
       "rank": 9,
       "type": "battle",
-      "level": "custom_07"
+      "level": "l1_05_c7l"
     },
     {
       "id": "b8",

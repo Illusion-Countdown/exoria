@@ -175,8 +175,12 @@ class AppOverlayMixin:
             self.codex_intro_total = 0
         return True
 
+    def _codex_total(self):
+        tab = getattr(self, "codex_tab", "enemy")
+        return codex_ui.codex_item_count(tab)
+
     def _codex_scroll_to_selected(self):
-        total = len(CODEX_ENTRIES)
+        total = self._codex_total()
         if total <= 0:
             self.codex_sel = self.codex_scroll = 0
             return
@@ -188,13 +192,14 @@ class AppOverlayMixin:
             self.codex_scroll = self.codex_sel - codex_ui.LIST_ROWS + 1
         self.codex_scroll = max(0, min(max_scroll, int(self.codex_scroll)))
 
-    def open_codex(self, from_state=None):
-        """打开共用只读查看页；不收录、不改写任何记录。"""
+    def open_codex(self, from_state=None, tab="enemy"):
+        """打开三合一图鉴查看页（敌人图鉴 / 卡牌图鉴 / 插件图鉴）；只读不改记录。"""
         if from_state is None:
             from_state = "pause" if self.state == "pause" else "title"
         self.codex_from = from_state if from_state in ("title", "pause") else "title"
+        self.codex_tab = tab if tab in ("enemy", "card", "plugin") else "enemy"
         self.codex_sel = 0
-        if self.codex.available:
+        if self.codex_tab == "enemy" and self.codex.available:
             for idx, entry in enumerate(CODEX_ENTRIES):
                 if self.codex.contains(entry.kind):
                     self.codex_sel = idx
@@ -202,6 +207,21 @@ class AppOverlayMixin:
         self.codex_scroll = 0
         self._codex_scroll_to_selected()
         self.state = "codex"
+
+    def switch_codex_tab(self, tab):
+        if tab not in ("enemy", "card", "plugin"):
+            return
+        if getattr(self, "codex_tab", "enemy") == tab:
+            return
+        self.codex_tab = tab
+        self.codex_sel = 0
+        self.codex_scroll = 0
+        if tab == "enemy" and self.codex.available:
+            for idx, entry in enumerate(CODEX_ENTRIES):
+                if self.codex.contains(entry.kind):
+                    self.codex_sel = idx
+                    break
+        self._codex_scroll_to_selected()
 
     def close_codex(self):
         """返回打开来源：标题回标题，暂停回暂停（战斗仍冻结）。"""
@@ -214,10 +234,10 @@ class AppOverlayMixin:
     def codex_page(self, direction):
         self._codex_scroll_to_selected()
         self.codex_scroll += int(direction) * codex_ui.LIST_ROWS
-        total = len(CODEX_ENTRIES)
+        total = self._codex_total()
         max_scroll = max(0, total - codex_ui.LIST_ROWS)
         self.codex_scroll = max(0, min(max_scroll, self.codex_scroll))
-        self.codex_sel = min(total - 1, self.codex_scroll)
+        self.codex_sel = min(max(0, total - 1), self.codex_scroll)
 
     def ev_codex_intro(self, ev):
         if not self.codex_intro:
@@ -236,6 +256,18 @@ class AppOverlayMixin:
             if ev.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
                 audio.play("ui")
                 self.close_codex()
+            elif ev.key in (pygame.K_LEFT, pygame.K_a):
+                order = ("enemy", "card", "plugin")
+                cur = getattr(self, "codex_tab", "enemy")
+                idx = (order.index(cur) - 1) % len(order) if cur in order else 0
+                audio.play("ui")
+                self.switch_codex_tab(order[idx])
+            elif ev.key in (pygame.K_RIGHT, pygame.K_d):
+                order = ("enemy", "card", "plugin")
+                cur = getattr(self, "codex_tab", "enemy")
+                idx = (order.index(cur) + 1) % len(order) if cur in order else 0
+                audio.play("ui")
+                self.switch_codex_tab(order[idx])
             elif ev.key in (pygame.K_UP, pygame.K_w):
                 audio.play("select")
                 self.codex_move(-1)
@@ -248,7 +280,7 @@ class AppOverlayMixin:
                 self._codex_scroll_to_selected()
             elif ev.key == pygame.K_END:
                 audio.play("select")
-                self.codex_sel = len(CODEX_ENTRIES) - 1
+                self.codex_sel = max(0, self._codex_total() - 1)
                 self._codex_scroll_to_selected()
             elif ev.key == pygame.K_PAGEUP:
                 audio.play("select")
@@ -267,6 +299,12 @@ class AppOverlayMixin:
         if ev.type == pygame.MOUSEBUTTONDOWN and getattr(ev, "button", None) == 1:
             if self._handle_archive_tab(ev.pos):
                 return
+            for tab_key in ("enemy", "card", "plugin"):
+                tr = self.ui.get("codex_tab_" + tab_key)
+                if tr is not None and tr.collidepoint(ev.pos):
+                    audio.play("ui")
+                    self.switch_codex_tab(tab_key)
+                    return
             back = self.ui.get("back")
             if back is not None and back.collidepoint(ev.pos):
                 audio.play("ui")
@@ -278,6 +316,85 @@ class AppOverlayMixin:
                     self.codex_sel = int(idx)
                     self._codex_scroll_to_selected()
                     return
+
+    # ------------------------------------------------------------ 游戏设置界面
+    def open_settings(self, from_state=None):
+        if from_state is None:
+            from_state = "pause" if self.state == "pause" else "title"
+        self.settings_from = from_state if from_state in ("title", "pause") else "title"
+        self.state = "settings"
+
+    def close_settings(self):
+        self.state = getattr(self, "settings_from", "title") if getattr(self, "settings_from", "title") in ("title", "pause") else "title"
+
+    def ev_settings(self, ev):
+        if ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+                audio.play("ui")
+                self.close_settings()
+            return
+        if ev.type != pygame.MOUSEBUTTONDOWN or getattr(ev, "button", None) != 1:
+            return
+        pos = ev.pos
+        st = getattr(self, "settings", None)
+        if st is None:
+            return
+        k = self._hit(pos)
+        if k is None:
+            return
+        if k == "back":
+            audio.play("ui")
+            self.close_settings()
+        elif k == "vol_down":
+            v = st.adjust_volume(-10)
+            audio.play("select")
+            self.notice = "主音量：%d%%" % v
+            self.notice_t = 1.4
+        elif k == "vol_up":
+            v = st.adjust_volume(10)
+            audio.play("select")
+            self.notice = "主音量：%d%%" % v
+            self.notice_t = 1.4
+        elif k == "toggle_mute":
+            m = st.toggle_mute()
+            if not m:
+                audio.play("ui")
+            self.notice = "已静音" if m else "已恢复声音"
+            self.notice_t = 1.4
+        elif k == "test_audio":
+            audio.play("win", 0.85, gap=0)
+            self.notice = "音频测试：主音量 %d%%" % st.volume
+            self.notice_t = 1.6
+        elif k == "bright_down":
+            b = st.adjust_brightness(-5)
+            audio.play("ui")
+            self.notice = "画面亮度：%d%%" % b
+            self.notice_t = 1.4
+        elif k == "bright_up":
+            b = st.adjust_brightness(5)
+            audio.play("ui")
+            self.notice = "画面亮度：%d%%" % b
+            self.notice_t = 1.4
+        elif k == "bright_reset":
+            st.data["brightness"] = 100
+            st.save()
+            audio.play("ui")
+            self.notice = "画面亮度已恢复默认 100%"
+            self.notice_t = 1.4
+        elif k == "toggle_fullscreen":
+            audio.play("ui")
+            self.toggle_fullscreen()
+        elif isinstance(k, str) and k.startswith("dash_"):
+            code = k[5:]
+            st.set_dash_key(code)
+            audio.play("select")
+            self.notice = "冲刺键已切换为：%s" % code
+            self.notice_t = 1.8
+        elif k == "reset_all":
+            st.reset_defaults()
+            audio.play("ui")
+            self.notice = "已恢复全部默认设置"
+            self.notice_t = 1.8
 
     def _handle_archive_tab(self, pos):
         """在教学手册 / 敌人图鉴 / 操作速查之间点击顶部标签无缝切换，并继承原返回来源。"""

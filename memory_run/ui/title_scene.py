@@ -703,7 +703,7 @@ def _draw_new(screen, t, girl_id, mouse):
     book_p = _STATE.book_progress(t)
 
     # 动态热区与标签位置。先前景和小互动，再人物。
-    order = ("help", "custom", "formal", "gate", "lamp", "book", "boat",
+    order = ("help", "codex", "formal", "gate", "lamp", "book", "boat",
              "whale", "girl_claude", "girl_deepseek", "girl_claude_name",
              "girl_deepseek_name", "hints", "quit")
     rects = {}
@@ -818,7 +818,7 @@ def _draw_new(screen, t, girl_id, mouse):
     _draw_formal_label(screen, data, girl_id, girl, ox_back, oy_back,
                        hovered_key)
     _draw_object_label(screen, data, "help", girl_id, offsets, hovered_key)
-    _draw_object_label(screen, data, "custom", girl_id, offsets, hovered_key)
+    _draw_object_label(screen, data, "codex", girl_id, offsets, hovered_key)
 
     # 小互动标签：悬停显示；H 提示一次性展开四个。
     for key in _SMALL_KEYS:
