@@ -512,9 +512,9 @@ class MapSceneRedesign(_LegacyMapScene):
                     pygame.draw.circle(screen, (255, 248, 224), (int(px), int(py)),
                                        max(3, int(round(4.5 * self.zoom))))
             elif next_edge:
-                width = max(7, round(12 * self.zoom))
-                pygame.draw.lines(screen, dim(primary,.44), False, pts, width + 16)
-                pygame.draw.lines(screen, (9, 22, 36), False, pts, width + 10)
+                width = max(3, round(5.5 * self.zoom))
+                pygame.draw.lines(screen, dim(primary,.38), False, pts, width + 7)
+                pygame.draw.lines(screen, (9, 22, 36), False, pts, width + 4)
                 pygame.draw.lines(screen, primary, False, pts, width)
                 pygame.draw.aalines(screen, (207, 255, 250), False, pts)
                 if len(pts) >= 2:
