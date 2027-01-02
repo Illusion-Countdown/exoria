@@ -66,7 +66,8 @@ def _load_hero_portrait(girl_id, target_h=1120):
     key = (gid, int(target_h))
     if key in _PORTRAIT_CACHE:
         return _PORTRAIT_CACHE[key]
-    path = os.path.join(_ROOT_DIR, "assets", gid, "portrait.png")
+    filename = "dialogue.png" if gid == "claude" else "portrait.png"
+    path = os.path.join(_ROOT_DIR, "assets", gid, filename)
     if not os.path.isfile(path) and gid != "deepseek":
         path = os.path.join(_ROOT_DIR, "assets", "deepseek", "portrait.png")
     try:
