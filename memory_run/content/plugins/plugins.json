@@ -8,7 +8,9 @@
       "PLG_PARITY_BIT", "PLG_COPY", "PLG_COMPOUND_INTEREST", "PLG_CLEAR_REBATE",
       "PLG_EVENT_DIVIDEND", "PLG_SHOP_MEMBER", "PLG_FULL_POWER", "PLG_MEMORY_COMPRESS",
       "PLG_CACHE_WARMUP", "PLG_BRANCH_PREDICT", "PLG_WATCHDOG", "PLG_GC_RECLAIM",
-      "PLG_L1_PREFETCH", "PLG_ZERO_COPY", "PLG_RING_BUFFER", "PLG_SPECULATIVE"
+      "PLG_L1_PREFETCH", "PLG_ZERO_COPY", "PLG_RING_BUFFER", "PLG_SPECULATIVE",
+      "PLG_RARE_RADAR", "PLG_VIP_COUPON", "PLG_FATE_REVERSAL",
+      "PLG_CYCLE_ENGINE", "PLG_CRIT_DYNAMO", "PLG_SHARD_OVERLOAD"
     ]
   },
   "shop": {
@@ -357,6 +359,77 @@
         ]},
         {"type": "battle", "on": "BATTLE_CARD_CAST", "when": {"card_archetype": {"eq": "control"}}, "uses": {"max": 6, "per": "battle"}, "effects": [
           {"type": "refund_work", "amount": 0.6}
+        ]}
+      ]
+    },
+    {
+      "id": "PLG_RARE_RADAR", "name": "奇遇罗盘芯", "en": "RARE COMPASS", "rarity": 2, "price": 9,
+      "origin": "林海星图 · 探索维度",
+      "desc": "奇遇与奖励稀有度档位 +2（大幅提升稀有卡与高阶芯片出率），商店稀有卡概率 +20%，紫色高危异变逆转率 +10%。",
+      "triggers": [{"type": "passive", "effects": [
+        {"type": "stat", "stat": "event_rarity_bonus", "op": "add", "value": 2},
+        {"type": "stat", "stat": "anomaly_crit_bonus", "op": "add", "value": 0.10}
+      ]}]
+    },
+    {
+      "id": "PLG_VIP_COUPON", "name": "黑市特权芯", "en": "BLACK MARKET VIP", "rarity": 1, "price": 7,
+      "origin": "林海黑市 · 哈希",
+      "desc": "商店全场 85 折、每家商店首次刷新免费；进入商店时额外获赠 2 枚碎片（每层最多 2 次）。",
+      "triggers": [
+        {"type": "passive", "effects": [
+          {"type": "stat", "stat": "shop_price", "op": "mul", "value": 0.85},
+          {"type": "stat", "stat": "shop_free_refresh", "op": "add", "value": 1}
+        ]},
+        {"type": "out_of_battle", "on": "SHOP_OPENED", "uses": {"max": 2, "per": "layer"}, "effects": [
+          {"type": "currency", "currency": "shards", "amount": 2}
+        ]}
+      ]
+    },
+    {
+      "id": "PLG_FATE_REVERSAL", "name": "逆命棱镜芯", "en": "FATE PRISM", "rarity": 2, "price": 9,
+      "origin": "紫潮裂隙 · 命运维度",
+      "desc": "紫色高危异变事件的【逆转暴击】概率 +35%（大幅化险为夷反爆大奖！），同时战斗暴击率 +8%。",
+      "triggers": [{"type": "passive", "effects": [
+        {"type": "stat", "stat": "anomaly_crit_bonus", "op": "add", "value": 0.35},
+        {"type": "stat", "stat": "crit_rate", "op": "add", "value": 0.08}
+      ]}]
+    },
+    {
+      "id": "PLG_CYCLE_ENGINE", "name": "循环洗回芯", "en": "RECYCLE ENGINE", "rarity": 2, "price": 9,
+      "archetype": "gc",
+      "origin": "内存总线工坊",
+      "desc": "内存部署的每张卡牌单场洗回次数 +1（多用一整轮！），且战斗内存回复速度 +25%；代价：生命上限 −8%。",
+      "triggers": [{"type": "passive", "effects": [
+        {"type": "stat", "stat": "card_uses", "op": "add", "value": 1},
+        {"type": "stat", "stat": "work_regen_rate", "op": "mul", "value": 1.25},
+        {"type": "stat", "stat": "max_hp", "op": "mul", "value": 0.92}
+      ]}]
+    },
+    {
+      "id": "PLG_CRIT_DYNAMO", "name": "暴击永动芯", "en": "CRIT DYNAMO", "rarity": 2, "price": 10,
+      "archetype": "write",
+      "origin": "并行晶核工坊 · 黄仁勋",
+      "desc": "暴击率 +10%；战斗中每次触发暴击返还 0.6 算力并叠加 1 层【超频】（每场最多 12 次），高暴击构筑可滚雪球起飞。",
+      "triggers": [
+        {"type": "passive", "effects": [
+          {"type": "stat", "stat": "crit_rate", "op": "add", "value": 0.10}
+        ]},
+        {"type": "battle", "on": "BATTLE_CRIT_HIT", "uses": {"max": 12, "per": "battle"}, "effects": [
+          {"type": "refund_work", "amount": 0.6},
+          {"type": "grant_overclock", "stacks": 1, "dur": 7.0}
+        ]}
+      ]
+    },
+    {
+      "id": "PLG_SHARD_OVERLOAD", "name": "金流核芯", "en": "SHARD OVERLOAD", "rarity": 2, "price": 9,
+      "origin": "林海黑市 · 经济维度",
+      "desc": "每持有 5 枚碎片，战斗全伤害 +8%（上限 +80%）；每次战斗胜利额外获得 2 枚碎片，经济滚雪球直转核爆。",
+      "triggers": [
+        {"type": "passive", "effects": [
+          {"type": "stat", "stat": "shard_damage_pct", "op": "add", "value": 0.016}
+        ]},
+        {"type": "out_of_battle", "on": "RUN_ROOM_CLEARED", "effects": [
+          {"type": "currency", "currency": "shards", "amount": 2}
         ]}
       ]
     }

@@ -26,6 +26,7 @@ KNOWN_TYPES = (
     "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
     "card_random_upgraded", "plugin_draft", "hand_limit", "copy_card",
     "shop_slots", "ref", "atk", "crit_rate", "crit_dmg",
+    "card_uses", "stat_level",
 )
 KNOWN_REQUIRES = (
     "shards_gte", "dead_lte", "max_hp_gte", "deck_size_gte",
@@ -34,7 +35,8 @@ KNOWN_REQUIRES = (
 _SIGNED_INT_TYPES = ("max_hp", "hp", "speed", "shards", "plugin_capacity",
                      "work_cap", "write_power", "memory_cells",
                      "backpack_capacity", "rewind", "jump", "hand_limit",
-                     "shop_slots", "ref", "atk", "crit_rate", "crit_dmg")
+                     "shop_slots", "ref", "atk", "crit_rate", "crit_dmg",
+                     "card_uses", "stat_level")
 _COUNT_TYPES = ("card_random", "repair_dead", "lose_card", "necro", "remove_card",
                 "remove_rarity_card", "remove_upgraded_card", "uninstall_plugin",
                 "card_random_upgraded", "copy_card")
@@ -624,6 +626,28 @@ def _crit_dmg(run, delta):
     return "暴击伤害 %+d%%（当前 %.0f%%）" % (delta, cur)
 
 
+def _card_uses(run, delta):
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("洗回次数等级加成必须为正整数")
+    if hasattr(run, "upgrade_stat_level"):
+        _old, _new, _g, msg = run.upgrade_stat_level("card_uses", delta)
+        return msg
+    run.card_uses_bonus = max(0, int(getattr(run, "card_uses_bonus", 0) or 0) + delta)
+    return "洗回次数 等级 +%d（所有牌单场额外洗回 +%d 次）" % (delta, delta)
+
+
+def _stat_level(run, stat_key, delta):
+    from memory_run.run.runstate import STAT_LEVEL_DEFS
+    if stat_key not in STAT_LEVEL_DEFS:
+        raise EffectError("未知基础属性等级键: %r" % (stat_key,))
+    delta = int(delta)
+    if delta <= 0:
+        raise EffectError("属性等级提升必须为正整数")
+    _old, _new, _g, msg = run.upgrade_stat_level(stat_key, delta, heal_hp=True)
+    return msg
+
+
 _APPLY = {
     "max_hp": lambda run, eff: _max_hp(run, int(eff.get("delta", 0)), bool(eff.get("heal_same", False))),
     "hp": lambda run, eff: _hp(run, int(eff.get("delta", 0))),
@@ -663,6 +687,8 @@ _APPLY = {
     "atk": lambda run, eff: _atk(run, eff.get("delta", 0)),
     "crit_rate": lambda run, eff: _crit_rate(run, eff.get("delta", 0)),
     "crit_dmg": lambda run, eff: _crit_dmg(run, eff.get("delta", 0)),
+    "card_uses": lambda run, eff: _card_uses(run, eff.get("delta", 1)),
+    "stat_level": lambda run, eff: _stat_level(run, eff.get("stat"), eff.get("delta", 1)),
 }
 
 
@@ -788,9 +814,14 @@ def check_effects(effects):
             pct = eff.get("pct")
             if not _is_int(pct) or pct <= 0:
                 errors.append("%s pct 必须是正整数" % where)
-        if kind in ("work_cap", "write_power", "memory_cells", "backpack_capacity", "rewind", "jump", "hand_limit"):
+        if kind in ("work_cap", "write_power", "memory_cells", "backpack_capacity",
+                    "rewind", "jump", "hand_limit", "card_uses", "stat_level"):
             if _is_int(eff.get("delta")) and eff["delta"] <= 0:
                 errors.append("%s delta 必须大于 0" % where)
+        if kind == "stat_level":
+            from memory_run.run.runstate import STAT_LEVEL_DEFS
+            if eff.get("stat") not in STAT_LEVEL_DEFS:
+                errors.append("%s 未知 stat_level 属性: %r" % (where, eff.get("stat")))
         if kind == "card_draft":
             show, count = eff.get("show", 4), eff.get("count", 1)
             if not _is_int(show) or not (1 <= show <= 8):
@@ -942,6 +973,7 @@ def _snapshot(run):
                  "plugin_state", "work_regen", "plugin_base_grid",
                  "max_work_bonus", "write_power_bonus", "write_damage_pct",
                  "atk_bonus", "crit_rate_bonus", "crit_dmg_bonus",
+                 "card_uses_bonus", "stat_levels",
                  "backpack_capacity", "hand_limit_bonus",
                  "shop_slot_count", "refs"):
         if hasattr(run, name):
@@ -960,7 +992,8 @@ def _restore(run, snap):
                  "plugins", "plugin_capacity", "plugin_state", "work_regen",
                  "plugin_base_grid", "max_work_bonus", "write_power_bonus",
                  "write_damage_pct", "atk_bonus", "crit_rate_bonus",
-                 "crit_dmg_bonus", "backpack_capacity", "hand_limit_bonus",
+                 "crit_dmg_bonus", "card_uses_bonus", "stat_levels",
+                 "backpack_capacity", "hand_limit_bonus",
                  "shop_slot_count", "refs"):
         if name in snap:
             setattr(run, name, snap[name])

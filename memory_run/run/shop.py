@@ -128,23 +128,32 @@ class ShopSession:
     MEM_EXPAND_STEP_PRICE = 2
     TUNING_SPECS = (
         {"key": "memory", "name": "页框扩容", "en": "ALLOC PAGE",
-         "base_price": 5, "step_price": 2, "limit": 4, "weight": 26,
+         "base_price": 5, "step_price": 2, "limit": 4, "weight": 22,
          "desc": "永久扩充一行或一列内存格（上限 7×7），提高容牌与工作上限。"},
-        {"key": "max_hp", "name": "进程生命扩容", "en": "HEAP GUARD",
-         "base_price": 4, "step_price": 2, "limit": 5, "weight": 18,
-         "desc": "生命上限永久 +24，并立即回复 24 点生命。"},
-        {"key": "work_cap", "name": "算力上限扩容", "en": "WORK CAP",
-         "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
-         "desc": "战斗工作内存上限永久 +3，连续出牌更充裕。"},
-        {"key": "work_regen", "name": "总线恢复提速", "en": "BUS CLOCK",
-         "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
-         "desc": "工作内存恢复速度永久 +20%（下限 1.6 秒/点）。"},
-        {"key": "write_power", "name": "算力核心强化", "en": "ATK & CRIT",
-         "base_price": 5, "step_price": 2, "limit": 5, "weight": 16,
-         "desc": "永久提升攻击力 ATK +6、暴击率 +4%、暴击伤害 +12%（同步放大普攻与全技能）。"},
-        {"key": "speed", "name": "线程调度提速", "en": "SCHED SPEED",
-         "base_price": 4, "step_price": 2, "limit": 4, "weight": 12,
-         "desc": "基础移动速度永久 +16，走位躲弹更顺手。"},
+        {"key": "max_hp", "name": "生命上限 · 升级", "en": "MAX HP LV+1",
+         "base_price": 4, "step_price": 2, "limit": 14, "weight": 15, "stat_key": "max_hp",
+         "desc": "生命上限等级 +1（上限 Lv.15，每级固定 +16 上限并回血）。"},
+        {"key": "work_cap", "name": "算力上限 · 升级", "en": "WORK CAP LV+1",
+         "base_price": 5, "step_price": 2, "limit": 14, "weight": 13, "stat_key": "work_cap",
+         "desc": "算力上限等级 +1（上限 Lv.15，每级固定 WORK 上限 +2）。"},
+        {"key": "work_regen", "name": "内存回复 · 升级", "en": "REGEN LV+1",
+         "base_price": 5, "step_price": 2, "limit": 14, "weight": 15, "stat_key": "work_regen",
+         "desc": "内存回复等级 +1（上限 Lv.15，每级固定恢复速度 +12%）。"},
+        {"key": "write_power", "name": "算力攻击 · 升级", "en": "ATK LV+1",
+         "base_price": 5, "step_price": 2, "limit": 14, "weight": 16, "stat_key": "atk",
+         "desc": "算力攻击等级 +1（上限 Lv.15，每级固定 ATK +4，放大普攻与全技能）。"},
+        {"key": "crit_rate", "name": "暴击率 · 升级", "en": "CRIT LV+1",
+         "base_price": 5, "step_price": 2, "limit": 14, "weight": 14, "stat_key": "crit_rate",
+         "desc": "暴击率等级 +1（上限 Lv.15，每级固定暴击率 +5%，超 100% 转暴伤）。"},
+        {"key": "crit_dmg", "name": "暴击伤害 · 升级", "en": "CDMG LV+1",
+         "base_price": 5, "step_price": 2, "limit": 14, "weight": 13, "stat_key": "crit_dmg",
+         "desc": "暴击伤害等级 +1（上限 Lv.15，每级固定暴击伤害 +15%）。"},
+        {"key": "card_uses", "name": "洗回次数 · 升级", "en": "CYCLE LV+1",
+         "base_price": 7, "step_price": 3, "limit": 14, "weight": 14, "stat_key": "card_uses",
+         "desc": "洗回次数等级 +1（上限 Lv.15，每级固定所有卡牌单场可用次数 +1）。"},
+        {"key": "speed", "name": "移动速度 · 升级", "en": "SPEED LV+1",
+         "base_price": 4, "step_price": 2, "limit": 14, "weight": 11, "stat_key": "speed",
+         "desc": "移动速度等级 +1（上限 Lv.15，每级固定基础移速 +12）。"},
     )
     # 商店随机货架分类权重：系统调优/扩容已并入主商品池
     TYPE_WEIGHTS_BY_SEGMENT = {
@@ -164,6 +173,7 @@ class ShopSession:
         self.name = str(name or "黑市")
         self.segment = resolve_shop_segment(segment, map_state)
         self.refresh_used = 0
+        self.free_refresh_used = 0
         self.npc = self._pick_npc()
         self.npc_line = self.npc["greet"]
         self.items = self._roll_stock()
@@ -187,8 +197,12 @@ class ShopSession:
         return self.TYPE_WEIGHTS_BY_SEGMENT[self.segment]
 
     def rare_chance(self):
-        """当前段位下，抽到卡牌时为稀有档的条件概率。"""
-        return float(self.RARE_CHANCE_BY_SEGMENT[self.segment])
+        """当前段位下，抽到卡牌时为稀有档的条件概率（叠加探索稀有度插件）。"""
+        base = float(self.RARE_CHANCE_BY_SEGMENT[self.segment])
+        bonus = self.run.event_rarity_bonus() if hasattr(self.run, "event_rarity_bonus") else 0
+        if bonus > 0:
+            return min(0.95, base + min(0.30, bonus * 0.10))
+        return base
 
     def sync_slots(self):
         """若本局商店货架容量已扩容（来自交易熟客或事件），立刻为新槽补货。"""
@@ -429,11 +443,18 @@ class ShopSession:
             slots[i] = item
         return slots
 
+    def refresh_cost(self):
+        free_cap = self.run.shop_free_refreshes() if hasattr(self.run, "shop_free_refreshes") else 0
+        if int(getattr(self, "free_refresh_used", 0)) < free_cap:
+            return 0
+        return self.REFRESH_COST
+
     def can_refresh(self):
         if self.refresh_left <= 0:
             return False, "本店刷新次数已用完（最多 4 次）"
-        if self.run.shards < self.REFRESH_COST:
-            return False, "碎片不足：刷新需要 1 碎片"
+        cost = self.refresh_cost()
+        if self.run.shards < cost:
+            return False, "碎片不足：刷新需要 %d 碎片" % cost
         return True, ""
 
     def refresh(self):
@@ -441,12 +462,16 @@ class ShopSession:
         if not ok:
             self.npc_line = self.npc["poor"] if "碎片不足" in reason else reason
             return False, reason
-        self.run.shards -= self.REFRESH_COST
+        cost = self.refresh_cost()
+        if cost <= 0:
+            self.free_refresh_used = int(getattr(self, "free_refresh_used", 0)) + 1
+        else:
+            self.run.shards -= cost
         self.refresh_used += 1
         # 刷新全部货架槽位（含已售罄槽位一律补满新货）
         self.items = self._roll_stock(existing=None)
-        self.npc_line = "刚从后台又拎出一批新货，全部货架都补满了！"
-        return True, "商店已刷新全部货架（剩余 %d 次）" % self.refresh_left
+        self.npc_line = "黑市特权免费换货！新一批好货全摆上来了！" if cost <= 0 else "刚从后台又拎出一批新货，全部货架都补满了！"
+        return True, ("免费刷新全部货架（剩余 %d 次）" if cost <= 0 else "商店已刷新全部货架（剩余 %d 次）") % self.refresh_left
 
     def item_at(self, index):
         if isinstance(index, int) and 0 <= index < len(self.items):
@@ -624,24 +649,16 @@ class ShopSession:
                     preview = "%d×%d（已满）" % (gw, gh)
                 else:
                     preview = "%d×%d → %d×%d" % (gw, gh, nw, nh)
-            elif key == "max_hp":
-                preview = "上限 %d → %d" % (int(r.max_hp), int(r.max_hp) + 24)
-            elif key == "work_cap":
-                cur_b = int(getattr(r, "max_work_bonus", 0) or 0)
-                preview = "WORK +%d → +%d" % (cur_b, cur_b + 3)
-            elif key == "work_regen":
-                cur_reg = float(r.work_regen)
-                nxt_reg = max(1.6, cur_reg / 1.20)
-                if cur_reg <= 1.601:
+            else:
+                from memory_run.run.runstate import STAT_LEVEL_MAX, STAT_LEVEL_DEFS
+                skey = spec.get("stat_key", key)
+                cur_lv = r.stat_level(skey) if hasattr(r, "stat_level") else 1
+                if cur_lv >= STAT_LEVEL_MAX:
                     maxed = True
-                    preview = "%.1fs（最快）" % cur_reg
+                    preview = "Lv.%d/%d（已满级）" % (cur_lv, STAT_LEVEL_MAX)
                 else:
-                    preview = "%.1fs → %.1fs" % (cur_reg, nxt_reg)
-            elif key == "write_power":
-                cur_atk = r.effective_atk() if hasattr(r, "effective_atk") else (18.0 + float(getattr(r, "write_power_bonus", 0.0) or 0.0))
-                preview = "ATK %.0f→%.0f · 暴击+4%%" % (cur_atk, cur_atk + 6.0)
-            elif key == "speed":
-                preview = "移速 %.0f → %.0f" % (float(r.speed), float(r.speed) + 16.0)
+                    per = STAT_LEVEL_DEFS.get(skey, {}).get("per_level", "")
+                    preview = "Lv.%d → Lv.%d（%s）" % (cur_lv, cur_lv + 1, per)
             can = (not maxed) and (r.shards >= price)
             out.append({
                 "key": key, "name": spec["name"], "en": spec["en"],
@@ -708,25 +725,12 @@ class ShopSession:
             if added <= 0:
                 return False, "内存网格已达上限 7×7"
             msg = "内存已扩容：%d×%d → %d×%d（+%d 格）" % (ow, oh, nw, nh, added)
-        elif key == "max_hp":
-            r.max_hp = int(r.max_hp) + 24
-            r.hp = min(float(r.max_hp), float(r.hp) + 24.0)
-            msg = "生命上限 +24（当前 %.0f/%d）" % (r.hp, int(r.max_hp))
-        elif key == "work_cap":
-            r.max_work_bonus = max(0, int(getattr(r, "max_work_bonus", 0) or 0) + 3)
-            msg = "WORK 上限永久 +3（当前加成 +%d）" % int(r.max_work_bonus)
-        elif key == "work_regen":
-            r.work_regen = max(1.6, float(r.work_regen) / 1.20)
-            msg = "WORK 恢复提速 +20%%（当前 %.2f 秒/点）" % float(r.work_regen)
-        elif key == "write_power":
-            r.write_power_bonus = float(getattr(r, "write_power_bonus", 0.0) or 0.0) + 6.0
-            r.crit_rate_bonus = float(getattr(r, "crit_rate_bonus", 0.0) or 0.0) + 0.04
-            r.crit_dmg_bonus = float(getattr(r, "crit_dmg_bonus", 0.0) or 0.0) + 0.12
-            msg = "算力核心强化：ATK +6 · 暴击率 +4%% · 暴伤 +12%%（当前 ATK %.0f）" % (
-                r.effective_atk() if hasattr(r, "effective_atk") else r.write_power_bonus)
-        elif key == "speed":
-            r.speed = float(r.speed) + 16.0
-            msg = "基础移速 +16（当前 %.0f）" % float(r.speed)
+        else:
+            spec = next((s for s in self.TUNING_SPECS if s["key"] == key), None)
+            skey = (spec or {}).get("stat_key", key)
+            _old, _new, gained, msg = r.upgrade_stat_level(skey, 1, heal_hp=True)
+            if gained <= 0:
+                return False, msg
         r.shards -= price
         ups = self._tuning_counts()
         ups[key] = int(ups.get(key, 0) or 0) + 1

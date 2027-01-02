@@ -23,7 +23,7 @@ SAVE_PATH = SAVE_DIR / "run.json"
 _RUN_FIELDS = (
     "tutorial", "seed", "girl_id", "max_hp", "hp", "speed", "work_regen",
     "base_atk", "atk_bonus", "base_crit_rate", "crit_rate_bonus",
-    "base_crit_dmg", "crit_dmg_bonus",
+    "base_crit_dmg", "crit_dmg_bonus", "card_uses_bonus", "stat_levels",
     "refs", "ref_shop_bought", "shards", "score", "step", "bosses_cleared",
     "rooms_cleared", "perfects", "grid_bonus", "rd_choice", "ended",
     "victory", "tutorial_done", "max_work_bonus", "write_power_bonus",

@@ -30,9 +30,9 @@ def test_catalog():
     assert pr.validate_catalog(data) == [], pr.validate_catalog(data)
     plugins = plugin_pool.load_plugins()
     defs = plugin_pool.plugin_map()
-    assert data["schema"] == 2 and len(plugins) == len(defs) == 29
+    assert data["schema"] == 2 and len(plugins) == len(defs) == 35
     direct = plugin_pool.direct_plugin_ids()
-    assert len(direct) == 28 and "PLG_DAEMON" not in direct
+    assert len(direct) == 34 and "PLG_DAEMON" not in direct
     assert set(plugin_pool.pool_ids("runtime_plugin")) == set(direct)
     assert plugin_pool.known_pool_ids() == ["runtime_plugin"]
 

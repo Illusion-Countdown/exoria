@@ -87,8 +87,9 @@ class PluginBattleMixin:
 
     def plugin_card_max_uses(self, card):
         d = getattr(card, "d", None) or {}
+        bonus = max(0, int(getattr(self.run, "card_uses_bonus", 0) or 0))
         value = self.plugin_stat(
-            "card_uses", float(self.plugin_card_base_uses(card)),
+            "card_uses", float(self.plugin_card_base_uses(card) + bonus),
             {"card_key": getattr(card, "key", None),
              "card_archetype": d.get("archetype")})
         return max(1, int(round(value)))

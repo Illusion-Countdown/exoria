@@ -154,10 +154,18 @@ class RuntimeSession:
         return True
 
     # ------------------------------------------------------------ 高危异变（原惩罚房）
+    @staticmethod
+    def effective_anomaly_chance(run, option):
+        base = float((option or {}).get("anomaly_chance") or 0.0)
+        if base <= 0.0 or not (option or {}).get("anomaly_gain"):
+            return 0.0
+        bonus = run.anomaly_crit_bonus() if hasattr(run, "anomaly_crit_bonus") else 0.0
+        return min(0.95, max(0.0, base + float(bonus)))
+
     def _roll_anomaly(self, run, option):
-        """基于本局 seed + 节点 ID + 选项 ID 的确定性判定（防反复进出刷概率）。"""
-        chance = float(option.get("anomaly_chance") or 0.0)
-        if chance <= 0.0 or not option.get("anomaly_gain"):
+        """基于本局 seed + 节点 ID + 选项 ID 的确定性判定（防反复进出刷概率），叠加命运类插件逆转率。"""
+        chance = self.effective_anomaly_chance(run, option)
+        if chance <= 0.0:
             return False
         seed = int(getattr(run, "seed", 0) or 0)
         raw = "%s:%s:%s" % (seed, str(self.commit_id), str(option.get("id") or ""))

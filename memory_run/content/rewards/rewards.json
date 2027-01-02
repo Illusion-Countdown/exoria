@@ -62,6 +62,18 @@
             }
           ],
           "cost": []
+        },
+        {
+          "id": "opt_4",
+          "label": "内存回复升级",
+          "gain": [
+            {
+              "type": "stat_level",
+              "stat": "work_regen",
+              "delta": 1
+            }
+          ],
+          "cost": []
         }
       ]
     },
@@ -127,16 +139,11 @@
         },
         {
           "id": "opt_4",
-          "label": "页框扩容",
+          "label": "洗回次数升级",
           "gain": [
             {
-              "type": "memory_cells",
-              "delta": 3,
-              "stage_values": [
-                3,
-                4,
-                5
-              ]
+              "type": "card_uses",
+              "delta": 1
             }
           ],
           "cost": []

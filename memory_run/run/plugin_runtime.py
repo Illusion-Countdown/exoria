@@ -39,6 +39,8 @@ STAT_KEYS = (
     "hand_limit", "memory_capacity", "card_work_cost", "card_uses",
     "shop_price", "merge_cost", "revert_cost", "dodge_chance",
     "atk", "crit_rate", "crit_dmg",
+    "work_regen_rate", "event_rarity_bonus", "anomaly_crit_bonus",
+    "shop_free_refresh", "shard_damage_pct",
 )
 CONDITION_KEYS = (
     "hp_pct", "hp", "quality", "dead_cells", "shards", "gop", "hand_size",
@@ -57,8 +59,8 @@ SET_PART_IDS = ("A", "B", "C")
 # 这里用集合保存钩子白名单（由 plugin_runtime_test 校验同步）。
 BATTLE_HOOKS = {
     "BATTLE_DECK_ONLINE", "BATTLE_CARD_CAST", "BATTLE_WRITE_HIT",
-    "BATTLE_NODE_KILLED", "BATTLE_PLAYER_HURT", "BATTLE_GC_SHOCKWAVE",
-    "BATTLE_ROOM_CLEAR",
+    "BATTLE_CRIT_HIT", "BATTLE_NODE_KILLED", "BATTLE_PLAYER_HURT",
+    "BATTLE_GC_SHOCKWAVE", "BATTLE_ROOM_CLEAR",
 }
 RUN_HOOKS = {
     "RUN_ROOM_CLEARED", "RUN_LAYER_STARTED", "SHOP_OPENED",

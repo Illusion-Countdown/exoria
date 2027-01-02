@@ -11,7 +11,14 @@ _FILES = {
 }
 for _key in ("memory", "max_hp", "work_cap", "work_regen", "write_power", "speed"):
     _FILES[_key] = f"tuning_{_key}.png"
-_ALIASES = {"ref_anchor": "ref", "jump": "merge", "rewind": "revert"}
+_ALIASES = {
+    "ref_anchor": "ref",
+    "jump": "merge",
+    "rewind": "revert",
+    "crit_rate": "write_power",
+    "crit_dmg": "write_power",
+    "card_uses": "work_regen",
+}
 
 
 @lru_cache(maxsize=32)

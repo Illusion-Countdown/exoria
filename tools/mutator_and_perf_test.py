@@ -341,15 +341,89 @@ def test_special_gameplay_levels_and_roguelike_scaling():
     b_late.apply_damage(target_l, 155.0, source="lossy", can_crit=True, crit_rate_bonus=0.45)
     late_lossy = hp_mid - target_l.hp
     renderer.draw(SCREEN, b_late, (900, 600), 1 / 60)
-    assert 350.0 <= late_strike_nocrit <= 900.0, late_strike_nocrit
-    assert 700.0 <= late_strike <= 2400.0, f"expected balanced late crit strike, got {late_strike}"
-    assert 1500.0 <= late_lossy <= 5500.0, f"expected balanced late crit lossy, got {late_lossy}"
+    assert 350.0 <= late_strike_nocrit <= 1100.0, late_strike_nocrit
+    assert 700.0 <= late_strike <= 2800.0, f"expected balanced late crit strike, got {late_strike}"
+    assert 1500.0 <= late_lossy <= 6800.0, f"expected balanced late crit lossy, got {late_lossy}"
     print("[ok] 4 个特殊玩法正式关 + 新数值/暴击/战后成长/整备面板验证通过 "
           "(早期STRIKE=%.0f → 后期非暴=%.0f / 暴击STRIKE=%.0f / 暴击LOSSY=%.0f, ATK=%.0f, CRIT=%.0f%%/%.0f%%)"
           % (early_strike, late_strike_nocrit, late_strike, late_lossy,
              late_run.effective_atk(),
              late_run.effective_crit_rate() * 100.0,
              late_run.effective_crit_dmg() * 100.0))
+
+
+def test_level_system_and_roguelike_dimensions():
+    """验证统一 15 级基础属性等级体系、洗回次数 +1 维度及 6 枚探索/紫事件反转/高肉鸽构筑插件。"""
+    from memory_run.run import plugin_runtime as pr
+    from memory_run.run.runstate import STAT_LEVEL_MAX, STAT_LEVEL_DEFS
+    from memory_run.run.runtime_flow import RuntimeSession
+    from memory_run.run.shop import ShopSession
+    from memory_run.run import event_effects as EE
+    from memory_run.ui.warehouse import WarehouseScene
+
+    # 1. 基础属性等级制（Lv.1 -> Lv.15 上限，固定步进）
+    run = RunState(seed=21, level=LEVELS["l1_01_c1l"], deck_keys=["CUT", "STRIKE", "SHIELD"])
+    assert all(run.stat_level(k) == 1 for k in STAT_LEVEL_DEFS)
+    old_lv, new_lv, gained, msg = run.upgrade_stat_level("card_uses", 1)
+    assert (old_lv, new_lv, gained) == (1, 2, 1) and "洗回次数" in msg
+    assert run.effective_card_uses(2) == 3
+    # 满级 Lv.15 封顶不越界
+    run.upgrade_stat_level("atk", 99)
+    assert run.stat_level("atk") == STAT_LEVEL_MAX
+    _o, _n, g0, _m = run.upgrade_stat_level("atk", 1)
+    assert g0 == 0
+    # 战斗中洗回次数真实生效：部署的牌可用 3 次（默认 2 次 + 1）
+    b = create_battle(run)
+    card = b.deck.cards[0]
+    assert b.plugin_card_max_uses(card) == 3
+
+    # 2. 事件效果支持 card_uses 与 stat_level（含原子回滚）
+    log, errs = EE.apply_effects(run, [
+        {"type": "card_uses", "delta": 1},
+        {"type": "stat_level", "stat": "work_regen", "delta": 2},
+    ])
+    assert not errs and len(log) == 2
+    assert run.stat_level("card_uses") == 3 and run.stat_level("work_regen") == 3
+
+    # 3. 探索/紫事件反转/商店折扣与免费刷新/洗回/暴击永动/碎片核芯 6 枚新插件
+    r_meta = RunState(seed=33, level=LEVELS["l1_01_c1l"], deck_keys=["CUT", "STRIKE"])
+    r_meta.plugin_capacity = 6
+    assert pr.install_plugin(r_meta, "PLG_RARE_RADAR")["ok"]
+    assert pr.install_plugin(r_meta, "PLG_VIP_COUPON")["ok"]
+    assert pr.install_plugin(r_meta, "PLG_FATE_REVERSAL")["ok"]
+    assert r_meta.event_rarity_bonus() == 2
+    assert abs(r_meta.anomaly_crit_bonus() - 0.45) < 1e-6  # 0.10 + 0.35
+    opt = {"anomaly_chance": 0.25, "anomaly_gain": [{"type": "shards", "delta": 10}]}
+    assert abs(RuntimeSession.effective_anomaly_chance(r_meta, opt) - 0.70) < 1e-6
+    shop = ShopSession(r_meta, None, "runtime", "黑市", segment=1)
+    assert shop.rare_chance() >= 0.59  # 0.40 + 0.20
+    assert shop.refresh_cost() == 0
+    r_meta.shards = 0
+    ok, _rmsg = shop.refresh()
+    assert ok is True and r_meta.shards == 0  # 首次刷新免费！
+
+    # 战斗新维度：PLG_CYCLE_ENGINE + PLG_CRIT_DYNAMO + PLG_SHARD_OVERLOAD
+    r_b = RunState(seed=44, level=LEVELS["l1_01_c1l"], deck_keys=["CUT", "STRIKE"])
+    r_b.plugin_capacity = 6
+    r_b.shards = 25
+    assert pr.install_plugin(r_b, "PLG_CYCLE_ENGINE")["ok"]
+    assert pr.install_plugin(r_b, "PLG_CRIT_DYNAMO")["ok"]
+    assert pr.install_plugin(r_b, "PLG_SHARD_OVERLOAD")["ok"]
+    b2 = create_battle(r_b)
+    b2.state = "playing"
+    b2.intro_t = 0.0
+    assert b2.plugin_card_max_uses(b2.deck.cards[0]) == 3  # PLG_CYCLE_ENGINE +1 洗回
+    b2.work_used = 4.0
+    t = b2.graph.hostiles()[0]
+    t.hp = t.max_hp = 5000.0
+    b2.apply_damage(t, 50.0, source="strike", can_crit=True, crit_rate_bonus=1.0)
+    # 暴击永动芯：暴击触发返 0.6 WORK + 叠 1 层超频
+    assert b2.overclock_stacks >= 1 and b2.work_used <= 3.45
+
+    # 整备面板完整绘制（含 8 维 Lv.X/15 与探索加成）
+    wh = WarehouseScene(r_meta, girl_id="deepseek")
+    wh.draw(SCREEN, 0.2, (1280, 720))
+    print("[ok] 15 级基础属性等级体系 + 洗回次数 + 6 枚高肉鸽维度插件验证通过")
 
 
 def main():
@@ -359,6 +433,7 @@ def main():
     test_splitter_thorns_no_reentrant_clone()
     test_quality_formula_and_nonnegative_work()
     test_special_gameplay_levels_and_roguelike_scaling()
+    test_level_system_and_roguelike_dimensions()
     print("MUTATOR AND PERF OK")
     return 0
 

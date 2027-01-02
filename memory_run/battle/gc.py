@@ -109,6 +109,16 @@ class GcMixin:
             if is_card_src:
                 dmg = self.plugin_stat("card_damage", dmg, context)
             dmg = self.plugin_stat("all_damage", dmg, context)
+            # 经济转战力插件（如金流核芯）：按当前持有碎片数放大全伤害（上限 +80%）
+            shard_pct = float(self.plugin_stat("shard_damage_pct", 0.0, context) or 0.0)
+            if shard_pct > 0.0:
+                shards_n = max(0, int(getattr(self.run, "shards", 0) or 0))
+                dmg *= 1.0 + min(0.80, shards_n * shard_pct)
+        if is_crit and hasattr(self, "plugin_hook"):
+            self.plugin_hook("BATTLE_CRIT_HIT", {
+                "target_uid": n.uid, "enemy_kind": n.kind,
+                "dmg": dmg, "source": source,
+            })
         if dmg > float(getattr(self, "battle_max_hit", 0.0) or 0.0):
             self.battle_max_hit = float(dmg)
         # 应用层：数值护盾先吸收伤害；旧敌人没有 shield_hp，不受影响。

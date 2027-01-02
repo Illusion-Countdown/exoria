@@ -81,6 +81,8 @@ class PlayerMixin:
             self.work_used = 0.0
         if self.work_used > 0:
             scale = getattr(self, "recharge_mult", 4.0) if self.recharge_t > 0 else 1.0
+            if hasattr(self, "plugin_stat"):
+                scale *= max(0.25, float(self.plugin_stat("work_regen_rate", 1.0, {})))
             self.work_used = max(0.0, self.work_used
                                  - dt * scale / max(0.01, self.work_regen))
 

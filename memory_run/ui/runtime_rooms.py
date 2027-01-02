@@ -77,6 +77,14 @@ def effect_text(eff):
         return "暴击率 %+d%%" % delta
     if kind == "crit_dmg":
         return "暴击伤害 %+d%%" % delta
+    if kind == "card_uses":
+        return "洗回次数 等级 +%d（每牌多用 %d 轮）" % (delta, delta)
+    if kind == "stat_level":
+        from memory_run.run.runstate import STAT_LEVEL_DEFS
+        sdef = STAT_LEVEL_DEFS.get(eff.get("stat"), {})
+        cn = sdef.get("cn") or str(eff.get("stat") or "属性")
+        per = sdef.get("per_level", "")
+        return ("%s 等级 +%d（%s）" % (cn, delta, per)) if per else ("%s 等级 +%d" % (cn, delta))
     if kind == "backpack_capacity":
         return "存储 +%d 格（每 2 格 +1 手牌）" % delta
     if kind == "work_regen_pct":
@@ -457,7 +465,7 @@ def _draw_stage_characters(screen, session, run, accent, speaking_side, t, choic
 
 
 def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
-                     reason="", hover=False, mouse=None):
+                     reason="", hover=False, mouse=None, run=None):
     """AVG 经典居中横向决策条：字大清晰、严格居中、支持卡牌/插件子块悬停预览。"""
     from memory_run.ui import ui_feel
     _k = ui_feel.FX.spring(("choice", index), hover and not unavailable, speed=18.0)
@@ -505,9 +513,11 @@ def _draw_choice_bar(screen, rect, opt, index, accent, unavailable=False,
     blit_text(screen, opt.get("label", "?"), (r.centerx, title_y), 28,
               WHITE if not unavailable else DIM, bold=True, anchor="center")
 
-    # 代价/条件 + 预期收益（高危异变选项突出显示小概率逆转暴击！）
+    # 代价/条件 + 预期收益（高危异变选项突出显示实时逆转暴击率，含命运插件加成！）
     cost_txt = "代价：" + option_cost_text(opt)
-    anom_chance = float(opt.get("anomaly_chance") or 0.0)
+    anom_base = float(opt.get("anomaly_chance") or 0.0)
+    anom_bonus = run.anomaly_crit_bonus() if (run is not None and hasattr(run, "anomaly_crit_bonus")) else 0.0
+    anom_chance = min(0.95, anom_base + anom_bonus) if anom_base > 0.0 else 0.0
     anom_gain = opt.get("anomaly_gain") or []
     if anom_chance > 0.0 and anom_gain:
         gain_txt = "逆转(%d%%)：免代价并%s" % (int(round(anom_chance * 100)), effects_text(anom_gain))
@@ -673,6 +683,7 @@ def draw_runtime_session(screen, session, run, t=0.0, mouse=None):
                 reason=(errors[0] if errors else ""),
                 hover=hov,
                 mouse=mouse,
+                run=run,
             )
             ui["options"].append(cr)
             if errors:

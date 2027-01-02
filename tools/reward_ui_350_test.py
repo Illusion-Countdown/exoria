@@ -84,6 +84,9 @@ def test_effect_texts_cover_all_new_effects():
     assert "×2" in effect_text({"type": "card", "key": "SHIELD", "count": 2})
     assert "自选 1 张牌升级" in effect_text(
         {"type": "upgrade_card", "count": 1})
+    assert "洗回次数" in effect_text({"type": "card_uses", "delta": 1})
+    assert "内存回复" in effect_text(
+        {"type": "stat_level", "stat": "work_regen", "delta": 1})
 
     raw = json.loads((ROOT / "memory_run" / "content" / "rewards" /
                       "rewards.json").read_text(encoding="utf-8"))
@@ -94,9 +97,9 @@ def test_effect_texts_cover_all_new_effects():
                 seen.add(eff["type"])
                 text = effect_text(eff)
                 assert text and text != eff["type"], (eff["type"], text)
-    # 已接入的 21 种收益效果都应有玩家可读的中文，不能漏回原始 type。
-    assert len(seen) == 21, sorted(seen)
-    print("[ok] 新效果中文覆盖：内存/工作/写入/背包/选牌/选插件/回溯跳跃等 21 类")
+    # 已接入的 23 种收益效果都应有玩家可读的中文（含洗回次数与等级制属性提升），不能漏回原始 type。
+    assert len(seen) == 23, sorted(seen)
+    print("[ok] 新效果中文覆盖：内存/工作/写入/洗回/等级提升/背包/选牌/选插件/回溯跳跃等 23 类")
 
 
 def test_gallery_shows_template_text_and_effect_cards():

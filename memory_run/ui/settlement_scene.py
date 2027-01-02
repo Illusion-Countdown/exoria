@@ -464,6 +464,17 @@ def _draw_final_victory(screen, run, settlement, layer, map_state, mouse):
     return {"confirm": confirm, "cards": {}}
 
 
+def _level_gains_text(settlement):
+    from memory_run.run.runstate import STAT_LEVEL_DEFS
+    gains = settlement.get("level_gains") or {}
+    parts = []
+    for k, v in gains.items():
+        if int(v or 0) > 0:
+            cn = (STAT_LEVEL_DEFS.get(k) or {}).get("cn") or k
+            parts.append("%s Lv+%d" % (cn, int(v)))
+    return " · ".join(parts)
+
+
 def draw_settlement(screen, run, settlement, choices=None, picked=None,
                     layer="runtime", map_state=None, mouse=None):
     """通透现代结算界面（去重框化 + 晶核徽章 + 弹簧选牌）；返回按钮/卡牌命中区域。"""
@@ -520,13 +531,11 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
     ui = {"confirm": None, "cards": {}}
     applied = settlement.get("applied") or {}
     if kind == "boss":
-        atk_g = int(round(float(settlement.get("atk_add", 0.0) or 0.0)))
-        cr_g = int(round(float(settlement.get("crit_rate_add", 0.0) or 0.0) * 100))
-        cd_g = int(round(float(settlement.get("crit_dmg_add", 0.0) or 0.0) * 100))
+        lv_txt = _level_gains_text(settlement) or "攻击 Lv+1"
         chips = [
             ("生命恢复", "+%d HP" % (settlement.get("heal_hp") or 0), th["green"]),
             ("碎片战利品", "+◆%d" % (settlement.get("shards") or 0), th["amber"]),
-            ("战后属性成长", "ATK+%d · 暴+%d%%/%d%%" % (atk_g, cr_g, cd_g), (255, 198, 96)),
+            ("战后等级成长", lv_txt, (255, 198, 96)),
             ("Boss 选牌", "任选 %d 张" % (settlement.get("card_pick") or 2), th["primary"]),
         ]
         cx = x + 18
@@ -534,8 +543,8 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
             if idx_c > 0:
                 pygame.draw.line(screen, (46, 68, 86), (cx - 24, y + 218), (cx - 24, y + 278), 1)
             blit_text(screen, label, (cx, y + 226), 15, (156, 184, 206), anchor="midleft")
-            blit_text(screen, value, (cx, y + 262), 25 if idx_c == 2 else 28, col, bold=True, mono=True, anchor="midleft")
-            cx += 440 if idx_c == 2 else 310
+            blit_text(screen, value, (cx, y + 262), 23 if idx_c == 2 else 28, col, bold=True, mono=True, anchor="midleft")
+            cx += 500 if idx_c == 2 else 300
         need_pick = int(settlement.get("card_pick") or 2)
         blit_text(screen, "从以下候选牌中任选 %d 张（已选 %d / %d · 选中后进入仓库，可在整备界面拖入内存网格）" % (
             need_pick, len(picked), need_pick),
@@ -579,13 +588,10 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
             blit_text(screen, "跨层远征补给", (rx, y + 516), 17, (158, 186, 208), anchor="midleft")
             blit_text(screen, "+◆%d 碎片" % g_shards,
                       (rx, y + 556), 32, amber, bold=True, mono=True, anchor="midleft")
-        atk_g = int(round(float(settlement.get("atk_add", 0.0) or 0.0)))
-        cr_g = int(round(float(settlement.get("crit_rate_add", 0.0) or 0.0) * 100))
-        cd_g = int(round(float(settlement.get("crit_dmg_add", 0.0) or 0.0) * 100))
-        if atk_g > 0 or cr_g > 0 or cd_g > 0:
-            blit_text(screen, "跨层面板突破（永久）", (rx, y + 616), 17, (158, 186, 208), anchor="midleft")
-            blit_text(screen, "ATK +%d  ·  暴击 +%d%%  ·  暴伤 +%d%%" % (atk_g, cr_g, cd_g),
-                      (rx, y + 654), 25, (255, 208, 102), bold=True, mono=True, anchor="midleft")
+        lv_txt = _level_gains_text(settlement)
+        if lv_txt:
+            blit_text(screen, "跨层等级突破（上限 Lv.15）", (rx, y + 616), 17, (158, 186, 208), anchor="midleft")
+            blit_text(screen, lv_txt, (rx, y + 654), 23, (255, 208, 102), bold=True, mono=True, anchor="midleft")
         blit_text(screen, "即将踏入第二层（应用层）  ·  牌组、插件与碎片全部保留",
                   (x + w // 2, y + 748), 21, (186, 210, 228), anchor="center")
         confirm_text = "进入第二层"
@@ -612,18 +618,9 @@ def draw_settlement(screen, run, settlement, choices=None, picked=None,
 
         # 右侧轻盈玻璃明细面（无厚重边框，顶部/底部渐隐光丝）
         rows = []
-        atk_g = int(round(float(settlement.get("atk_add", 0.0) or 0.0)))
-        cr_g = int(round(float(settlement.get("crit_rate_add", 0.0) or 0.0) * 100))
-        cd_g = int(round(float(settlement.get("crit_dmg_add", 0.0) or 0.0) * 100))
-        growth_parts = []
-        if atk_g > 0:
-            growth_parts.append("ATK +%d" % atk_g)
-        if cr_g > 0:
-            growth_parts.append("暴击率 +%d%%" % cr_g)
-        if cd_g > 0:
-            growth_parts.append("暴伤 +%d%%" % cd_g)
-        if growth_parts:
-            rows.append(("战后永久成长", "  ·  ".join(growth_parts), (255, 210, 102), True))
+        lv_txt = _level_gains_text(settlement)
+        if lv_txt:
+            rows.append(("战后等级提升", lv_txt, (255, 210, 102), True))
         if perfect:
             rows.append(("本场 HP 损失", "0  ·  完美通关", th["amber"], False))
             rows.append(("碎片加成", "+%d（基础碎片的 50%%）" % int(settlement.get("bonus_shards", 0)), th["amber"], False))
